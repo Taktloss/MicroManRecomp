@@ -6,21 +6,82 @@
 [![GitHub release](https://img.shields.io/github/v/release/Taktloss/MicroManRecomp)](https://github.com/Taktloss/MicroManRecomp/releases/latest)
 <!-- /retcomm-readme-metrics -->
 
-Static recompilation of **Micro Maniacs** built on
-[psxrecomp](https://github.com/mstan/psxrecomp) (fork with this title's framework changes: [Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs)) and
-[recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui).
-
-Native PC port of Micro Maniacs (PS1) with online multiplayer
+A native PC port of **Micro Maniacs** (PlayStation, 2000) with online
+multiplayer, built by static recompilation of your own disc.
 
 | | |
 |---|---|
-| Players | 1–5 (Multitap, Netplay) |
-| Region | Europe |
-| Publisher | Codemasters |
-| Year | 2000 |
+| Game | Micro Maniacs, Codemasters, 2000 |
+| Disc | Europe (PAL), SLES-01921 |
+| Players | 1–5 (local multitap, online netplay) |
+| Release kits | Windows x64, Linux x64 |
+| Framework | [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) ([Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs), with this title's framework changes) and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) |
 
-Scaffolded with the New Project Layout. See
-`psxrecomp/docs/GAME_PROJECT_SETUP.md` for the full flow.
+> You must own the original game. This repository contains no game code or
+> data: the game is generated from your own disc on first start. See [Legal](#legal).
+
+## Contents
+
+- [Features](#features)
+- [Playing](#playing)
+- [Retro Launcher](#retro-launcher)
+- [Building from source](#building-from-source)
+- [Releasing](#releasing)
+- [Repository layout](#repository-layout)
+- [Legal](#legal)
+
+## Features
+
+- **Native recompilation**: the game runs as native code, not under an emulator.
+- **Online multiplayer** (netplay) and local play for up to 5 players with the multitap.
+- **Enhancements**, all optional and chosen per player unless noted:
+  - internal resolution, texture filtering, FSR 1 upscaling;
+  - dithering off, PGXP, CRT and post-processing effects;
+  - widescreen 16:9 (mod `mmr.widescreen`; in netplay the host's choice applies to everyone);
+  - cheats (mod `mmr.cheats`; in netplay the host's choice applies to everyone);
+  - Smooth motion (experimental, see below).
+
+### Smooth motion (experimental)
+
+Settings → Render thread + Smooth motion draws in-between frames up to your
+display's refresh rate (races run at 25 game frames per second on PAL) from the
+game's own draw lists.
+
+- Presentation only: game speed and logic are untouched, so each netplay player
+  may choose it freely.
+- Adds up to one game frame of latency.
+- Turns itself off for a few seconds when the PC falls behind.
+- OpenGL only.
+
+## Playing
+
+### What you need
+
+- Your own **Micro Maniacs PAL disc** (SLES-01921) as a CUE/BIN image with 2 tracks.
+- **Windows x64** (Windows 10 version 1803 or later) or **Linux x64**.
+  Under Wine/Proton, use the Linux kit.
+
+### First start
+
+1. Download the kit for your system from the
+   [latest release](https://github.com/Taktloss/MicroManRecomp/releases/latest).
+2. Start it and point it at your disc.
+3. The kit generates the game C locally from your disc and builds the playable
+   binary under `build-release/`. The first build takes a few minutes.
+
+Later starts go straight to the game.
+
+The release zip contains **no game code**: only the runtime setup host, the
+framework tools and OpenBIOS.
+
+### Build tools used by the kit
+
+- **Linux**: CMake, Ninja, Python 3 and gcc/g++ or clang/clang++ from `PATH` when
+  all are installed (Fedora/Nobara: `sudo dnf install cmake ninja-build python3 gcc-c++`).
+  Without them only Python 3 is needed: the setup page offers to download the
+  portable cmake-clang-v1 pack. Nothing is downloaded unless you confirm it there,
+  or run `python3 psxrecomp/psxrecomp_cli.py ensure-toolchain`.
+- **Windows**: downloads its build toolchain (cmake-clang-v1) on first start.
 
 <!-- retcomm-readme-launcher -->
 ## Retro Launcher
@@ -45,114 +106,111 @@ Retro checks for updates, installs the prebuilt release zips, and automates
 BIOS/ROM/save plumbing so you are not stuck repeating each game’s first run by hand.
 <!-- /retcomm-readme-launcher -->
 
-## Legal
+## Building from source
 
-You must own the original game. Disc images under `disc/` are gitignored and
-must never be committed. Retail BIOS dumps are not redistributed and no C
-derived from one may be committed; releases run on the bundled MIT OpenBIOS.
-
-`generated/` (the recompiled game C) is **not** committed: it is derived from
-the copyrighted disc. This repository holds only configuration (game.toml,
-seeds, AOT profile, mods) and the framework. On first start the setup wizard
-asks for your own disc, generates the game C locally and rebuilds; developers
-run `psxrecomp_cli.py generate` themselves. Consequently there is no disc-less
-prebuilt/CI release path.
-
-Default app icon: `assets/psxrecomp.ico` (and `.png` / `.svg`) — Retro-themed controller mark from `psxrecomp/assets/`. Windows builds embed it via `APP_ICON`.
-
-Optional box art under `launcher_assets/img/` may come from
-[libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
-(`Named_Boxarts`); see `BOXART_SOURCE.txt` when present.
-
-## Smooth motion (experimental)
-
-Settings → Render thread + Smooth motion draws in-between frames up to your
-display's refresh rate (races run at 25 game frames per second on PAL) from
-the game's own draw lists. Presentation only: game speed and logic are
-untouched, so each netplay player may choose it freely. Adds up to one game
-frame of latency; turns itself off for a few seconds when the PC falls
-behind. OpenGL only.
-
-## Release (self-compile kit)
-
-The release zip contains **no game code**: only the runtime setup host, the
-framework tools and OpenBIOS. On first start it asks for your own disc
-(Micro Maniacs PAL, SLES-01921, CUE/BIN with 2 tracks), generates the game C
-locally and builds the playable binary under `build-release/`. Later starts
-go straight to the game. Linux uses CMake, Ninja, Python 3 and gcc/g++ or
-clang/clang++ from PATH when all are installed (Fedora/Nobara: `sudo dnf
-install cmake ninja-build python3 gcc-c++`). Without them only Python 3 is
-needed: the setup page offers to download the portable cmake-clang-v1 pack
-(nothing is downloaded unless you confirm it there, or run
-`python3 psxrecomp/psxrecomp_cli.py ensure-toolchain`). The first build takes
-a few minutes.
-Windows x64 (10 version 1803 or later) downloads its build toolchain
-(cmake-clang-v1) on first start; under Wine/Proton use the Linux kit instead.
-Kits are built by the *Setup kit* workflow (`.github/workflows/setup-kit.yml`):
-pushing a tag `vX.Y.Z` builds both and attaches them to that release.
-Local packaging: `scripts/package_setup_kit.sh`.
-
-Enhancements (all optional, per player unless noted): internal resolution,
-texture filtering, FSR 1 upscaling, dithering off, PGXP, CRT/post effects,
-widescreen 16:9 (mod `mmr.widescreen`; in netplay the host's choice applies
-to everyone), cheats (mod `mmr.cheats`, host's choice in netplay).
-
-## Quick start (dev)
+The project uses the New Project Layout; see
+`psxrecomp/docs/GAME_PROJECT_SETUP.md` for the full flow.
 
 ```bash
 git submodule update --init --recursive
 ./psxrecomp/tools/ci/build_emitters.sh
 python3 psxrecomp/psxrecomp_cli.py generate \
   --config game.toml --project-root . --disc disc/<your>.cue
-# generated/ stays local (gitignored); never commit it.
-# Configures, builds, and stages overlay_toolchain/ beside the runtime so
-# streamed overlays can be compiled to native shards (a bare cmake build
-# skips that stage and leaves every overlay gap interpreted).
 python3 psxrecomp/psxrecomp_cli.py rebuild \
   --config game.toml --project-root . --build-dir build-release --no-pgo
 ```
 
-Official optimized Windows/Linux releases use the maintained shared builder
-with the title disc available. Commit the desired `VERSION`, source and
-framework pins, then run:
+- `generated/` stays local (gitignored): never commit it.
+- `rebuild` configures, builds and stages `overlay_toolchain/` beside the runtime,
+  so streamed overlays can be compiled to native shards. A bare `cmake` build
+  skips that stage and leaves every overlay gap interpreted.
+
+## Releasing
+
+### Official optimized releases (Windows, Linux)
+
+They use the maintained shared builder with the title disc available. Commit the
+desired `VERSION`, source and framework pins, then run:
 
 ```bash
 scripts/package_release.sh --channel public
-# Use --channel playtest for a non-public package; --platform selects Windows/Linux.
+# --channel playtest for a non-public package; --platform selects Windows/Linux.
 ```
 
-On Windows PowerShell, use
-`psxrecomp/tools/package_title_release.ps1 --channel public`. The generated
-`packaging/release.toml` and player instructions define the title payload.
-The shared builder owns regeneration, qualified build defaults, fresh private
-PGO boot training on supported native toolchains, staging and verification.
-Boot training is a build step, not gameplay qualification or a performance
-claim. See `psxrecomp/docs/RELEASING_A_TITLE.md`.
+On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel public`.
 
-The separate *Release builds* CI workflow (tag `vX.Y.Z` or dispatch) builds
-committed `generated/` C without a disc on Linux, Windows and macOS. It uses
-`scripts/package_prebuilt_release.sh` and attaches compiled-game ZIPs. That
-explicit prebuilt path does not train selective PGO and is not the official
-optimized-release command. The common builder does not add macOS support.
+- The generated `packaging/release.toml` and player instructions define the
+  title payload.
+- The shared builder owns regeneration, qualified build defaults, fresh private
+  PGO boot training on supported native toolchains, staging and verification.
+  Boot training is a build step, not gameplay qualification or a performance claim.
+- See `psxrecomp/docs/RELEASING_A_TITLE.md`.
 
-Studio's current Export action still uses the old prebuilt argument contract;
-use the shared command above for optimized releases until Studio adopts the
+### Self-compile kits
+
+Built by the *Setup kit* workflow (`.github/workflows/setup-kit.yml`): pushing a
+tag `vX.Y.Z` builds the Linux and Windows kits and attaches them to that release.
+Local packaging: `scripts/package_setup_kit.sh [linux-x64|windows-x64]`.
+
+### Prebuilt packages
+
+`scripts/package_prebuilt_release.sh` (from the project scaffold) packages a build
+made from committed `generated/` C, without PGO training. This repository does not
+commit `generated/`, so there is no disc-less prebuilt or CI release path.
+
+### Studio
+
+Studio's current Export action still uses the old prebuilt argument contract.
+Use the shared command above for optimized releases until Studio adopts the
 recipe/channel interface. Its packager detection and `packaging/` warning also
 need that adoption; the generated recipe is maintained configuration, not a
 forked packager.
 
-## Symbols
+## Repository layout
 
-Progressive map: `symbols.toml` → `python3 tools/sync_symbols.py` →
-`psx_symbols.h` (`PSX_FN_*`). See `psxrecomp/docs/SYMBOLS.md`.
+| Path | Contents |
+|---|---|
+| `game.toml`, `seeds/`, `aot/`, `mods/` | Title configuration, seeds, AOT profile, mods |
+| `symbols.toml` | Progressive symbol map |
+| `psxrecomp/`, `recomp-ui/` | Framework submodules |
+| `scripts/` | Release and kit packaging |
+| `tools/` | Helper scripts |
+| `assets/` | App icon |
 
-## Framework pins
+### Symbols
 
-Submodule gitlinks (`psxrecomp`, optional `recomp-ui`, nested `recomp-net`)
-are authoritative. `framework_pins.txt` is an optional scaffold snapshot;
-release CI logs SHAs with `record_pins.sh` but builds whatever the gitlinks
-resolve to. Bump submodules deliberately — do not float on `main`/`master`
-in release CI.
+`symbols.toml` → `python3 tools/sync_symbols.py` → `psx_symbols.h` (`PSX_FN_*`).
+See `psxrecomp/docs/SYMBOLS.md`.
+
+### Framework pins
+
+- Submodule gitlinks (`psxrecomp`, optional `recomp-ui`, nested `recomp-net`)
+  are authoritative.
+- `framework_pins.txt` is an optional scaffold snapshot; release CI logs SHAs
+  with `record_pins.sh` but builds whatever the gitlinks resolve to.
+- Bump submodules deliberately: do not float on `main`/`master` in release CI.
+
+### Icon and box art
+
+- Default app icon: `assets/psxrecomp.ico` (and `.png` / `.svg`), the Retro-themed
+  controller mark from `psxrecomp/assets/`. Windows builds embed it via `APP_ICON`.
+- Optional box art under `launcher_assets/img/` may come from
+  [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
+  (`Named_Boxarts`); see `BOXART_SOURCE.txt` when present.
+
+## Legal
+
+- You must own the original game.
+- Disc images under `disc/` are gitignored and must never be committed.
+- Retail BIOS dumps are not redistributed and no C derived from one may be
+  committed; releases run on the bundled MIT OpenBIOS.
+- `generated/` (the recompiled game C) is **not** committed: it is derived from
+  the copyrighted disc. This repository holds only configuration (game.toml,
+  seeds, AOT profile, mods) and the framework. On first start the setup wizard
+  asks for your own disc, generates the game C locally and rebuilds; developers
+  run `psxrecomp_cli.py generate` themselves.
+- This is a fan project, not affiliated with or endorsed by Codemasters.
+  Micro Maniacs is a trademark of its respective owner.
 
 <!-- retcomm-readme-raid -->
 ---
