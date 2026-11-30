@@ -15,6 +15,7 @@ multiplayer, built by static recompilation of your own disc.
 | Disc | Europe (PAL), SLES-01921 |
 | Players | 1–5 (local multitap, online netplay) |
 | Release kits | Windows x64, Linux x64 |
+| macOS | Apple Silicon, build from source ([notes](#macos)) |
 | Framework | [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) ([Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs), with this title's framework changes) and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) |
 
 > You must own the original game. This repository contains no game code or
@@ -124,6 +125,39 @@ python3 psxrecomp/psxrecomp_cli.py rebuild \
 - `rebuild` configures, builds and stages `overlay_toolchain/` beside the runtime,
   so streamed overlays can be compiled to native shards. A bare `cmake` build
   skips that stage and leaves every overlay gap interpreted.
+
+### macOS
+
+There is no macOS kit; the shared release builder does not support macOS. The
+developer flow above builds and runs natively on Apple Silicon. Tested on an
+Apple M1, macOS 26.2, Apple clang 17, Homebrew CMake 4.3 and Ninja 1.13:
+boot, menus, races, Vs, FMVs, sound, memory card save and load, and netplay
+between two instances on one Mac. Races hold 25 fps; rendering is OpenGL 4.1
+on Metal.
+
+```bash
+xcode-select --install          # Apple clang
+brew install cmake ninja
+```
+
+Then run the commands above and start the game with
+`./build-release/Micro_Maniacs__Recompiled --game game.toml --disc disc/<your>.cue`.
+
+**Controllers.** A wired Xbox Series controller (USB) is not reported through
+Apple's GameController framework, so SDL sees no joystick. Start the game with
+SDL's IOKit backend instead:
+
+```bash
+SDL_JOYSTICK_MFI=0 ./build-release/Micro_Maniacs__Recompiled --game game.toml --disc disc/<your>.cue
+```
+
+Player 1 defaults to the keyboard; to use the pad, set it in
+`build-release/settings.toml`:
+
+```toml
+[controller]
+p1_device = "auto"
+```
 
 ## Releasing
 
