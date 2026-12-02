@@ -29,8 +29,8 @@ Chunk 2 (model), offsets relative to the chunk payload (chunk start + 12):
          at offset: frames x 12 joints of 6 bytes stored joint by joint (joint 0 for every
          frame, then joint 1...): {u8 rx, ry, rz, s8 x, y, z} (the game's AnimApply,
          0x800247E0). Positions are absolute in model space (y up), angles are 256 per turn.
-         Track 0 is the rest pose. Part i of the high-detail set belongs to joint i. The
-         X-then-Y-then-Z rotation order is read from how the run cycle looks, not from code.
+         Track 0 is the rest pose. Part i of the high-detail set belongs to joint i. Rotation:
+         about Y, then X, then Z, by the negated angles (0x80048FAC, see rotate()).
 
 Chunk 0 (circuit geometry, .GT), payload = chunk start + 12: two PS1 MATRIX (rotation 3x3
 s16 + s32 translation), the bounding box, then a spatial index and lists of world
@@ -146,11 +146,14 @@ def pose(data, P, track, frame):
 
 
 def rotate(p, rx, ry, rz):
+    """The game's joint rotation (0x80048FAC, called when a key is applied): the matrix
+    Rz(-rz) * Rx(-rx) * Ry(-ry), i.e. a vertex turns about Y, then X, then Z, by the negated
+    angles (256 per turn), read from the code."""
     x, y, z = p
-    for axis, r in (("x", rx), ("y", ry), ("z", rz)):
+    for axis, r in (("y", ry), ("x", rx), ("z", rz)):
         if not r:
             continue
-        c, s = math.cos(r * math.pi / 128), math.sin(r * math.pi / 128)
+        c, s = math.cos(-r * math.pi / 128), math.sin(-r * math.pi / 128)
         if axis == "x":
             y, z = y * c - z * s, y * s + z * c
         elif axis == "y":

@@ -54,6 +54,6 @@ python3 tools/mm_model.py track  bath/00_data.bin --out bath_obj/
 
 The record layouts are documented at the top of the script. Still open: the
 meaning of the surface flag bits, the circuits' spatial index, the smaller
-chunks and the `.TT` files. The animation axis order was checked visually only.
+chunks and the `.TT` files. The joint rotation follows the game (about Y, then X, then Z).
 
 Keep unpacked and exported output outside the repository: it is game data.
