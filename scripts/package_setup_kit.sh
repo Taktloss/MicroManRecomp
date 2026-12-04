@@ -4,7 +4,7 @@
 # OpenBIOS; the player's first start generates the game C from their own disc
 # and builds it locally. Nothing disc-derived is packaged.
 # Usage (repo root, fresh clone with submodules, no generated/):
-#   scripts/package_setup_kit.sh [linux-x64|windows-x64]
+#   scripts/package_setup_kit.sh [linux-x64|windows-x64|macos-arm64]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
@@ -13,13 +13,41 @@ if [[ -d generated ]]; then
   echo "error: generated/ exists; package the kit from a clean checkout" >&2
   exit 1
 fi
+host_cmake_args=()
+if [[ "$(uname -s)" == Darwin ]]; then
+  # The framework packaging scripts need bash 4+; macOS ships bash 3.2.
+  if (( BASH_VERSINFO[0] < 4 )); then
+    echo "error: bash 4+ needed (macOS ships 3.2): brew install bash, then run" >&2
+    echo "  \"\$(brew --prefix)/bin/bash\" $0 $*" >&2
+    exit 1
+  fi
+  # The kit must start on a Mac without Homebrew: link SDL3 in from the
+  # pinned source, and leave out the optional Homebrew OpenSSL (a portable
+  # SHA-256 is used instead) and FreeType/HarfBuzz (colour emoji only).
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+  host_cmake_args+=(
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET}"
+    -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Freetype=ON
+  )
+fi
 # SKIP_BUILD=1: package an existing build-recompiler/ + build-ci/ (CI builds
 # them in its own steps, e.g. llvm-mingw emitters on Windows).
 if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
   psxrecomp/tools/ci/build_emitters.sh --build-dir build-recompiler
   cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DPSX_SETUP_WIZARD=ON -DPSXRECOMP_FORCE_SETUP_HOST=ON -DPSX_SDL_BACKEND=SDL3
+    -DPSX_SETUP_WIZARD=ON -DPSXRECOMP_FORCE_SETUP_HOST=ON -DPSX_SDL_BACKEND=SDL3 \
+    ${host_cmake_args[@]+"${host_cmake_args[@]}"}
   cmake --build build-ci
+fi
+if [[ "$(uname -s)" == Darwin ]]; then
+  # Refuse a kit that would only start where Homebrew libraries are installed.
+  if otool -L build-ci/Micro_Maniacs__Recompiled build-recompiler/psxrecomp-game \
+       build-recompiler/psxrecomp-bios 2>/dev/null | grep -E '/opt/homebrew/|/usr/local/'; then
+    echo "error: the kit links Homebrew libraries (listed above)" >&2
+    exit 1
+  fi
 fi
 args=()
 for f in CMakeLists.txt game.toml game_options.toml VERSION codegen_setup.c \

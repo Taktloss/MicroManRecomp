@@ -14,8 +14,8 @@ multiplayer, built by static recompilation of your own disc.
 | Game | Micro Maniacs, Codemasters, 2000 |
 | Disc | Europe (PAL), SLES-01921 |
 | Players | 1–5 (local multitap, online netplay) |
-| Release kits | Windows x64, Linux x64 |
-| macOS | Apple Silicon, build from source ([notes](#macos)) |
+| Release kits | Windows x64, Linux x64, macOS (Apple Silicon) |
+| macOS | release kit, or build from source ([notes](#macos)) |
 | Framework | [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) ([Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs), with this title's framework changes) and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) |
 
 > You must own the original game. This repository contains no game code or
@@ -59,8 +59,8 @@ game's own draw lists.
 ### What you need
 
 - Your own **Micro Maniacs PAL disc** (SLES-01921) as a CUE/BIN image with 2 tracks.
-- **Windows x64** (Windows 10 version 1803 or later) or **Linux x64**.
-  Under Wine/Proton, use the Linux kit.
+- **Windows x64** (Windows 10 version 1803 or later), **Linux x64** or **macOS**
+  (Apple Silicon, macOS 13 or later). Under Wine/Proton, use the Linux kit.
 
 ### First start
 
@@ -71,6 +71,15 @@ game's own draw lists.
    binary under `build-release/`. The first build takes a few minutes.
 
 Later starts go straight to the game.
+
+On macOS, install Apple's command line tools first (`xcode-select --install`);
+the setup page downloads cmake-clang-v1, which brings its own CMake, Ninja and
+Python, and builds with Apple's clang (under two minutes on an M4).
+`Micro_Maniacs__Recompiled` opens in a Terminal window; keep it open. The kit
+is not signed: if macOS refuses to open it, Control-click it and choose Open.
+A disc kept in Documents or Downloads makes macOS ask whether Terminal may read
+that folder. Player 1 starts on the keyboard: pick your controller in the
+launcher's PLAYER 1 tab.
 
 The release zip contains **no game code**: only the runtime setup host, the
 framework tools and OpenBIOS.
@@ -128,8 +137,8 @@ python3 psxrecomp/psxrecomp_cli.py rebuild \
 
 ### macOS
 
-There is no macOS kit; the shared release builder does not support macOS. The
-developer flow above builds and runs natively on Apple Silicon. Tested on an
+Players can use the macOS self-compile kit ([First start](#first-start)). The
+developer flow above also builds and runs natively on Apple Silicon. Tested on an
 Apple M1, macOS 26.2, Apple clang 17, Homebrew CMake 4.3 and Ninja 1.13:
 boot, menus, races, Vs, FMVs, sound, memory card save and load, and netplay
 between two instances on one Mac. Races hold 25 fps; rendering is OpenGL 4.1
@@ -183,8 +192,9 @@ On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel publ
 ### Self-compile kits
 
 Built by the *Setup kit* workflow (`.github/workflows/setup-kit.yml`): pushing a
-tag `vX.Y.Z` builds the Linux and Windows kits and attaches them to that release.
-Local packaging: `scripts/package_setup_kit.sh [linux-x64|windows-x64]`.
+tag `vX.Y.Z` builds the Linux, Windows and macOS kits and attaches them to that
+release. Local packaging: `scripts/package_setup_kit.sh [linux-x64|windows-x64|macos-arm64]`
+(on macOS, run it with bash 4+).
 
 ### Prebuilt packages
 
