@@ -23,13 +23,14 @@ Chunk 2 (model), offsets relative to the chunk payload (chunk start + 12):
          then {u8 u0, v0, u16 clut} {u8 u1, v1, u16 tpage}.
          kinds seen: 22 = 68 bytes (code 0x34), 18 and 2 = 44 bytes (0x24 / 0x26),
          6 = 52 bytes (0x34, one normal).
-  anim_index: {u16 first_track, u16 tracks} per animation (0,0 = none).
-  anim_tracks: {u32 offset, u32 0xCDCDCDCD, u16 flags, u16 frames} per track; at offset + 2,
-         frames x 12 joints of 6 bytes stored joint by joint (joint 0 for every frame, then
-         joint 1...): {s8 rz, s8 x, y, z, s8 rx, s8 ry}. Positions are absolute in model
-         space (y up), angles are 256 per turn. Track 0 is the rest pose (angles 0).
-         Part i of the high-detail set belongs to joint i. The axis assignment (rx, ry, rz)
-         and the X-then-Y-then-Z order are read from how the run cycle looks, not from code.
+  anim_index: {u16 first_track, s8 tracks, u8 flags} per animation (0,0 = none); flags
+         bit 0: not restarted when asked again (the game's AnimPlay, 0x80024B78).
+  anim_tracks: {u32 offset, u32 0xCDCDCDCD, u16 flags, u8 frames, u8 key format} per track;
+         at offset: frames x 12 joints of 6 bytes stored joint by joint (joint 0 for every
+         frame, then joint 1...): {u8 rx, ry, rz, s8 x, y, z} (the game's AnimApply,
+         0x800247E0). Positions are absolute in model space (y up), angles are 256 per turn.
+         Track 0 is the rest pose. Part i of the high-detail set belongs to joint i. Rotation:
+         about Y, then X, then Z, by the negated angles (0x80048FAC, see rotate()).
 
 Chunk 0 (circuit geometry, .GT), payload = chunk start + 12: two PS1 MATRIX (rotation 3x3
 s16 + s32 translation), the bounding box, then a spatial index and lists of world
@@ -125,29 +126,34 @@ def anim_tracks(data, P, tracks_off):
 
 
 def animations(data, P):
-    """[(first_track, tracks)] from the anim index (pairs of u16 up to the track table)."""
+    """[(first_track, tracks)] from the anim index ({u16 first, s8 tracks, u8 flags} up to the
+    track table; flags bit 0 = not restarted when asked again)."""
     _, idx, tracks_off = struct.unpack_from("<III", data, P)
-    return [struct.unpack_from("<HH", data, P + o) for o in range(idx, tracks_off, 4)]
+    return [struct.unpack_from("<Hb", data, P + o) for o in range(idx, tracks_off, 4)]
 
 
 def pose(data, P, track, frame):
-    """12 joints {rx, ry, rz, x, y, z} of one frame."""
+    """12 joints {rx, ry, rz, x, y, z} of one frame. Layout from the game's animation player
+    (AnimApply 0x800247E0, which builds each part's matrix with 0x80026D24): keys start at
+    the track offset, joint-major, 6 bytes {u8 rx, ry, rz (256 per turn), s8 x, y, z}. The
+    game doubles the offsets; they are kept as stored here (the parts fit best that way).
+    Track byte 11 = 1 would mean 10-byte keys with s16 offsets; no .GC file uses it."""
     o, flags, n = track
+    n &= 0xFF                                 # track +10 frames, +11 key format (0)
     if not 0 <= frame < n:
         raise InputError("frame %d out of range (track has %d)" % (frame, n))
-    out = []
-    for j in range(12):
-        b0, x, y, z, b4, b5 = struct.unpack_from("<bbbbbb", data, P + o + 2 + (j * n + frame) * 6)
-        out.append((b4, b5, b0, x, y, z))
-    return out
+    return [struct.unpack_from("<bbbbbb", data, P + o + (j * n + frame) * 6) for j in range(12)]
 
 
 def rotate(p, rx, ry, rz):
+    """The game's joint rotation (0x80048FAC, called when a key is applied): the matrix
+    Rz(-rz) * Rx(-rx) * Ry(-ry), i.e. a vertex turns about Y, then X, then Z, by the negated
+    angles (256 per turn), read from the code."""
     x, y, z = p
-    for axis, r in (("x", rx), ("y", ry), ("z", rz)):
+    for axis, r in (("y", ry), ("x", rx), ("z", rz)):
         if not r:
             continue
-        c, s = math.cos(r * math.pi / 128), math.sin(r * math.pi / 128)
+        c, s = math.cos(-r * math.pi / 128), math.sin(-r * math.pi / 128)
         if axis == "x":
             y, z = y * c - z * s, y * s + z * c
         elif axis == "y":
