@@ -42,9 +42,11 @@ polygons {u16 kind, u16 count, records} ended by FFFF FFFF. Coordinates are abso
          28 = 64, 16 = 40, 20 = 52 bytes. The lists are found by walking the chunk (the
          spatial index that points at them is not decoded); 77-89% of each chunk is
          polygons, the rest is that index.
-  kinds 0 (32 bytes) and 4 (40 bytes) carry only vertices and a unit normal: invisible
-         surfaces for collision only (inside objects, and a large ground plane that is the
-         lawn/floor you drive on in some circuits).
+  kinds 0 (32 bytes) and 4 (40 bytes) carry only vertices and a unit normal, and are drawn
+         as flat F3/F4 packets (PolysTransform): the colour is r = v0 pad low byte, g = v0 pad
+         high byte, b = v1 pad low byte, GPU code = v1 pad high byte (0x20/0x22 triangle,
+         0x28/0x2A quad). They are scenery: a tiled ground plane under the circuit and
+         object outlines/props. track_polygons exports them as flat colour.
   surface flags (the u16 after every normal): bits 14-15 (0 or 3) and bits 6-11 (0-63)
          change with the surface (rim, walls, tiles, decals, floor plane). Their meaning
          (grip, sound, wall...) is not confirmed yet; the collision OBJ groups by them.
@@ -181,7 +183,7 @@ def load_model(data, track=0, frame=0):
 
 TRACK_KINDS = {8: (44, 3, 1, True), 24: (52, 3, 3, True), 12: (52, 4, 1, True),
                28: (64, 4, 4, True), 16: (40, 3, 3, False), 20: (52, 4, 4, False),
-               0: (32, 3, 0, False), 4: (40, 4, 0, False)}       # 0, 4: invisible, collision only
+               0: (32, 3, 0, False), 4: (40, 4, 0, False)}       # 0, 4: flat colour in the pads
 
 
 def _track_lists(data, q, end):
@@ -263,8 +265,6 @@ def track_polygons(data):
     """Visible world triangles: (points, uv or None, clut, tpage, rgb or None)."""
     tris = []
     for kind, r in track_records(data):
-        if kind in (0, 4):
-            continue
         size, nv, nc, tex = TRACK_KINDS[kind]
         v = [struct.unpack_from("<hhh", data, r + 8 * i) for i in range(nv)]
         uv = clut = tp = rgb = None
@@ -275,6 +275,8 @@ def track_polygons(data):
                 uv.append((data[r + 14], data[r + 15]))
             clut = struct.unpack_from("<H", data, uo + 2)[0]
             tp = struct.unpack_from("<H", data, uo + 6)[0]
+        elif kind in (0, 4):                 # flat F3/F4: colour in the vertex pads
+            rgb = (data[r + 6], data[r + 7], data[r + 14])
         else:
             co = r + nv * 8 + 8
             rgb = tuple(data[co:co + 3])
@@ -552,10 +554,10 @@ def cmd_track(a):
     name = a.name or "track_%02d" % entry
     n = write_obj(a.out, name, tris, V, "%s entry %d, z up" % (os.path.basename(folder), entry))
     with open(os.path.join(a.out, name + "_collision.obj"), "w") as fh:
-        fh.write("# every surface, one group per surface flag; 'hidden' = invisible collision only\n")
+        fh.write("# every surface, one group per surface flag; '_flat' = kinds 0 and 4 (flat colour, no texture)\n")
         vi = 1
         for key in sorted({(m, vis) for _, m, vis in coll}):
-            fh.write("g flag_%d_%02d%s\n" % (key[0] // 64, key[0] % 64, "" if key[1] else "_hidden"))
+            fh.write("g flag_%d_%02d%s\n" % (key[0] // 64, key[0] % 64, "" if key[1] else "_flat"))
             for pts, m, vis in coll:
                 if (m, vis) != key:
                     continue
