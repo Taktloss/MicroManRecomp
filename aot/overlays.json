@@ -1,6 +1,7 @@
 {
   "schema": "psxrecomp AOT methods v1",
   "game_id": "SLES-01921",
+  "bios_resident": true,
   "_comment": [
     "Micro Maniacs PAL (SLES-01921). Ten raw overlays under MANIACS/BIN/*.BIN,",
     "each loaded whole (8-byte header included) at one of two fixed slots.",
@@ -130,6 +131,6 @@
     }
   ],
   "strict_bounds": true,
-  "expected_records": 12,
+  "expected_records": 13,
   "static_output": "generated/overlays_static.c"
 }

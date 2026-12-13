@@ -20,10 +20,13 @@ Phase 4 lokal fertig (2 Spieler), offen: Lobby/echtes Online (Nutzer).
 Phase 5 lokal fertig: Netplay mit 3–8 Spielern ohne Desync; seit 2026-12-13
 8 Spieler (zwei Multitaps) dank CD-Fix aus Fork-PR #2 (BenGlut), Tap-Pads
 digital. Phase 6 lokal fertig: Grafikoptionen über eingebaute Mods,
-Widescreen-Mod mmr.widescreen (Host-Wahl gilt im Netplay für alle).
-FSR 1 (Framework, Image Filtering → Upscaling) und Cull-Fix für die
-fehlenden Polygone am linken Rand gebaut, Framework-Änderungen noch nicht
-committet. Wartet auf OK.
+Widescreen-Mod mmr.widescreen (Host-Wahl gilt im Netplay für alle), FSR 1.
+Phase 7 (Stand v0.1.3, 2026-12-13): Smooth motion fertig (Spitzen- und
+Ergebnisbildschirm-Fix), Kits für Linux/Windows/macOS per CI und Release.
+Offen: erster Build auf echtem Windows (Nutzer), macOS nur von BenGlut
+geprüft; Overlay-Abdeckung: Rest im Interpreter ist OpenBIOS-Kernel im RAM
+und MNG-Code im Heap (~3–9k Befehle/s, Nutzen gering, Framework-Arbeit) –
+Entscheidung beim Nutzer. Wartet auf OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -585,6 +588,24 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-14 – Phase 7 Punkt 4, OpenBIOS-Resident-Code (Framework lokal,
+  noch nicht committet): Der Kernelcode im Interpreter ist nicht von OpenBIOS,
+  sondern vom Spiel installiert: SLES-01921 kopiert ein 28-Wort-Hilfsprogramm
+  aus seiner EXE (0x8006068C) nach 0x8000DF80 und patcht die Kernel-Slots
+  0x281C (jalr 0x3554) und 0x357C (jr 0xA000DFAC). Code bei DF80 ist
+  Wort für Wort die SCPH-1001-Recipe (CRC 0x4EE6AC69, 5 Zustände, 2 Sitzungen).
+  Einstieg über KSEG1 (ungecacht) → braucht KSEG1-Variante. Änderungen:
+  bios_resident_code.json OpenBIOS-Eintrag mit dispatch_entry_segments
+  (kseg1 DFAC/DFC0/DFD4); extract_generic: optionales dispatch_entry_segments
+  (geprüft) + Standard-ROM PSXRECOMP_BIOS_ROM → SCPH1001.BIN → openbios.bin
+  (auch in aot_overlay_pipeline); Test erweitert. Spiel: aot/overlays.json
+  bios_resident=true, expected_records 13. Gemessen mit leerem Laufzeit-Cache:
+  A000DFAC 9400 native Aufrufe, Hilfsprogramm nicht mehr interpretiert (vorher
+  ~188k Befehle beim Booten). 0x281C/0x357C bleiben interpretiert (deklarierte
+  install_slots, ~70k Befehle, nur in den ersten ~15 s). Hinweis: Der
+  Laufzeit-Compiler hatte Kernelseite und Hilfsprogramm schon früher
+  (Cache 11-08) selbst übersetzt; die Recipe macht es ab dem ersten Start
+  nativ. Rennen läuft, Pad-Eingaben ok. Rest im Rennen: MNG-Code im Heap.
 - 2026-12-13 – Smooth-motion-Spitze gefunden und behoben (Framework, lokal,
   Nutzer-OK für Zähler; Fix noch nicht committet): Diagnose-Zähler stretch_*
   im frame_gen-Befehl + PSX_FG_STRETCH_SHOT=PX (Zwischenbild mit verzogenem
