@@ -110,6 +110,13 @@
         "MANIACS/BIN/RESULTS.BIN"
       ],
       "reason": "Placed by this profile from the EXE overlay/slot tables"
+    },
+    {
+      "files": [
+        "MANIACS/TRACK/SCALECTR.TT",
+        "MANIACS/TRACK/WARGAME.TT"
+      ],
+      "reason": "Track data (\"MUNG\" header), not code: with game.text_size bounding static analysis at 0x80070000 the generic raw-code heuristic placed them at 0x800C452C (jal-fit 8 vs 4), but a live race holds PRERACE.BIN there (slot 1 + 0x29CC). Checked 2026-11-08."
     }
   ],
   "compositions": [

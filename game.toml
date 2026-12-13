@@ -9,7 +9,13 @@ exe = "disc/SLES_019.21"
 disc = "disc/game.cue"  # placeholder; the setup wizard stores the player's own disc in user settings
 load_address = "0x80010000"
 entry_pc = "0x80050ED0"
-text_size = "0x000BA000"
+# Static-analysis bound only (the full 0xBA000-byte EXE is still loaded): the
+# EXE's bytes end at 0x8006FF9C; 0x80070000..0x800CA000 is BSS plus the two
+# overlay slots (0x80084B40, 0x800C1B60), zero in the file. Bounding here keeps
+# the recompiler from emitting zero-filled pseudo-functions there whose
+# stale-text guard sent overlay calls (e.g. GAME.BIN 0x800A40E8) to the
+# interpreter instead of the AOT overlay code.
+text_size = "0x00060000"
 stack_base = "0x801FFFF0"
 
 # Digests are for data Track 01 (first BINARY FILE / TRACK 01).
