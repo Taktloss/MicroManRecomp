@@ -175,7 +175,8 @@ jobs:
         run: |
           set -euo pipefail
           Z="$(ls dist/*.zip)"
-          unzip -Z1 "${Z}" > kit-files.txt
+          # Git Bash on the Windows runner has no unzip.
+          python -c "import sys, zipfile; print('\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))" "${Z}" | tr -d '\r' > kit-files.txt
           if grep -E -i '^generated/|\.(cue|iso|chd)$|Track [0-9]+\)\.bin$|mods/state\.toml$|overlay_captures\.json$|^saves/' kit-files.txt; then
             echo "::error::kit contains disc-derived or per-user files"
             exit 1
