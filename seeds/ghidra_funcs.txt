@@ -649,3 +649,7 @@
 0x800AB908
 0x800C1D68
 0x800C1E14
+# 0x8001ADE0: direct jal target from race overlays (CPS jal -> 0x8001ADE0 in
+# overlays_static). 0x8001ADA4..0x8001ADDC before it is a halfword data table
+# (0x8/0x10/0x18 decode as `jr $zero`), so no prologue precedes it. 2026-11-08.
+call_root 0x8001ADE0

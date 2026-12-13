@@ -498,7 +498,7 @@ committet. Wartet auf OK.
 ### Overlays
 | Datei auf Disc | Ladeadresse | Wann geladen | nativ kompiliert? |
 |----------------|-------------|--------------|-------------------|
-| (in EXE, Header-ID 5) | 0x80084B40 | Boot (eingelinkt) | statisch (EXE) |
+| (kein Code in der EXE) | – | – | EXE enthält bei 0x80084B40 nur das Header-Wort 5; echte EXE-Bytes enden bei 0x8006FF9C, darüber BSS (korrigiert 2026-11-08) |
 | MANIACS/BIN/INTRO.BIN (84352) | 0x80084B40 (Slot 0) | Intro/FMV | AOT (35 Fkt., supplemental_entries=false) |
 | MANIACS/BIN/FRONTEND.BIN (44288) | 0x80084B40 (Slot 0) | Hauptmenü | AOT |
 | MANIACS/BIN/GAME.BIN (247840) | 0x80084B40 (Slot 0) | Rennen | AOT (im Rennen im RAM bestätigt) |
@@ -509,7 +509,7 @@ committet. Wartet auf OK.
 | MANIACS/BIN/MEMOIRS.BIN (50456) | 0x80084B40 (Slot 0) | Memoirs | AOT |
 | MANIACS/BIN/PRERACE.BIN (29976) | 0x800C1B60 (Slot 1) | vor dem Rennen (mit GAME) | AOT + Komposition GAME+PRERACE |
 | MANIACS/BIN/RESULTS.BIN (14488) | 0x800C1B60 (Slot 1) | Ergebnis (mit GAME) | AOT + Komposition GAME+RESULTS |
-| MANIACS/BIN/DOB_BIN.MNG, SA_BIN.MNG | ? | ? | ungeklärt (evtl. Code in 0x8016C000/0x801A8000) |
+| MANIACS/BIN/DOB_BIN.MNG, SA_BIN.MNG | Heap, wechselnd (gesehen 0x801A6xxx–0x801ABxxx bzw. 0x801AA4xx) | Rennen | nein – "MUNG"-Container; im RAM nur Teile dateigleich (z. B. DOB_BIN.MNG +0x50BC → 0x801AB724), Rest abweichend; Ladeweg ungeklärt, interpretiert (~4k Befehle/s) |
 
 Overlay-Belege (SLES_019.21): Tabelle 0x800689B8, 16-Byte-Records {slot, BIN*,
 MNG*, id}; Slot-Basistabelle 0x8006331C = [0x80084B40, 0x800C1B60]; Loader-Code
@@ -519,6 +519,16 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- DOB_BIN.MNG/SA_BIN.MNG ("MUNG"-Container): Wie lädt das Spiel den Code
+  daraus (Ladeadresse variiert, nur Teile dateigleich – entpackt oder
+  relokiert?) und wer ruft ihn (z. B. jalr bei 0x8002372C)? Erst dann ist
+  eine AOT-Methode möglich; das wäre eine neue generische Ladermethode im
+  Framework.
+- OpenBIOS-Kernelcode im RAM (0x281C, 0x357C, 0xDFAC–0xDFD4) läuft im
+  Interpreter. Gibt es für OpenBIOS eine Resident-Recipe wie für SCPH-1001
+  (tools/aot_overlay_spike/bios_resident_code.json)? Framework-Thema.
+- Vor dem Text-Size-Fix zeigte eine Messung segment_alias_interp 0 im Rennen,
+  jetzt ~22k/20 s (Kernel 0x281C). Abhängig vom Rennzustand? Nicht geklärt.
 - ~~Unterstützt die Runtime (SIO0) bereits einen Multitap?~~ → Ja (siehe
   Erkenntnisse). Offen: Wie viele Spieler/Multitaps unterstützt Micro Maniacs
   PAL genau (4 an einem Tap? 8 an zwei?) – am Original in DuckStation prüfen.
@@ -571,6 +581,30 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-11-08 – Phase 7 Punkt 4 (Overlay-Abdeckung): (1) game.toml
+  [game] text_size 0xBA000 → 0x60000: die EXE-Bytes enden bei 0x8006FF9C,
+  darüber BSS, in das GAME.BIN/PRERACE geladen werden. Mit dem alten Wert
+  hielt die statische Analyse die BSS für EXE-Code; der Stale-Text-Guard
+  schickte dadurch Aufrufe in GAME.BIN an den Interpreter. (2) Dadurch
+  setzte die generische Rohcode-Heuristik SCALECTR.TT/WARGAME.TT (Streckendaten,
+  "MUNG") auf 0x800C452C → in aot/overlays.json generic_exclude_files.
+  (3) Framework (Nutzer-OK): resolve_self_limited_jump_table akzeptiert jetzt
+  auch `add` statt `addu` bei der Tabellenadresse → 6 Sprungtabellen in
+  0x8001D7E0..0x8001E954 (Boden-Renderer, je 8 Fälle) nativ; Test
+  computed_stride_jump_codegen erweitert (ohne Fix rot, mit Fix grün);
+  ctest: 12 Fehler mit Fix gegenüber 14 im Ausgangsstand, kein neuer Fehler.
+  (4) seeds/ghidra_funcs.txt: call_root 0x8001ADE0 (jal-Ziel aus Overlays,
+  davor Halbwort-Datentabelle). Messung 20 s Rennen (Mice N Easy):
+  vorher fallback 52997, danach 26579 Blöcke; 0x8001D800/0x8001DDD4/
+  0x8001ADE0 nicht mehr interpretiert. Rest: OpenBIOS-Kernel im RAM
+  (0x281C/0x357C/0xDFxx, ~3k Befehle/s) und MNG-Code im Heap (~4k Befehle/s).
+  Slot-9-Savestate neu angelegt (Countdown). Warnungen im Release-Build: 35.
+  Gegenprüfung: Regenerieren reproduzierbar (42 Dateien gleich); Boot,
+  Sprache, Titel, Hauptmenü, Modus, Charakter- und Streckenwahl: im
+  Interpreter nur OpenBIOS-Kernel 0x281C (~4k Befehle/s); Rennen mit Gas bis
+  Ergebnisbildschirm (RESULTS) durchgelaufen, dort ~9k Befehle/s (Kernel +
+  MNG-Code, diesmal bei 0x801AF9EC). MNG-Lader und OpenBIOS-Kernel als
+  Framework-Themen geparkt (Nutzen gering).
 - 2026-11-08 – Phase 7 Punkt 1 (60 fps, experimentell): Framework-
   Frame-Generation (redraw, docs/FRAME_GENERATION.md) läuft ohne Anpassung.
   Rennen flippt alle 2 VBlanks (25 Hz); auf 175 Hz 6 Zwischenbilder/Flip,
