@@ -52,8 +52,9 @@ Settings → Render thread + Smooth motion draws in-between frames up to your
 display's refresh rate (races run at 25 game frames per second on PAL) from the
 game's own draw lists.
 
-- Presentation only: game speed and logic are untouched, so each netplay player
-  may choose it freely.
+- Presentation only: game speed and logic are untouched.
+- Off during netplay: the framework does not start the render thread in a
+  netplay session.
 - Adds up to one game frame of latency.
 - Turns itself off for a few seconds when the PC falls behind.
 - OpenGL only.
