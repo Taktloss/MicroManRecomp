@@ -585,6 +585,29 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-13 – Smooth-motion-Spitze gefunden und behoben (Framework, lokal,
+  Nutzer-OK für Zähler; Fix noch nicht committet): Diagnose-Zähler stretch_*
+  im frame_gen-Befehl + PSX_FG_STRETCH_SHOT=PX (Zwischenbild mit verzogenem
+  Dreieck als PNG). Treffer beim Rennstart/Kamerafahrt, wenn die Fahrer dicht
+  stehen: fit_view paart Eckpunkte einzeln nach nächster gleicher Kennung;
+  Figuren teilen Kennungen → eine Ecke paart mit der Nachbarfigur (als OBJECT
+  vom Nachbarn her geschoben, oder als "Welt" stehen gelassen, wenn der falsche
+  Partner zufällig ruhte) → lange Linie zwischen zwei Figuren. Fix in
+  fg_cam_fit: in bewegten Dreiecken mit drei gepaarten Ecken überstimmen zwei
+  übereinstimmende Ecken eine dritte, deren Bewegung um mehr als 1,5 × längste
+  Kante abweicht → diese Position in allen Dreiecken NEIGHBOUR (mispaired).
+  Test test_mispaired_instance (ohne Fix rot, mit grün), frame_gen_test
+  2070/0. gl_frame_gen_test: p05-Prüfsummen identisch zum Stand ohne Fix; 33
+  Fehlschläge der Present-Thread-Varianten auch ohne Fix (Umgebung). Im Spiel
+  150 s mit 16:9: stretch_max 123 → 66 px, Zwischenbilder > 60 px 64+ → 2
+  (eines außerhalb des Bildes, eines in der Startkamerafahrt mit senkrechten
+  weißen Streifen – vermutlich Licht-Effekt, ungeprüft).
+  Ergebnisbildschirm (Nutzer: "sieht komisch aus"): Spiel hat dort selbst
+  einen Nachzieh-Effekt (auch ohne Smooth motion). Mit Smooth motion pulsiert
+  er (Zwischenbilder 1–3 fast scharf, 4–5 doppelt): das Spiel blendet das
+  vorige Bild über das neue, Zwischenbilder lesen es nicht passend (bekannte
+  Grenze in FRAME_GENERATION.md). Offen; Idee: solche Bilder nicht
+  interpolieren.
 - 2026-12-13 – Phase 7 Punkt 1, offene Smooth-motion-Tests: (1) Netplay
   mit ungleicher Einstellung (Peer 0 PSX_RENDER_THREAD=1 PSX_FRAME_GEN=1,
   Peer 1 aus): Framework startet den Render-Thread im Netplay nie
