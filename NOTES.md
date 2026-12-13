@@ -585,6 +585,19 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-13 – Phase 7 Punkt 1, offene Smooth-motion-Tests: (1) Netplay
+  mit ungleicher Einstellung (Peer 0 PSX_RENDER_THREAD=1 PSX_FRAME_GEN=1,
+  Peer 1 aus): Framework startet den Render-Thread im Netplay nie
+  (gl_rth_eligible: !psx_netplay_active()), Log "render thread requested but
+  not started" → Smooth motion im Netplay immer aus, kein Desync-Risiko.
+  README behauptete "each netplay player may choose it freely" → korrigiert.
+  (2) Offline 16:9 (mmr.widescreen) + Smooth motion, Herausforderung Mice N
+  Easy mit Gas, 40 s: 25 Flips/s, 147 generierte + 24,5 echte Bilder/s
+  (175 Hz), trips 0, gen ~0,6–1 ms, present_shot zeigt 16:9 korrekt.
+  mods/state.toml danach zurückgesetzt. (3) Nutzer sieht dabei selten eine
+  lange Spitze, die von einem Modell ausgeht → vermutlich Zwischenbild
+  (Objekt-Vertex falsch gepaart/geschätzt; Frame-Gen ist auf R4 abgestimmt).
+  Noch nicht eingefangen; Werkzeug: PSX_PRESENT_SHOT_BURST=N. Offen.
 - 2026-12-13 – Fork-PR #2 (CD-Befehl nach Quittierung) gemergt, Spielerzahl
   5 → 8 (game.toml players, CMakeLists MAX_PLAYERS, README). Geprüft: CD-
   Unit-Tests (sector_fifo, irq_mask, getlocl, resident_sector, lid_state)
