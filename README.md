@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo/banner.svg" alt="Micro Maniacs Recompiled" width="100%">
+</p>
+
 # Micro Maniacs  Recompiled
 
 <!-- retcomm-readme-metrics -->
@@ -219,7 +223,7 @@ forked packager.
 | `psxrecomp/`, `recomp-ui/` | Framework submodules |
 | `scripts/` | Release and kit packaging |
 | `tools/` | Helper scripts |
-| `assets/` | App icon |
+| `assets/` | App icon, logo (`assets/logo/`) |
 
 ### Symbols
 
@@ -236,8 +240,14 @@ See `psxrecomp/docs/SYMBOLS.md`.
 
 ### Icon and box art
 
-- Default app icon: `assets/psxrecomp.ico` (and `.png` / `.svg`), the Retro-themed
-  controller mark from `psxrecomp/assets/`. Windows builds embed it via `APP_ICON`.
+- Logo and app icon: original artwork made for this project (chip with a tiny
+  racer on a track), not taken from the game. Sources in `assets/logo/`
+  (`icon.svg`, `banner.svg`, `social.svg`; text converted to paths).
+- The app icon `assets/psxrecomp.ico` / `.png` / `.svg` is rendered from
+  `icon.svg`. Windows builds embed it via `APP_ICON`; Linux uses the PNG as
+  window and desktop icon.
+- `assets/logo/social-preview.png` is meant for GitHub's social preview
+  (Settings → General).
 - Optional box art under `launcher_assets/img/` may come from
   [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
   (`Named_Boxarts`); see `BOXART_SOURCE.txt` when present.
