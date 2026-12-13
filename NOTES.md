@@ -608,6 +608,13 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
   vorige Bild über das neue, Zwischenbilder lesen es nicht passend (bekannte
   Grenze in FRAME_GENERATION.md). Offen; Idee: solche Bilder nicht
   interpolieren.
+- 2026-12-13 – Ergebnisbildschirm gelöst (Framework, lokal, noch nicht
+  committet): Bilder mit texturiertem Zeichenbefehl, dessen Texel in einem
+  Anzeigepuffer liegen (Framebuffer-Feedback), werden nicht interpoliert
+  (rejected_feedback, "samples a display buffer"). Gemessen: Rennen 80 s voll
+  interpoliert, rejected_feedback +0; ab Ergebnisbildschirm jedes Bild
+  abgelehnt (echte Bilder, kein Pulsieren). Auch einige Intro-/Übergangsbilder
+  betroffen (98 beim Start). gl_frame_gen_test: Prüfsummen identisch.
 - 2026-12-13 – Phase 7 Punkt 1, offene Smooth-motion-Tests: (1) Netplay
   mit ungleicher Einstellung (Peer 0 PSX_RENDER_THREAD=1 PSX_FRAME_GEN=1,
   Peer 1 aus): Framework startet den Render-Thread im Netplay nie
