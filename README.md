@@ -17,7 +17,7 @@ multiplayer, built by static recompilation of your own disc.
 |---|---|
 | Game | Micro Maniacs, Codemasters, 2000 |
 | Disc | Europe (PAL), SLES-01921 |
-| Players | 1–5 (local multitap, online netplay) |
+| Players | 1–8 (two multitaps, online netplay) |
 | Release kits | Windows x64, Linux x64, macOS (Apple Silicon) |
 | macOS | release kit, or build from source ([notes](#macos)) |
 | Framework | [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) ([Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs), with this title's framework changes) and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) |
@@ -38,7 +38,7 @@ multiplayer, built by static recompilation of your own disc.
 ## Features
 
 - **Native recompilation**: the game runs as native code, not under an emulator.
-- **Online multiplayer** (netplay) and local play for up to 5 players with the multitap.
+- **Online multiplayer** (netplay) and local play for up to 8 players with two multitaps.
 - **Enhancements**, all optional and chosen per player unless noted:
   - internal resolution, texture filtering, FSR 1 upscaling;
   - dithering off, PGXP, CRT and post-processing effects;

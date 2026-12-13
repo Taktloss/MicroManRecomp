@@ -10,15 +10,15 @@
 | 4     | Netplay 2 Spieler           | in Arbeit    | 2026-11-06 |
 | 5     | Multitap / mehr Spieler     | in Arbeit    | 2026-11-06 |
 | 6     | Grafikverbesserungen        | in Arbeit    | 2026-11-06 |
-| 7     | Später / optional           | offen        |       |
+| 7     | Später / optional           | in Arbeit    | 2026-12-13 |
 
 Status-Werte: offen · in Arbeit · blockiert · erledigt
 
 ## Aktueller Stand
 <!-- 2–5 Sätze: Wo stehen wir gerade, was ist der nächste Schritt? -->
 Phase 4 lokal fertig (2 Spieler), offen: Lobby/echtes Online (Nutzer).
-Phase 5 lokal fertig: Netplay mit 3–5 Spielern ohne Desync, auf 5 Spieler
-begrenzt (zwei Multitaps → Intro-Hänger im Framework-CD-Datenpfad), Tap-Pads
+Phase 5 lokal fertig: Netplay mit 3–8 Spielern ohne Desync; seit 2026-12-13
+8 Spieler (zwei Multitaps) dank CD-Fix aus Fork-PR #2 (BenGlut), Tap-Pads
 digital. Phase 6 lokal fertig: Grafikoptionen über eingebaute Mods,
 Widescreen-Mod mmr.widescreen (Host-Wahl gilt im Netplay für alle).
 FSR 1 (Framework, Image Filtering → Upscaling) und Cull-Fix für die
@@ -363,6 +363,11 @@ committet. Wartet auf OK.
   Geprüft: Intro läuft mit 5 Spielern (451 Decodes, ReadS sofort), Rennen
   mit 5 Spielern ~5 min, desync 0, core_mismatch 0. CD-Datenpfad-Umbau
   bleibt offen (Framework).
+- Aufgehoben 2026-12-13: Fork-PR #2 (BenGlut, "cdrom: start a queued
+  command after the ack, not inside it") behebt die Ursache – ein während
+  eines unquittierten INT geschriebener Befehl startete synchron in der
+  Quittierung; jetzt 2000 Takte danach (wie Beetle CDCReadyReceiveCounter /
+  DuckStation UpdateCommandEvent). players = 8, MAX_PLAYERS 8.
 - multitap_analog-Ursache (2026-11-06): Mitschnitt mit DualShock an Tap:
   Spiel schickt direkt an Slot A 43 01, 45, 4C, 47 und nie 43 00; im
   Sammelmodus nur 42 pro Slot (kein versteckter Exit). An direkten Ports
@@ -509,7 +514,7 @@ committet. Wartet auf OK.
 | MANIACS/BIN/MEMOIRS.BIN (50456) | 0x80084B40 (Slot 0) | Memoirs | AOT |
 | MANIACS/BIN/PRERACE.BIN (29976) | 0x800C1B60 (Slot 1) | vor dem Rennen (mit GAME) | AOT + Komposition GAME+PRERACE |
 | MANIACS/BIN/RESULTS.BIN (14488) | 0x800C1B60 (Slot 1) | Ergebnis (mit GAME) | AOT + Komposition GAME+RESULTS |
-| MANIACS/BIN/DOB_BIN.MNG, SA_BIN.MNG | Heap, wechselnd (gesehen 0x801A6xxx–0x801ABxxx bzw. 0x801AA4xx) | Rennen | nein – "MUNG"-Container; im RAM nur Teile dateigleich (z. B. DOB_BIN.MNG +0x50BC → 0x801AB724), Rest abweichend; Ladeweg ungeklärt, interpretiert (~4k Befehle/s) |
+| MANIACS/BIN/DOB_BIN.MNG (32 Module), SA_BIN.MNG (12 Module) | Heap, wechselnd (z. B. SA 0x8019B21C…, DOB 0x801AB668) | Rennen | nein – MUNG-Container, je Eintrag ein Datenblock = Code-Modul; gelinkt für 0x800C9880, beim Laden nur J26 (j/jal ins Modul) relokiert; interpretiert (~4k Befehle/s) |
 
 Overlay-Belege (SLES_019.21): Tabelle 0x800689B8, 16-Byte-Records {slot, BIN*,
 MNG*, id}; Slot-Basistabelle 0x8006331C = [0x80084B40, 0x800C1B60]; Loader-Code
@@ -519,11 +524,10 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
-- DOB_BIN.MNG/SA_BIN.MNG ("MUNG"-Container): Wie lädt das Spiel den Code
-  daraus (Ladeadresse variiert, nur Teile dateigleich – entpackt oder
-  relokiert?) und wer ruft ihn (z. B. jalr bei 0x8002372C)? Erst dann ist
-  eine AOT-Methode möglich; das wäre eine neue generische Ladermethode im
-  Framework.
+- DOB_BIN.MNG/SA_BIN.MNG: Format geklärt (siehe Erkenntnisse 2026-12-13).
+  Offen: Wo sitzt die Relokationsroutine im Spielcode, und ist die
+  Heap-Platzierung je Strecke/Modus deterministisch (endliche Liste)? Erst
+  dann lohnt eine generische AOT-Methode (Linkbasis + J26) im Framework.
 - OpenBIOS-Kernelcode im RAM (0x281C, 0x357C, 0xDFAC–0xDFD4) läuft im
   Interpreter. Gibt es für OpenBIOS eine Resident-Recipe wie für SCPH-1001
   (tools/aot_overlay_spike/bios_resident_code.json)? Framework-Thema.
@@ -581,6 +585,34 @@ geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-13 – Fork-PR #2 (CD-Befehl nach Quittierung) gemergt, Spielerzahl
+  5 → 8 (game.toml players, CMakeLists MAX_PLAYERS, README). Geprüft: CD-
+  Unit-Tests (sector_fifo, irq_mask, getlocl, resident_sector, lid_state)
+  grün; offline 8er-Build mit multitap=true: Intro dekodiert durch (320/200
+  Makroblöcke, früher 319/320 + Hänger), Hauptmenü. Netplay lokal 8 Peers
+  (host_relay): Intro läuft, Sprache, Zweikampf, alle 8 beigetreten (1-A..
+  1-D, 2-A..2-D), Mice N Easy mit 8 Fahrern, ~2 min Vollgas; bis Tick 15292
+  desync 0, core_mismatch 0, stall ok auf allen Peers. Früherer Stillstand
+  bei Tick 877 nicht wieder aufgetreten. Hinweis: CDF5-Savestate-Erweiterung
+  des PR kollidiert mit upstream-Master (dort CDF5 = CD-Audio-Lautstärke);
+  beim Wechsel auf upstream den PR-Commit verwerfen, upstream bb487397 nehmen.
+  Alter Slot-9-Savestate lädt mit dem neuen Build nicht (LOAD FAILED, wie
+  schon nach früheren Code-Änderungen) → für Spieler: Savestates aus v0.1.1
+  sind nach dem Update ungültig; Memory-Card-Dateien liegen getrennt
+  (nicht eigens geprüft).
+- 2026-12-13 – Phase 7 Punkt 4, MNG-Code: Mit tools/mung.py (BenGlut)
+  DOB_BIN.MNG (32 Einträge) und SA_BIN.MNG (12) entpackt: nur Datenblöcke,
+  je ein Code-Modul. Aufbau: 0x14-Byte-Kopf {0, 1, Länge, Modul-ID (DOB
+  0x23…, SA 0x17…), 0}, dann MIPS-Code, Ende 0xFFFFFFFF. Im Rennen (Slot 9,
+  Mice N Easy) per read_ram 6 Module im Heap gefunden (SA 00/01/02/04/05,
+  DOB 06). Abgleich Wort für Wort: alle Abweichungen sind j/jal mit Ziel im
+  Modul, gelinkt für Basis 0x800C9880 und auf die Ladeadresse verschoben
+  (DOB 1, SA 59/39/29/52/11 Stellen, 0 Fehler); alle anderen Wörter
+  dateigleich, keine HI16/LO16-Relokation. Damit wäre eine AOT-Methode
+  möglich, aber nur für bekannte Heap-Platzierungen (wie
+  counted_relocated_members); neue Platzierungen blieben interpretiert.
+  Nutzen gering (~4k Befehle/s im Interpreter), Framework-Arbeit nötig →
+  nicht umgesetzt, Entscheidung beim Nutzer.
 - 2026-11-08 – Phase 7 Punkt 4 (Overlay-Abdeckung): (1) game.toml
   [game] text_size 0xBA000 → 0x60000: die EXE-Bytes enden bei 0x8006FF9C,
   darüber BSS, in das GAME.BIN/PRERACE geladen werden. Mit dem alten Wert

@@ -4,7 +4,7 @@
 [game]
 name = "Micro Maniacs"
 id = "SLES-01921"
-players = 5
+players = 8
 exe = "disc/SLES_019.21"
 disc = "disc/game.cue"  # placeholder; the setup wizard stores the player's own disc in user settings
 load_address = "0x80010000"
