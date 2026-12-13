@@ -1,14 +1,13 @@
 # Self-compile kits (setup host, no game code) for Linux, Windows and macOS.
 # The kit carries no disc-derived file: the player's first start generates
 # the game C from their own disc and builds it (docs: README "Release").
-# A pushed tag vX.Y.Z builds the kits and attaches them to that release
-# (created if missing). Manual runs attach to the given tag, or only keep the
-# zips as workflow artifacts.
+# Manual only (Actions quota): kits are normally built locally with
+# scripts/package_setup_kit.sh and uploaded. A manual run attaches the zips to
+# the given tag's release (created if missing), or only keeps them as
+# workflow artifacts.
 name: Setup kit
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -20,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
   linux:
@@ -264,7 +263,7 @@ jobs:
   release:
     name: Attach to release
     needs: [linux, windows, macos]
-    if: ${{ github.event_name == 'push' || inputs.tag != '' }}
+    if: ${{ inputs.tag != '' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download kits

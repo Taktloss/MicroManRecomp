@@ -196,10 +196,10 @@ On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel publ
 
 ### Self-compile kits
 
-Built by the *Setup kit* workflow (`.github/workflows/setup-kit.yml`): pushing a
-tag `vX.Y.Z` builds the Linux, Windows and macOS kits and attaches them to that
-release. Local packaging: `scripts/package_setup_kit.sh [linux-x64|windows-x64|macos-arm64]`
-(on macOS, run it with bash 4+).
+Built locally: `scripts/package_setup_kit.sh [linux-x64|windows-x64|macos-arm64]`
+(on macOS, run it with bash 4+), then uploaded to the release. The *Setup kit*
+workflow (`.github/workflows/setup-kit.yml`) runs only when started by hand; with
+a tag `vX.Y.Z` it builds all three kits and attaches them to that release.
 
 ### Prebuilt packages
 
