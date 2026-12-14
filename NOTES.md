@@ -568,6 +568,46 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   letzte Farbe nicht im Farbblock, sondern in einem Füllfeld der Ecken (mm_model.py).
   `gt.py` lässt Datensätze nicht mehr wachsen, sondern meldet einen Fehler.
 
+**Chunk 9 = KI-Ideallinie (belegt 2026-12-14):**
+- 20 Bytes je Knoten `{s16 x,y,z, u16 a, u16 next, s16 b, u32 distance, u16 w1, u16 w2}`,
+  in beiden MUNG-Einträgen aller 41 Strecken gleich.
+- `next` ist der Folgeknoten. Bei jeder Strecke bilden die Knoten einen Kreis.
+- `distance` ist die Strecke ab Start, Knoten 0 trägt die Rundenlänge. Bei RATMAZE1 ist
+  Knoten 1 bei 1378, das entspricht dem Abstand von Knoten 0 zu 1.
+- Änderungstest per RAM, Savestate im laufenden Rennen, Chunk 9 liegt bei `0x80190D1C`
+  und wird direkt benutzt. Fahrerpositionen: s16 x,y,z bei `0x801694FC + i*0xC38`
+  (nur in diesem Lauf, der Heap ändert sich mit den Gegnern).
+  - Knoten 6–8 (untere Gerade, y 6537) um +500 in y verschoben: KI-Fahrer dort im Mittel
+    bei y 6903 statt 6550, höchstens 7079.
+  - Gleiche Änderung an Chunk 11: keine Wirkung (6549 gegenüber 6550).
+- `a` (0/1) und `w2` auf den Knoten 5–8 geändert (a=0 bzw. w2=24576): keine messbare
+  Wirkung in 20 s (bei w2 streut die KI etwas enger, nicht eindeutig).
+  - `b`: fast immer -1, nur bei NURSERY Knoten 28 (→30) und RATMAZE2 Knoten 1 (→2) eine
+    Knotennummer. Vermutlich eine Abzweigung, nicht belegt.
+  - `w1` ist immer 4096.
+  - Die Felder bleiben unbenannt (`gt.RacingNode`).
+
+**Chunk 11 (nicht belegt):**
+- 20 Bytes je Eintrag `{s16 x,y,z, s16 dx,dy (Einheitsrichtung, 4096 = 1,0), s16 ?, u32 distance
+  (24 Bit genutzt), u16 768, u16 819/410/1229/41, s16 -12851}`.
+- Das Spiel registriert ihn bei `0x8002A474` (Zeiger `0x80065570`, Anzahl `0x80065574`).
+- `0x8002A4B0` sucht den Eintrag zu einer Streckendistanz, `0x8002A570` holt Eintrag i.
+- Steuert nicht die KI-Linie (Test oben).
+- Hypothese: Rücksetzpunkte nach Sturz. Knoten 0 (9293, 10240) liegt 230 neben der
+  Startposition des Spielers (9284, 10010).
+
+**Chunk 13:** Baustempel, z. B. `.\ratmaze1..wed v8937 22/02/00 14:32:59`. Die beiden
+MUNG-Einträge sind zwei Builds im Abstand von Sekunden. Bei BARBEQUE unterscheidet sich
+auch Chunk 0.
+
+**Startplätze (offen):**
+- Die Startposition des Spielers (9284, 10010, -4194) steht nicht wörtlich in `.GT`,
+  `.TT`, GAME.BIN, PRERACE.BIN oder der EXE (als s16, s32 oder 20.12).
+- Mod-Test mit Chunk-11-Knoten 0 um +1000 in x: die alte Startposition fehlt danach im
+  RAM. Wohin der Spieler stattdessen kommt, war nicht eindeutig zu finden.
+- Nächster Schritt: Fahrerstruktur stabil finden (Zeiger statt fester Adresse) und
+  Chunk 11 gegen Chunk 9 Knoten 0 einzeln testen.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->

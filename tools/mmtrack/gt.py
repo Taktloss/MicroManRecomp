@@ -180,6 +180,28 @@ class Geometry:
         return b"".join(s if isinstance(s, bytes) else s.encode() for s in self.segments)
 
 
+NODE = struct.Struct("<hhhHHhIHH")
+
+
+@dataclass
+class RacingNode:
+    """Chunk 9, 20 bytes per node. Evidence: NOTES.md, Strecken-Editor.
+    x, y, z: the line the computer drivers follow (moving nodes moves their path).
+    next: index of the following node (every circuit's nodes form one cycle).
+    distance: track distance from the start; node 0 holds the lap length.
+    a, b, w1, w2: not confirmed (a is 0/1; b is -1 or a second node index at forks;
+    w1 is always 4096, w2 nearly always). Kept as read."""
+    x: int
+    y: int
+    z: int
+    a: int
+    next: int
+    b: int
+    distance: int
+    w1: int
+    w2: int
+
+
 class Track:
     def __init__(self, container, entries, tails):
         self.container = container      # mung.parse() result (vram/sound blocks, tiles, slack)
@@ -197,6 +219,19 @@ class Track:
 
     def set_geometry(self, entry, geo):
         self.chunk(entry, 0).payload = geo.encode()
+
+    def racing_line(self, entry=0):
+        c = self.chunk(entry, 9)
+        if len(c.payload) != NODE.size * c.count:
+            raise FormatError("chunk 9: %d bytes for %d nodes" % (len(c.payload), c.count))
+        return [RacingNode(*NODE.unpack_from(c.payload, NODE.size * i)) for i in range(c.count)]
+
+    def set_racing_line(self, nodes):
+        """Writes the line into every entry (both MUNG entries carry the same chunk 9)."""
+        payload = b"".join(NODE.pack(n.x, n.y, n.z, n.a, n.next, n.b, n.distance, n.w1, n.w2) for n in nodes)
+        for e in range(len(self.entries)):
+            c = self.chunk(e, 9)
+            c.payload, c.count = payload, len(nodes)
 
 
 def read(data, name="circuit"):
