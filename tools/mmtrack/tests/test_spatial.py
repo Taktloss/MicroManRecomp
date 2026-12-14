@@ -59,6 +59,39 @@ class SpatialTest(unittest.TestCase):
         with self.assertRaises(gt.FormatError):
             gt.Geometry(bytes(p))
 
+    def _set_cell(self, p, ci, value):
+        p = bytearray(p)
+        struct.pack_into("<I", p, 0xCC + 4 * ci, value)
+        return bytes(p)
+
+    def test_misaligned_cell_raises(self):
+        p = self.payload()
+        cell2 = struct.unpack_from("<I", p, 0xCC + 8)[0]
+        with self.assertRaises(gt.FormatError) as cm:
+            gt.Geometry(self._set_cell(p, 2, cell2 + 2))
+        self.assertIn("0x", str(cm.exception))
+
+    def test_cell_into_other_list_raises(self):
+        p = self.payload()
+        cell0 = struct.unpack_from("<I", p, 0xCC)[0]
+        with self.assertRaises(gt.FormatError):
+            gt.Geometry(self._set_cell(p, 1, cell0 + 8))     # middle of list A
+
+    def test_list_without_end_mark_into_next_raises(self):
+        p = bytearray(self.payload())
+        a_end = 0xCC + struct.unpack_from("<I", p, 0xCC + 8)[0] - 4     # A's end mark
+        p[a_end:a_end + 4] = struct.pack("<HH", 8, 0)
+        with self.assertRaises(gt.FormatError):
+            gt.Geometry(bytes(p))
+
+    def test_adding_polygon_rejected_on_encode(self):
+        geo = gt.Geometry(self.payload())
+        kind, polys = geo.lists()[0].groups[0]
+        polys.append(polys[0])
+        with self.assertRaises(gt.FormatError) as cm:
+            geo.encode()
+        self.assertIn("not supported", str(cm.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

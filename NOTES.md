@@ -733,6 +733,8 @@ auch Chunk 0.
   - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
   - Sind die `.TT` Time-Trial-Geister?
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
+  - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße
+    auffüllt? Getestet wurde nur eine gleich große Datei.
   - Belege und Hypothesen: Abschnitt „Strecken-Editor – Belege“.
 - DOB_BIN.MNG/SA_BIN.MNG: Format geklärt (siehe Erkenntnisse 2026-12-13).
   Offen: Wo sitzt die Relokationsroutine im Spielcode, und ist die
