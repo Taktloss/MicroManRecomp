@@ -49,6 +49,26 @@ class GtTest(unittest.TestCase):
             t.set_geometry(0, g)
         self.assertIn("44", str(cm.exception))
 
+    def test_racing_line_read(self):
+        t = gt.read(synth.make_gt())
+        n = t.racing_line(0)
+        self.assertEqual(len(n), 1)
+        self.assertEqual((n[0].x, n[0].y, n[0].z, n[0].distance), (100, 200, 300, 5000))
+
+    def test_racing_line_roundtrip(self):
+        data = synth.make_gt()
+        t = gt.read(data)
+        t.set_racing_line(t.racing_line(0))
+        self.assertEqual(gt.write(t), data)
+
+    def test_racing_line_edit_all_entries(self):
+        t = gt.read(synth.make_gt())
+        nodes = t.racing_line(0)
+        nodes[0].y = -1234
+        t.set_racing_line(nodes)
+        for e in range(2):
+            self.assertEqual(struct.unpack_from("<h", t.chunk(e, 9).payload, 2)[0], -1234)
+
     def test_truncated_chunk_raises(self):
         data = bytearray(synth.make_gt())
         # first data block starts at 0x800: make chunk 0 claim more bytes than the block holds
