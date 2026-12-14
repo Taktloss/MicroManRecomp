@@ -96,7 +96,11 @@ class PolyList:
         out = []
         for kind, polys in self.groups:
             out.append(struct.pack("<HH", kind, len(polys)))
-            out += [bytes(p.raw) for p in polys]
+            for p in polys:
+                if len(p.raw) != p.size:
+                    raise FormatError("polygon record (kind %d) is %d bytes, must stay %d"
+                                      % (p.kind, len(p.raw), p.size))
+                out.append(bytes(p.raw))
         return b"".join(out) + END
 
 

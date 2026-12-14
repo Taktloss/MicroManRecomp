@@ -550,6 +550,24 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
 - Offen: ob die Ladegröße eine Heap-Grenze hat (Modus 3 = gestreamt über den
   Handler bei `0x8006512C`). Erst relevant, wenn Strecken größer werden sollen.
 
+**Mod-Weg im Spiel belegt (2026-12-14, `python3 -m tools.mmtrack pack`):**
+- Mice N Easy (erste Challenge-Strecke) = `RATMAZE1.GT`. Belegt über den RAM: Chunk 9
+  liegt im Rennen bei `0x80190BD4`, identisch in beiden MUNG-Einträgen. Chunk 0 und 13
+  fanden sich nicht wörtlich im RAM, sie werden beim Laden vermutlich umgebaut.
+- Test-Mod: alle Polygonfarben in Chunk 0 rot, als `disc_user`-Overlay (`offset = lba*2048`,
+  aufgefüllt auf die Originalgröße), Ordner nach `build-release/mods/installed/`, Feature
+  in `mods/state.toml` eingeschaltet. Im Rennen sind die Krümel-Decals und die Wandkanten rot,
+  ohne Mod braun bzw. grau. Boden und Wandflächen bleiben unverändert, kommen also aus
+  anderen Daten (Kandidat: Chunk 13, Plan Aufgabe 7). Der Mod-Weg funktioniert.
+- Netplay (LAN, Delay, `content_negotiation = true`):
+  - Beide Peers mit demselben Paket: Sitzung startet, beide zeigen die rote Strecke,
+    Rennen ~25 s mit Gas, Tick 5554, desync 0, core_desync 0.
+  - Gast ohne Mod: „LAN content differs between peers“, `stall=content_mismatch`, kein
+    Frame läuft. Der Mod wird also für alle erzwungen.
+- Hinweis zu Farben: Bei Polygonen mit einer Farbe pro Ecke (kind 16/20/24/28) liegt die
+  letzte Farbe nicht im Farbblock, sondern in einem Füllfeld der Ecken (mm_model.py).
+  `gt.py` lässt Datensätze nicht mehr wachsen, sondern meldet einen Fehler.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->

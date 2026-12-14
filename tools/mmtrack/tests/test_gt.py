@@ -40,6 +40,15 @@ class GtTest(unittest.TestCase):
         self.assertEqual(again.geometry(0).polys()[1].vertices[0], (-1, -2, -3))
         self.assertEqual(again.geometry(1).polys()[1].vertices[0], (9, 9, 9))   # entry 1 untouched
 
+    def test_record_size_is_fixed(self):
+        t = gt.read(synth.make_gt())
+        g = t.geometry(0)
+        p = g.polys()[0]
+        p.raw[44:47] = b"\x01\x02\x03"          # a write past the record end grows a bytearray
+        with self.assertRaises(gt.FormatError) as cm:
+            t.set_geometry(0, g)
+        self.assertIn("44", str(cm.exception))
+
     def test_truncated_chunk_raises(self):
         data = bytearray(synth.make_gt())
         # first data block starts at 0x800: make chunk 0 claim more bytes than the block holds
