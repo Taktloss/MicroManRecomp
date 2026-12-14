@@ -750,6 +750,21 @@ auch Chunk 0.
   - Distanzen werden nur bei geänderter Linie neu berechnet.
   - Linien mit Abzweigung werden abgelehnt.
 
+**Texturen der Strecken (2026-12-14, `tools/mmtrack/vram.py`):**
+- Beide MUNG-Einträge tragen dieselben VRAM-Tiles, bei allen 41 Strecken gleich verteilt.
+- Texturen nach (tpage, clut) über alle Strecken:
+  - 4688 Kombinationen: 4687 mit 4 Bit, 1 mit 8 Bit, keine mit 15 Bit.
+  - Lesen und unverändert Zurückschreiben aller Texturen ergibt ein bytegleiches VRAM (41/41).
+  - Eine Textur (FLYONBY, Seite y 0) liegt außerhalb der eigenen Tiles. Sie kommt aus
+    gemeinsamem VRAM und ist nicht bearbeitbar.
+- Schreibregel:
+  - Jede Farbe wird auf die nächste Farbe der vorhandenen Palette gesetzt; bei Gleichstand
+    zählt der kleinste Index.
+  - Alpha < 128 ergibt Farbe 0 (transparent).
+  - Unveränderte Texel behalten ihren Index.
+  - Mehrere Texturen können sich Texel teilen (gleiche Seite, andere CLUT). Übermalen wirkt
+    dann auf alle.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
