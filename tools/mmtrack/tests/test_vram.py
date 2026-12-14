@@ -124,6 +124,34 @@ class VramTest(unittest.TestCase):
         self.assertFalse(v.editable((TP4, CLUT), (0, 0, 4, 1)))      # page rows 0..: no tile
         self.assertTrue(v.editable((TP4, CLUT), (0, 129, 4, 1)))
 
+    def test_write_never_touches_a_palette(self):
+        """The CLUT row (512..527, 128) lies inside a 4-bit page area at v=128: painting there
+        must leave the palette alone."""
+        v = vram.Vram.from_container(container())
+        v.protect([(TP4, CLUT)])
+        clut_before = bytes(v.data[(128 * 1024 + 512) * 2:(128 * 1024 + 528) * 2])
+        v.write_texture((TP4, CLUT), (0, 128, 64, 2), [[(0, 0, 255, 255)] * 64] * 2)
+        self.assertEqual(bytes(v.data[(128 * 1024 + 512) * 2:(128 * 1024 + 528) * 2]), clut_before)
+        self.assertEqual(v.read_texture((TP4, CLUT), (0, 129, 4, 1)), [[(0, 0, 255, 255)] * 4])
+
+    def test_coverage_triangle(self):
+        cov = vram.coverage([[(0, 0), (3, 0), (0, 3)]])
+        self.assertIn((0, 0), cov)
+        self.assertIn((1, 1), cov)
+        self.assertNotIn((3, 3), cov)
+        self.assertNotIn((5, 0), cov)
+
+    def test_coverage_quad_uses_both_triangles(self):
+        cov = vram.coverage([[(0, 0), (4, 0), (0, 4), (4, 4)]])
+        self.assertIn((3, 3), cov)
+        self.assertIn((0, 3), cov)
+
+    def test_write_only_covered_texels(self):
+        v = vram.Vram.from_container(container())
+        v.write_texture((TP4, CLUT), (0, 129, 4, 1), [[(0, 0, 255, 255)] * 4], covered={(1, 129)})
+        self.assertEqual(v.read_texture((TP4, CLUT), (0, 129, 4, 1)),
+                         [[(0, 0, 0, 0), (0, 0, 255, 255), (0, 255, 0, 255), (0, 0, 255, 255)]])
+
     def test_rect_for_uvs(self):
         self.assertEqual(vram.rect_for([[(3, 7), (10, 2), (5, 5)], [(1, 1), (2, 2), (3, 3)]]), (1, 1, 10, 7))
 

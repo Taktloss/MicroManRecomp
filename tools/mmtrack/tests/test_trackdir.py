@@ -18,12 +18,16 @@ def tri(x, y, z=0):
                        uv=((0, 129), (3, 129), (0, 130)), clut=CLUT, tpage=TPAGE)
 
 
+def tri_clut(x, y, clut, uv):
+    return synth.poly8([(x, y, 0), (x + 10, y, 0), (x, y + 10, 0)], uv=uv, clut=clut, tpage=TPAGE)
+
+
 def original():
     tile = bytearray(2048)
     for i, c in enumerate((0, 0x001F, 0x03E0, 0x7C00)):       # transparent, red, green, blue
         struct.pack_into("<H", tile, 2 * i, c)
     struct.pack_into("<H", tile, 64 * 1, 0x3211)              # y 129: indices 1,1,2,3
-    struct.pack_into("<H", tile, 64 * 2, 0x0001)              # y 130: index 1
+    struct.pack_into("<H", tile, 64 * 2, 0x1001)              # y 130: indices 1,0,0,1
     geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
     nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
     return synth.make_gt(geo=geo, nodes=nodes, vram=bytes(tile), tiles=[0x410])
@@ -126,6 +130,49 @@ class TrackDirTest(unittest.TestCase):
         v = vram.Vram.from_track(t)
         self.assertEqual(v.read_texture((TPAGE, CLUT), tuple(tex["rect"]))[0][0], (0, 0, 255, 255))
         self.assertEqual(t.container["blocks"][0][0], t.container["blocks"][1][0])
+
+    def test_build_texture_overlapping_palette_keeps_palette(self):
+        def widen(j):
+            for lst in j["lists"]:
+                for p in lst["polys"]:
+                    p["uv"][0] = [0, 128]                    # UV box now covers the CLUT row
+        self.edit(widen)
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        folder = os.path.join(self.tmp.name, "t2")
+        trackdir.export(t, "RATMAZE1", SHA, folder)
+        tex = json.load(open(os.path.join(folder, "track.json")))["textures"]["0008_2020"]
+        self.assertEqual(tex["rect"], [0, 128, 4, 3])
+        path = os.path.join(folder, tex["file"])
+        png.write(path, 4, 3, [[(0, 0, 250, 255)] * 4] * 3)
+        t2 = gt.read(trackdir.build(trackdir_bytes := gt.write(t), folder))
+        clut = vram.Vram.from_track(t2).data[(128 * 1024 + 512) * 2:(128 * 1024 + 516) * 2]
+        self.assertEqual(struct.unpack("<4H", clut), (0, 0x001F, 0x03E0, 0x7C00))
+        self.assertTrue(trackdir_bytes)
+
+    def test_export_marks_uncovered_transparent(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        tex = j["textures"]["0008_2020"]
+        _, _, rows = png.read(os.path.join(self.dir, tex["file"]))
+        self.assertEqual(tex["rect"], [0, 129, 4, 2])
+        self.assertEqual(rows[1][3], (0, 0, 0, 0))                   # (3,130) outside the UV triangle
+
+    def test_texture_shared_texel_conflict(self):
+        clut2 = 32 | (131 << 6)
+        uv = ((0, 129), (3, 129), (0, 130))
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri_clut(4200, 100, clut2, uv)]})
+        o = bytearray(original())
+        old = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
+        o = bytes(o).replace(old, geo)
+        folder = os.path.join(self.tmp.name, "c")
+        trackdir.export(gt.read(o), "RATMAZE1", SHA, folder)
+        tex = json.load(open(os.path.join(folder, "track.json")))["textures"]["0008_2020"]
+        path = os.path.join(folder, tex["file"])
+        w, h, rows = png.read(path)
+        rows[0][0] = (0, 0, 250, 255)
+        png.write(path, w, h, rows)
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(o, folder)
+        self.assertIn("20e0", "\n".join(cm.exception.messages))
 
 
 if __name__ == "__main__":

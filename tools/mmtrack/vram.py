@@ -35,6 +35,30 @@ def rect_for(uv_sets):
     return min(us), min(vs), max(us) - min(us) + 1, max(vs) - min(vs) + 1
 
 
+def coverage(uv_sets):
+    """Texels (u, v) the UV triangles reach (quads: triangles 0-1-2 and 1-2-3, as the GPU
+    draws them). Conservative: a texel counts when its centre or a corner is inside."""
+    out = set()
+    for uvs in uv_sets:
+        tris = [uvs[:3]] + ([uvs[1:4]] if len(uvs) == 4 else [])
+        for a, b, c in tris:
+            out.update({tuple(a), tuple(b), tuple(c)})
+            area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if not area:
+                continue
+
+            def inside(px, py):
+                w0 = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])
+                w1 = (c[0] - b[0]) * (py - b[1]) - (c[1] - b[1]) * (px - b[0])
+                w2 = (a[0] - c[0]) * (py - c[1]) - (a[1] - c[1]) * (px - c[0])
+                return (w0 >= 0 and w1 >= 0 and w2 >= 0) or (w0 <= 0 and w1 <= 0 and w2 <= 0)
+            for v in range(min(a[1], b[1], c[1]), max(a[1], b[1], c[1]) + 1):
+                for u in range(min(a[0], b[0], c[0]), max(a[0], b[0], c[0]) + 1):
+                    if any(inside(u + dx, v + dy) for dx, dy in ((0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1))):
+                        out.add((u, v))
+    return out
+
+
 def _to_rgba(c):
     if c == 0:
         return (0, 0, 0, 0)
@@ -45,6 +69,14 @@ class Vram:
     def __init__(self, data, covered):
         self.data = bytearray(data)
         self.covered = covered            # tiles loaded from entry 0
+        self.protected = set()            # halfwords (x, y) that hold a palette: never painted
+
+    def protect(self, keys):
+        """Mark the CLUT rows of these textures as untouchable (a UV box may cover them)."""
+        for tp, clut in keys:
+            _, _, mode, cx, cy = self._page((tp, clut))
+            if mode in (0, 1):
+                self.protected.update((cx + i, cy) for i in range(16 if mode == 0 else 256))
 
     @classmethod
     def from_container(cls, c, entry=0):
@@ -123,7 +155,12 @@ class Vram:
         return (self._in_tiles(bx + u0 // per, by + v0, bx + (u0 + w - 1) // per + 1, by + v0 + h)
                 and (mode == 2 or self._in_tiles(cx, cy, cx + n, cy + 1)))
 
-    def write_texture(self, key, rect, rows):
+    def halfword_of(self, key, u, v):
+        bx, by, mode, _, _ = self._page(key)
+        per = 4 if mode == 0 else 2 if mode == 1 else 1
+        return ((bx + u // per) & 1023, (by + v) & 511)
+
+    def write_texture(self, key, rect, rows, covered=None):
         """Pixels -> nearest palette colour (ties: lowest index); alpha < 128 -> colour 0.
         Texels whose colour already matches keep their index (duplicate palette colours)."""
         u0, v0, w, h = rect
@@ -140,6 +177,8 @@ class Vram:
         for y, row in enumerate(rows):
             for x, px in enumerate(row):
                 u, v = u0 + x, v0 + y
+                if covered is not None and (u, v) not in covered:
+                    continue
                 want = (0, 0, 0, 0) if px[3] < 128 else tuple(px[:3]) + (255,)
                 if pal[self._index(key, u, v)] == want:
                     continue
@@ -155,5 +194,7 @@ class Vram:
                     hx, sh, mask = bx + u // 4, (u & 3) * 4, 15
                 else:
                     hx, sh, mask = bx + u // 2, (u & 1) * 8, 255
+                if (hx & 1023, (by + v) & 511) in self.protected:
+                    continue
                 old = self._hw(hx, by + v)
                 self._set_hw(hx, by + v, (old & ~(mask << sh) & 0xFFFF) | (idx << sh))

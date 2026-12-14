@@ -60,13 +60,14 @@ def _poly_json(p):
             "rgb": [list(c) for c in p.colors] or None}
 
 
-def _textures(t, polys):
+def _textures(polys):
+    """{key: (rect, covered texels)} for every texture the polygons use."""
     groups = {}
     for p in polys:
         k = vram.texture_key(p)
         if k:
             groups.setdefault(k, []).append(p.uv)
-    return {k: vram.rect_for(uvs) for k, uvs in sorted(groups.items())}
+    return {k: (vram.rect_for(uvs), vram.coverage(uvs)) for k, uvs in sorted(groups.items())}
 
 
 def export(track, name, disc_sha256, out_dir):
@@ -74,11 +75,14 @@ def export(track, name, disc_sha256, out_dir):
     v = vram.Vram.from_track(track)
     os.makedirs(os.path.join(out_dir, "textures"), exist_ok=True)
     textures = {}
-    for key, rect in _textures(track, geo.polys()).items():
+    for key, (rect, cov) in _textures(geo.polys()).items():
         if not v.editable(key, rect):
             continue
         f = "textures/%s.png" % _key_name(key)
-        png.write(os.path.join(out_dir, f), rect[2], rect[3], v.read_texture(key, rect))
+        rows = v.read_texture(key, rect)
+        rows = [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
+                for y, r in enumerate(rows)]
+        png.write(os.path.join(out_dir, f), rect[2], rect[3], rows)
         textures[_key_name(key)] = {"file": f, "rect": list(rect)}
     j = {"format": FORMAT, "track": name, "disc_sha256": disc_sha256,
          "lists": [{"start": pl.start, "polys": [_poly_json(p) for _, g in pl.groups for p in g]}
@@ -190,7 +194,16 @@ def _apply_racing_line(t, j, errors):
 
 
 def _apply_textures(t, j, track_dir, errors):
+    """Only texels the texture's polygons really cover are compared and written. A changed
+    texel that another texture (other palette) also shows is an error: painting it would
+    change that texture too."""
     v = vram.Vram.from_track(t)
+    used = _textures(t.geometry(0).polys())
+    v.protect(used)
+    owners = {}
+    for key, (_, cov) in used.items():
+        for u, w in cov:
+            owners.setdefault(v.halfword_of(key, u, w), set()).add(key)
     changed = False
     for name, tex in sorted(j.get("textures", {}).items()):
         try:
@@ -203,10 +216,27 @@ def _apply_textures(t, j, track_dir, errors):
         if (w, h) != rect[2:]:
             errors.append("Textur %s: Bild ist %dx%d, erwartet %dx%d" % (name, w, h, rect[2], rect[3]))
             continue
-        if rows == v.read_texture(key, rect):
+        cov = used.get(key, (None, set()))[1]
+        cur = v.read_texture(key, rect)
+        edits = set()
+        for y in range(h):
+            for x in range(w):
+                uvp = (rect[0] + x, rect[1] + y)
+                if uvp not in cov:
+                    continue
+                px = rows[y][x]
+                want = (0, 0, 0, 0) if px[3] < 128 else tuple(px[:3]) + (255,)
+                if want != cur[y][x]:
+                    edits.add(uvp)
+        if not edits:
+            continue
+        clash = sorted({o for uvp in edits for o in owners.get(v.halfword_of(key, *uvp), ()) if o != key})
+        if clash:
+            errors.append("Textur %s: geänderte Pixel werden auch von Textur %s (andere Palette) "
+                          "genutzt; dort würden sie sich mitändern." % (name, ", ".join(_key_name(c) for c in clash)))
             continue
         try:
-            v.write_texture(key, rect, rows)
+            v.write_texture(key, rect, rows, covered=edits)
             changed = True
         except ValueError as e:
             errors.append("Textur %s: %s" % (name, e))
