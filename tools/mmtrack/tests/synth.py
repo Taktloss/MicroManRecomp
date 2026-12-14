@@ -69,3 +69,33 @@ def make_disc(folder, files):
     with open(cue, "w") as fh:
         fh.write('FILE "t.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
     return cue
+
+
+def chunk(ctype, count, payload):
+    return struct.pack("<iII", ctype, count, 12 + len(payload)) + payload
+
+
+def poly8(verts, flags=0xC0C0, code=0x24):
+    """One kind-8 record (textured triangle, 44 bytes)."""
+    r = b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts)
+    r += struct.pack("<hhhH", 0, 0, 4096, flags)
+    r += bytes((10, 20, 30, code))
+    r += bytes((1, 2)) + struct.pack("<H", 0x7FC0) + bytes((3, 4)) + struct.pack("<H", 0x0015)
+    assert len(r) == 44
+    return r
+
+
+def geometry_payload(polys):
+    head = bytes(range(72))
+    index = bytes([0x11]) * 40
+    return head + index + struct.pack("<HH", 8, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
+
+
+def make_gt(extra_chunks=(), geo=None):
+    """A minimal two-entry MUNG circuit; returns the file bytes."""
+    import mung
+    if geo is None:
+        geo = geometry_payload([poly8([(1, 2, 3), (4, 5, 6), (7, 8, 9)]), poly8([(9, 9, 9), (8, 8, 8), (7, 7, 7)])])
+    node = struct.pack("<hhhHHhIHH", 100, 200, 300, 0, 0, 0, 5000, 0, 0)
+    data = chunk(0, 1, geo) + chunk(9, 1, node) + b"".join(extra_chunks) + struct.pack("<i", -1)
+    return mung.build([0, 4], [(b"", b"", data), (b"", b"", data)], [])

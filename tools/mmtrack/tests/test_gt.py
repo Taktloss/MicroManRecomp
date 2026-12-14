@@ -1,0 +1,62 @@
+import os
+import struct
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from mmtrack import gt  # noqa: E402
+import synth  # noqa: E402
+
+
+class GtTest(unittest.TestCase):
+    def test_roundtrip_synthetic(self):
+        data = synth.make_gt()
+        self.assertEqual(gt.write(gt.read(data)), data)
+
+    def test_unknown_chunk_kept(self):
+        data = synth.make_gt([synth.chunk(77, 3, bytes((i * 37) & 0xFF for i in range(30)))])
+        t = gt.read(data)
+        self.assertIn(77, [c.type for c in t.entries[0]])
+        self.assertEqual(gt.write(t), data)
+
+    def test_poly_fields(self):
+        t = gt.read(synth.make_gt())
+        polys = t.geometry(0).polys()
+        self.assertEqual(len(polys), 2)
+        p = polys[0]
+        self.assertEqual(p.kind, 8)
+        self.assertEqual(p.vertices, [(1, 2, 3), (4, 5, 6), (7, 8, 9)])
+        self.assertEqual(p.surface_flags, 0xC0C0)
+        before = bytes(p.raw)
+        p.surface_flags = 0x0040
+        self.assertEqual(sum(a != b for a, b in zip(before, p.raw)), 2)
+
+    def test_geometry_edit_written(self):
+        t = gt.read(synth.make_gt())
+        g = t.geometry(0)
+        g.polys()[1].vertices = [(-1, -2, -3), (4, 5, 6), (7, 8, 9)]
+        t.set_geometry(0, g)
+        again = gt.read(gt.write(t))
+        self.assertEqual(again.geometry(0).polys()[1].vertices[0], (-1, -2, -3))
+        self.assertEqual(again.geometry(1).polys()[1].vertices[0], (9, 9, 9))   # entry 1 untouched
+
+    def test_truncated_chunk_raises(self):
+        data = bytearray(synth.make_gt())
+        # first data block starts at 0x800: make chunk 0 claim more bytes than the block holds
+        struct.pack_into("<I", data, 0x800 + 8, 0x100000)
+        with self.assertRaises(gt.FormatError) as cm:
+            gt.read(bytes(data))
+        self.assertIn("0x", str(cm.exception))
+
+    def test_list_past_chunk_end_kept_raw(self):
+        """Until the spatial index is decoded (plan task 6), a chain that does not parse cleanly
+        cannot be told apart from index bytes: it stays raw and the file still round-trips."""
+        geo = synth.geometry_payload([synth.poly8([(1, 2, 3)] * 3)] * 2)
+        geo = geo.replace(struct.pack("<HH", 8, 2), struct.pack("<HH", 8, 3))[:-4]
+        data = synth.make_gt(geo=geo)
+        t = gt.read(data)
+        self.assertEqual(t.geometry(0).polys(), [])
+        self.assertEqual(gt.write(t), data)
+
+if __name__ == "__main__":
+    unittest.main()
