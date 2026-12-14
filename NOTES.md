@@ -678,9 +678,62 @@ auch Chunk 0.
 - Belegt durch Datenabgleich und den Handler `0x8002740C`, nicht durch einen Spieltest.
   Weil `build` bytegleich ist, braucht es keinen funktionalen Ersatznachweis.
 
+**Weitere Chunks und `.TT` (Bestandsaufnahme 2026-12-14):**
+- Chunks in Eintrag 0 aller 41 `.GT` (Typ: Datensatzgröße, Anzahl):
+
+  | Typ | Größe, Anzahl | Typ | Größe, Anzahl |
+  |---|---|---|---|
+  | -3 | 8 B, 7–98 | 12 | variabel, 34 Strecken |
+  | 1 | variabel, 1–167 | 13 | Baustempel |
+  | 2 | 24 B, 3–4; zweimal je Eintrag, unterscheidet sich zwischen den Einträgen | 14 | 16 B |
+  | 4 | 64 B | 15 | variabel, 37 Strecken |
+  | 5 | 8 B | 18 | 4 B, immer 44 |
+  | 6 | 16 B, 36 Strecken | 19 | variabel, 1–3 |
+  | 9 | Ideallinie | 20 | 64 B, 2–283 |
+  | 10 | variabel, 40 Strecken | 21 | 64 B |
+  | 11 | 20 B | 22 | 8 B, 1–3, ohne Handler in der Tabelle `0x800650AC` |
+
+- Bis auf 0, 2, 10 und 13 sind alle Chunks in beiden MUNG-Einträgen gleich.
+- Handler-Adressen: siehe Tabelle oben. Die Bedeutung ist nicht belegt.
+- `.TT`: 37 Dateien zu je 51 200 Bytes. Für BONUS1–4 gibt es keine `.TT`.
+  - Aufbau: MUNG, 2 Einträge mit je einem Chunk Typ 0 (Anzahl 1, 24 008 Bytes Nutzdaten).
+  - Kopf u16 `0, 342, 20000, 512`, dann etwa 1200 Datensätze zu 20 Bytes mit langsam
+    steigenden Werten.
+  - Die beiden Einträge unterscheiden sich.
+  - Geladen wird die Datei nur, wenn Bits 6–8 von `*(0x80065A10)` = 3 sind (Ziel
+    `0x800761A4`).
+  - Hypothese: Geist- oder Replay-Aufzeichnung für Time Trial. Nicht belegt.
+
+**Stand Strecken-Editor Teil 1 (2026-12-14):**
+- Fertig und belegt:
+  - Lesen und bytegleiches Schreiben aller 41 `.GT`.
+  - Packen als Disc-Overlay-Mod; das Spiel lädt ihn, auch im Netplay.
+  - Ideallinie (Chunk 9, KI folgt).
+  - Räumlicher Index: Zuordnung und Neubau bytegleich.
+- Offen: Startplätze, Oberflächen- und Materialdaten, Chunk 11 (Rücksetzpunkte?), kleinere
+  Chunks, `.TT`, Polygone hinzufügen (die Sektionsstruktur muss dann neu gelegt werden).
+- Vorschlag für Plan Teil 2 (Abwandeln + Blender):
+  1. Blender-Add-on: Import und Export einer Strecke über `mmtrack`. Ecken verschieben,
+     Texturen/UV/Farben ändern, Ideallinie als Kurve. Export ruft `spatial.build` und
+     `pack` auf.
+  2. Größenregel: Die Strecke darf nicht größer als das Original werden. Zuerst nur
+     Änderungen ohne neue Polygone.
+  3. Danach Polygone hinzufügen und entfernen. Dafür Sektionen neu aufbauen (Kopf-Offsets
+     `+0xAC/+0xB8`, Objekte) und Platz auf der Disc schaffen (Mod-Mechanismus für größere
+     Dateien klären).
+  4. Parallel: Startplätze und Material per Änderungstest belegen (Fahrerstruktur über
+     Zeiger finden).
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor:
+  - Wo stehen die Startplätze?
+  - Wo liegt das Material (Grip, Wand, Geräusch)?
+  - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
+  - Sind die `.TT` Time-Trial-Geister?
+  - Was bedeuten die Felder a, b, w2 der Ideallinie?
+  - Belege und Hypothesen: Abschnitt „Strecken-Editor – Belege“.
 - DOB_BIN.MNG/SA_BIN.MNG: Format geklärt (siehe Erkenntnisse 2026-12-13).
   Offen: Wo sitzt die Relokationsroutine im Spielcode, und ist die
   Heap-Platzierung je Strecke/Modus deterministisch (endliche Liste)? Erst

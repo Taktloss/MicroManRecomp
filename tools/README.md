@@ -8,6 +8,7 @@ None of them ship or embed game data: they read files from your own disc.
 | `sync_symbols.py` | `symbols.toml` → `psx_symbols.h` (see `psxrecomp/docs/SYMBOLS.md`) |
 | `mung.py` | List, unpack and repack the game's MUNG data containers |
 | `mm_model.py` | Export characters, animations and circuits to OBJ, PNG and JSON |
+| `mmtrack/` | Circuit library (read/write `.GT`, spatial index, racing line) and mod packing |
 
 ## `mung.py` — MUNG containers
 
@@ -53,7 +54,31 @@ python3 tools/mm_model.py track  bath/00_data.bin --out bath_obj/
   overhead previews.
 
 The record layouts are documented at the top of the script. Still open: the
-meaning of the surface flag bits, the circuits' spatial index, the smaller
-chunks and the `.TT` files. The joint rotation follows the game (about Y, then X, then Z).
+meaning of the surface flag bits, the smaller chunks and the `.TT` files (see
+`mmtrack` below for the spatial index). The joint rotation follows the game (about Y, then X, then Z).
+
+## `mmtrack/` — circuit library and mod packing
+
+Core library for the track editor (part 1). It reads every `.GT` circuit straight from the
+disc image and writes it back byte-identical; unknown bytes are carried along raw.
+
+```bash
+python3 -m tools.mmtrack check <cue>                         # all circuits: read + write + compare
+python3 -m tools.mmtrack pack  <cue> RATMAZE1 my.GT --out mods/ --id my.ratmaze --name "My Rat Maze"
+python3 -m unittest discover -s tools/mmtrack/tests           # synthetic tests, no game data
+```
+
+- `gt.read` / `gt.write`: MUNG entries, chunk chains, polygon lists (`Geometry`, `Poly`),
+  racing line (`racing_line` / `set_racing_line`, chunk 9).
+- `spatial`: the chunk-0 sections and their 2048-unit cell grids; `spatial.build` recomputes
+  the cell tables after vertices move (byte-identical on all 41 PAL circuits).
+- `pack` builds `<out>/<id>/<version>/` (`manifest.toml` + `assets/<TRACK>.GT`), a
+  file-backed disc overlay for the PAL disc (SLES-01921) only. A changed circuit may not be
+  larger than the original file. Copy the folder to `mods/installed/<id>/<version>/` next to
+  the game and enable it under `[[feature]]` in `mods/state.toml`.
+- For personal use. In netplay every player builds the same mod from the same source; the
+  build is deterministic, and peers with different content are refused.
+
+Field evidence and open questions: `NOTES.md`, section "Strecken-Editor – Belege".
 
 Keep unpacked and exported output outside the repository: it is game data.
