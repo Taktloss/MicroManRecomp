@@ -1,9 +1,15 @@
 """python3 -m tools.mmtrack <command> ...   (run from the repository root)
 
   check <cue>   read and rewrite every circuit of the disc; must come back byte-identical
-  pack <cue> <TRACK> <file.gt> --out DIR --id ID [--version V] [--name N]
-                a changed circuit as a mod package DIR/<id>/<version>/ (copy it to
-                <game>/mods/installed/ and enable it in the launcher's Mods page)
+  info <cue> <TRACK>
+                lists, polygons, textures and racing line of one circuit
+  export <cue> <TRACK> <DIR>
+                the circuit as an editable track folder (track.json + textures/*.png)
+  build <cue> <DIR> --out FILE.GT
+                apply a track folder to the original circuit (checks everything first)
+  pack <cue> <TRACK> <file.gt | DIR> --out DIR --id ID [--version V] [--name N]
+                a changed circuit (or track folder) as a mod package DIR/<id>/<version>/
+                (copy it to <game>/mods/installed/ and enable it in the launcher's Mods page)
 
 Exit codes: 0 ok, 1 mismatch, 2 bad input."""
 import argparse
@@ -11,7 +17,7 @@ import sys
 
 import os
 
-from . import disc, gt, pack
+from . import disc, gt, pack, trackdir, vram
 
 
 def cmd_check(a):
@@ -34,17 +40,80 @@ def cmd_check(a):
     return 1 if bad else 0
 
 
+def _track(cue, name):
+    return disc.find(cue, name if name.upper().endswith(".GT") else name + ".GT")
+
+
+def _bare(f):
+    return os.path.basename(f.name).split(";")[0].rsplit(".", 1)[0].upper()
+
+
+def cmd_info(a):
+    f = _track(a.cue, a.track)
+    t = gt.read(disc.read_file(a.cue, f), f.name)
+    geo = t.geometry(0)
+    keys = {vram.texture_key(p) for p in geo.polys()} - {None}
+    print("%s: %d Bytes, %d MUNG-Einträge" % (_bare(f), f.size, len(t.entries)))
+    print("  %d Polygonlisten, %d Polygone, %d Texturen" % (len(geo.lists()), len(geo.polys()), len(keys)))
+    print("  Ideallinie: %d Punkte, Rundenlänge %d" % (len(t.racing_line(0)), t.racing_line(0)[0].distance))
+    return 0
+
+
+def cmd_export(a):
+    if os.path.exists(os.path.join(a.dir, "track.json")):
+        raise disc.DiscError("%s already holds a track.json; choose an empty folder" % a.dir)
+    f = _track(a.cue, a.track)
+    trackdir.export(gt.read(disc.read_file(a.cue, f), f.name), _bare(f), disc.image_sha256(a.cue), a.dir)
+    print("%s -> %s" % (_bare(f), a.dir))
+    return 0
+
+
+def _build(cue, folder):
+    """(disc file, original bytes, new bytes) for a track folder; BuildError on any problem."""
+    j = trackdir.read_json(folder)
+    sha = disc.image_sha256(cue)
+    if j.get("disc_sha256") != sha:
+        raise trackdir.BuildError(["Der Ordner wurde von einer anderen Disc exportiert "
+                                   "(sha256 %s, diese Disc %s)." % (j.get("disc_sha256"), sha)])
+    f = _track(cue, str(j.get("track")))
+    orig = disc.read_file(cue, f)
+    return f, orig, trackdir.build(orig, folder)
+
+
+def cmd_build(a):
+    try:
+        _, _, new = _build(a.cue, a.dir)
+    except trackdir.BuildError as e:
+        for m in e.messages:
+            print("Fehler: %s" % m, file=sys.stderr)
+        return 2
+    with open(a.out, "wb") as fh:
+        fh.write(new)
+    print("%s -> %s" % (a.dir, a.out))
+    return 0
+
+
 def cmd_pack(a):
     sha = disc.image_sha256(a.cue)
     if sha != pack.PAL_DISC_SHA256:
         raise disc.DiscError("%s is not the supported disc (%s PAL); data track sha256 %s"
                              % (a.cue, pack.GAME_ID, sha))
-    f = disc.find(a.cue, a.track if a.track.upper().endswith(".GT") else a.track + ".GT")
-    try:
-        with open(a.file, "rb") as fh:
-            new = fh.read()
-    except OSError as e:
-        raise disc.DiscError(str(e))
+    f = _track(a.cue, a.track)
+    if os.path.isdir(a.file):
+        try:
+            built, _, new = _build(a.cue, a.file)
+        except trackdir.BuildError as e:
+            for m in e.messages:
+                print("Fehler: %s" % m, file=sys.stderr)
+            return 2
+        if built.lba != f.lba:
+            raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
+    else:
+        try:
+            with open(a.file, "rb") as fh:
+                new = fh.read()
+        except OSError as e:
+            raise disc.DiscError(str(e))
     try:
         folder = pack.pack(new, f, disc.read_file(a.cue, f), sha, a.out, a.id, a.version,
                            a.name or "Circuit %s" % os.path.basename(f.name))
@@ -62,6 +131,20 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("cue")
     c.set_defaults(fn=cmd_check)
+    i = sub.add_parser("info")
+    i.add_argument("cue")
+    i.add_argument("track")
+    i.set_defaults(fn=cmd_info)
+    e = sub.add_parser("export")
+    e.add_argument("cue")
+    e.add_argument("track")
+    e.add_argument("dir")
+    e.set_defaults(fn=cmd_export)
+    b = sub.add_parser("build")
+    b.add_argument("cue")
+    b.add_argument("dir")
+    b.add_argument("--out", required=True)
+    b.set_defaults(fn=cmd_build)
     p = sub.add_parser("pack")
     p.add_argument("cue")
     p.add_argument("track")

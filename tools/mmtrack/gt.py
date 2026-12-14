@@ -51,6 +51,28 @@ class Poly:
     def normal(self):
         return struct.unpack_from("<hhh", self.raw, 8 * self.nv)
 
+    @normal.setter
+    def normal(self, n):
+        struct.pack_into("<hhh", self.raw, 8 * self.nv, *n)
+
+    def _ncolors(self):
+        """Colours stored in the record (gouraud kinds 16/20 keep their last one elsewhere)."""
+        room = self.size - 8 * self.nv - 8 - (8 if self.textured else 0)
+        return max(0, min(self.nc, room // 4))
+
+    @property
+    def colors(self):
+        o = 8 * self.nv + 8
+        return [tuple(self.raw[o + 4 * i:o + 4 * i + 3]) for i in range(self._ncolors())]
+
+    @colors.setter
+    def colors(self, cols):
+        if len(cols) != self._ncolors():
+            raise ValueError("kind %d stores %d colours, got %d" % (self.kind, self._ncolors(), len(cols)))
+        o = 8 * self.nv + 8
+        for i, c in enumerate(cols):
+            self.raw[o + 4 * i:o + 4 * i + 3] = bytes(c)
+
     @property
     def surface_flags(self):
         return struct.unpack_from("<H", self.raw, 8 * self.nv + 6)[0]
@@ -99,6 +121,15 @@ class Poly:
         if self.nv == 4:
             out.append((r[14], r[15]))
         return out
+
+    @uv.setter
+    def uv(self, uvs):
+        o = self._tex()
+        if o is None or len(uvs) != self.nv:
+            raise ValueError("kind %d takes %d UVs" % (self.kind, self.nv if o is not None else 0))
+        places = [o, o + 4, 6, 14][:self.nv]
+        for q, (u, v) in zip(places, uvs):
+            self.raw[q], self.raw[q + 1] = u, v
 
 
 @dataclass

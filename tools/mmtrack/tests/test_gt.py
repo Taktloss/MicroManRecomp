@@ -49,6 +49,23 @@ class GtTest(unittest.TestCase):
             t.set_geometry(0, g)
         self.assertIn("44", str(cm.exception))
 
+    def test_colors_and_uv_set(self):
+        t = gt.read(synth.make_gt())
+        p = t.geometry(0).polys()[0]
+        self.assertEqual(p.colors, [(10, 20, 30)])
+        p.colors = [(1, 2, 3)]
+        self.assertEqual(p.raw[32:36], bytes((1, 2, 3, 0x24)))      # GPU code byte kept
+        p.uv = [(5, 6), (7, 8), (9, 10)]
+        self.assertEqual(p.uv, [(5, 6), (7, 8), (9, 10)])
+        p.normal = (1, -2, 4095)
+        self.assertEqual(p.normal, (1, -2, 4095))
+        with self.assertRaises(ValueError):
+            p.colors = [(1, 2, 3), (4, 5, 6)]
+
+    def test_gouraud_colors_only_inside_record(self):
+        p = gt.Poly(16, bytes(40))                  # 3 colours declared, record holds 2
+        self.assertEqual(len(p.colors), 2)
+
     def test_surface_group(self):
         t = gt.read(synth.make_gt())
         p = t.geometry(0).polys()[0]

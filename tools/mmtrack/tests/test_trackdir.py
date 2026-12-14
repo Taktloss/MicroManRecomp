@@ -1,0 +1,132 @@
+import json
+import os
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from mmtrack import gt, png, spatial, trackdir, vram  # noqa: E402
+import synth  # noqa: E402
+
+TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
+SHA = "ab" * 32
+
+
+def tri(x, y, z=0):
+    return synth.poly8([(x, y, z), (x + 10, y, z), (x, y + 10, z)],
+                       uv=((0, 129), (3, 129), (0, 130)), clut=CLUT, tpage=TPAGE)
+
+
+def original():
+    tile = bytearray(2048)
+    for i, c in enumerate((0, 0x001F, 0x03E0, 0x7C00)):       # transparent, red, green, blue
+        struct.pack_into("<H", tile, 2 * i, c)
+    struct.pack_into("<H", tile, 64 * 1, 0x3211)              # y 129: indices 1,1,2,3
+    struct.pack_into("<H", tile, 64 * 2, 0x0001)              # y 130: index 1
+    geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
+    nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
+    return synth.make_gt(geo=geo, nodes=nodes, vram=bytes(tile), tiles=[0x410])
+
+
+class TrackDirTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = original()
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def edit(self, fn):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        fn(j)
+        trackdir.write_json(p, j)
+
+    def test_export_writes_folder(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        self.assertEqual((j["format"], j["track"], j["disc_sha256"]), (1, "RATMAZE1", SHA))
+        self.assertEqual(len(j["lists"]), 2)
+        self.assertEqual(list(j["textures"]), ["0008_2020"])
+        self.assertTrue(os.path.exists(os.path.join(self.dir, j["textures"]["0008_2020"]["file"])))
+
+    def test_export_build_identity(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_deterministic(self):
+        self.edit(lambda j: j["lists"][0]["polys"][0]["v"][0].__setitem__(2, 77))
+        self.assertEqual(trackdir.build(self.orig, self.dir), trackdir.build(self.orig, self.dir))
+
+    def test_json_has_no_floats(self):
+        text = open(os.path.join(self.dir, "track.json")).read()
+        self.assertNotRegex(text, r"\d\.\d|e[+-]\d")
+
+    def test_build_moved_vertex(self):
+        def move(j):
+            p = j["lists"][0]["polys"][0]
+            p["v"] = [[x + 20, y, z] for x, y, z in p["v"]]          # moved only: normal kept
+            q = j["lists"][1]["polys"][0]
+            q["v"][2] = [4200, 100, 10]                              # turned: normal recomputed
+        self.edit(move)
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        for e in (0, 1):
+            a, b = t.geometry(e).polys()
+            self.assertEqual(a.vertices[0], (120, 100, 0))
+            self.assertEqual(a.normal, (0, 0, 4096))
+            self.assertEqual(b.vertices[2], (4200, 100, 10))
+            self.assertEqual(b.normal, (0, 4096, 0))
+        idx = spatial.decode(t.geometry(0))
+        self.assertEqual([c != 0 for c in idx.sections[0].cells], [True, False, True])
+
+    def test_build_s16_overflow(self):
+        self.edit(lambda j: j["lists"][1]["polys"][0]["v"][0].__setitem__(0, 40000))
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        msg = "\n".join(cm.exception.messages)
+        self.assertIn("40000", msg)
+        self.assertIn("Liste 2", msg)
+        self.assertIn("Polygon 1", msg)
+
+    def test_build_cell_collision_message(self):
+        def move(j):
+            p = j["lists"][1]["polys"][0]
+            p["v"] = [[x - 4100, y, z] for x, y, z in p["v"]]
+        self.edit(move)
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("Zelle", "\n".join(cm.exception.messages))
+
+    def test_build_poly_count_changed(self):
+        self.edit(lambda j: j["lists"][1]["polys"].append(j["lists"][1]["polys"][0]))
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("Polygone", "\n".join(cm.exception.messages))
+
+    def test_build_wrong_track(self):
+        self.edit(lambda j: j.__setitem__("format", 2))
+        with self.assertRaises(trackdir.BuildError):
+            trackdir.build(self.orig, self.dir)
+
+    def test_build_racing_line_moved(self):
+        self.edit(lambda j: j["racing_line"][1].__setitem__("x", 2000))
+        ns = gt.read(trackdir.build(self.orig, self.dir)).racing_line(1)
+        self.assertEqual(ns[1].x, 2000)
+        self.assertEqual([n.distance for n in ns], [5414, 2000, 3414, 4414])
+
+    def test_build_texture_edit(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        tex = j["textures"]["0008_2020"]
+        path = os.path.join(self.dir, tex["file"])
+        w, h, rows = png.read(path)
+        rows[0][0] = (0, 0, 250, 255)                                # red -> blue
+        png.write(path, w, h, rows)
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        v = vram.Vram.from_track(t)
+        self.assertEqual(v.read_texture((TPAGE, CLUT), tuple(tex["rect"]))[0][0], (0, 0, 255, 255))
+        self.assertEqual(t.container["blocks"][0][0], t.container["blocks"][1][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
