@@ -86,15 +86,21 @@ class GtTest(unittest.TestCase):
             gt.read(bytes(data))
         self.assertIn("0x", str(cm.exception))
 
-    def test_list_past_chunk_end_kept_raw(self):
-        """Until the spatial index is decoded (plan task 6), a chain that does not parse cleanly
-        cannot be told apart from index bytes: it stays raw and the file still round-trips."""
+    def test_indexed_list_past_chunk_end_raises(self):
+        """A list the spatial index points at must parse; running past the chunk is an error
+        with its offset, never silently kept raw."""
         geo = synth.geometry_payload([synth.poly8([(1, 2, 3)] * 3)] * 2)
         geo = geo.replace(struct.pack("<HH", 8, 2), struct.pack("<HH", 8, 3))[:-4]
-        data = synth.make_gt(geo=geo)
-        t = gt.read(data)
-        self.assertEqual(t.geometry(0).polys(), [])
-        self.assertEqual(gt.write(t), data)
+        with self.assertRaises(gt.FormatError) as cm:
+            gt.read(synth.make_gt(geo=geo))
+        self.assertIn("0x", str(cm.exception))
+
+    def test_indexed_list_beats_heuristic(self):
+        """A record the heuristic would reject (GPU code 0) is still a list when the index says so."""
+        geo = synth.geometry_payload([synth.poly8([(1, 2, 3)] * 3, code=0)])
+        t = gt.read(synth.make_gt(geo=geo))
+        self.assertEqual(len(t.geometry(0).polys()), 1)
+        self.assertEqual(gt.write(t), synth.make_gt(geo=geo))
 
 if __name__ == "__main__":
     unittest.main()

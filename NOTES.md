@@ -643,6 +643,41 @@ auch Chunk 0.
   - Das Spiel wandelt alle Offsets in Zeiger um. Darum steht Chunk 0 nicht wörtlich im RAM.
   - Danach folgt `0x80027FB4`. Grundlage für Plan-Aufgabe 6 (räumlicher Index).
 
+**Räumlicher Index in Chunk 0 (entschlüsselt 2026-12-14, `tools/mmtrack/spatial.py`):**
+- Chunk 0 ist eine Kette von Sektionen. Ihre Anzahl ist das Chunk-`count`; das gilt für alle
+  41 Strecken.
+- Sektionskopf, 0xCC Bytes:
+
+  | Offset | Inhalt |
+  |---|---|
+  | `+0x00` | u32 Sektionsgröße (die letzte Sektion darf 0 haben) |
+  | `+0x08` | u32 nx, ny, nz (Rastergröße) |
+  | `+0x14` | u32 nx·ny |
+  | `+0x18` | u32 Offset der Zelltabelle |
+  | `+0x1C` / `+0x30` | Matrix 9×s16 + Verschiebung 3×s32: lokal → Welt (vermutet, Gegenstück) |
+  | `+0x3C` / `+0x50` | Matrix 9×s16 + Verschiebung 3×s32: Welt → lokal (4096 = 1,0) |
+  | `+0x9E` / `+0xAC` | Objekte: Anzahl (u16) und Offsettabelle |
+  | `+0xB8` | weiterer Offset |
+
+- Zelltabelle: nx·ny·nz Einträge (u32) mit Index `ix + iy·nx + iz·nx·ny`. Jeder Eintrag ist
+  der Offset einer Polygonliste ab Tabellenanfang, 0 = leer. Keine Liste wird von zwei Zellen
+  geteilt.
+- Zuordnungsregel:
+  1. Mittel aller Ecken der Liste bilden.
+  2. Mit der Welt→lokal-Transformation umrechnen.
+  3. Durch 2048 teilen, abrunden, an das Raster klemmen.
+- Ergebnis: Alle 5784 Zellen aller Strecken werden exakt nachgebaut. `spatial.build` ergibt
+  für alle 82 MUNG-Einträge die Original-Bytes.
+- Folge für die Listensuche: Die Listenanfänge aus der Zelltabelle sind maßgeblich.
+  - Die bisherige Heuristik (wie `mm_model.py`) verlor bei STUDENT eine ganze Liste (0x1E200,
+    171 Polygone der Art 0, mit GPU-Code außerhalb 0x20–0x3F).
+  - Bei RESTAURA fand sie einen falschen Treffer 0x24 vor der echten Liste.
+  - Jetzt werden in Eintrag 0 aller Strecken 237 771 Polygone gefunden.
+- Sektionen ohne Raster (nx=0, bewegliche Teile?) haben ihre Polygone nur über die
+  Objekttabelle. Die wird noch heuristisch gelesen.
+- Belegt durch Datenabgleich und den Handler `0x8002740C`, nicht durch einen Spieltest.
+  Weil `build` bytegleich ist, braucht es keinen funktionalen Ersatznachweis.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
