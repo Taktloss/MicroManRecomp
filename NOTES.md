@@ -804,6 +804,21 @@ auch Chunk 0.
 - Chunk 15 im RAM auf Null gesetzt: keine sichtbare Wirkung (wegen des ersten Punkts nicht aussagekräftig).
 - Chunk 12 = 2 größenpräfixierte Blöcke. Der Handler `0x80023870` legt sie in ein Array bei `0x800702E4` (Schritt `0x268`); vermutlich Modelle. Nicht belegt.
 
+**Zweites Raster je Sektion (Code belegt 2026-12-14, Bedeutung teils offen):**
+- Funktion `0x800276ac(section, point, out)`:
+  - Rechnet den Punkt mit der Welt→lokal-Matrix (`+0x3C`, `+0x50`) in Sektionskoordinaten um und addiert den Versatz `+0xBC/+0xBE/+0xC0`.
+  - Teilt durch die Zellgröße `+0xB0/+0xB2`. Die Anzahl Zellen steht bei `+0xB4/+0xB6`.
+  - Gibt den Zeiger `+0xB8 + 8*(y*nx+x)` zurück. In `*out` schreibt sie die 8×8-Unterposition in der Zelle (Byte = sy*8+sx).
+- RATMAZE1, Sektion 1:
+  - 20×10 Zellen zu 525 Einheiten, Versatz (-101, -82, -754). Das deckt die Bodenfläche (10485 × 5242) ab.
+  - Tabelle bei Payload `0x22a98`, direkt hinter den 36 Quadern, bis zum Sektionsende.
+- Zelleintrag, 8 Bytes `00 10 NN KK 00 00 00|01 00|01`:
+  - NN (0–13) folgt dem Streckenverlauf. Vermutung: nächster Ideallinienknoten (14 Knoten), also Fortschritt bzw. Platzierung. Nicht belegt.
+  - KK hat die Werte 0, 1, 2, 3, 6, 8, 0x0b, 0x0c, 0x0d. Bedeutung offen.
+  - Die letzten beiden Bytes sind Flags. Bedeutung offen.
+- Die anderen Sektionen: Sektion 0 hat 10×9 Zellen zu 2098; die Randsektionen 2–5 haben 40×2 bzw. 20×2 Zellen zu 263.
+- Die Quader-Objekte erreicht zur Laufzeit niemand über den Sektionskopf (`+0x9E/+0xAC` werden nur im Lader `0x8002740C` gelesen). Kein Verweis auf Quader 4 außer in der Objekttabelle. Wie die Kollision die Quader findet, ist offen.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
