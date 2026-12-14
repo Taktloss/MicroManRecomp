@@ -782,6 +782,28 @@ auch Chunk 0.
   - Gegenprobe Disc: export+build für 41 von 41 Strecken bytegleich.
 - Fahrer-Array im Rennen: 5 Slots zu je `0xC38` Bytes. Die Basis wechselt je nach Gegnern (gesehen: `0x80169FC8`, `0x8016AD68`, `0x80169F4C`). Das s16-Tripel dort folgt der Ideallinie mit festem z; ob es die Körperposition ist, ist nicht belegt.
 
+**Forschung: Boden, Wände, Kollision in RATMAZE1 (2026-12-14, Mod-Tests im Fly-by und mit Gas):**
+- Live-Änderungen im RAM nach dem Laden wirken nicht (Boden, Quader). Das Spiel baut beim Laden eigene Daten auf. Gültige Tests gehen nur über eine geänderte `.GT` als Mod.
+- **Boden** = ein Ebenen-Objekt in Sektion 1 von Chunk 0 (Objekt 0, Typ `0x3483`, 52 Bytes):
+  - Aufbau: Ursprung (4719, 5767, -4194), Breite 10485, Tiefe 5242, Matrix, Verschiebung (-4719, -5767, 4194).
+  - Test: z und Verschiebung um 400 angehoben. Die Wände wirken niedriger, die Fahrer stehen auf z = -4594.
+  - Belegt: Die Ebene ist Bild und Bodenhöhe zugleich.
+  - Hinter der Kante (x > 15204) fällt man hinunter bis z = 0.
+- **Sichtbare Wände** = Polygone in Chunk 0:
+  - Test: alle Ecken auf z = -4948 um 300 angehoben. Die Wände werden höher.
+  - Wandstück 34 als Barriere quer über die Strecke gedreht: Die Barriere ist sichtbar, Spielfigur und KI fahren aber hindurch.
+  - Belegt: Chunk-0-Polygone sind keine Kollision.
+- **Wandkollision** hängt an den Quader-Objekten (Typ 1, 100 Bytes; Sektion 1 hat 36 davon):
+  - Mit Gas geradeaus stoppt die Spielfigur bei x ≈ 15095. Das ist vor Quader 4 (x 15122–15286).
+  - Quader 4 um 1000 nach innen verschoben: Die Figur fährt durch die neue und die alte Stelle und fällt bei 15204 von der Bodenkante.
+  - Belegt: Quader 4 ist die Endwand.
+  - Offen: An der neuen Stelle kollidiert er nicht. Um nur 100 verschoben, stoppt die Figur weiter bei etwa 15120, also an der alten Linie. Quader 34 quer über die Strecke hält ebenfalls nicht auf.
+  - Vermutung: Die Kollision kommt aus einer beim Laden gebauten Struktur, die nicht allein am Quader-Rechteck hängt. Möglich sind die Zellzugehörigkeit oder die Flächenliste hinter dem Zeiger `+0x40` (4 Einträge, z. B. `(0x2cd1, 0x48, 1, -1)`). Nicht belegt.
+- Die Randebenen in Sektion 2–5 (gedreht, Typ `0x3483`, z. B. x = 15204) sind nicht die Endwand: Um 1000 verschoben, ändert sich nichts.
+- Die KI-Fahrer prüfen keine Wände; sie fahren durch Quader und Barrieren.
+- Chunk 15 im RAM auf Null gesetzt: keine sichtbare Wirkung (wegen des ersten Punkts nicht aussagekräftig).
+- Chunk 12 = 2 größenpräfixierte Blöcke. Der Handler `0x80023870` legt sie in ein Array bei `0x800702E4` (Schritt `0x268`); vermutlich Modelle. Nicht belegt.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
