@@ -106,8 +106,14 @@ class PolyList:
     """A chain of {u16 kind, u16 count, records} groups ended by FFFF FFFF."""
     start: int
     groups: list = field(default_factory=list)      # [(kind, [Poly])]
+    size: int = None                                # encoded size as read; None for new lists
 
     def encode(self):
+        if self.size is not None:
+            counts = sum(4 + len(g) * TRACK_KINDS[k][0] for k, g in self.groups) + 4
+            if counts != self.size:
+                raise FormatError("polygon list at 0x%x: polygon or group count changed; adding or "
+                                  "removing polygons is not supported yet" % self.start)
         out = []
         for kind, polys in self.groups:
             out.append(struct.pack("<HH", kind, len(polys)))
@@ -147,6 +153,7 @@ def _chain(data, q, end, base):
     pl = PolyList(q - base)
     while q + 4 <= end:
         if data[q:q + 4] == END:
+            pl.size = q + 4 - pl.start - base
             return pl, q + 4
         g = _group_start(data, q, end)
         if not g:
@@ -166,13 +173,18 @@ def _chain(data, q, end, base):
     return None
 
 
-def _indexed_list(data, q, end):
-    """A list the spatial index points at: must parse up to its end mark, else FormatError."""
+def _indexed_list(data, q, end, known=()):
+    """A list the spatial index points at: must parse up to its end mark without running into
+    another indexed list, else FormatError."""
     pl, start = PolyList(q), q
     while True:
+        hit = next((k for k in known if start < k < q + 4), None)
+        if hit is not None:
+            raise FormatError("polygon list at 0x%x runs into the indexed list at 0x%x" % (start, hit))
         if q + 4 > end:
             raise FormatError("polygon list at 0x%x runs past the section end (0x%x)" % (start, end))
         if data[q:q + 4] == END:
+            pl.size = q + 4 - start
             return pl, q + 4
         kind, n = struct.unpack_from("<HH", data, q)
         if kind not in TRACK_KINDS:
@@ -184,6 +196,9 @@ def _indexed_list(data, q, end):
         pl.groups.append((kind, [Poly(kind, data[q + 4 + i * size:q + 4 + (i + 1) * size])
                                  for i in range(n)]))
         q += 4 + n * size
+        if next((k for k in known if start < k < q), None) is not None:
+            raise FormatError("polygon list at 0x%x: group ending at 0x%x covers another indexed list"
+                              % (start, q))
 
 
 class Geometry:
@@ -197,11 +212,14 @@ class Geometry:
             for q in sec.list_starts():
                 known[q] = sec.end
         starts = sorted(known)
+        for k in starts:
+            if k % 4:
+                raise FormatError("spatial index points at 0x%x, not 4-byte aligned" % k)
         self.segments = []
         raw_from, q, end = 0, 0, len(payload)
         while q < end - 4:
             if q in known:
-                c = _indexed_list(payload, q, known[q])
+                c = _indexed_list(payload, q, known[q], starts)
             else:
                 c = _chain(payload, q, end, 0)
                 nxt = next((k for k in starts if k > q), None)
@@ -216,6 +234,10 @@ class Geometry:
             q = raw_from = c[1]
         if raw_from < end:
             self.segments.append(bytes(payload[raw_from:]))
+        found = {pl.start for pl in self.lists()}
+        for k in starts:
+            if k not in found:
+                raise FormatError("spatial index points at 0x%x, no polygon list starts there" % k)
 
     def lists(self):
         return [s for s in self.segments if isinstance(s, PolyList)]

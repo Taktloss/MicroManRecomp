@@ -64,7 +64,7 @@ disc image and writes it back byte-identical; unknown bytes are carried along ra
 
 ```bash
 python3 -m tools.mmtrack check <cue>                         # all circuits: read + write + compare
-python3 -m tools.mmtrack pack  <cue> RATMAZE1 my.GT --out mods/ --id my.ratmaze --name "My Rat Maze"
+python3 -m tools.mmtrack pack  <cue> RATMAZE1 my.GT --out ~/mmtrack-out --id my.ratmaze --name "My Rat Maze"
 python3 -m unittest discover -s tools/mmtrack/tests           # synthetic tests, no game data
 ```
 
@@ -76,6 +76,7 @@ python3 -m unittest discover -s tools/mmtrack/tests           # synthetic tests,
   file-backed disc overlay for the PAL disc (SLES-01921) only. A changed circuit may not be
   larger than the original file. Copy the folder to `mods/installed/<id>/<version>/` next to
   the game and enable it under `[[feature]]` in `mods/state.toml`.
+- The package contains the whole circuit (game data): keep `--out` outside the repository.
 - For personal use. In netplay every player builds the same mod from the same source; the
   build is deterministic, and peers with different content are refused.
 
