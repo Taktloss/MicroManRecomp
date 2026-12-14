@@ -141,8 +141,7 @@ def _group_start(data, q, end):
 
 def _chain(data, q, end, base):
     """Parse a polygon chain at q: (PolyList, end) or None when q does not start a clean chain.
-    Lists are found by walking the chunk (as tools/mm_model.py does); the spatial index that
-    points at them is not decoded yet, so anything that does not parse cleanly stays raw."""
+    Used for lists the spatial index does not point at (heuristic, as tools/mm_model.py)."""
     if not _group_start(data, q, end):
         return None
     pl = PolyList(q - base)
@@ -167,14 +166,47 @@ def _chain(data, q, end, base):
     return None
 
 
+def _indexed_list(data, q, end):
+    """A list the spatial index points at: must parse up to its end mark, else FormatError."""
+    pl, start = PolyList(q), q
+    while True:
+        if q + 4 > end:
+            raise FormatError("polygon list at 0x%x runs past the section end (0x%x)" % (start, end))
+        if data[q:q + 4] == END:
+            return pl, q + 4
+        kind, n = struct.unpack_from("<HH", data, q)
+        if kind not in TRACK_KINDS:
+            raise FormatError("polygon list at 0x%x: unknown kind %d at 0x%x" % (start, kind, q))
+        size = TRACK_KINDS[kind][0]
+        if q + 4 + n * size > end:
+            raise FormatError("polygon list at 0x%x: group at 0x%x (%d x kind %d) runs past 0x%x"
+                              % (start, q, n, kind, end))
+        pl.groups.append((kind, [Poly(kind, data[q + 4 + i * size:q + 4 + (i + 1) * size])
+                                 for i in range(n)]))
+        q += 4 + n * size
+
+
 class Geometry:
-    """Chunk 0 payload: [bytes | PolyList] in file order."""
+    """Chunk 0 payload: [bytes | PolyList] in file order. Lists the spatial index points at
+    (spatial.py) are authoritative; elsewhere lists are found heuristically."""
 
     def __init__(self, payload):
+        from . import spatial
+        known = {}
+        for sec in spatial.sections(payload):
+            for q in sec.list_starts():
+                known[q] = sec.end
+        starts = sorted(known)
         self.segments = []
         raw_from, q, end = 0, 0, len(payload)
         while q < end - 4:
-            c = _chain(payload, q, end, 0)
+            if q in known:
+                c = _indexed_list(payload, q, known[q])
+            else:
+                c = _chain(payload, q, end, 0)
+                nxt = next((k for k in starts if k > q), None)
+                if c and nxt is not None and c[1] > nxt:
+                    c = None                    # would swallow a list the index points at
             if not c:
                 q += 4
                 continue
@@ -265,6 +297,12 @@ def read(data, name="circuit"):
                                   % (name, i, t, o, ln, len(d)))
             chunks.append(Chunk(t, cnt, bytes(d[o + 12:o + ln])))
             off = o + ln
+        for ch in chunks:
+            if ch.type == 0:
+                try:
+                    Geometry(ch.payload)
+                except FormatError as e:
+                    raise FormatError("%s entry %d chunk 0: %s" % (name, i, e))
         entries.append(chunks)
         tails.append(bytes(d[off:]))
     return Track(c, entries, tails)

@@ -85,10 +85,32 @@ def poly8(verts, flags=0xC0C0, code=0x24):
     return r
 
 
+def section(dims, cells, translation=(0, 0, 0), size_field=None):
+    """One chunk-0 section as the game lays it out (NOTES.md, chunk handler 0x8002740C):
+    u32 size at +0x00, u32 nx,ny,nz at +0x08, u32 nx*ny at +0x14, u32 cell-table offset at +0x18,
+    world->local rotation (9 x s16, 4096 = 1.0) at +0x3C and translation (3 x s32) at +0x50,
+    header 0xCC bytes, then the cell table (u32 offset from the table, 0 = empty), then lists.
+    cells: {cell index: [poly records]} -> one kind-8 list per cell."""
+    nx, ny, nz = dims
+    head = bytearray(0xCC)
+    struct.pack_into("<III", head, 8, nx, ny, nz)
+    struct.pack_into("<II", head, 0x14, nx * ny, 0xCC)
+    struct.pack_into("<9h", head, 0x3C, 4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+    struct.pack_into("<3i", head, 0x50, *translation)
+    table = [0] * (nx * ny * nz)
+    body = b""
+    tsize = 4 * len(table)
+    for ci in sorted(cells):
+        table[ci] = tsize + len(body)
+        polys = cells[ci]
+        body += struct.pack("<HH", 8, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
+    out = head + struct.pack("<%dI" % len(table), *table) + body
+    struct.pack_into("<I", out, 0, len(out) if size_field is None else size_field)
+    return bytes(out)
+
+
 def geometry_payload(polys):
-    head = bytes(range(72))
-    index = bytes([0x11]) * 40
-    return head + index + struct.pack("<HH", 8, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
+    return section((1, 1, 1), {0: polys})
 
 
 def make_gt(extra_chunks=(), geo=None):
