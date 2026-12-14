@@ -49,6 +49,15 @@ class GtTest(unittest.TestCase):
             t.set_geometry(0, g)
         self.assertIn("44", str(cm.exception))
 
+    def test_surface_group(self):
+        t = gt.read(synth.make_gt())
+        p = t.geometry(0).polys()[0]
+        p.surface_flags = 0xC000 | (5 << 6) | 0x3
+        self.assertEqual(p.surface_group, 3 * 64 + 5)
+        before = p.surface_flags
+        p.surface_group = 2
+        self.assertEqual(p.surface_flags, (before & ~0xCFC0) | (2 << 6))
+
     def test_racing_line_read(self):
         t = gt.read(synth.make_gt())
         n = t.racing_line(0)

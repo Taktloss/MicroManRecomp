@@ -59,6 +59,21 @@ class Poly:
     def surface_flags(self, v):
         struct.pack_into("<H", self.raw, 8 * self.nv + 6, v)
 
+    @property
+    def surface_group(self):
+        """bits 14-15 * 64 + bits 6-11 of surface_flags, as tools/mm_model.py groups them.
+        Meaning not confirmed (NOTES.md): quads always hold 0, triangles 0xC000 plus,
+        on some, bits 6-11 and 0-5."""
+        f = self.surface_flags
+        return (f >> 14) * 64 + ((f >> 6) & 63)
+
+    @surface_group.setter
+    def surface_group(self, g):
+        if not 0 <= g < 256:
+            raise ValueError("surface group must be 0..255")
+        f = self.surface_flags & ~0xCFC0
+        self.surface_flags = f | ((g >> 6) << 14) | ((g & 63) << 6)
+
     def _tex(self):
         if not self.textured:
             return None

@@ -608,6 +608,41 @@ auch Chunk 0.
 - Nächster Schritt: Fahrerstruktur stabil finden (Zeiger statt fester Adresse) und
   Chunk 11 gegen Chunk 9 Knoten 0 einzeln testen.
 
+**„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
+- Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
+  Strecken 0.
+- Bei allen Dreiecken (Arten 0/8/16/24) ist es `0xC000`, bei einem Teil zusätzlich mit
+  Bits 6–11 und 0–5.
+- Die Gruppen in `mm_model.py track` unterscheiden also vor allem Dreiecke von Vierecken.
+  Material (Grip, Wand, Geräusch) liegt vermutlich nicht oder nicht nur hier.
+- Kandidaten für die Lesestelle: 2 Zugriffe `lh/lhu 0x1E(...)` in der EXE, 26 in
+  GAME.BIN (0x1E/0x26). Nicht ausgewertet.
+- Kandidaten für Materialdaten: Chunk 10, 12 und 15.
+- `gt.Poly.surface_group` bildet die Gruppe wie mm_model, ohne Bedeutung.
+
+**Chunk-Handler (belegt im Code, 2026-12-14):**
+- Tabelle `0x800650AC`, 23 Einträge (`0x80065108`), Index = Chunk-Typ:
+
+  | Typ | Handler | Typ | Handler | Typ | Handler |
+  |---|---|---|---|---|---|
+  | 0 | `0x8002740C` | 9 | `0x80029474` | 15 | `0x800282C0` |
+  | 1 | `0x80023FA0` | 10 | `0x800245F4` | 18 | `0x80029910` |
+  | 2 | `0x80029700` | 11 | `0x8002A474` | 19 | `0x80028320` |
+  | 4 | `0x80029224` | 12 | `0x80023870` | 20 | `0x80029300` |
+  | 5 | `0x800293F8` | 13 | `0x80029130` | 21 | `0x8002937C` |
+  | 6 | `0x8002A050` | 14 | `0x8002A648` | | |
+
+  Typ 3, 7, 8, 16, 17 und 22 haben keinen Handler.
+- **Chunk 0** (`0x8002740C`): Liste von Sektionen, Anzahl = Chunk-`count`, verkettet über
+  `+0x00` (Offset zur nächsten Sektion). Je Sektion:
+  - Rastermaße bei `+0x08/+0x0C/+0x10/+0x14`,
+  - Zelltabelle über Offset `+0x18` (`+0x14*+0x10` Einträge, Einträge ≠ 0 werden zu Zeigern),
+  - Offset `+0xB8`,
+  - Objekte: Anzahl `+0x9E` (u16), Offsettabelle `+0xAC`. Je Objekt Typbyte `+6`; bei Typ 1
+    oder 6–7 werden die Offsets `+0x3C/+0x40` umgerechnet.
+  - Das Spiel wandelt alle Offsets in Zeiger um. Darum steht Chunk 0 nicht wörtlich im RAM.
+  - Danach folgt `0x80027FB4`. Grundlage für Plan-Aufgabe 6 (räumlicher Index).
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
