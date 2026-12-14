@@ -524,6 +524,32 @@ MNG*, id}; Slot-Basistabelle 0x8006331C = [0x80084B40, 0x800C1B60]; Loader-Code
 0x80047444..0x80047A68. Dateien werden komplett inkl. 8-Byte-Header (u32 id, 0)
 geladen. Daten-Track-SHA256 ddfdbf86…a62166.
 
+### Strecken-Editor – Belege (ab 2026-12-14, Branch strecken-editor-teil1)
+
+Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-editor-teil1.md`).
+
+**Disc-Inventar (PAL SLES-01921):**
+- `MANIACS/TRACK/` enthält 41 `.GT` (Strecken, 370–1894 KB, Größen sind Vielfache von 2048)
+  und 37 `.TT` (je 51200 Bytes), alle lückenlos hintereinander (LBA 190167–217778).
+- Nach keiner Datei ist freier Platz. Eine geänderte Strecke kann per Disc-Overlay also
+  höchstens so groß werden wie das Original (Rest wird aufgefüllt).
+- `disc_sha256` für Mod-Ziele = SHA-256 der Daten-Track-Datei
+  (psxrecomp `runtime/include/disc_content_hash.h`). Wert dieser Disc: `ddfdbf86…a0d62166`.
+
+**Lade-Weg (statisch gelesen im EXE, belegt am Code, noch nicht am laufenden Spiel):**
+- `0x80028D90` lädt die Strecke:
+  - Name über `0x8002FDD0(track & 0x3F, …)`, dann `sprintf` mit `"\MANIACS\TRACK\%s.GT;1"`
+    (String `0x800634C0`),
+  - danach Laden über `0x8002BF70(pfad, 0, 0x8006512C, modus)`.
+- Die `.TT` wird dort ebenfalls geladen (`0x800634F4`), aber nur wenn Bits 6–8 von
+  `*(0x80065A10)` == 3 sind. Ziel ist `0x800761A4`.
+- `0x8002BF70` sucht die Datei mit `0x80046DCC(&CdlFILE, pfad)`. Signatur und Nutzung
+  ({pos, size} auf dem Stack, Größe auf Sektoren gerundet) entsprechen Psy-Q `CdSearchFile`.
+  Das Spiel nimmt **Ort und Größe aus dem ISO-Verzeichnis**, keine eigene Tabelle.
+  Ein Overlay mit Originalgröße passt dazu.
+- Offen: ob die Ladegröße eine Heap-Grenze hat (Modus 3 = gestreamt über den
+  Handler bei `0x8006512C`). Erst relevant, wenn Strecken größer werden sollen.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
