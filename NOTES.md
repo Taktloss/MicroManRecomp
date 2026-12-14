@@ -765,6 +765,23 @@ auch Chunk 0.
   - Mehrere Texturen können sich Texel teilen (gleiche Seite, andere CLUT). Übermalen wirkt
     dann auf alle.
 
+**Spieltest Teil 2, Aufgabe 4 (2026-12-14, unvollständig):**
+- Der Mod wird geladen; das ist belegt:
+  - Die geänderten Polygonsätze aus Chunk 0 liegen im Spiel-RAM (20 von 20 Stichproben gefunden, Original 0).
+  - Das GPU-VRAM im Texturbereich (x 512–575, y 128–255) gleicht dem gebauten Mod in 8192 von 8192 Halbwörtern.
+- Chunk 0 ist **nicht** die befahrene Strecke:
+  - Test: Boden am Start (x 8500–10500, y 9600–10900, 78 Ecken) um 400 angehoben, also gut die halbe Wandhöhe. Im Fly-by und im Rennen bleiben Boden und Wände unverändert.
+  - Die Fahrer fahren durch diesen Bereich mit unverändertem z = -4194.
+  - Die angehobenen Polygone (kind 12, Textur `0008_2160`) sind die Krümel-Decals. Dazu passt der Befund aus Teil 1: Rot färben in Chunk 0 färbt nur Krümel und Wandkanten.
+  - Folge: Boden, Wände und Kollision liegen in anderen Daten. Kandidaten nach Größe: Chunk 12 (24 904 B), 10 (9 336 B), 15 (2 708 B). Nicht belegt.
+- Texturen:
+  - Bounding-Box-Rechtecke überlappen über Texturgrenzen. `0008_21a0` (5 Polygone) hat das Rechteck (0,128,128,128) und deckt dabei Texel von `0008_2160` ab.
+  - Gelöst: Nur Texel, die die UV-Dreiecke wirklich abdecken, werden exportiert und geschrieben (`vram.coverage`).
+  - Ein geändertes Texel, das eine andere Textur mit anderer Palette ebenfalls nutzt, ist ein Fehler beim Bauen.
+  - Paletten werden nie überschrieben (`Vram.protect`).
+  - Gegenprobe Disc: export+build für 41 von 41 Strecken bytegleich.
+- Fahrer-Array im Rennen: 5 Slots zu je `0xC38` Bytes. Die Basis wechselt je nach Gegnern (gesehen: `0x80169FC8`, `0x8016AD68`, `0x80169F4C`). Das s16-Tripel dort folgt der Ideallinie mit festem z; ob es die Körperposition ist, ist nicht belegt.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
