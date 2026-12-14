@@ -724,6 +724,32 @@ auch Chunk 0.
   4. Parallel: Startplätze und Material per Änderungstest belegen (Fahrerstruktur über
      Zeiger finden).
 
+**Abgeleitete Werte (Strecken-Editor Teil 2, 2026-12-14, `tools/mmtrack/derive.py`):**
+- **Polygon-Normale:**
+  - Vermutlich −(v1−v0)×(v2−v0), auf 4096 normiert (auch bei Vierecken die ersten drei Ecken).
+  - Genau trifft die Regel nur bei 29 % der Dreiecke (Runden) und 78 % der Vierecke.
+  - Winkel zur gespeicherten Normale über alle 41 Strecken (rund 237 700 Polygone):
+    - 111 381 unter 0,05°,
+    - 89 338 unter 0,5°,
+    - 30 489 unter 2°,
+    - 4265 unter 10°,
+    - 2227 darüber,
+    - 3 umgedreht.
+  - 64 Polygone sind entartet.
+  - Die Normalen wurden also vor der Quantisierung der Ecken berechnet. Einzelne weichen
+    stärker ab, vielleicht absichtlich.
+  - 4143 gespeicherte Normalen haben die Länge 4088 statt 4096.
+- **Distanz der Ideallinie:**
+  - 3D-Summe entlang `next`, Knoten 0 = Rundenlänge.
+  - Nachgerechnet mit Abrundung auf höchstens 4 Einheiten genau (0,9 %), aber nicht bytegleich.
+  - NURSERY (Abzweigung bei Knoten 28) weicht bis 668 ab. Die Regel für Abzweigungen ist offen.
+- **Folge für den Bau:**
+  - Gespeicherte Werte bleiben, solange sich nichts ändert.
+  - Wird ein Polygon nur verschoben (gleiche Ausrichtung ±0,05°), bleibt seine Normale.
+  - Sonst wird sie neu berechnet.
+  - Distanzen werden nur bei geänderter Linie neu berechnet.
+  - Linien mit Abzweigung werden abgelehnt.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
