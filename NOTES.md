@@ -873,6 +873,26 @@ auch Chunk 0.
 - Folge für Teil 2: Vorlagen-Wände lassen sich frei umformen, wenn sie konvex und gleich gedreht bleiben. Polygone großer Bäume nur gemeinsam verschieben. BSP-Bäume neu erzeugen gehört zu Teil 3.
 - Boden: `floors` in `track.json` (alle Typ-3-Ebenen); z und Verschiebung ändern sich um denselben Betrag.
 
+**Spieltest abgewandelte Strecke (Teil 2, Aufgabe 5, 2026-12-15):**
+- RATMAZE1 nur über den Streckenordner abgewandelt (`export`, Skript ändert `track.json` und eine PNG, `build`/`pack`):
+  - Boden Sektion 1: z -4194 → -4394 (200 höher);
+  - Endwand: Grundriss Quader 4 und alle 71 Polygone in seinem Rechteck um 350 nach innen (-x);
+  - Textur `0008_21a0`: Schachbrett (1076 Texel) in der hellsten vorhandenen Palettenfarbe;
+  - Ideallinie Knoten 6–8 (untere Gerade): y 6537 → 7037.
+- Endwand um 500 (wie im Plan) lehnt der Build ab: Liste 41 (Mittelpunkt wandert) landet in derselben Rasterzelle wie eine andere Liste. 450 und 400: dieselbe Meldung für eine andere Liste. 350 baut sauber. Grenze von Teil 2 (keine neuen Rasterzellen), die Meldung ist verständlich.
+- Zwei Builds und zwei Pakete aus demselben Ordner: bytegleich (`.GT` sha256 `ae72f6cb…`).
+- Einzelrennen (Mice N Easy):
+  - Die Spielfigur steht auf z = -4394 (vorher -4194). Der Boden folgt.
+  - Mit Gas geradeaus stoppt sie bei x ≈ 14765 (vorher ≈ 15095, Wand 350 weiter innen). Im Bild steht die Wand sichtbar weiter innen.
+  - GPU-VRAM (x 512–575, y 128–255) gleicht dem Mod in 8192 von 8192 Halbwörtern; 439 geänderte Halbwörter, alle wie im Mod.
+  - KI auf der unteren Geraden (x 9000–11500, 40 s, 4 KI-Slots): mit Mod Mittel y 7022 (6961–7129), ohne Mod 6537 (6507–6597). Die KI folgt der neuen Linie.
+- Netplay (LAN, 2 Peers, Delay): Peer B lief aus einer zweiten Programmkopie (Symlinks, eigenes `mods/`), mit getrennt gebautem Paket (bytegleich zu A).
+  - Zweikampf mit 2 Spielern auf Mice N Easy; beide Peers haben den Boden bei z = -4394 im RAM.
+  - Beide Figuren mit Gas: Sie stoppen an der neuen Wand (x ≈ 14760).
+  - Spieler 1 fährt die Strecke ab, Spieler 2 bleibt zurück: Durchgang entschieden (Siege 1:0).
+  - Tick 12 361, desync 0, core_desync 0, core_mismatch_ticks 0 auf beiden Peers.
+- Nicht getestet: Zweikampf mit 2 lokalen Pads ohne Netplay (der Netplay-Zweikampf ist dasselbe Spiel mit 2 Pads; Multitap-Eingabe lokal nicht skriptbar).
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
