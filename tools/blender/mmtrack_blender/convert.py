@@ -4,6 +4,8 @@ Coordinates: Blender (X, Y, Z) = (x, -y, -z) / 1000. The game's z grows downward
 rotation (no mirror), so Blender's Z is up and face windings stay as in the game. Values are
 rounded back to whole numbers; float32 keeps every s16 value exact.
 
+Walls and obstacles to add ("blocks" in track.json) are meshes with the object property
+mm_block = 1 (optional mm_height, whole number): every face is one footprint; only x/y count.
 One mesh per polygon list ("mm_list_NNN"). Faces carry mm_poly (index in the list) and mm_wall
 (1 = footprint polygon of a wall box: moving it moves the wall). Quads are stored by the game as
 0-1-3-2 strips; the face ring is 0-1-3-2. Equal positions inside a list share one vertex, so
@@ -177,8 +179,9 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
-def from_meshes(j, meshes, textures=None, floors=None, racing=None):
-    """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)].
+def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None):
+    """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)];
+    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects.
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
     errors = []
@@ -191,7 +194,8 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None):
     if missing:
         errors.append("Objekte fehlen oder wurden umbenannt: %s." % ", ".join(missing))
     if extra:
-        errors.append("Unbekannte Streckenobjekte: %s." % ", ".join(extra))
+        errors.append("Unbekannte Streckenobjekte: %s. Für ein neues Hindernis die Eigenschaft "
+                      "mm_block = 1 setzen." % ", ".join(extra))
     textures = textures or {}
     for li, name in enumerate(want):
         if name in byname:
@@ -213,6 +217,51 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None):
             for i, pt in enumerate(racing):
                 x, y, z = from_blender(pt, "Ideallinie Punkt %d" % i, errors)
                 out["racing_line"][i].update({"x": x, "y": y, "z": z})
+    if blocks is not None:
+        try:
+            out["blocks"] = blocks_from_meshes(blocks)
+        except ConvertError as e:
+            errors.extend(e.messages)
+    if errors:
+        raise ConvertError(errors)
+    return out
+
+
+def block_name(i):
+    return "mm_block_%03d" % i
+
+
+def blocks_to_meshes(j):
+    """One mesh per block, its footprint as one face on the floor of its section (or the first
+    floor when the block names none; the build finds the section itself)."""
+    zs = {f["section"]: f["z"] for f in j.get("floors", [])}
+    first = j["floors"][0]["z"] if j.get("floors") else 0
+    out = []
+    for i, b in enumerate(j.get("blocks", [])):
+        z = zs.get(b.get("section"), first)
+        m = MeshData(block_name(i))
+        m.verts = [to_blender((p[0], p[1], z)) for p in b["polygon"]]
+        m.faces = [list(range(len(m.verts)))]
+        out.append(m)
+    return out
+
+
+def blocks_from_meshes(meshes):
+    """track.json blocks from (name, world verts, faces, mm_height or None), in name order;
+    every face is one block. ConvertError lists all problems."""
+    out, errors = [], []
+    for name, verts, faces, height in sorted(meshes, key=lambda m: m[0]):
+        if height is not None and (isinstance(height, bool) or not isinstance(height, int)):
+            errors.append("%s: mm_height muss eine ganze Zahl sein (%r)." % (name, height))
+            continue
+        if not faces:
+            errors.append("%s: hat keine Fläche; ein Hindernis braucht eine Grundfläche." % name)
+            continue
+        for face in faces:
+            b = {"polygon": [from_blender(verts[k], name, errors)[:2] for k in face]}
+            if height is not None:
+                b["height"] = height
+            out.append(b)
     if errors:
         raise ConvertError(errors)
     return out

@@ -136,6 +136,15 @@ class MMTRACK_OT_import(bpy.types.Operator):
         coll["mm_folder"] = folder
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
+        for md in convert.blocks_to_meshes(j):
+            me = bpy.data.meshes.new(md.name)
+            me.from_pydata(md.verts, [], md.faces)
+            ob = bpy.data.objects.new(md.name, me)
+            ob["mm_block"] = 1
+            h = j["blocks"][int(md.name[-3:])].get("height")
+            if h is not None:
+                ob["mm_height"] = h
+            coll.objects.link(ob)
         for f in convert.floor_empties(j):
             e = bpy.data.objects.new(f.name, None)
             e.location = f.location
@@ -190,9 +199,13 @@ def collect(context):
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
     info = poly_info(context, j)
-    meshes, floors, racing = [], {}, None
+    meshes, floors, racing, blocks = [], {}, None, []
     for ob in coll.all_objects:
-        if ob.type == "MESH":
+        if ob.type == "MESH" and ob.get("mm_block"):
+            mw = ob.matrix_world
+            blocks.append((ob.name, [tuple(mw @ v.co) for v in ob.data.vertices],
+                           [list(f.vertices) for f in ob.data.polygons], ob.get("mm_height")))
+        elif ob.type == "MESH":
             meshes.append(_mesh_data(ob))
         elif ob.type == "EMPTY" and "mm_floor_z" in ob:
             floors[ob.name] = ob["mm_floor_z"]
@@ -203,7 +216,7 @@ def collect(context):
             racing = [tuple(ob.matrix_world @ p.co.xyz) for p in sp[0].points]
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
-    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing)
+    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -274,6 +287,25 @@ class MMTRACK_OT_build(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MMTRACK_OT_mark_block(bpy.types.Operator):
+    """Ausgewählte Meshes als neue Wand/Hindernis markieren (jede Fläche = ein Grundriss auf dem Boden)"""
+    bl_idname = "mmtrack.mark_block"
+    bl_label = "Als Hindernis markieren"
+
+    def execute(self, context):
+        coll = bpy.data.collections.get(COLLECTION)
+        n = 0
+        for ob in context.selected_objects:
+            if ob.type != "MESH" or ob.name.startswith("mm_list_"):
+                continue
+            ob["mm_block"] = 1
+            if coll is not None and ob.name not in coll.objects:
+                coll.objects.link(ob)
+            n += 1
+        self.report({"INFO"}, "%d Hindernis(se) markiert." % n)
+        return {"FINISHED"}
+
+
 class MMTRACK_PT_panel(bpy.types.Panel):
     bl_label = "Micro Maniacs"
     bl_space_type = "VIEW_3D"
@@ -285,12 +317,19 @@ class MMTRACK_PT_panel(bpy.types.Panel):
         col.operator(MMTRACK_OT_import.bl_idname, icon="IMPORT")
         col.operator(MMTRACK_OT_export.bl_idname, icon="EXPORT")
         col.operator(MMTRACK_OT_build.bl_idname, icon="PACKAGE")
+        col.operator(MMTRACK_OT_mark_block.bl_idname, icon="MOD_SOLIDIFY")
         ob = context.active_object
+        if ob and ob.type == "MESH" and ob.get("mm_block"):
+            if "mm_height" in ob:
+                col.prop(ob, '["mm_height"]', text="Höhe über Boden")
+            else:
+                col.label(text="Höhe: Standard (754)")
         if ob and ob.type == "EMPTY" and "mm_floor_z" in ob:
             col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
 
 
-CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_PT_panel)
+CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_mark_block,
+           MMTRACK_PT_panel)
 
 
 def register():

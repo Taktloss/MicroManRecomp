@@ -154,5 +154,54 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.j, before)
 
 
+def block_tuples(meshes, height=None):
+    """MeshData of blocks -> what ops.collect hands to convert (name, verts, faces, height)."""
+    return [(m.name, [tuple(f32(c) for c in v) for v in m.verts], m.faces, height) for m in meshes]
+
+
+class BlocksTest(unittest.TestCase):
+    def test_blocks_roundtrip(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500], [0, 500]], "height": 900}]
+        meshes = convert.blocks_to_meshes(j)
+        self.assertEqual([m.name for m in meshes], ["mm_block_000"])
+        self.assertEqual(convert.blocks_from_meshes(block_tuples(meshes, 900)), j["blocks"])
+
+    def test_block_without_height_has_no_height(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]]}]
+        self.assertEqual(convert.blocks_from_meshes(block_tuples(convert.blocks_to_meshes(j))), j["blocks"])
+
+    def test_block_z_on_section_floor(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "section": 1}]
+        m = convert.blocks_to_meshes(j)[0]
+        self.assertEqual({v[2] for v in m.verts}, {4.194})
+
+    def test_two_faces_two_blocks(self):
+        verts = [(0, 0, 0), (1, 0, 0), (1, -1, 0), (3, 0, 0), (4, 0, 0), (4, -1, 0)]
+        got = convert.blocks_from_meshes([("Plane", verts, [[0, 1, 2], [3, 4, 5]], None)])
+        self.assertEqual(got, [{"polygon": [[0, 0], [1000, 0], [1000, 1000]]},
+                               {"polygon": [[3000, 0], [4000, 0], [4000, 1000]]}])
+
+    def test_height_not_int_rejected(self):
+        with self.assertRaises(convert.ConvertError) as cm:
+            convert.blocks_from_meshes([("Plane", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [[0, 1, 2]], 1.5)])
+        self.assertIn("mm_height", str(cm.exception))
+
+    def test_from_meshes_takes_blocks(self):
+        j = track()
+        meshes = blenderize(convert.to_meshes(j, [], {}))
+        new = convert.from_meshes(j, meshes, blocks=[("Hindernis", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], 300)])
+        self.assertEqual(new["blocks"], [{"polygon": [[0, 0], [1000, 0], [1000, 1000]], "height": 300}])
+
+    def test_unknown_mesh_hints_mm_block(self):
+        j = track()
+        meshes = blenderize(convert.to_meshes(j, [], {})) + [convert.MeshData("Plane")]
+        with self.assertRaises(convert.ConvertError) as cm:
+            convert.from_meshes(j, meshes)
+        self.assertIn("mm_block", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
