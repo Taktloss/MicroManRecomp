@@ -57,6 +57,24 @@ def main():
     after = open(os.path.join(folder, "track.json"), encoding="utf-8").read()
     check(after == before, "unchanged export gives an identical track.json")
 
+    # new obstacle: a mesh with one face, marked with the operator
+    me = bpy.data.meshes.new("Hindernis")
+    me.from_pydata([(1.0, -1.0, 0.0), (1.6, -1.0, 0.0), (1.6, -1.4, 0.0), (1.0, -1.4, 0.0)], [], [[0, 1, 2, 3]])
+    ob = bpy.data.objects.new("Hindernis", me)
+    bpy.context.scene.collection.objects.link(ob)
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    check(bpy.ops.mmtrack.mark_block() == {"FINISHED"} and ob.get("mm_block") == 1, "mark block")
+    ob["mm_height"] = 300
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export with block")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["blocks"] == [{"height": 300, "polygon": [[1000, 1000], [1600, 1000], [1600, 1400], [1000, 1400]]}],
+          "block in the json: %s" % j["blocks"])
+    bpy.data.objects.remove(ob)
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after removing the block")
+    check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "json back to the original")
+
     me = bpy.data.objects["mm_list_000"].data
     me.vertices[0].co.x -= 0.004                     # 4 game units
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export moved vertex")
