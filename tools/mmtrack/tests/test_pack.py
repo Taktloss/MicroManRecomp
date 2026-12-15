@@ -151,6 +151,18 @@ class PackTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             limits.max_data_growth("A")
 
+    def test_limits_8mb(self):
+        self.assertEqual(limits.EXPANDED_BYTES, 6291456)
+        self.assertEqual(limits.max_data_growth_8mb("RATMAZE1"),
+                         325552 + 6291456 - limits.character_extra("RATMAZE1") - 16384)
+        self.assertEqual(limits.max_data_growth_8mb("FLYONBEE"),
+                         150636 + 6291456 - limits.character_extra("FLYONBEE") - 1776 - 16384)
+        # SCALECTR may not grow with 2 MB, but with 8 MB
+        self.assertEqual(limits.max_data_growth("SCALECTR"), 0)
+        self.assertGreater(limits.max_data_growth_8mb("SCALECTR"), 6000000)
+        with self.assertRaises(KeyError):
+            limits.max_data_growth_8mb("A")
+
     def test_pack_unknown_track_without_limit(self):
         with self.assertRaises(pack.PackError) as cm:
             pack.pack(ORIG, FILE, STOCK, DISC, os.path.join(self.tmp.name, "a"), "my.track", "1.0.0", "My Track")

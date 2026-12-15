@@ -24,6 +24,8 @@ Over the limit the game's malloc hits a `break`: a crash, no clean error."""
 from itertools import combinations
 
 RESERVE = 16384
+# With 8 MB RAM (mods/plugins/mmr_ram8.c) the heap end and the stack move up by exactly this much.
+EXPANDED_BYTES = 0x600000
 
 # data-block sizes per character, from the MUNG headers of MANIACS/DATA/<vehicle>.GC
 _GC = {
@@ -172,3 +174,11 @@ def max_data_growth(track):
     """Bytes a circuit's data block may grow over the original; KeyError for unknown circuits."""
     t = track.upper()
     return max(0, MEASURED_FREE[t] - character_extra(t) - LAYOUT[VEHICLE[t]] - RESERVE)
+
+
+def max_data_growth_8mb(track):
+    """Bytes a circuit's data block may grow with 8 MB RAM; KeyError for unknown circuits.
+    Checked 2026-12-15 (spike, 8 peers, heaviest characters, RATMAZE1 +1500000): free 5086828,
+    the model gives 5086700."""
+    t = track.upper()
+    return MEASURED_FREE[t] + EXPANDED_BYTES - character_extra(t) - LAYOUT[VEHICLE[t]] - RESERVE
