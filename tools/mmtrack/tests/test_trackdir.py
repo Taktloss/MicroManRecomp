@@ -33,10 +33,10 @@ def original():
     return synth.make_gt(geo=geo, nodes=nodes, vram=bytes(tile), tiles=[0x410])
 
 
-def walled():
+def walled(bbox=(100, 200, -400, 300, 900, -10)):
     """Cell 0: a footprint quad (kind 4) with its wall box and a floor plane at z -50."""
     foot = [(100, 200, -10), (100, 900, -10), (300, 200, -10), (300, 900, -10)]
-    objs = [synth.plane(-50), synth.box((100, 200, -400, 300, 900, -10), {0x40: synth.quad_tree(1)})]
+    objs = [synth.plane(-50), synth.box(bbox, {0x40: synth.quad_tree(1)})]
     geo = synth.section((3, 1, 1), {0: [synth.poly4(foot)], 2: [tri(4200, 100)]}, objects=objs)
     return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
 
@@ -78,6 +78,19 @@ class WallsTest(unittest.TestCase):
             p["v"] = [[x - 50, y, z] for x, y, z in p["v"]]
         self.edit(move)
         self.assertEqual(self.objs(trackdir.build(self.orig, self.dir))[1].bbox, (50, 200, -400, 250, 900, -10))
+
+    def test_build_wall_box_s16_overflow_is_build_error(self):
+        orig = walled((100, 200, -400, 32600, 900, -10))            # box reaches the s16 edge
+        d = os.path.join(self.tmp.name, "w")
+        trackdir.export(gt.read(orig), "RATMAZE1", SHA, d)
+        p = os.path.join(d, "track.json")
+        j = json.load(open(p))
+        q = j["lists"][0]["polys"][0]
+        q["v"] = [[x + 345, y, z] for x, y, z in q["v"]]           # footprint stays in its cell
+        trackdir.write_json(p, j)
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(orig, d)
+        self.assertIn("32945", str(cm.exception.messages))
 
     def test_build_rejects_nonconvex_wall(self):
         self.edit(lambda j: j["lists"][0]["polys"][0]["v"].__setitem__(0, [400, 500, -10]))
@@ -143,6 +156,21 @@ class TrackDirTest(unittest.TestCase):
         idx = spatial.decode(t.geometry(0))
         self.assertEqual([c != 0 for c in idx.sections[0].cells], [True, False, True])
 
+    def test_build_malformed_corner_entries(self):
+        cases = [("v", [100, 100]), ("uv", [0, 129, 7]), ("rgb", [1, 2])]
+        for field, bad in cases:
+            with self.subTest(field=field):
+                trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir + field)
+                p = os.path.join(self.dir + field, "track.json")
+                j = json.load(open(p))
+                poly = j["lists"][0]["polys"][0]
+                self.assertTrue(poly[field])
+                poly[field][0] = bad
+                trackdir.write_json(p, j)
+                with self.assertRaises(trackdir.BuildError) as cm:
+                    trackdir.build(self.orig, self.dir + field)
+                self.assertIn("Liste 1, Polygon 1", str(cm.exception.messages))
+
     def test_build_s16_overflow(self):
         self.edit(lambda j: j["lists"][1]["polys"][0]["v"][0].__setitem__(0, 40000))
         with self.assertRaises(trackdir.BuildError) as cm:
@@ -207,6 +235,14 @@ class TrackDirTest(unittest.TestCase):
         clut = vram.Vram.from_track(t2).data[(128 * 1024 + 512) * 2:(128 * 1024 + 516) * 2]
         self.assertEqual(struct.unpack("<4H", clut), (0, 0x001F, 0x03E0, 0x7C00))
         self.assertTrue(trackdir_bytes)
+
+    def test_build_uv_only_keeps_texels(self):
+        def uv(j):
+            j["lists"][0]["polys"][0]["uv"][2] = [3, 130]             # now covers (3,130), PNG untouched
+        self.edit(uv)
+        before = vram.Vram.from_track(gt.read(self.orig)).data
+        after = vram.Vram.from_track(gt.read(trackdir.build(self.orig, self.dir))).data
+        self.assertEqual(after, before)
 
     def test_export_marks_uncovered_transparent(self):
         j = json.load(open(os.path.join(self.dir, "track.json")))

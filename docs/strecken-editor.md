@@ -103,6 +103,12 @@ Der Build prüft und meldet Folgendes verständlich:
   - fremde Farben werden auf die nächste Palettenfarbe gesetzt;
   - Texel, die eine andere Textur mit anderer Palette mitbenutzt, dürfen sich nicht ändern;
   - Paletten bleiben unverändert.
+- Ein Wand-Quader, der durch das Verschieben aus -32768..32767 herausragen würde.
+- Ein Boden, der so weit verschoben wird, dass eine Wand seiner Sektion nicht mehr wirkt.
+  Die Wand wirkt von 1960 über bis 245 unter ihrem Quader. Hebst du die Wand-Grundrisse mit
+  an, wandert der Quader mit.
+- Material oder Textur einer Fläche tauschen. UVs ändern geht; sie zeigen dann auf andere
+  Texel derselben Textur, das Bild selbst bleibt unverändert.
 - Ideallinien mit Abzweigung (NURSERY, RATMAZE2) sind nicht bearbeitbar.
 - Die geänderte Strecke darf nicht größer als das Original werden.
 

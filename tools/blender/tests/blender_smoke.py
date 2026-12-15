@@ -79,6 +79,13 @@ def main():
     r, msg = run(bpy.ops.mmtrack.export_folder)
     check(r == {"CANCELLED"} and "Flächen" in msg, "deleted face refused: %s" % msg.splitlines()[-1:])
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == saved, "nothing written")
+    # unreadable track.json -> a report, not a Python traceback
+    with open(os.path.join(folder, "track.json"), "w", encoding="utf-8") as fh:
+        fh.write("{")
+    for op in (bpy.ops.mmtrack.export_folder, bpy.ops.mmtrack.build_mod):
+        r, msg = run(op)
+        check(r == {"CANCELLED"} and "Traceback" not in msg and "track.json" in msg,
+              "broken track.json reported: %s" % msg.splitlines()[-1:])
     shutil.rmtree(tmp)
     print("SMOKE OK")
 

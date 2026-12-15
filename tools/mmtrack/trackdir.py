@@ -124,11 +124,14 @@ def read_json(track_dir):
         raise BuildError(["%s lässt sich nicht lesen: %s" % (path, e)])
 
 
-def _ints(x, lo, hi, what, errors):
+def _ints(x, lo, hi, what, errors, n=None):
     try:
         vals = [int(a) for a in x]
     except (TypeError, ValueError):
         errors.append("%s: keine ganzen Zahlen (%r)" % (what, x))
+        return None
+    if n is not None and len(vals) != n:
+        errors.append("%s: %d Werte statt %d (%r)" % (what, len(vals), n, x))
         return None
     if any(a != b for a, b in zip(vals, x)):
         errors.append("%s: keine ganzen Zahlen (%r)" % (what, x))
@@ -162,8 +165,8 @@ def _apply_polys(geo, j, errors):
             if len(verts) != p.nv:
                 errors.append("%s: %d Ecken statt %d" % (where, len(verts), p.nv))
                 continue
-            new = [_ints(v, -32768, 32767, where + " Ecke %d" % (k + 1), errors) for k, v in enumerate(verts)]
-            if None in new or any(len(v) != 3 for v in new):
+            new = [_ints(v, -32768, 32767, where + " Ecke %d" % (k + 1), errors, 3) for k, v in enumerate(verts)]
+            if None in new:
                 continue
             new = [tuple(v) for v in new]
             old = p.vertices
@@ -175,13 +178,13 @@ def _apply_polys(geo, j, errors):
                     continue
                 p.vertices, p.normal = new, n
             if p.uv is not None and q.get("uv") is not None:
-                uv = [_ints(u, 0, 255, where + " UV", errors) for u in q["uv"]]
+                uv = [_ints(u, 0, 255, where + " UV", errors, 2) for u in q["uv"]]
                 if None not in uv and len(uv) == p.nv:
                     p.uv = [tuple(u) for u in uv]
                 elif None not in uv:
                     errors.append("%s: %d UVs statt %d" % (where, len(uv), p.nv))
             if p.colors and q.get("rgb") is not None:
-                rgb = [_ints(c, 0, 255, where + " Farbe", errors) for c in q["rgb"]]
+                rgb = [_ints(c, 0, 255, where + " Farbe", errors, 3) for c in q["rgb"]]
                 if None not in rgb and len(rgb) == len(p.colors):
                     p.colors = [tuple(c) for c in rgb]
                 elif None not in rgb:
@@ -216,17 +219,20 @@ def _apply_racing_line(t, j, errors):
     t.set_racing_line(nodes)
 
 
-def _apply_textures(t, j, track_dir, errors):
-    """Only texels the texture's polygons really cover are compared and written. A changed
-    texel that another texture (other palette) also shows is an error: painting it would
-    change that texture too."""
+def _apply_textures(t, j, track_dir, errors, exported):
+    """A texel counts as painted where the PNG differs from what export wrote: the texel's
+    colour where the original polygons cover it, transparent elsewhere (exported = _textures
+    of the original geometry). So UV edits alone never change VRAM. Painted texels are
+    written; one that another texture (other palette) also shows, now or before, is an
+    error: painting it would change that texture too."""
     v = vram.Vram.from_track(t)
     used = _textures(t.geometry(0).polys())
-    v.protect(used)
+    v.protect({**exported, **used})
     owners = {}
-    for key, (_, cov) in used.items():
-        for u, w in cov:
-            owners.setdefault(v.halfword_of(key, u, w), set()).add(key)
+    for group in (exported, used):
+        for key, (_, cov) in group.items():
+            for u, w in cov:
+                owners.setdefault(v.halfword_of(key, u, w), set()).add(key)
     changed = False
     for name, tex in sorted(j.get("textures", {}).items()):
         try:
@@ -239,17 +245,16 @@ def _apply_textures(t, j, track_dir, errors):
         if (w, h) != rect[2:]:
             errors.append("Textur %s: Bild ist %dx%d, erwartet %dx%d" % (name, w, h, rect[2], rect[3]))
             continue
-        cov = used.get(key, (None, set()))[1]
+        base_cov = exported.get(key, (None, set()))[1]
         cur = v.read_texture(key, rect)
         edits = set()
         for y in range(h):
             for x in range(w):
                 uvp = (rect[0] + x, rect[1] + y)
-                if uvp not in cov:
-                    continue
+                base = cur[y][x] if uvp in base_cov else (0, 0, 0, 0)
                 px = rows[y][x]
                 want = (0, 0, 0, 0) if px[3] < 128 else tuple(px[:3]) + (255,)
-                if want != cur[y][x]:
+                if want != base:
                     edits.add(uvp)
         if not edits:
             continue
@@ -276,6 +281,7 @@ def build(original_bytes, track_dir):
     t = gt.read(original_bytes)
     errors = []
     base = t.geometry(0)
+    exported = _textures(base.polys())
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -296,14 +302,18 @@ def build(original_bytes, track_dir):
         errors.extend(objects.check(before, new))       # walls follow their footprint polygons
         if errors:
             break
-        new = objects.update(before, new)
-        if "floors" in j:
-            new = objects.set_floors(new, j["floors"], errors)
+        try:
+            new = objects.update(before, new)
+            if "floors" in j:
+                new = objects.set_floors(new, j["floors"], errors)
+        except gt.FormatError as ex:
+            errors.append("Wände/Boden: %s" % ex)
+            break
         t.chunk(e, 0).payload = new
     if not errors:
         _apply_racing_line(t, j, errors)
     if not errors:
-        _apply_textures(t, j, track_dir, errors)
+        _apply_textures(t, j, track_dir, errors, exported)
     if errors:
         raise BuildError(errors)
     out = gt.write(t)

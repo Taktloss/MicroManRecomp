@@ -127,6 +127,20 @@ def _is_quad_template(o, at):
     return len(o.refs) == 1 and len(nodes) == 4 and at[o.refs[0]].nv == 4
 
 
+Z_BELOW, Z_ABOVE = 1960, 245        # the box test runs for z in min-1960 .. max+245 (0x8008A1FC)
+
+
+def _new_bbox(o, at0, at1):
+    """The box shifted by its footprint's move: each min/max follows the footprint's min/max."""
+    old = [v for r in o.refs for v in at0[r].vertices]
+    cur = [v for r in o.refs for v in at1[r].vertices]
+    bb = list(o.bbox)
+    for k in (0, 1, 2):
+        bb[k] += min(v[k] for v in cur) - min(v[k] for v in old)
+        bb[3 + k] += max(v[k] for v in cur) - max(v[k] for v in old)
+    return bb
+
+
 def check(original, new):
     """Problems with walls after polygons moved (original/new chunk-0 payloads)."""
     from .gt import Geometry
@@ -149,6 +163,12 @@ def check(original, new):
         old = [at0[r].vertices for r in o.refs]
         cur = [at1[r].vertices for r in o.refs]
         if old == cur:
+            continue
+        bad = [x for x in _new_bbox(o, at0, at1) if not -32768 <= x <= 32767]
+        if bad:
+            errors.append("%s: Der Wand-Quader (Grundriss-Polygon bei 0x%x) läge mit dem Wert %d "
+                          "außerhalb -32768..32767. Den Grundriss weniger weit verschieben."
+                          % (name, o.refs[0], bad[0]))
             continue
         if _is_quad_template(o, at0):
             s0, s1 = _cross_signs(old[0]), _cross_signs(cur[0])
@@ -178,12 +198,7 @@ def update(original, new):
     for o in read(original):
         if not o.trees:
             continue
-        old = [v for r in o.refs for v in at0[r].vertices]
-        cur = [v for r in o.refs for v in at1[r].vertices]
-        bb = list(o.bbox)
-        for k in (0, 1):
-            bb[k] += min(v[k] for v in cur) - min(v[k] for v in old)
-            bb[3 + k] += max(v[k] for v in cur) - max(v[k] for v in old)
+        bb = _new_bbox(o, at0, at1)
         if any(not -32768 <= x <= 32767 for x in bb):
             raise _error("section %d, object %d: wall box leaves the s16 range" % (o.section, o.index))
         struct.pack_into("<hhh", out, o.offset, *bb[:3])
@@ -215,7 +230,9 @@ def floors(payload):
 def set_floors(payload, wanted, errors):
     """Floor heights from track.json; translation z follows by the same amount."""
     out = bytearray(payload)
-    objs = {(o.section, o.index): o for o in read(payload) if o.type == FLOOR_TYPE}
+    allobjs = read(payload)
+    objs = {(o.section, o.index): o for o in allobjs if o.type == FLOOR_TYPE}
+    boxes = [o for o in allobjs if o.trees]
     for f in wanted:
         try:
             key, z = (int(f["section"]), int(f["index"])), int(f["z"])
@@ -230,6 +247,16 @@ def set_floors(payload, wanted, errors):
             errors.append("Boden Sektion %d, Objekt %d: z %d liegt außerhalb -32768..32767." % (key + (z,)))
             continue
         z0 = struct.unpack_from("<h", out, o.offset + 4)[0]
+        lost = [b for b in boxes if b.section == o.section
+                and b.bbox[2] - Z_BELOW <= z0 <= b.bbox[5] + Z_ABOVE
+                and not b.bbox[2] - Z_BELOW <= z <= b.bbox[5] + Z_ABOVE]
+        if lost:
+            b = lost[0]
+            errors.append("Boden Sektion %d, Objekt %d: Bei z %d wirkt die Wand Sektion %d, "
+                          "Wand-Objekt %d nicht mehr (sie wirkt für z %d bis %d). Die Wand-Grundrisse "
+                          "mit verschieben." % (key + (z, b.section, b.index, b.bbox[2] - Z_BELOW,
+                                                       b.bbox[5] + Z_ABOVE)))
+            continue
         t = struct.unpack_from("<i", out, o.offset + 0x2C)[0]
         struct.pack_into("<h", out, o.offset + 4, z)
         struct.pack_into("<i", out, o.offset + 0x2C, t - (z - z0))

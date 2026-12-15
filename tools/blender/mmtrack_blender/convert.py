@@ -126,9 +126,9 @@ def racing_points(j):
     return [to_blender((n["x"], n["y"], n["z"])) for n in j["racing_line"]]
 
 
-def _apply_mesh(lst, m, textures_rect, errors):
+def _apply_mesh(j, lst, m, tex_of, errors):
     n = len(lst["polys"])
-    counts = [len(m.faces), len(m.poly), len(m.uv), len(m.color)]
+    counts = [len(m.faces), len(m.poly), len(m.uv), len(m.color), len(m.material)]
     if any(c != n for c in counts):
         errors.append("%s: %d Flächen, die Strecke hat dort %d Polygone. Flächen hinzufügen oder "
                       "löschen geht noch nicht." % (m.name, len(m.faces), n))
@@ -141,6 +141,11 @@ def _apply_mesh(lst, m, textures_rect, errors):
         nv = len(p["v"])
         face = m.faces[fi]
         what = "%s, Polygon %d" % (m.name, pi)
+        tex = tex_of(pi)
+        if m.material[fi] != material_name(tex):
+            errors.append("%s: Material %s statt %s. Material oder Textur einer Fläche ändern geht "
+                          "noch nicht." % (what, m.material[fi], material_name(tex)))
+            continue
         if len(face) != nv:
             errors.append("%s: %d Ecken statt %d." % (what, len(face), nv))
             continue
@@ -153,7 +158,7 @@ def _apply_mesh(lst, m, textures_rect, errors):
             v[k] = from_blender(m.verts[face[c]], what, errors)
         p["v"] = v
         if p["uv"] is not None and m.uv[fi] is not None:
-            r = textures_rect(pi)
+            r = _rect(j, tex)
             uv = [None] * nv
             for c, k in enumerate(ring):
                 uv[k] = _uv_from(m.uv[fi][c], r)
@@ -190,8 +195,7 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None):
     textures = textures or {}
     for li, name in enumerate(want):
         if name in byname:
-            _apply_mesh(out["lists"][li], byname[name],
-                        lambda pi, li=li: _rect(out, textures.get((li, pi))), errors)
+            _apply_mesh(out, out["lists"][li], byname[name], lambda pi, li=li: textures.get((li, pi)), errors)
     if floors is not None:
         known = {e.name: i for i, e in enumerate(floor_empties(out))}
         for name, z in sorted(floors.items()):
