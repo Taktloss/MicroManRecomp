@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import derive, gt, objects, png, spatial, vram
+from . import blocks, derive, gt, objects, png, spatial, vram
 
 FORMAT = 1
 
@@ -41,6 +41,11 @@ def write_json(path, j):
                 for q, p in enumerate(lst["polys"]):
                     lines.append(dump(p) + ("," if q < len(lst["polys"]) - 1 else ""))
                 lines.append('],"start":%d}%s' % (lst["start"], "," if i < len(v) - 1 else ""))
+            lines.append("]" + end)
+        elif k == "blocks" and v:
+            lines.append('"blocks":[')
+            for i, b in enumerate(v):
+                lines.append(dump(b) + ("," if i < len(v) - 1 else ""))
             lines.append("]" + end)
         elif k == "racing_line":
             lines.append('"racing_line":[')
@@ -89,7 +94,8 @@ def export(track, name, disc_sha256, out_dir):
                    for pl in geo.lists()],
          "floors": objects.floors(geo.encode()),
          "racing_line": [{"x": n.x, "y": n.y, "z": n.z, "next": n.next} for n in track.racing_line(0)],
-         "textures": textures}
+         "textures": textures,
+         "blocks": []}
     write_json(os.path.join(out_dir, "track.json"), j)
 
 
@@ -306,6 +312,8 @@ def build(original_bytes, track_dir):
             new = objects.update(before, new)
             if "floors" in j:
                 new = objects.set_floors(new, j["floors"], errors)
+            if not errors:
+                new = blocks.apply(new, j.get("blocks", []), errors)     # new walls and obstacles
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break
@@ -316,8 +324,4 @@ def build(original_bytes, track_dir):
         _apply_textures(t, j, track_dir, errors, exported)
     if errors:
         raise BuildError(errors)
-    out = gt.write(t)
-    if len(out) > len(original_bytes):
-        raise BuildError(["Die Strecke ist %d Bytes größer als das Original."
-                          % (len(out) - len(original_bytes))])
-    return out
+    return gt.write(t)          # the size limit is pack's job (parts 3a/3b)

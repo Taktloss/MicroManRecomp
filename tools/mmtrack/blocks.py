@@ -6,6 +6,10 @@ over the piece's edges. The edges are carried by invisible polygons (kind 4 quad
 triangles) fanned from the piece's first corner. Pieces turn like the game's wall templates
 (negative shoelace sum in game coordinates). Messages are German.
 """
+import struct
+
+from . import insert, objects, spatial
+from .gt import FormatError, Poly
 
 
 def _area2(r):
@@ -159,3 +163,138 @@ def carriers(piece):
         i = take[-1]
     edges.sort()
     return polys, [(j, k) for _, j, k in edges]
+
+
+DEFAULT_HEIGHT = 754        # wall templates: box z from floor - 754 to floor
+MARGIN = 245                # box prefilter margin in x/y (0x8008A1FC)
+MAX_OVERLAP = 16            # prefilters over one point; the game keeps 34 hits, originals reach 14
+IDENTITY = (4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+
+
+def floors_xy(payload):
+    """Horizontal floor planes (type 3 with the identity matrix): [(section, z, x0, y0, x1, y1)]."""
+    out = []
+    for o in objects.read(payload):
+        if o.type != objects.FLOOR_TYPE:
+            continue
+        x, y, z, _, w, d = struct.unpack_from("<hhhHhh", payload, o.offset)
+        if struct.unpack_from("<9h", payload, o.offset + 0x10) == IDENTITY:
+            out.append((o.section, z, x, y, x + w, y + d))
+    return out
+
+
+def _carrier_poly(ring, z):
+    verts = [ring[0], ring[1], ring[3], ring[2]] if len(ring) == 4 else list(ring)
+    raw = b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y in verts) + struct.pack("<hhhH", 0, 0, 4096, 0)
+    return Poly(4 if len(ring) == 4 else 0, raw)
+
+
+def _max_overlap(rects, new):
+    """(count, (x, y)) of the most prefilter rectangles over one point inside a new rectangle.
+    rects/new: [(x0, y0, x1, y1, weight)]."""
+    best = (0, None)
+    for r in new:
+        near = [q for q in rects if q[0] <= r[2] and r[0] <= q[2] and q[1] <= r[3] and r[1] <= q[3]]
+        xs = sorted({min(max(v, r[0]), r[2]) for q in near for v in (q[0], q[2])})
+        ys = sorted({min(max(v, r[1]), r[3]) for q in near for v in (q[1], q[3])})
+        for x in xs:
+            col = [q for q in near if q[0] <= x <= q[2]]
+            for y in ys:
+                n = sum(q[4] for q in col if q[1] <= y <= q[3])
+                if n > best[0]:
+                    best = (n, (x, y))
+    return best
+
+
+def _box_rect(o):
+    b = o.bbox
+    return (b[0] - MARGIN, b[1] - MARGIN, b[3] + MARGIN, b[4] + MARGIN, 2 if o.type == 7 else 1)
+
+
+def apply(payload, blocks, errors):
+    """payload with every block of track.json built in as wall boxes; problems go to errors
+    ("Hindernis N: ..."), and the payload is returned unchanged for blocks that fail."""
+    if not isinstance(blocks, list):
+        errors.append("blocks muss eine Liste sein.")
+        return payload
+    floors = floors_xy(payload)
+    touched = {}
+    for n, b in enumerate(blocks, 1):
+        name = "Hindernis %d" % n
+        if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
+            errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+            continue
+        try:
+            ring = [(p[0], p[1]) for p in b["polygon"]]
+            if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
+                raise TypeError
+        except (TypeError, IndexError, KeyError):
+            errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
+            continue
+        h = b.get("height", DEFAULT_HEIGHT)
+        if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
+            errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
+            continue
+        want = b.get("section")
+        if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
+            errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
+            continue
+        probs = problems(ring)
+        if probs:
+            errors.extend("%s: %s" % (name, p) for p in probs)
+            continue
+        pts = clean(ring)
+
+        def on(f, p):
+            return f[2] <= p[0] <= f[4] and f[3] <= p[1] <= f[5]
+        cand = [f for f in floors if (want is None or f[0] == want)]
+        full = [f for f in cand if all(on(f, p) for p in pts)]
+        if len(full) != 1:
+            part = sorted({f[0] for f in cand if any(on(f, p) for p in pts)})
+            if want is not None and not full:
+                errors.append("%s: liegt nicht ganz auf der Bodenebene von Sektion %d." % (name, want))
+            elif len(part) > 1 and not full:
+                errors.append("%s: liegt über mehreren Sektionen (%s). Ein Hindernis muss ganz auf "
+                              "einem Boden liegen; an der Grenze teilen." % (name, ", ".join(map(str, part))))
+            elif not full:
+                errors.append("%s: liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand)."
+                              % name)
+            else:
+                errors.append("%s: liegt auf mehreren Bodenebenen (Sektionen %s); section angeben."
+                              % (name, ", ".join(str(f[0]) for f in full)))
+            continue
+        sec, z = full[0][0], full[0][1]
+        pieces = decompose(pts)
+        s = spatial.sections(payload)[sec]
+        count = struct.unpack_from("<H", payload, s.offset + 0x9E)[0]
+        if count + len(pieces) > objects.MAX_OBJECTS:
+            errors.append("%s: Sektion %d hätte %d Objekte (Grenze %d)."
+                          % (name, sec, count + len(pieces), objects.MAX_OBJECTS))
+            continue
+        if not -32768 <= z - h:
+            errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
+                          % (name, z - h))
+            continue
+        try:
+            out = payload
+            for piece in pieces:
+                rings, edges = carriers(piece)
+                out, offs = insert.add_polys(out, sec, [_carrier_poly(r, z) for r in rings])
+                chain = [(offs[j], 4 if len(rings[j]) == 4 else 0, k) for j, k in edges]
+                xs, ys = [p[0] for p in piece], [p[1] for p in piece]
+                out = objects.add_box(out, sec, chain, (min(xs), min(ys), z - h, max(xs), max(ys), z))
+        except FormatError as e:
+            errors.append("%s: %s" % (name, e))
+            continue
+        payload = out
+        touched.setdefault(sec, []).extend(
+            (min(p[0] for p in pc) - MARGIN, min(p[1] for p in pc) - MARGIN,
+             max(p[0] for p in pc) + MARGIN, max(p[1] for p in pc) + MARGIN, 1) for pc in pieces)
+    for sec, new in sorted(touched.items()):
+        rects = [_box_rect(o) for o in objects.read(payload) if o.section == sec and o.type in objects.BOX_TYPES]
+        n, at = _max_overlap(rects, new)
+        if n > MAX_OVERLAP:
+            errors.append("Sektion %d: Bei (%d, %d) liegen %d Wand-Vorfilter übereinander (Grenze %d). "
+                          "Das Spiel wertet nur 34 Treffer aus; Hindernisse weiter auseinander stellen "
+                          "oder zu größeren Flächen zusammenfassen." % (sec, at[0], at[1], n, MAX_OVERLAP))
+    return payload
