@@ -128,8 +128,14 @@ class PackTest(unittest.TestCase):
 
     def test_limits_table(self):
         self.assertEqual(len(limits.MEASURED_FREE), 41)
-        self.assertEqual(limits.max_data_growth("SCALECTR"), 37656 - 16384)
-        self.assertEqual(limits.max_data_growth("ratmaze1"), 325552 - 16384)
+        # RUN.GC: heaviest five 312176, the five used in the 8-player runs 301688
+        self.assertEqual(limits.character_extra("SCALECTR"), 312176 - 301688)
+        self.assertEqual(limits.max_data_growth("SCALECTR"), 37656 - 10488 - 16384)
+        self.assertEqual(limits.max_data_growth("ratmaze1"), 325552 - 10488 - 16384)
+        # RIDE.GC (bees): 162600 - 158612; bonus circuits: heaviest five minus lightest five
+        self.assertEqual(limits.character_extra("FLYONBEE"), 3988)
+        self.assertEqual(limits.character_extra("BONUS3"), 312176 - 285804)
+        self.assertTrue(all(limits.max_data_growth(t) > 0 for t in limits.MEASURED_FREE))
         with self.assertRaises(KeyError):
             limits.max_data_growth("A")
 
