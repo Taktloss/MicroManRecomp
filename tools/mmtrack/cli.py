@@ -121,6 +121,10 @@ def cmd_pack(a):
         print("error: %s" % e, file=sys.stderr)
         return 2
     print("%s -> %s" % (a.file, folder))
+    with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
+        if "[[requirement]]" in fh.read():
+            print("Hinweis: die Strecke ist größer als mit 2 MB RAM möglich; das Paket verlangt 8 MB RAM "
+                  "(%s). Im Netplay brauchen es alle Spieler." % pack.RAM8_PACKAGE)
     return 0
 
 

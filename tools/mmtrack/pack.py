@@ -77,7 +77,11 @@ def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expe
     return "\n".join(lines)
 
 
-def plugin_manifest(mod_id, version, name, disc_sha256, track, asset, size, sha):
+RAM8_PACKAGE = "mmr.ram8"
+RAM8_FEATURE = "heap8"
+
+
+def plugin_manifest(mod_id, version, name, disc_sha256, track, asset, size, sha, ram8=False):
     feature = "circuit-" + track.lower()
     lines = _head(mod_id, version, name, disc_sha256, track, feature) + [
         "[[plugin]]",
@@ -96,6 +100,15 @@ def plugin_manifest(mod_id, version, name, disc_sha256, track, asset, size, sha)
         "required = true",
         "",
     ]
+    if ram8:
+        # heap and stack in 8 MB RAM (mods/plugins/mmr_ram8.c); mmr.ram8 requires the 8 MB map
+        lines += [
+            "[[requirement]]",
+            "feature = %s" % _q(feature),
+            "package = %s" % _q(RAM8_PACKAGE),
+            "requires_feature = %s" % _q(RAM8_FEATURE),
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -109,9 +122,10 @@ def _entry_sizes(data, name):
     return [struct.unpack_from("<III", data, 8 + 12 * i) for i in range(n)]
 
 
-def _check_blocks(name, new, old, growth):
+def _check_blocks(name, new, old, growth, ram8=False):
     """new: gt.Track, old: _entry_sizes() of the stock circuit. Per entry: VRAM and sound not
-    larger, data block within the limit (the larger stock data block counts)."""
+    larger, data block within the limit (the larger stock data block counts). Returns how far the
+    largest data block grew over the stock one."""
     old_data = max(d for _, _, d in old)
     limit = old_data + growth
     for i, (v, s, d) in enumerate(new.container["blocks"]):
@@ -124,13 +138,18 @@ def _check_blocks(name, new, old, growth):
                             % (name, i, len(s), os_))
         if len(d) > limit:
             raise PackError("%s: die Strecke ist zu groß: Datenblock %d Bytes, %d Bytes über der Grenze "
-                            "(Original %d + erlaubt %d = %d Bytes, gemessen im ungünstigsten Modus)"
-                            % (name, len(d), len(d) - limit, old_data, growth, limit))
+                            "(Original %d + erlaubt %d = %d Bytes%s, gemessen im ungünstigsten Modus)"
+                            % (name, len(d), len(d) - limit, old_data, growth, limit,
+                               " mit 8 MB RAM" if ram8 else ""))
+    return max(len(d) for _, _, d in new.container["blocks"]) - old_data
 
 
-def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None):
+def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None,
+         growth8=None):
     """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
-    growth: bytes the data block may grow; None takes limits.max_data_growth(track).
+    growth: bytes the data block may grow with 2 MB RAM; None takes limits.max_data_growth(track).
+    growth8: the same with 8 MB RAM; None takes limits.max_data_growth_8mb(track). Above growth the
+    package requires mmr.ram8 (8 MB), above growth8 it is refused.
     Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
     track = os.path.splitext(os.path.basename(original.name))[0].upper()
     if len(original_bytes) != original.size:
@@ -140,21 +159,24 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
     except gt.FormatError as e:
         raise PackError("not a circuit file: %s" % e)
     old = _entry_sizes(original_bytes, original.name)
-    if growth is None:
-        try:
+    try:
+        if growth is None:
             growth = limits.max_data_growth(track)
-        except KeyError:
-            raise PackError("%s: keine gemessene Grenze für diese Strecke" % original.name)
-    _check_blocks(original.name, new, old, growth)
+        if growth8 is None:
+            growth8 = limits.max_data_growth_8mb(track)
+    except KeyError:
+        raise PackError("%s: keine gemessene Grenze für diese Strecke" % original.name)
+    grown = _check_blocks(original.name, new, old, max(growth, growth8), ram8=growth8 > growth)
+    needs8 = grown > growth
     asset = "assets/%s.GT" % track
-    if len(gt_bytes) <= original.size:
+    if len(gt_bytes) <= original.size and not needs8:
         asset_bytes = gt_bytes + b"\x00" * (original.size - len(gt_bytes))
         text = manifest(mod_id, version, name, disc_sha256, track, asset, original.lba * 2048,
                         hashlib.sha256(asset_bytes).hexdigest(), hashlib.sha256(original_bytes).hexdigest())
     else:
         asset_bytes = gt_bytes
         text = plugin_manifest(mod_id, version, name, disc_sha256, track, asset, len(asset_bytes),
-                               hashlib.sha256(asset_bytes).hexdigest())
+                               hashlib.sha256(asset_bytes).hexdigest(), ram8=needs8)
     folder = os.path.join(out_root, mod_id, version)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     with open(os.path.join(folder, asset), "wb") as fh:
