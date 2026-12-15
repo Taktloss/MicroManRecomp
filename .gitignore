@@ -99,3 +99,4 @@ starvation_dump.jsonl
 /docs/reference/PSXSPX*
 # Third-party texts (cheat lists, manual scans, screenshots) stay local too.
 /docs/reference/*
+/dist/

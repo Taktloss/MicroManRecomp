@@ -196,8 +196,11 @@ On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel publ
 
 ### Self-compile kits
 
-Built locally: `scripts/package_setup_kit.sh [linux-x64|windows-x64|macos-arm64]`
-(on macOS, run it with bash 4+), then uploaded to the release. The *Setup kit*
+Built locally, then uploaded to the release (`gh release upload`). On Linux,
+`scripts/build_kit_local.sh windows-x64` cross-builds the Windows kit (MinGW-w64)
+and `scripts/build_kit_local.sh linux-x64` builds the Linux kit in an Ubuntu
+24.04 container (podman), both from a clean worktree of HEAD into `dist/`. On a
+Mac: `scripts/package_setup_kit.sh macos-arm64` (bash 4+). The *Setup kit*
 workflow (`.github/workflows/setup-kit.yml`) runs only when started by hand; with
 a tag `vX.Y.Z` it builds all three kits and attaches them to that release.
 
