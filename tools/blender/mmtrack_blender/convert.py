@@ -251,17 +251,27 @@ def blocks_from_meshes(meshes):
     every face is one block. ConvertError lists all problems."""
     out, errors = [], []
     for name, verts, faces, height in sorted(meshes, key=lambda m: m[0]):
+        if isinstance(height, float) and height.is_integer():
+            height = int(height)                    # Blender makes new custom properties float
         if height is not None and (isinstance(height, bool) or not isinstance(height, int)):
             errors.append("%s: mm_height muss eine ganze Zahl sein (%r)." % (name, height))
             continue
-        if not faces:
-            errors.append("%s: hat keine Fläche; ein Hindernis braucht eine Grundfläche." % name)
-            continue
+        seen, blocks = set(), []
         for face in faces:
-            b = {"polygon": [from_blender(verts[k], name, errors)[:2] for k in face]}
+            ring = [from_blender(verts[k], name, errors)[:2] for k in face]
+            # faces standing upright (sides of a solid) have no footprint; top and bottom repeat it
+            area = sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring)))
+            key = frozenset(map(tuple, ring))
+            if area == 0 or key in seen:
+                continue
+            seen.add(key)
+            b = {"polygon": ring}
             if height is not None:
                 b["height"] = height
-            out.append(b)
+            blocks.append(b)
+        if not blocks:
+            errors.append("%s: hat keine waagrechte Fläche; ein Hindernis braucht eine Grundfläche." % name)
+        out.extend(blocks)
     if errors:
         raise ConvertError(errors)
     return out
