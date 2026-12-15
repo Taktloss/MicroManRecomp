@@ -797,8 +797,7 @@ auch Chunk 0.
   - Mit Gas geradeaus stoppt die Spielfigur bei x ≈ 15095. Das ist vor Quader 4 (x 15122–15286).
   - Quader 4 um 1000 nach innen verschoben: Die Figur fährt durch die neue und die alte Stelle und fällt bei 15204 von der Bodenkante.
   - Belegt: Quader 4 ist die Endwand.
-  - Offen: An der neuen Stelle kollidiert er nicht. Um nur 100 verschoben, stoppt die Figur weiter bei etwa 15120, also an der alten Linie. Quader 34 quer über die Strecke hält ebenfalls nicht auf.
-  - Vermutung: Die Kollision kommt aus einer beim Laden gebauten Struktur, die nicht allein am Quader-Rechteck hängt. Möglich sind die Zellzugehörigkeit oder die Flächenliste hinter dem Zeiger `+0x40` (4 Einträge, z. B. `(0x2cd1, 0x48, 1, -1)`). Nicht belegt.
+  - An der neuen Stelle kollidierte er nicht, weil die Wandlinie aus dem Grundriss-Polygon kommt. Das Polygon war nicht mitverschoben. Aufgeklärt im Abschnitt "Wandkollision: Code" unten.
 - Die Randebenen in Sektion 2–5 (gedreht, Typ `0x3483`, z. B. x = 15204) sind nicht die Endwand: Um 1000 verschoben, ändert sich nichts.
 - Die KI-Fahrer prüfen keine Wände; sie fahren durch Quader und Barrieren.
 - Chunk 15 im RAM auf Null gesetzt: keine sichtbare Wirkung (wegen des ersten Punkts nicht aussagekräftig).
@@ -817,7 +816,38 @@ auch Chunk 0.
   - KK hat die Werte 0, 1, 2, 3, 6, 8, 0x0b, 0x0c, 0x0d. Bedeutung offen.
   - Die letzten beiden Bytes sind Flags. Bedeutung offen.
 - Die anderen Sektionen: Sektion 0 hat 10×9 Zellen zu 2098; die Randsektionen 2–5 haben 40×2 bzw. 20×2 Zellen zu 263.
-- Die Quader-Objekte erreicht zur Laufzeit niemand über den Sektionskopf (`+0x9E/+0xAC` werden nur im Lader `0x8002740C` gelesen). Kein Verweis auf Quader 4 außer in der Objekttabelle. Wie die Kollision die Quader findet, ist offen.
+- In der EXE liest nur der Lader `0x8002740C` die Felder `+0x9E/+0xAC`. Die Physik in `GAME.BIN` liest sie aber jedes Bild (siehe unten).
+
+**Wandkollision: Code (belegt 2026-12-15, Disassembly plus Mod-Test):**
+- Der Renncode liegt im Overlay `MANIACS/BIN/GAME.BIN`. Es hat keinen Kopf und wird nach `0x80084B40` geladen.
+- Die Physikfunktion je Fahrer ist `0x8008746C` (rund 19 KB).
+  - Die Position steht als 32-Bit-Wert bei `+0/+4/+8`; durch 32 geteilt ergibt sie Weltkoordinaten.
+  - Die Funktion läuft über alle Sektionen (`0x80065050`) und deren Objekte (`+0x9E` Anzahl, `+0xAC` Tabelle).
+  - Sie verzweigt nach dem Typ-Byte `+6 & 0x7F`:
+    - 3 = Bodenebene;
+    - 2 = unendliche Ebene (Normale `+0..+4`, Abstand `+8`);
+    - 5 und 4 = noch nicht ausgewertet;
+    - 1, 6 und 7 = Quader, Code ab `0x8008A1FC`.
+- Quader-Prüfung:
+  1. Vorfilter mit dem Quader-Rechteck. In x und y gilt ein Rand von 245, in z die Spanne von min-1960 bis max+245.
+  2. Danach folgt der Kantenbaum hinter `+0x40` (Funktion `0x80086990`). Typ 7 hat zusätzlich einen Baum hinter `+0x3C`.
+     - In der Datei ist der Zeiger relativ zum Quader. Bei Quader 4 ist er `0x44`, der Baum folgt also direkt auf den Kopf.
+- Baumknoten, 8 Bytes `u16 poly, u16 flags, s16 a, s16 b`:
+  - `poly × 4` ist ein Offset ab dem Polygonbereich der Sektion. Bei RATMAZE1, Sektion 1, liegt der Bereich bei Sektion+0x114. Der Zeiger wird über eine Kette ab `+0x18` gefunden.
+  - `flags & 3` und `flags & 0x40` wählen eine Kante des Polygons. Die Kantentabelle steht bei `0x8001ADA0`; Dreiecke haben die Kanten 0–2, Vierecke 4–7 mit der Eckenfolge 0-1-3-2.
+  - `flags & 4` und `flags & 8` markieren Blätter.
+  - a und b sind Kindindizes.
+  - Die Prüfung ist zweidimensional (Kreuzprodukt in x/y). Die z-Werte zählen nur im Vorfilter.
+- Quader 4 verweist mit 4 Knoten auf ein Viereck (kind 4) bei Payload `0x1CFB0`. Seine Ecken sind genau das Quader-Rechteck (15122/15286 × 8348/10527, z = -4194). Die Wand ist also der Rand dieses Grundriss-Polygons.
+- Mod-Tests (Gas geradeaus):
+  - Quader-Rechteck und Grundriss-Polygon beide um 1000 nach innen verschoben: Die Figur stoppt bei x ≈ 14113 statt ≈ 15100. **Die Wand ist verschoben.**
+  - Nur das Polygon verschoben: Die Figur fährt durch beide Linien und fällt hinter der Bodenkante hinunter. Der Vorfilter mit dem Rechteck ist also nötig.
+- Folge für den Editor: Eine Wand besteht aus dem Quader-Objekt (Rechteck plus Kantenbaum) und dem Grundriss-Polygon in Chunk 0. Beim Verschieben müssen beide mitwandern. Für neue Wände muss der Kantenbaum erzeugt werden.
+- Offen:
+  - Bedeutung der übrigen Flag-Bits (0x10, 0x80) und die Wahl der Kinder;
+  - die Typen 4 und 5;
+  - wie die Reaktion (Abprallen) von der Kante abhängt;
+  - ob der Polygonbereich in allen Sektionen bei +0x114 liegt.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
