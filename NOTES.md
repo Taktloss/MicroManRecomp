@@ -843,11 +843,20 @@ auch Chunk 0.
   - Quader-Rechteck und Grundriss-Polygon beide um 1000 nach innen verschoben: Die Figur stoppt bei x ≈ 14113 statt ≈ 15100. **Die Wand ist verschoben.**
   - Nur das Polygon verschoben: Die Figur fährt durch beide Linien und fällt hinter der Bodenkante hinunter. Der Vorfilter mit dem Rechteck ist also nötig.
 - Folge für den Editor: Eine Wand besteht aus dem Quader-Objekt (Rechteck plus Kantenbaum) und dem Grundriss-Polygon in Chunk 0. Beim Verschieben müssen beide mitwandern. Für neue Wände muss der Kantenbaum erzeugt werden.
+- Blätter (Code `0x800870E8`/`0x800871AC`):
+  - Endet die Suche an einem Blatt, legt das Spiel einen Treffer an (Array `0x800C0928`, je 0x38 Bytes). Bei `+0x34` steht der Kindwert.
+  - -1 heißt frei. Ein anderer Wert ist ein Polygonindex und heißt massiv; die Physik merkt sich dieses Polygon (Fahrer `+0x70/+0x74`).
+- Alle 36 Objekte von RATMAZE1, Sektion 1, ausgewertet:
+  - 35 Quader (Typ 1) und 1 Bodenebene.
+  - 32 Bäume sind die Vorlage für ein konvexes Viereck: Kette aus 4 Knoten, Flags `0x48, 0x49, 0x4A, 0xDF`, a = nächster Knoten, b = -1. Im letzten Knoten ist a der Polygonindex.
+  - 3 Bäume haben 14–16 Knoten.
+  - Die Bits 0x10, 0x80 und 0x100 kommen nur an Blattknoten vor. Der Baum-Code liest sie nicht. Beim Erzeugen werden sie wie im Original gesetzt.
+- Test schräge Wand: Ecke 1 des Grundrisses von Quader 4 auf x = 14122 gesetzt, das Rechteck mitgezogen.
+  - Die Figur trifft die Schräge bei x ≈ 14335 (y 9947), gleitet daran entlang und bleibt in der Ecke (15114, 8301) stehen.
+  - Belegt: Schräge Kanten wirken, Gleiten entlang der Kante funktioniert.
 - Offen:
-  - Bedeutung der übrigen Flag-Bits (0x10, 0x80) und die Wahl der Kinder;
   - die Typen 4 und 5;
-  - wie die Reaktion (Abprallen) von der Kante abhängt;
-  - ob der Polygonbereich in allen Sektionen bei +0x114 liegt.
+  - ob der Polygonbereich in allen Sektionen bei +0x114 liegt (Code: Kette ab `+0x18`, siehe `0x80088F10`).
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
