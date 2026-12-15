@@ -37,7 +37,17 @@ Grenze je Strecke gemessen (8er-Netplay, 5 Figuren) minus Figuren-Aufschlag (Dat
 im Spiel, Vs 8 und Netplay belegt.
 Strecken-Editor Teil 3b (8 MB RAM, gleicher Branch, 2026-12-15): Plugin `mmr_ram8` + Paket
 `mmr.ram8` verlegen Heap/Stack in 8 MB; `pack` setzt über der 2-MB-Grenze die Anforderung,
-zweite Grenze +6 291 456. Einzelspiel, Rollback 2 Peers, Vs 8 belegt. Wartet auf OK.
+zweite Grenze +6 291 456. Einzelspiel, Rollback 2 Peers, Vs 8 belegt. Nicht gepusht/gemergt
+(Nutzer sagte „weiter“, ohne Push/Merge zu nennen).
+NÄCHSTER SCHRITT – Strecken-Editor Teil 4 (neue Wände und feste Hindernisse; Ziel des Nutzers:
+eigene Strecken bauen). Entwurf `docs/superpowers/specs/2026-12-15-strecken-editor-teil4-hindernisse-design.md`
+(Bauenden-Prüfung erledigt, Festlegungen eingetragen). Offen beim Nutzer, vor dem Plan:
+(1) Grundriss-Polygon darf als Bodenmarkierung sichtbar bleiben oder muss unsichtbar sein
+(Empfehlung: darf bleiben); (2) Blender-MCP: offizieller Blender Lab MCP Server (Seite für
+automatische Abrufe gesperrt, Nutzer richtet ein oder kopiert Anleitung) oder „MCP for Blender“
+(GitHub ahujasid/mcp-for-blender, Installation erst nach OK). Danach Entwurf freigeben lassen,
+dann Plan (writing-plans), erster Plan-Schritt ist ein Spike (Polygon einfügen, Sichtbarkeit,
+Dreiecks-Vorlage, Objektzahl). Spieltests schnell: `quick8.sh`, sofort Start nach Laden.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
