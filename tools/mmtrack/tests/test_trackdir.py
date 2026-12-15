@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import gt, png, spatial, trackdir, vram  # noqa: E402
+from mmtrack import gt, objects, png, spatial, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
@@ -31,6 +31,56 @@ def original():
     geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
     nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
     return synth.make_gt(geo=geo, nodes=nodes, vram=bytes(tile), tiles=[0x410])
+
+
+def walled():
+    """Cell 0: a footprint quad (kind 4) with its wall box and a floor plane at z -50."""
+    foot = [(100, 200, -10), (100, 900, -10), (300, 200, -10), (300, 900, -10)]
+    objs = [synth.plane(-50), synth.box((100, 200, -400, 300, 900, -10), {0x40: synth.quad_tree(1)})]
+    geo = synth.section((3, 1, 1), {0: [synth.poly4(foot)], 2: [tri(4200, 100)]}, objects=objs)
+    return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
+
+
+class WallsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = walled()
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def edit(self, fn):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        fn(j)
+        trackdir.write_json(p, j)
+
+    def objs(self, data):
+        return objects.read(gt.read(data).geometry(1).encode())      # second entry too
+
+    def test_export_lists_floors_and_identity(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        self.assertEqual(j["floors"], [{"index": 0, "section": 0, "z": -50}])
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_floor_z(self):
+        self.edit(lambda j: j["floors"][0].__setitem__("z", -450))
+        self.assertEqual(objects.floors(gt.read(trackdir.build(self.orig, self.dir)).geometry(1).encode())[0]["z"], -450)
+
+    def test_build_moves_wall_box(self):
+        def move(j):
+            p = j["lists"][0]["polys"][0]
+            p["v"] = [[x - 50, y, z] for x, y, z in p["v"]]
+        self.edit(move)
+        self.assertEqual(self.objs(trackdir.build(self.orig, self.dir))[1].bbox, (50, 200, -400, 250, 900, -10))
+
+    def test_build_rejects_nonconvex_wall(self):
+        self.edit(lambda j: j["lists"][0]["polys"][0]["v"].__setitem__(0, [400, 500, -10]))
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("konvex", str(cm.exception.messages))
 
 
 class TrackDirTest(unittest.TestCase):

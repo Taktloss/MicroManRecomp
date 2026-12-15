@@ -87,12 +87,43 @@ def poly8(verts, flags=0xC0C0, code=0x24, uv=((1, 2), (3, 4), (0, 0)), clut=0x7F
     return bytes(r)
 
 
-def section(dims, cells, translation=(0, 0, 0), size_field=None):
+def poly4(verts):
+    """One kind-4 record (invisible quad, 40 bytes): 4 vertices, unit normal."""
+    return b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts) + struct.pack("<hhhH", 0, 0, 4096, 0)
+
+
+def box(bbox, trees):
+    """Type-1 object (NOTES.md, "Wandkollision: Code"): bbox min at +0, type at +6, max at +8,
+    tree offsets (from the object) at +0x3C/+0x40, header 0x44, then the trees.
+    trees: {0x3C or 0x40: [(poly, flags, a, b)]}."""
+    head = bytearray(0x44)
+    struct.pack_into("<hhhHhhh", head, 0, bbox[0], bbox[1], bbox[2], 1, bbox[3], bbox[4], bbox[5])
+    body = b""
+    for f in sorted(trees):
+        struct.pack_into("<I", head, f, 0x44 + len(body))
+        body += b"".join(struct.pack("<HHhh", *n) for n in trees[f])
+    return bytes(head) + body
+
+
+def quad_tree(idx):
+    """The 4-node template the game uses for a convex quad footprint."""
+    return [(idx, 0x48, 1, -1), (idx, 0x49, 2, -1), (idx, 0x4A, 3, -1), (idx, 0xDF, idx, -1)]
+
+
+def plane(z):
+    """Type-3 floor object (52 bytes): origin z at +4, type 0x3483 at +6, translation z at +0x2C."""
+    o = bytearray(52)
+    struct.pack_into("<hhhH", o, 0, 0, 0, z, 0x3483)
+    struct.pack_into("<i", o, 0x2C, -z)
+    return bytes(o)
+
+
+def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=()):
     """One chunk-0 section as the game lays it out (NOTES.md, chunk handler 0x8002740C):
     u32 size at +0x00, u32 nx,ny,nz at +0x08, u32 nx*ny at +0x14, u32 cell-table offset at +0x18,
     world->local rotation (9 x s16, 4096 = 1.0) at +0x3C and translation (3 x s32) at +0x50,
     header 0xCC bytes, then the cell table (u32 offset from the table, 0 = empty), then lists.
-    cells: {cell index: [poly records]} -> one kind-8 list per cell."""
+    cells: {cell index: [poly records]} -> one list per cell (kind 8 or 4, from the record size)."""
     nx, ny, nz = dims
     head = bytearray(0xCC)
     struct.pack_into("<III", head, 8, nx, ny, nz)
@@ -105,8 +136,17 @@ def section(dims, cells, translation=(0, 0, 0), size_field=None):
     for ci in sorted(cells):
         table[ci] = tsize + len(body)
         polys = cells[ci]
-        body += struct.pack("<HH", 8, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
+        kind = {44: 8, 40: 4}[len(polys[0])]              # one kind per list
+        body += struct.pack("<HH", kind, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
     out = head + struct.pack("<%dI" % len(table), *table) + body
+    if objects:
+        struct.pack_into("<H", out, 0x9E, len(objects))
+        struct.pack_into("<I", out, 0xAC, len(out))
+        offs, at = [], 4 * len(objects)
+        for o in objects:
+            offs.append(at)
+            at += len(o)
+        out += struct.pack("<%dI" % len(offs), *offs) + b"".join(objects)
     struct.pack_into("<I", out, 0, len(out) if size_field is None else size_field)
     return bytes(out)
 

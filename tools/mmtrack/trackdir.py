@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import derive, gt, png, spatial, vram
+from . import derive, gt, objects, png, spatial, vram
 
 FORMAT = 1
 
@@ -87,6 +87,7 @@ def export(track, name, disc_sha256, out_dir):
     j = {"format": FORMAT, "track": name, "disc_sha256": disc_sha256,
          "lists": [{"start": pl.start, "polys": [_poly_json(p) for _, g in pl.groups for p in g]}
                    for pl in geo.lists()],
+         "floors": objects.floors(geo.encode()),
          "racing_line": [{"x": n.x, "y": n.y, "z": n.z, "next": n.next} for n in track.racing_line(0)],
          "textures": textures}
     write_json(os.path.join(out_dir, "track.json"), j)
@@ -259,16 +260,24 @@ def build(original_bytes, track_dir):
             errors.append("Eintrag %d hat andere Polygone als Eintrag 0; diese Strecke lässt sich "
                           "so noch nicht bearbeiten." % e)
             break
+        before = t.chunk(e, 0).payload
         _apply_polys(geo, j, errors)
         if errors:
             break
         t.set_geometry(e, geo)
         try:
-            t.chunk(e, 0).payload = spatial.build(gt.Geometry(t.chunk(e, 0).payload))
+            new = spatial.build(gt.Geometry(t.chunk(e, 0).payload))
         except gt.FormatError as ex:
             errors.append("Räumlicher Index: %s. Zwei Polygonlisten liegen jetzt in derselben "
                           "Zelle (2048 Einheiten) oder eine Liste wurde zu weit verschoben." % ex)
             break
+        errors.extend(objects.check(before, new))       # walls follow their footprint polygons
+        if errors:
+            break
+        new = objects.update(before, new)
+        if "floors" in j:
+            new = objects.set_floors(new, j["floors"], errors)
+        t.chunk(e, 0).payload = new
     if not errors:
         _apply_racing_line(t, j, errors)
     if not errors:
