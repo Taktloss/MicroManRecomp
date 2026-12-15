@@ -1030,9 +1030,50 @@ auch Chunk 0.
     - Gast mit 2-MB-Paket derselben Strecke (RATMAZE1 +200 000) und Gast ohne Paket: „LAN content differs between peers; …“, `stall=content_mismatch`, zurück in die Lobby.
     - RATMAZE1 1 Byte über der 8-MB-Grenze: Exit 2, nichts geschrieben, „… 1 Bytes über der Grenze (Original 186476 + erlaubt 6570316 = 6756792 Bytes mit 8 MB RAM, gemessen im ungünstigsten Modus)“.
 
+**Strecken-Editor Teil 4: Spike (2026-12-15, RATMAZE1 Sektion 1, Mod-Tests mit Gas geradeaus):**
+- **Wand-Vorlage** (Baum hinter `+0x40`, 4 Knoten, alle 41 Strecken):
+  - 113 Quader, alle mit demselben Kopf `+0x00..+0x43` außer Rechteck (`+0/+8`) und Baum-Offset (`+0x40`).
+  - Kopf als Hex, Rechteck und `+0x40` genullt:
+    `000000000000010000000000000000000010000000000000001000000000000000f0cdcd000000000000000000000000040000000000000000f000000000000000000000`.
+  - Grundriss Art 4, Normale (0, 0, 4096), `surface_flags` 0.
+  - Ecken auf Bodenhöhe der Sektion. Drehrichtung: `objects._cross_signs` alle −1 (Spielkoordinaten, Ring 0-1-3-2).
+  - Höhe: Rechteck-z von Boden − 754 bis Boden. 754 ist auch die z-Spanne im Sektionskopf.
+  - Die 71 Vorlagen hinter `+0x3C` (Flags `0x44 …`, Arten 12/28, Drehrichtung +1) sind keine Wände (sichtbare Flächen, Bedeutung offen).
+- **Kantentabelle** `0x8001ADA0`, Funktion `0x8001ADE0`:
+  - Kante = `(flags & 3) | ((flags & 0x40) >> 4)`.
+  - Dreieck: 0 = v0→v1, 1 = v1→v2, 2 = v2→v0.
+  - Viereck (gespeichert 0-1-3-2, Ring r0..r3): 4 = r0→r1, 5 = r1→r2, 6 = r2→r3, 7 = r3→r0.
+  - Blattbits: 8 = b ist Blatt, 4 = a ist Blatt. 0x10/0x80 zieren nur die Blätter.
+  - Der Baumlauf `0x80086990` bricht nach 1000 Knoten ab.
+- **Einfügen (Weg A) belegt:**
+  - Neue Polygonliste ohne Rasterzelle direkt vor der Objekttabelle. Nachziehen: Sektionsgröße `+0x00`, `+0xAC`, `+0xB8`. Objekttabelle +4 Bytes, Einträge +4, Objekt vor dem zweiten Raster (`+0xB8`), `+0x9E` +1.
+  - Andere Sektionskopf-Felder sind keine Offsets. Im Kopf stehen 8 Eckpunkte (Rechteck der Sektion) ab `+0x5C`.
+  - Andere Chunks zeigen nicht in Chunk 0: Abgleich aller u32 gegen Listen- und Objektanfänge, nur Zufallstreffer.
+  - Folge für den Editor: `spatial.build` würde die neue Liste einer Zelle zuordnen. Zelltabelle bleibt gleich, `build` darf den Index danach nicht neu rechnen.
+- **Mod-Tests:**
+  - Querbalken (Art 4, 13000–13200 × 8348–10527): Figur stoppt bei x ≈ 12990, gleitet zum Balkenende und fährt vorbei; danach Endwand wie gewohnt (≈ 15110).
+  - Unsichtbar: Spielbild vor dem Balken zeigt normalen Boden (`screenshot_file` des Debug-Servers).
+  - Dreieck (Art 0, Flags `0x08, 0x09, 0x1E`, wie das einzige Original SK8BOARD Sektion 30 Objekt 0): Figur trifft die 45°-Kante bei x ≈ 13109, gleitet nach −y, fährt um die Spitze.
+  - **Konvexes Achteck als ein Quader:** Kette über 8 Randkanten, verteilt auf 3 Vierecke (Fächer). Figur trifft die schräge Seite bei x ≈ 12548 (berechnet ≈ 12546), gleitet nach −y. Ketten über mehrere Polygone gehen also, im Original kommen sie nicht vor.
+- **Treffer-Grenze:**
+  - Jeder Quader, in dessen Vorfilter die Figur steht, belegt einen Treffer (Array `0x800C0928`, je 0x38 Bytes, Zähler `0x800C1098`), auch ohne Kontakt.
+  - Das Spiel nimmt höchstens 34 (`sltiu 0x22`); weitere Quader werden still übergangen.
+  - Originale: höchstens 14 überlappende Vorfilter-Rechtecke an einem Punkt (STUDENT), Median 7 (z nicht berücksichtigt).
+- **Objektzahl und Speicher** (Einzelrennen, 10 s Gas, `perf` und Heap-Tail):
+  - ohne Mod: p50 20,0 ms, 29,7 fps, Tail 325 832;
+  - +50 Säulen: Tail −7 600;
+  - +200: −30 400;
+  - +964 (1000 Objekte in der Sektion): −146 528, Bildzeit unverändert.
+  - Je Quader mit 4er-Kette: 152 Bytes (Liste 48 + Tabelle 4 + Objekt 100). Es wächst nur der Datenblock, genau um seinen Zuwachs.
+  - Ob der Recompiler Gast-Takte für die Physik anrechnet, ist nicht geprüft. Die Bildzeit zeigt nur den Host.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 4 (Spike):
+  - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
+  - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
+  - Welche anderen Objekte Treffer belegen (Ebenen Typ 2/3?), ist nicht geprüft; deshalb Reserve unter 34.
 - Strecken-Editor Teil 3a:
   - Welchen der zwei `.GT`-Einträge hält das Spiel im Heap? (`pack` nimmt vorsichtig den größeren.)
   - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.
