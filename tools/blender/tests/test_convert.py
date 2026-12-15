@@ -189,6 +189,18 @@ class BlocksTest(unittest.TestCase):
             convert.blocks_from_meshes([("Plane", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [[0, 1, 2]], 1.5)])
         self.assertIn("mm_height", str(cm.exception))
 
+    def test_cube_gives_one_block(self):
+        # a solid drawn as obstacle: side faces have no area in x/y, top and bottom are the same footprint
+        v = [(x, y, z) for z in (0, 1) for y in (0, -1) for x in (0, 1)]
+        faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]
+        got = convert.blocks_from_meshes([("Wuerfel", v, faces, None)])
+        self.assertEqual(got, [{"polygon": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}])
+
+    def test_whole_float_height_accepted(self):
+        got = convert.blocks_from_meshes([("Plane", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [[0, 1, 2]], 754.0)])
+        self.assertEqual(got[0]["height"], 754)
+        self.assertIs(type(got[0]["height"]), int)
+
     def test_from_meshes_takes_blocks(self):
         j = track()
         meshes = blenderize(convert.to_meshes(j, [], {}))

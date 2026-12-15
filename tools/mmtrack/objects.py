@@ -279,6 +279,9 @@ def _chain_tree(chain, base):
         i = (off - base) // 4
         if (off - base) % 4 or not 0 <= i < FREE:
             raise _error("polygon at 0x%x cannot be reached from the polygon base 0x%x" % (off, base))
+        if i >= 0x8000:    # the solid leaf a is signed; whether the game reads it unsigned is unproven
+            raise _error("Polygon %d liegt zu weit hinter der ersten Liste der Sektion (Grenze 32767); "
+                         "diese Sektion ist zu groß für neue Hindernisse" % i)
         flag = (0x40 | k) if kind == 4 else k
         if n < len(chain) - 1:
             tree.append((i, flag | 0x08, n + 1, -1))
