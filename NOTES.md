@@ -988,6 +988,16 @@ auch Chunk 0.
   desync 0), Blender-Add-on (Import/Export/Mod bauen, Rauchtest, echte Wand in Blender
   verschoben → Figur stoppt dort), Anleitung docs/strecken-editor.md. Prüfung:
   check 41/41, Export/Build 41/41, Mesh-Roundtrip 41/41.
+- 2026-12-14 – Kits lokal statt CI (Nutzerwunsch: Actions-Kontingent):
+  Workflow nur noch manuell (f809f72). Neues scripts/build_kit_local.sh:
+  sauberer Worktree von HEAD (Submodule aus lokalen Kopien). windows-x64:
+  Cross-Build mit toolchain-mingw-w64.cmake (Fedora mingw64-gcc-c++,
+  winpthreads-static), statisch, gestrippt → 48 MB, nur System-DLLs; gleiche
+  Dateiliste wie der erste lokale Versuch; Prüfung wie CI ok; unter Wine
+  startet der Launcher (wie CI-Kit). linux-x64: im Ubuntu-24.04-Container
+  (podman), weil lokal glibc 2.43 (Kit sonst nicht auf älteren Distros) –
+  noch nicht ausgeführt (braucht Image-Download, Nutzer-OK). macOS: nur auf
+  einem Mac.
 - 2026-12-14 – Phase 7 Punkt 4, OpenBIOS-Resident-Code (Framework lokal,
   noch nicht committet): Der Kernelcode im Interpreter ist nicht von OpenBIOS,
   sondern vom Spiel installiert: SLES-01921 kopiert ein 28-Wort-Hilfsprogramm
