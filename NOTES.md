@@ -1007,6 +1007,9 @@ auch Chunk 0.
   - Spiel: Heap-Start fest `0x800C9878` (lui/addiu in `0x8004AB74`), Ende = Datenwort `0x80050ECC` (`0x801FFF00`), nur gelesen (Allocator `0x8004ABEC`, Freigabeprüfung `0x8002B498`). Stack: Start-Code `0x80050EDC` setzt `$sp = 0x801FFFF0`, wächst also in den Heap-Rest hinein.
   - Ein Plugin müsste am Start (Instruktions-Hook nach `lui/ori $sp`, Stelle in `game.toml` `mod_instruction_sites`) `$sp` auf `0x807FFFF0` und das Heap-Ende auf `0x807FFF00` setzen: rund 6 MB mehr Heap.
   - Offen: ob das Spiel auf die 2-MB-Spiegelung baut; wie stark die 4× größeren Netplay-Schnappschüsse Rollback belasten. `0x80050F48` rechnet mit 2 MB die Größe des libc-Heaps (`0x80050EC4`), ob der benutzt wird, ist offen.
+- Teil 3b, 8 MB (gebaut ab 2026-12-15, Plan `docs/superpowers/plans/2026-12-15-strecken-editor-teil3b-8mb.md`):
+  - Spike (2026-12-15): RATMAZE1 +1 500 000 Bytes Datenblock (Datei 3,4 MB) mit Heap in 8 MB. Einzelspiel: Block 1 686 476 bei `0x8016CFFC`, Marker am Ende im RAM, Runde gefahren, 5,1 MB frei. 8 Peers (Delay-Sync), Figuren 0 2 3 4 9 9 9 9: 50 Ticks/s, desync 0, frei 5 086 828 (Modell 5 086 700). 2 Peers Rollback, getrennt gebaute bytegleiche Pakete: 50 Ticks/s, desync 0, core_mismatch_ticks 0, Marker auf beiden.
+  - Plugin `mmr.ram8.heap` (`mods/plugins/mmr_ram8.c`, Stelle `0x80050EEC` in `game.toml`), Paket `mods/preloaded/packages/mmr.ram8` (Feature `heap8`, versteckt, verlangt `psx.enhancement.8mb-ram`). Geprüft 2026-12-15 (Frame 300 nach Start): ohne Mods Heap-Ende `0x801FFF00`, kein Zähler; nur `heap8` an: Log „8mb-ram activated implicitly (required by mmr.ram8/heap8)“, Heap-Ende `0x807FFF00`, `mmr_ram8.applied` 1; nur `8mb-ram` an: RAM getrennt (0x1FFF00 ≠ 0x7FFF00), Heap-Ende bleibt `0x801FFF00`, Herausforderung RATMAZE1 lädt (4,4 s) und fährt normal.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
