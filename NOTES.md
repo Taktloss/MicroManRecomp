@@ -1067,6 +1067,18 @@ auch Chunk 0.
   - Je Quader mit 4er-Kette: 152 Bytes (Liste 48 + Tabelle 4 + Objekt 100). Es wächst nur der Datenblock, genau um seinen Zuwachs.
   - Ob der Recompiler Gast-Takte für die Physik anrechnet, ist nicht geprüft. Die Bildzeit zeigt nur den Host.
 
+**Strecken-Editor Teil 4: Belege (2026-12-15, RATMAZE1, Figur fährt bei y ≈ 9990 in +x):**
+- Blender (MCP, Add-on verlinkt): Ordner importiert (48 Listen), L-Hindernis gezeichnet, „Als Hindernis markieren“, „Mod bauen“ → `blocks` in track.json, Paket gebaut.
+- Ordner mit drei Hindernissen (Querwand 13000–13200 × 9500–10700; Schräge 45° von (12000, 10700) nach (13000, 9700), 141 breit; L 12000–12800 × 9600–10600, Schenkel 150/200), zweimal `pack`: bytegleich (sha256 über alle Dateien `5b4f72ce…9f27`). Datenblock 186 476 → 187 084 (+608, 4 Quader: L = 2 konvexe Stücke).
+- Einzelrennen, Gas geradeaus (je ein Hindernis):
+  - Querwand: Halt bei x ≈ 12 980 (Wand ab 13 000), wippt dort 12 815–12 984.
+  - Schräge: bei x 12 562 an die Kante, gleitet nach −y entlang (13 056, 9 587), dann um das Ende herum weiter (15 049, 9 567).
+  - L: Halt am senkrechten Schenkel bei x ≈ 12 590 (Schenkel ab 12 600), zwischen den Schenkeln (y 9 762–9 891).
+  - Bilder: Grundrisse unsichtbar, Boden sieht aus wie im Original.
+- Netplay 2 Peers (Gast aus `peerB`), Zweikampf, Querwand: beide Figuren halten bei x ≈ 12 990, gleiche Positionen auf beiden Peers, Tick 7 321, `desync 0`, `core_desync 0`, `core_mismatch_ticks 0`.
+- Netplay 8 Peers, Zweikampf, 5 Figuren, Paket mit drei Hindernissen: Heap-Tail im Rennen 324 944 gegen 325 552 ohne Mod = −608, genau der Zuwachs des Datenblocks; die Quader belegen zur Laufzeit keinen weiteren Heap. `desync 0`, `core_desync 0` (Host und Peer 7).
+- Hinweis Testskripte: Bei 8 Peers erscheint die Sprachwahl, bei 1–2 Peers nicht (gespeicherte Einstellung); `np8vs.sh` wählt Deutsch.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
