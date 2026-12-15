@@ -1010,6 +1010,11 @@ auch Chunk 0.
 - Teil 3b, 8 MB (gebaut ab 2026-12-15, Plan `docs/superpowers/plans/2026-12-15-strecken-editor-teil3b-8mb.md`):
   - Spike (2026-12-15): RATMAZE1 +1 500 000 Bytes Datenblock (Datei 3,4 MB) mit Heap in 8 MB. Einzelspiel: Block 1 686 476 bei `0x8016CFFC`, Marker am Ende im RAM, Runde gefahren, 5,1 MB frei. 8 Peers (Delay-Sync), Figuren 0 2 3 4 9 9 9 9: 50 Ticks/s, desync 0, frei 5 086 828 (Modell 5 086 700). 2 Peers Rollback, getrennt gebaute bytegleiche Pakete: 50 Ticks/s, desync 0, core_mismatch_ticks 0, Marker auf beiden.
   - Plugin `mmr.ram8.heap` (`mods/plugins/mmr_ram8.c`, Stelle `0x80050EEC` in `game.toml`), Paket `mods/preloaded/packages/mmr.ram8` (Feature `heap8`, versteckt, verlangt `psx.enhancement.8mb-ram`). Geprüft 2026-12-15 (Frame 300 nach Start): ohne Mods Heap-Ende `0x801FFF00`, kein Zähler; nur `heap8` an: Log „8mb-ram activated implicitly (required by mmr.ram8/heap8)“, Heap-Ende `0x807FFF00`, `mmr_ram8.applied` 1; nur `8mb-ram` an: RAM getrennt (0x1FFF00 ≠ 0x7FFF00), Heap-Ende bleibt `0x801FFF00`, Herausforderung RATMAZE1 lädt (4,4 s) und fährt normal.
+  - Belege mit echten Paketen (2026-12-15, `python3 -m tools.mmtrack pack`):
+    - RATMAZE1 +1 500 000: `pack` meldet „verlangt 8 MB RAM (mmr.ram8)“, Manifest mit `[[requirement]]` auf `mmr.ram8/heap8`. Log: heap8 implizit aktiviert (von `test.r8/circuit-ratmaze1`), dann 8mb-ram (von `mmr.ram8/heap8`). 2 Peers Rollback, Gast aus `peerB` mit getrennt gebautem bytegleichem Paket: lädt in 3,7 s, Heap-Ende `0x807FFF00` auf beiden, Marker bei `0x80309838` (über 2 MB) auf beiden, 50 Ticks/s, desync 0, core_mismatch_ticks 0, Führender beendet Runde 1 in 47,88 s.
+    - SCALECTR +100 000 (2-MB-Grenze 0): 8 Peers, Figuren 0 2 3 4 9 9 9 9, Delay-Sync: Datenblock 564 088, Marker im RAM, desync 0 bei allen 8, 50 Ticks/s, tail_gap 6 198 932 = Modell (7 476 − 100 000 + 6 291 456) genau.
+    - Gast mit 2-MB-Paket derselben Strecke (RATMAZE1 +200 000) und Gast ohne Paket: „LAN content differs between peers; …“, `stall=content_mismatch`, zurück in die Lobby.
+    - RATMAZE1 1 Byte über der 8-MB-Grenze: Exit 2, nichts geschrieben, „… 1 Bytes über der Grenze (Original 186476 + erlaubt 6570316 = 6756792 Bytes mit 8 MB RAM, gemessen im ungünstigsten Modus)“.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
