@@ -133,6 +133,12 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.m[0].material, ["mm_untextured", "mm_tex_0008_21a0"])
         self.assertEqual(self.m[1].material, ["mm_untextured", "mm_tex_0009_22a0"])
 
+    def test_material_changed_raises(self):
+        self.m[0].material[1] = "mm_untextured"
+        with self.assertRaises(convert.ConvertError) as e:
+            self.back()
+        self.assertIn("Material", str(e.exception))
+
     def test_racing_line(self):
         pts = convert.racing_points(self.j)
         self.assertEqual(pts, [(0.0, 0.0, 0.01), (0.5, 0.0, 0.01)])

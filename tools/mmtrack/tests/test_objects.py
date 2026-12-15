@@ -63,6 +63,29 @@ class ObjectsTest(unittest.TestCase):
         self.assertEqual(objects.check(p, q), [])
         self.assertEqual(box_of(objects.update(p, q)).bbox, (50, 230, -400, 250, 930, -10))
 
+    def test_update_bbox_follows_footprint_z(self):
+        p = payload()
+        q = moved(p, lambda r: setattr(r, "vertices", [(x, y, z - 100) for x, y, z in r.vertices])
+                  if r.kind == 4 else None)
+        self.assertEqual(objects.check(p, q), [])
+        self.assertEqual(box_of(objects.update(p, q)).bbox, (100, 200, -500, 300, 900, -110))
+
+    def test_check_reports_box_overflow(self):
+        objs = [synth.box((100, 200, -400, 32600, 900, -10), {0x40: synth.quad_tree(1)})]   # box at the edge
+        p = synth.section((2, 1, 1), {0: [synth.poly4(FOOT)], 1: [synth.poly8(TRI)]}, objects=objs)
+        q = moved(p, shift(345))
+        msg = " ".join(objects.check(p, q))
+        self.assertIn("32945", msg)
+        self.assertIn("Wand-Objekt 0", msg)
+
+    def test_floor_leaving_wall_height_rejected(self):
+        p = payload()                                      # box z -400..-10: reach -2360..235
+        errors = []
+        objects.set_floors(p, [{"section": 0, "index": 0, "z": -450}], errors)
+        self.assertEqual(errors, [])
+        objects.set_floors(p, [{"section": 0, "index": 0, "z": -3000}], errors)
+        self.assertIn("Wand-Objekt 1", " ".join(errors))
+
     def test_update_rebases_after_cell_swap(self):
         p = payload_tri_first()
         q = moved(p, swap)                                 # footprint list is now the base

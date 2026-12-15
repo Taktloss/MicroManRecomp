@@ -183,8 +183,12 @@ def collect(context):
     if coll is None or "mm_folder" not in coll:
         raise convert.ConvertError(["Keine importierte Strecke (Sammlung '%s') gefunden." % COLLECTION])
     folder = coll["mm_folder"]
-    with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
-        j = json.load(fh)
+    path = os.path.join(folder, "track.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            j = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
     info = poly_info(context, j)
     meshes, floors, racing = [], {}, None
     for ob in coll.all_objects:
@@ -224,6 +228,9 @@ class MMTRACK_OT_export(bpy.types.Operator):
             for m in e.messages:
                 self.report({"ERROR"}, m)
             return {"CANCELLED"}
+        except Exception as e:                       # disc, format, image save: report, no traceback
+            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
+            return {"CANCELLED"}
         self.report({"INFO"}, "Gespeichert: %s (%d Texturen)" % (folder, len(dirty)))
         return {"FINISHED"}
 
@@ -245,6 +252,9 @@ class MMTRACK_OT_build(bpy.types.Operator):
             for m in e.messages:
                 self.report({"ERROR"}, m)
             return {"CANCELLED"}
+        except Exception as e:
+            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
+            return {"CANCELLED"}
         from mmtrack import cli
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
@@ -253,6 +263,9 @@ class MMTRACK_OT_build(bpy.types.Operator):
                                "--out", bpy.path.abspath(p.out), "--id", p.mod_id])
             except SystemExit as e:
                 rc = e.code
+            except Exception as e:                   # anything the CLI does not turn into a message
+                print("%s: %s" % (type(e).__name__, e), file=sys.stderr)
+                rc = 2
         if rc:
             for line in err.getvalue().splitlines() or ["Bauen fehlgeschlagen (Code %s)." % rc]:
                 self.report({"ERROR"}, line)
