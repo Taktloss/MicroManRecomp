@@ -47,9 +47,9 @@ class PackTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_pack(self, sub, gt_bytes=ORIG):
+    def run_pack(self, sub, gt_bytes=ORIG, growth=GROWTH, growth8=GROWTH):
         return pack.pack(gt_bytes, FILE, STOCK, DISC, os.path.join(self.tmp.name, sub), "my.track", "1.0.0", "My Track",
-                         growth=GROWTH)
+                         growth=growth, growth8=growth8)
 
     def manifest(self, folder):
         with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
@@ -125,6 +125,38 @@ class PackTest(unittest.TestCase):
         self.run_pack("a", new)
         self.run_pack("b", new)
         self.assertEqual(files(os.path.join(self.tmp.name, "a")), files(os.path.join(self.tmp.name, "b")))
+
+    RAM8 = {"feature": "circuit-a", "package": "mmr.ram8", "requires_feature": "heap8"}
+
+    def test_pack_2mb_limit_no_requirement(self):
+        m = self.manifest(self.run_pack("a", grow(GROWTH), growth8=3 * GROWTH))
+        self.assertIn("plugin", m)
+        self.assertNotIn("requirement", m)
+
+    def test_pack_over_2mb_needs_8mb(self):
+        m = self.manifest(self.run_pack("a", grow(GROWTH + 4), growth8=3 * GROWTH))
+        self.assertEqual(m["plugin"][0], {"feature": "circuit-a", "id": "mmr.track.a"})
+        self.assertEqual(m["requirement"], [self.RAM8])
+        self.assertEqual((pack.RAM8_PACKAGE, pack.RAM8_FEATURE), ("mmr.ram8", "heap8"))
+
+    def test_pack_slack_growth_needs_8mb(self):
+        new = grow(EXACT)
+        self.assertEqual(len(new), FILE.size)
+        m = self.manifest(self.run_pack("a", new, growth=0, growth8=GROWTH))
+        self.assertNotIn("overlay", m)
+        self.assertIn("plugin", m)
+        self.assertEqual(m["requirement"], [self.RAM8])
+
+    def test_pack_over_8mb_limit(self):
+        out = os.path.join(self.tmp.name, "a")
+        with self.assertRaises(pack.PackError) as cm:
+            self.run_pack("a", grow(3 * GROWTH + 4), growth8=3 * GROWTH)
+        msg = str(cm.exception)
+        self.assertIn("zu groß", msg)
+        self.assertIn("8 MB", msg)
+        self.assertIn("4 Bytes", msg)
+        self.assertIn(str(352 + 3 * GROWTH), msg)
+        self.assertFalse(os.path.exists(out))
 
     def test_limits_table(self):
         self.assertEqual(len(limits.MEASURED_FREE), 41)
