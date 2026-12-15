@@ -58,8 +58,9 @@ Unbekannt und vorab per Spike zu klären (Ergebnis bestimmt die Umsetzung):
 1. **Grundriss-Polygon einfügen:** an eine vorhandene Liste anhängen oder neue Liste in leerer
    Zelle; Listenformat (Kopf, Ende), welche Offsets sich verschieben (Sektionsgröße, `+0xAC`
    Objekttabelle, `+0xB8` zweites Raster, Zeiger anderer Chunks in Chunk 0?).
-2. **Sichtbarkeit:** Wird das Grundriss-Polygon gezeichnet? Wenn ja: unsichtbar machen
-   (Flag, Textur, Lage) oder bewusst als Bodenmarkierung lassen.
+2. **Sichtbarkeit:** Wird das Grundriss-Polygon gezeichnet? Wenn ja, muss es unsichtbar
+   werden (Entscheidung des Nutzers, 2026-12-15): Weg finden (Flag, Textur, Lage) und im Spiel
+   belegen. Gibt es keinen sauberen Weg, kommt die Frage mit Befund zurück zum Nutzer.
 3. **Dreiecks-Vorlage:** 3-Knoten-Kette analog (Kanten 0–2) – im Spiel belegen; sonst nur
    Vierecke (Dreieck als entartetes Viereck).
 4. **Objektzahl:** Grenze für `+0x9E` je Sektion und Laufzeitkosten vieler Quader.
@@ -99,8 +100,8 @@ Unbekannt und vorab per Spike zu klären (Ergebnis bestimmt die Umsetzung):
 
 ## Werkzeug
 
-Blender wird über einen MCP-Server angesteuert (Nutzerwunsch; welcher, entscheidet der Nutzer:
-offizieller Blender Lab MCP Server oder MCP for Blender). Bis dahin per `blender -b --python`.
+Blender wird über den MCP-Server „MCP for Blender“ angesteuert (GitHub ahujasid/blender-mcp,
+Entscheidung des Nutzers 2026-12-15). Bis er eingerichtet ist, per `blender -b --python`.
 
 ## Dem Bauenden überlassen
 

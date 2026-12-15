@@ -41,11 +41,13 @@ zweite Grenze +6 291 456. Einzelspiel, Rollback 2 Peers, Vs 8 belegt. Nicht gepu
 (Nutzer sagte „weiter“, ohne Push/Merge zu nennen).
 NÄCHSTER SCHRITT – Strecken-Editor Teil 4 (neue Wände und feste Hindernisse; Ziel des Nutzers:
 eigene Strecken bauen). Entwurf `docs/superpowers/specs/2026-12-15-strecken-editor-teil4-hindernisse-design.md`
-(Bauenden-Prüfung erledigt, Festlegungen eingetragen). Offen beim Nutzer, vor dem Plan:
-(1) Grundriss-Polygon darf als Bodenmarkierung sichtbar bleiben oder muss unsichtbar sein
-(Empfehlung: darf bleiben); (2) Blender-MCP: offizieller Blender Lab MCP Server (Seite für
-automatische Abrufe gesperrt, Nutzer richtet ein oder kopiert Anleitung) oder „MCP for Blender“
-(GitHub ahujasid/mcp-for-blender, Installation erst nach OK). Danach Entwurf freigeben lassen,
+(Bauenden-Prüfung erledigt, Festlegungen eingetragen). Entschieden vom Nutzer (2026-12-15):
+(1) Grundriss-Polygon muss unsichtbar sein; (2) Blender-MCP ist „MCP for Blender“
+(GitHub ahujasid/blender-mcp, heißt jetzt mcp-for-blender). Eingerichtet: `claude mcp add blender`
+(lokal, `uvx mcp-for-blender@2.6.6`, Telemetrie per `DISABLE_TELEMETRY` aus), Add-on geprüft
+(Socket nur localhost:9876, Fremddienste nur mit Schlüssel) unter
+`~/.local/share/mcp-for-blender/addon.py`. Offen: `uv` per dnf (sudo, Nutzer), Add-on in Blender
+installieren und verbinden, Claude Code neu starten. Danach Entwurf freigeben lassen,
 dann Plan (writing-plans), erster Plan-Schritt ist ein Spike (Polygon einfügen, Sichtbarkeit,
 Dreiecks-Vorlage, Objektzahl). Spieltests schnell: `quick8.sh`, sofort Start nach Laden.
 
