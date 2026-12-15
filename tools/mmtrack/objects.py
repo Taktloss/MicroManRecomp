@@ -261,3 +261,86 @@ def set_floors(payload, wanted, errors):
         struct.pack_into("<h", out, o.offset + 4, z)
         struct.pack_into("<i", out, o.offset + 0x2C, t - (z - z0))
     return bytes(out)
+
+
+# Head of a wall box as all 113 originals with a +0x40 template hold it (NOTES.md, "Strecken-Editor
+# Teil 4: Spike"), with the box (+0, +8) and the tree offset (+0x40) zeroed.
+BOX_HEAD = bytes.fromhex("000000000000010000000000000000000010000000000000001000000000000000f0cdcd"
+                         "000000000000000000000000040000000000000000f000000000000000000000")
+MAX_OBJECTS = 1000          # per section; 1000 tested in RATMAZE1 without frame-time change
+
+
+def _chain_tree(chain, base):
+    """Edge chain (NOTES.md, edge table 0x8001ADA0): every node but the last goes on (a = next node)
+    when the point is inside its edge and is free (b = -1 leaf) otherwise; the last one is solid
+    (a = the polygon index leaf)."""
+    tree = []
+    for n, (off, kind, k) in enumerate(chain):
+        i = (off - base) // 4
+        if (off - base) % 4 or not 0 <= i < FREE:
+            raise _error("polygon at 0x%x cannot be reached from the polygon base 0x%x" % (off, base))
+        flag = (0x40 | k) if kind == 4 else k
+        if n < len(chain) - 1:
+            tree.append((i, flag | 0x08, n + 1, -1))
+        else:
+            tree.append((i, flag | 0x1C | (0x80 if kind == 4 else 0), i, -1))
+    return tree
+
+
+def add_box(payload, section, chain, bbox):
+    """payload with one more type-1 wall box in the section: head BOX_HEAD, box bbox (min x,y,z,
+    max x,y,z), a chain tree over chain = [(polygon offset, kind 4 or 0, edge k in its ring)],
+    appended behind the last object (a new object table when the section has none)."""
+    secs = spatial.sections(payload)
+    s = secs[section]
+    hdr = s.offset
+    cnt = struct.unpack_from("<H", payload, hdr + 0x9E)[0]
+    if cnt >= MAX_OBJECTS:
+        raise _error("section %d already holds %d objects (limit %d)" % (section, cnt, MAX_OBJECTS))
+    if len(chain) < 3:
+        raise _error("a wall needs at least 3 edges")
+    if any(not -32768 <= v <= 32767 for v in bbox):
+        raise _error("wall box %r leaves the s16 range" % (tuple(bbox),))
+    base = _base(s)
+    if base is None:
+        raise _error("section %d has no polygon lists" % section)
+    tree = _chain_tree(chain, base)
+    head = bytearray(BOX_HEAD)
+    struct.pack_into("<hhh", head, 0, *bbox[:3])
+    struct.pack_into("<hhh", head, 8, *bbox[3:])
+    struct.pack_into("<I", head, 0x40, 0x44)
+    obj = bytes(head) + b"".join(struct.pack("<HHhh", *t) for t in tree)
+
+    ac = struct.unpack_from("<I", payload, hdr + 0xAC)[0]
+    b8 = struct.unpack_from("<I", payload, hdr + 0xB8)[0]
+    end = hdr + b8 if b8 and (not ac or b8 > ac) else s.end         # objects end here
+    if ac:
+        tab = hdr + ac
+        cut = tab + 4 * cnt                                          # new table entry goes here
+    else:
+        tab = cut = end                                              # new table right here
+    grow1, grow2 = 4, 4 + len(obj)
+
+    def delta(off):
+        return 0 if off < cut else grow1 if off < end else grow2
+
+    out = bytearray(payload[:cut]) + b"\0\0\0\0" + payload[cut:end] + obj + payload[end:]
+    size = struct.unpack_from("<I", payload, hdr)[0]
+    if size:
+        struct.pack_into("<I", out, hdr, size + grow2)
+    if ac:
+        for i in range(cnt):
+            rel = struct.unpack_from("<I", payload, tab + 4 * i)[0]
+            struct.pack_into("<I", out, tab + 4 * i, tab + rel + delta(tab + rel) - tab)
+    else:
+        struct.pack_into("<I", out, hdr + 0xAC, tab - hdr)
+    struct.pack_into("<I", out, tab + 4 * cnt, end + grow1 - tab)
+    if b8 and hdr + b8 >= cut:
+        struct.pack_into("<I", out, hdr + 0xB8, b8 + delta(hdr + b8))
+    for ci, c in enumerate(s.cells):
+        if c:
+            struct.pack_into("<I", out, s.table + 4 * ci, c + delta(s.table + c))
+    struct.pack_into("<H", out, hdr + 0x9E, cnt + 1)
+    if any(r >= cut for o in read(payload) if o.section == section for r in o.refs):
+        raise _error("section %d: a wall polygon lies behind the object table" % section)
+    return bytes(out)
