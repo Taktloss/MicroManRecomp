@@ -128,6 +128,12 @@ Zur Herkunft der Bytes (für Weg 1):
      - die Grenze, mit Beleg;
      - was jenseits der Grenze passiert;
      - ob 8 MB etwas brächten (nur notieren).
+   - **Reihenfolge der Messung** (Nutzer, 2026-12-15):
+     1. Zuerst Einzelspieler, der günstigste Fall. Hier werden Ladepuffer und Grenze
+        gefunden. Liegt schon diese Grenze unter 32 KB, folgt sofort der Halt.
+     2. Dann Vs bis 8 Spieler, dann Netplay.
+     - Ist der Puffer laut Analyse unabhängig von der Spielerzahl, reicht dort je ein
+       Kontrolllauf.
    - **Halt:** Erlaubt die Grenze im ungünstigsten Modus weniger als **32 KB** über
      der Originalgröße, gibt es einen Statusbericht. Der Nutzer entscheidet dann vor dem
      Weiterbauen über Plan B, 8 MB oder trotzdem weiter.
