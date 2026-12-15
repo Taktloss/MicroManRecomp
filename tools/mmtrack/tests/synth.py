@@ -115,11 +115,15 @@ def quad_tree(idx):
     return [(idx, 0x48, 1, -1), (idx, 0x49, 2, -1), (idx, 0x4A, 3, -1), (idx, 0xDF, idx, -1)]
 
 
-def plane(z):
-    """Type-3 floor object (52 bytes): origin z at +4, type 0x3483 at +6, translation z at +0x2C."""
+def plane(z, rect=(0, 0, 0, 0), matrix=(4096, 0, 0, 0, 4096, 0, 0, 0, 4096)):
+    """Type-3 floor object (52 bytes, as RATMAZE1 section 1): origin x, y, z at +0, type 0x3483 at +6,
+    width/depth at +8/+0xA, -z at +0xC, matrix (9 x s16) at +0x10, translation -origin (3 x s32)
+    at +0x24. rect: (x, y, width, depth)."""
+    x, y, w, d = rect
     o = bytearray(52)
-    struct.pack_into("<hhhH", o, 0, 0, 0, z, 0x3483)
-    struct.pack_into("<i", o, 0x2C, -z)
+    struct.pack_into("<hhhHhhh", o, 0, x, y, z, 0x3483, w, d, -z)
+    struct.pack_into("<9h", o, 0x10, *matrix)
+    struct.pack_into("<3i", o, 0x24, -x, -y, -z)
     return bytes(o)
 
 

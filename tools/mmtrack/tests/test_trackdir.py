@@ -272,3 +272,72 @@ class TrackDirTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def floored():
+    """Like walled(), with a floor plane over x/y 0..6000 in section 0."""
+    foot = [(100, 200, -10), (100, 900, -10), (300, 200, -10), (300, 900, -10)]
+    objs = [synth.plane(-50, (0, 0, 6000, 6000)), synth.box((100, 200, -400, 300, 900, -10), {0x40: synth.quad_tree(1)})]
+    geo = synth.section((3, 1, 1), {0: [synth.poly4(foot)], 2: [tri(4200, 100)]}, objects=objs)
+    return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
+
+
+BLOCK = {"polygon": [[1000, 1000], [1600, 1000], [1600, 1400], [1000, 1400]]}
+
+
+class BlocksBuildTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = floored()
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_blocks(self, b):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        j["blocks"] = b
+        trackdir.write_json(p, j)
+
+    def test_export_writes_empty_blocks(self):
+        self.assertEqual(json.load(open(os.path.join(self.dir, "track.json")))["blocks"], [])
+
+    def test_build_without_blocks_identical(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_missing_blocks_key_is_empty(self):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        del j["blocks"]
+        trackdir.write_json(p, j)
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_with_block_adds_box_in_both_entries(self):
+        self.set_blocks([BLOCK])
+        out = trackdir.build(self.orig, self.dir)
+        t = gt.read(out)
+        self.assertGreater(len(t.chunk(0, 0).payload), len(gt.read(self.orig).chunk(0, 0).payload))
+        for e in range(2):
+            p = t.chunk(e, 0).payload
+            b = [o for o in objects.read(p) if o.type == 1]
+            self.assertEqual(len(b), 2)
+            self.assertEqual(b[-1].bbox, (1000, 1000, -50 - 754, 1600, 1400, -50))
+            at = objects._poly_at(gt.Geometry(p))
+            self.assertEqual(at[b[-1].refs[0]].kind, 4)
+
+    def test_build_twice_identical(self):
+        self.set_blocks([BLOCK])
+        self.assertEqual(trackdir.build(self.orig, self.dir), trackdir.build(self.orig, self.dir))
+
+    def test_block_error_is_build_error(self):
+        self.set_blocks([{"polygon": [[9000, 9000], [9600, 9000], [9600, 9400]]}])
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("Hindernis 1", str(cm.exception))
+
+    def test_block_json_one_per_line(self):
+        self.set_blocks([BLOCK, BLOCK])
+        text = open(os.path.join(self.dir, "track.json")).read()
+        self.assertIn('"blocks":[\n', text)
