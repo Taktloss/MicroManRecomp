@@ -8,7 +8,8 @@ None of them ship or embed game data: they read files from your own disc.
 | `sync_symbols.py` | `symbols.toml` → `psx_symbols.h` (see `psxrecomp/docs/SYMBOLS.md`) |
 | `mung.py` | List, unpack and repack the game's MUNG data containers |
 | `mm_model.py` | Export characters, animations and circuits to OBJ, PNG and JSON |
-| `mmtrack/` | Circuit library (read/write `.GT`, spatial index, racing line) and mod packing |
+| `mmtrack/` | Circuit library (read/write `.GT`, spatial index, racing line, walls/floors, textures), track folders and mod packing |
+| `blender/mmtrack_blender/` | Blender add-on: edit a track folder, build the mod (guide: `docs/strecken-editor.md`) |
 
 ## `mung.py` — MUNG containers
 
@@ -59,14 +60,27 @@ meaning of the surface flag bits, the smaller chunks and the `.TT` files (see
 
 ## `mmtrack/` — circuit library and mod packing
 
-Core library for the track editor (part 1). It reads every `.GT` circuit straight from the
-disc image and writes it back byte-identical; unknown bytes are carried along raw.
+Core library for the track editor (parts 1 and 2). It reads every `.GT` circuit straight from
+the disc image and writes it back byte-identical; unknown bytes are carried along raw.
 
 ```bash
-python3 -m tools.mmtrack check <cue>                         # all circuits: read + write + compare
-python3 -m tools.mmtrack pack  <cue> RATMAZE1 my.GT --out ~/mmtrack-out --id my.ratmaze --name "My Rat Maze"
+python3 -m tools.mmtrack check  <cue>                        # all circuits: read + write + compare
+python3 -m tools.mmtrack info   <cue> RATMAZE1
+python3 -m tools.mmtrack export <cue> RATMAZE1 ~/tracks/ratmaze1      # track folder
+python3 -m tools.mmtrack build  <cue> ~/tracks/ratmaze1 --out new.GT  # checks everything first
+python3 -m tools.mmtrack pack   <cue> RATMAZE1 ~/tracks/ratmaze1 --out ~/mmtrack-out --id my.ratmaze
 python3 -m unittest discover -s tools/mmtrack/tests           # synthetic tests, no game data
+python3 -m unittest discover -s tools/blender/tests           # add-on conversion, no Blender needed
+blender -b --factory-startup --python tools/blender/tests/blender_smoke.py
 ```
+
+- Track folder: `track.json` (integers only, sorted keys: polygon lists, floor heights,
+  racing line, texture rectangles) plus `textures/*.png`. `build` applies it to the original
+  circuit: normals, racing-line distances, the cell index, wall boxes (`objects`) and floor
+  planes follow; textures are mapped into the existing palettes. Unchanged folder → original
+  bytes (all 41 circuits). Messages for the editing user are in German.
+- `objects`: section objects (floor planes, wall boxes with edge trees); `trackdir.poly_info`
+  names wall footprints and textures per polygon for the add-on.
 
 - `gt.read` / `gt.write`: MUNG entries, chunk chains, polygon lists (`Geometry`, `Poly`),
   racing line (`racing_line` / `set_racing_line`, chunk 9).

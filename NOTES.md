@@ -26,7 +26,11 @@ Ergebnisbildschirm-Fix), Kits für Linux/Windows/macOS per CI und Release.
 Offen: erster Build auf echtem Windows (Nutzer), macOS nur von BenGlut
 geprüft; Overlay-Abdeckung: Rest im Interpreter ist OpenBIOS-Kernel im RAM
 und MNG-Code im Heap (~3–9k Befehle/s, Nutzen gering, Framework-Arbeit) –
-Entscheidung beim Nutzer. Wartet auf OK.
+Entscheidung beim Nutzer.
+Strecken-Editor Teil 2 fertig (Branch strecken-editor-teil2, 2026-12-15):
+Streckenordner (export/build/pack), Wände/Boden/Texturen/Ideallinie,
+Blender-Add-on (tools/blender, Anleitung docs/strecken-editor.md), im Spiel
+und im Netplay belegt. Vorschlag Teil 3 unter „Offene Fragen“. Wartet auf OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -904,7 +908,20 @@ auch Chunk 0.
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
   - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße
     auffüllt? Getestet wurde nur eine gleich große Datei.
+  - Wofür stehen die `+0x3C`-Bäume (1806 Stück, Boden/Rampen?) und die Objekttypen 4 und 5?
+  - Rasterzellen: Eine verschobene Liste darf nicht in eine belegte Zelle (2048er-Raster) fallen.
+    Darf der Build neue Zellen belegen oder Listen teilen, ohne dass das Spiel etwas verliert?
+    Nicht getestet.
+  - Ideallinien mit Abzweigung (`b` ≠ -1, NURSERY/RATMAZE2): Distanzregel unbekannt, nicht editierbar.
+  - Zweikampf mit Mod an 2 lokalen Pads (Multitap) nicht getestet, nur im Netplay.
   - Belege und Hypothesen: Abschnitt „Strecken-Editor – Belege“.
+  - **Vorschlag Teil 3:**
+    1. Neue Wände: Quader-Objekte und Kantenbäume erzeugen (4er-Vorlage belegt), danach
+       BSP-Bäume neu bauen, damit auch große Wände frei umformbar werden.
+    2. Neue Geometrie und Assets: Polygone und Listen hinzufügen (Raster neu belegen,
+       Größe bis zur Originaldatei), Texturen in freie VRAM-Bereiche, eigene Paletten.
+    3. Startplätze und Material (Grip, Geräusch) belegen, dann im Editor anbieten.
+    4. Danach der Browser-Viewer aus der Spec.
 - DOB_BIN.MNG/SA_BIN.MNG: Format geklärt (siehe Erkenntnisse 2026-12-13).
   Offen: Wo sitzt die Relokationsroutine im Spielcode, und ist die
   Heap-Platzierung je Strecke/Modus deterministisch (endliche Liste)? Erst
@@ -966,6 +983,11 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-15 – Strecken-Editor Teil 2 abgeschlossen: Spieltest der abgewandelten
+  RATMAZE1 (Boden, Endwand, Textur, Ideallinie; Einzelrennen und Netplay-Zweikampf,
+  desync 0), Blender-Add-on (Import/Export/Mod bauen, Rauchtest, echte Wand in Blender
+  verschoben → Figur stoppt dort), Anleitung docs/strecken-editor.md. Prüfung:
+  check 41/41, Export/Build 41/41, Mesh-Roundtrip 41/41.
 - 2026-12-14 – Phase 7 Punkt 4, OpenBIOS-Resident-Code (Framework lokal,
   noch nicht committet): Der Kernelcode im Interpreter ist nicht von OpenBIOS,
   sondern vom Spiel installiert: SLES-01921 kopiert ein 28-Wort-Hilfsprogramm
