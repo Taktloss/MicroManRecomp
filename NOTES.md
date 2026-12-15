@@ -912,23 +912,82 @@ auch Chunk 0.
   | Herausforderung, 5 Fahrer | RATMAZE1 (186 476) | ≈ 335 KB |
   | Herausforderung, 5 Fahrer | FLYONBEE (468 112)¹ | 161 080 |
   | Zweikampf 1P (2 Fahrer) | FLYONBEE | 299 600 |
-  | Netplay 8 Peers, 6 Figuren | RATMAZE1 | 325 552 |
-  | Netplay 8 Peers, 6 Figuren | FLYONBEE | 150 636 |
-  | Netplay 8 Peers, 6 Figuren | GREENHOU (461 204) | **43 340** |
+  | Netplay 8 Peers, 5 Figuren | RATMAZE1 | 325 552 |
+  | Netplay 8 Peers, 5 Figuren | FLYONBEE | 150 636 |
+  | Netplay 8 Peers, 5 Figuren | GREENHOU (461 204) | **43 340** |
 
   ¹ Streckentabelle im RAM per Debug-Server auf FLYONBEE umgelenkt (nur Messung).
 - Netplay-Läufe: 8 Peers, desync 0 / core_desync 0. Tail auf GREENHOU 40 s im Rennen stabil (43 340), neue Kleinblöcke kommen aus Lücken.
-- Die Figurenauswahl begrenzt verschiedene Figuren (nach 5–6 verschiedenen werden die übrigen durchgestrichen). Das Spiel rechnet sein Budget also vor der Streckenwahl.
+- Die Figurenauswahl begrenzt verschiedene Figuren (nach 5 verschiedenen werden die übrigen durchgestrichen). Das Spiel rechnet sein Budget also vor der Streckenwahl.
 - Modell: Tail ≈ K(Fahrzeugtyp, Fahrer, Figuren) − Datenblock − kleiner Streckenrest (≈ 7,5 KB Unterschied RATMAZE1/GREENHOU).
   - Typ 0 (Läufer, Figurenblöcke ≈ 60 KB): K ≈ 505–512 KB bei 8 Spielern.
   - Typ 2 (Bienen u. a., Figurenblöcke ≈ 31 KB): K ≈ 619 KB.
-  - Der ungünstigste Modus ist 8 Spieler mit 6 verschiedenen Figuren.
-- Ergebnis: Grenze hängt stark von der Strecke ab. Ungünstigster Fall GREENHOU: 43 KB über dem Original, ohne jede Reserve. Typ 1 (FLUME) und Typ 3 (SK8BOARD) noch nicht gemessen.
-- 8 MB (nur notiert): Das Heap-Ende kommt aus `0x80050ECC`. Mit 8 MB RAM ließe es sich weit nach hinten legen (mehrere MB). Nicht eingebaut.
+  - Der ungünstigste Modus ist 8 Spieler mit 5 verschiedenen Figuren.
+- Ergebnis (Nutzer, 2026-12-15: Variante A, Grenze je Strecke, 16 KB Reserve):
+  - Jede Strecke im ungünstigsten Fall gemessen: Zweikampf über Netplay, 8 Peers, 5 verschiedene Figuren (8P). Bonusstrecken (nur Herausforderung): 5 Fahrer, Streckentabelle im RAM umgelenkt (H5).
+  - „frei“ = Tail im Rennen in Bytes, „Grenze“ = frei − 16 384 = erlaubtes Wachstum des Datenblocks. „Typ“ = Flags & 0xF (Fahrzeugtyp).
+  - Gegenproben: GREENHOU in zwei Sitzungen und RATMAZE1 frisch/nach mehreren Rennen byte-gleich. Mehrere Rennen hintereinander verfälschen nichts.
+  - Knappste Strecken: SCALECTR 21 272, CROQUET 23 828, GREENHOU 26 956.
+
+  | Nr | Datei | Typ | Modus | frei | Grenze |
+  |---|---|---|---|---|---|
+  | 0 | BATH | 0 | 8P | 119716 | 103332 |
+  | 1 | JETSKI | 2 | 8P | 278144 | 261760 |
+  | 2 | DARKROOM | 0 | 8P | 151596 | 135212 |
+  | 3 | GREENHOU | 0 | 8P | 43340 | 26956 |
+  | 4 | FIGEIGHT | 0 | 8P | 63420 | 47036 |
+  | 5 | FLYONBEE | 2 | 8P | 150636 | 134252 |
+  | 6 | HANDHURD | 0 | 8P | 130076 | 113692 |
+  | 7 | CROQUET | 0 | 8P | 40212 | 23828 |
+  | 8 | SLICDICE | 0 | 8P | 80872 | 64488 |
+  | 9 | TOYSWEEP | 0 | 8P | 76120 | 59736 |
+  | 10 | KIDPARTY | 0 | 8P | 54540 | 38156 |
+  | 11 | DIY | 0 | 8P | 132640 | 116256 |
+  | 12 | CONSOLE | 0 | 8P | 48452 | 32068 |
+  | 13 | SK8BOARD | 3 | 8P | 124160 | 107776 |
+  | 14 | RUNONCAR | 0 | 8P | 59572 | 43188 |
+  | 15 | DOMESTIC | 0 | 8P | 62172 | 45788 |
+  | 16 | OPERATIN | 0 | 8P | 51012 | 34628 |
+  | 17 | FROZENPO | 0 | 8P | 49984 | 33600 |
+  | 18 | RAMPSTEP | 2 | 8P | 196276 | 179892 |
+  | 19 | BATHROOM | 0 | 8P | 73580 | 57196 |
+  | 20 | STUDENT | 0 | 8P | 82724 | 66340 |
+  | 21 | LASER | 0 | 8P | 101512 | 85128 |
+  | 22 | TRAIN1 | 0 | 8P | 53236 | 36852 |
+  | 23 | FLUME | 1 | 8P | 78348 | 61964 |
+  | 24 | ROLLERCO | 0 | 8P | 120920 | 104536 |
+  | 25 | WEBWARS | 0 | 8P | 79236 | 62852 |
+  | 26 | WARGAME | 0 | 8P | 146488 | 130104 |
+  | 27 | RESTAURA | 0 | 8P | 47892 | 31508 |
+  | 28 | NURSERY | 0 | 8P | 62760 | 46376 |
+  | 29 | SCALECTR | 0 | 8P | 37656 | 21272 |
+  | 30 | SCAFFOLD | 0 | 8P | 203984 | 187600 |
+  | 31 | BARBEQUE | 0 | 8P | 52860 | 36476 |
+  | 32 | RATMAZE1 | 0 | 8P | 325552 | 309168 |
+  | 33 | JAP | 0 | 8P | 60472 | 44088 |
+  | 34 | TURBOTUR | 2 | 8P | 210132 | 193748 |
+  | 35 | TRAIN2 | 0 | 8P | 87912 | 71528 |
+  | 36 | RATMAZE2 | 0 | 8P | 232712 | 216328 |
+  | 37 | BONUS1 | 0 | H5 | 363216 | 346832 |
+  | 38 | BONUS2 | 0 | H5 | 341188 | 324804 |
+  | 39 | BONUS3 | 0 | H5 | 375636 | 359252 |
+  | 40 | BONUS4 | 0 | H5 | 363692 | 347308 |
+
+- `pack` prüft deshalb nicht die Dateigröße, sondern den größten Datenblock der Einträge gegen Original + Grenze (VRAM- und Klangteil liegen nicht im Heap). Welchen der zwei Einträge das Spiel nimmt, ist offen; der größere zählt.
+- Netplay-Desync (Befund, 2026-12-15): In der ersten 8er-Messsitzung riss nach 10 sauberen Rennen bei LASER die Partie ab. Peer 3 wich ab sim 138 658 ab; CPU, RAM und Dirty gleich, nur `clk` und `tim` verschieden (Takt/Timer). Danach „returning to lobby“ bei Peer 3, die anderen meldeten den Abgang. LASER lief in der zweiten Sitzung sauber. 8 Instanzen auf einem Rechner, Debug-Server-Eingaben nur am Host. Logs lagen im Scratchpad (`desync_2026-12-15/`), Ursache offen (siehe Offene Fragen).
+- Variante C, 8 MB (nur untersucht, nicht gebaut):
+  - Framework hat schon das eingebaute Paket `psx.8mb-ram` (`psx_mod_set_main_ram_8mb`, auch per `[[requirement]]` erzwingbar). Die Netplay-Prüfsumme nimmt die echte RAM-Größe; der Host-Plan gilt für alle.
+  - Spiel: Heap-Start fest `0x800C9878` (lui/addiu in `0x8004AB74`), Ende = Datenwort `0x80050ECC` (`0x801FFF00`), nur gelesen (Allocator `0x8004ABEC`, Freigabeprüfung `0x8002B498`). Stack: Start-Code `0x80050EDC` setzt `$sp = 0x801FFFF0`, wächst also in den Heap-Rest hinein.
+  - Ein Plugin müsste am Start (Instruktions-Hook nach `lui/ori $sp`, Stelle in `game.toml` `mod_instruction_sites`) `$sp` auf `0x807FFFF0` und das Heap-Ende auf `0x807FFF00` setzen: rund 6 MB mehr Heap.
+  - Offen: ob das Spiel auf die 2-MB-Spiegelung baut; wie stark die 4× größeren Netplay-Schnappschüsse Rollback belasten. `0x80050F48` rechnet mit 2 MB die Größe des libc-Heaps (`0x80050EC4`), ob der benutzt wird, ist offen.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 3a:
+  - Welchen der zwei `.GT`-Einträge hält das Spiel im Heap? (`pack` nimmt vorsichtig den größeren.)
+  - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.
+  - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
   - Wo stehen die Startplätze?
   - Wo liegt das Material (Grip, Wand, Geräusch)?
