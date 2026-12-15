@@ -87,6 +87,11 @@ def poly8(verts, flags=0xC0C0, code=0x24, uv=((1, 2), (3, 4), (0, 0)), clut=0x7F
     return bytes(r)
 
 
+def poly0(verts):
+    """One kind-0 record (invisible triangle, 32 bytes): 3 vertices, unit normal."""
+    return b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts) + struct.pack("<hhhH", 0, 0, 4096, 0)
+
+
 def poly4(verts):
     """One kind-4 record (invisible quad, 40 bytes): 4 vertices, unit normal."""
     return b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts) + struct.pack("<hhhH", 0, 0, 4096, 0)
@@ -118,7 +123,7 @@ def plane(z):
     return bytes(o)
 
 
-def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=()):
+def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=(), grid2=b""):
     """One chunk-0 section as the game lays it out (NOTES.md, chunk handler 0x8002740C):
     u32 size at +0x00, u32 nx,ny,nz at +0x08, u32 nx*ny at +0x14, u32 cell-table offset at +0x18,
     world->local rotation (9 x s16, 4096 = 1.0) at +0x3C and translation (3 x s32) at +0x50,
@@ -147,6 +152,9 @@ def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=()):
             offs.append(at)
             at += len(o)
         out += struct.pack("<%dI" % len(offs), *offs) + b"".join(objects)
+    if grid2:                                             # second grid (+0xB8) up to the section end
+        struct.pack_into("<I", out, 0xB8, len(out))
+        out += grid2
     struct.pack_into("<I", out, 0, len(out) if size_field is None else size_field)
     return bytes(out)
 
