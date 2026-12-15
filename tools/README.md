@@ -90,7 +90,7 @@ blender -b --factory-startup --python tools/blender/tests/blender_smoke.py
   file-backed disc overlay for the PAL disc (SLES-01921) only. A circuit larger than the
   original becomes a plugin package instead (plugin `mmr.track.<name>` in the game build,
   resource `gt` with size and sha256); only the data block may grow, up to the per-circuit
-  limit in `mmtrack/limits.py` (measured worst case minus heaviest characters minus 16 KB).
+  limit in `mmtrack/limits.py` (measured worst case minus the heaviest character choice minus 16 KB; some circuits may not grow at all).
   `build` still refuses circuits larger than the original. Copy the folder to `mods/installed/<id>/<version>/` next to
   the game and enable it under `[[feature]]` in `mods/state.toml`.
 - The package contains the whole circuit (game data): keep `--out` outside the repository.

@@ -94,10 +94,11 @@ Werkzeug. Der Editor selbst erzeugt solche Dateien erst in einem späteren Teil.
 
 - **Grenze:** Nur der Datenblock darf wachsen; VRAM- und Klang-Teil nicht. Wie viel, steht je
   Strecke in `tools/mmtrack/limits.py`: gemessener freier Speicher im ungünstigsten Modus
-  (Netplay mit 8 Spielern, 5 verschiedene Figuren), abzüglich der schwersten Figuren des
-  Fahrzeugtyps und 16 KB Reserve. Am knappsten sind Bunk Bed Burnout (SCALECTR, 10 784
-  Bytes), Hoops-A-Daisy (CROQUET, 13 340) und Straight N Marrow (GREENHOU, 16 468); viel Luft
-  haben etwa Mice N Easy (RATMAZE1, 298 680) und die Bonusstrecken (über 300 000).
+  (Netplay mit 8 Spielern), abzüglich dessen, was die schwerste Figurenwahl zusätzlich braucht,
+  und 16 KB Reserve. Bunk Bed Burnout (SCALECTR), Hoops-A-Daisy (CROQUET) und Straight N Marrow
+  (GREENHOU) dürfen gar nicht wachsen, weil schon das Original die Reserve nicht übrig lässt;
+  19 Strecken haben weniger als 32 KB. Viel Luft haben etwa Mice N Easy (RATMAZE1, 278 860)
+  und die Bonusstrecken (über 270 000).
   Darüber bricht `pack` mit einer Meldung ab, die Überschuss, Original und Grenze nennt.
 - **Spiel-Build:** Eine größere Strecke wird über das Plugin `mmr_tracks` geladen, das fest
   ins Spiel gebaut ist. Du brauchst also einen Spiel-Build ab diesem Stand. Im Netplay

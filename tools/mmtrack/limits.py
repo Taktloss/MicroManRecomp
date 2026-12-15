@@ -6,14 +6,22 @@ its free tail. MEASURED_FREE is that free tail in the race, measured per circuit
 case the game allows (Vs over netplay, 8 players, 5 different characters; bonus circuits: the
 challenge with 5 racers), 2026-12-15.
 
-The characters' data blocks (one per distinct character, at most 5) come from the vehicle file
-of the circuit (flags & 0xF: 0 RUN.GC, 1 RUNSL.GC, 2 RIDE.GC, 3 SKATE.GC, 12 characters each).
-The 8-player runs used five fixed characters (GC entries 1, 2, 4, 5, 6); CHARACTER_EXTRA is what
-the five heaviest entries of the vehicle file need on top (bonus circuits, measured with random
-challenge opponents: heaviest five minus lightest five). A data block may grow by the free tail
-minus CHARACTER_EXTRA minus RESERVE (user decision: 16 KB, for the stack and allocations the
-measurement did not see).
+Each racer's character costs heap besides the circuit (code 0x80034440..0x800347BC, heap walks
+2026-12-15). Once per distinct character (at most 5): its data block from the vehicle file
+(flags & 0xF: 0 RUN.GC, 1 RUNSL.GC, 2 RIDE.GC, 3 SKATE.GC), its entry of MANIACS/BIN/SA_BIN.MNG and
+16 * (1 + three skeleton counts) in one shared block. Once per racer: 1156 + 140 * n bytes, n =
+first skeleton count + 2, +1 for character 8. The counts are the same in all four vehicle files.
+
+The 8-player runs used the racers 4 4 1 5 2 2 6 6; CHARACTER_EXTRA is what the heaviest choice
+needs on top (5 distinct characters, the three extra racers on the one with the biggest racer
+block). Bonus circuits were measured in the challenge (5 racers, random opponents): heaviest five
+minus lightest five. A data block may grow by the free tail minus CHARACTER_EXTRA minus LAYOUT
+minus RESERVE
+(user decision: 16 KB, for the stack and allocations the measurement did not see), never below 0:
+some circuits are short of the reserve already with the original file.
 Over the limit the game's malloc hits a `break`: a crash, no clean error."""
+
+from itertools import combinations
 
 RESERVE = 16384
 
@@ -24,14 +32,41 @@ _GC = {
     2: [33068, 32924, 30612, 31012, 31976, 30492, 32608, 31416, 25560, 29996, 32024, 25360],
     3: [50144, 49124, 45912, 46272, 48596, 46524, 49228, 49668, 41172, 50804, 48512, 44692],
 }
-_MEASURED_SET = (1, 2, 4, 5, 6)
+# data-block sizes of MANIACS/BIN/SA_BIN.MNG, one entry per character
+_SA = [18816, 13640, 13248, 17456, 16648, 4224, 10624, 11728, 9440, 13392, 10544, 17376]
+# skeleton counts (data block of the .GC entry, struct + 0x18, 3 x u16; same in every vehicle file)
+_SKELETON = [(12, 12, 0)] * 7 + [(13, 13, 0), (12, 12, 0), (16, 16, 0), (12, 12, 0), (13, 13, 0)]
+_MEASURED_RACERS = (4, 4, 1, 5, 2, 2, 6, 6)
+# where the free tail came out below the block-size model (other gap placement), per vehicle file;
+# 8-player runs with other characters, 2026-12-15 (RIDE: FLYONBEE -1776 and -1648, JETSKI -60)
+LAYOUT = {0: 0, 1: 0, 2: 1776, 3: 0}
 
 
-def _extra(vehicle, measured_set):
-    sizes = _GC[vehicle]
-    heaviest = sum(sorted(sizes, reverse=True)[:5])
-    used = sum(sizes[i] for i in measured_set) if measured_set else sum(sorted(sizes)[:5])
-    return heaviest - used
+def character_load(vehicle, c):
+    """Heap bytes a character costs once, whatever the number of racers using it."""
+    return _GC[vehicle][c] + _SA[c] + 16 * (1 + sum(_SKELETON[c]))
+
+
+def racer_block(c):
+    return 1156 + 140 * (_SKELETON[c][0] + 2 + (1 if c == 8 else 0))
+
+
+def character_heap(vehicle, racers):
+    return (sum(character_load(vehicle, c) for c in set(racers))
+            + sum(racer_block(c) for c in racers))
+
+
+def _worst(vehicle, racers):
+    best = 0
+    for chosen in combinations(range(12), 5):
+        top = max(chosen, key=racer_block)
+        best = max(best, character_heap(vehicle, list(chosen) + [top] * (racers - 5)))
+    return best
+
+
+def _lightest(vehicle):
+    return min(character_heap(vehicle, list(chosen)) for chosen in combinations(range(12), 5))
+
 
 MEASURED_FREE = {
     "BATH": 119716,
@@ -127,10 +162,13 @@ BONUS = ("BONUS1", "BONUS2", "BONUS3", "BONUS4")
 
 def character_extra(track):
     t = track.upper()
-    return _extra(VEHICLE[t], None if t in BONUS else _MEASURED_SET)
+    v = VEHICLE[t]
+    if t in BONUS:
+        return _worst(v, 5) - _lightest(v)
+    return _worst(v, 8) - character_heap(v, _MEASURED_RACERS)
 
 
 def max_data_growth(track):
     """Bytes a circuit's data block may grow over the original; KeyError for unknown circuits."""
     t = track.upper()
-    return MEASURED_FREE[t] - character_extra(t) - RESERVE
+    return max(0, MEASURED_FREE[t] - character_extra(t) - LAYOUT[VEHICLE[t]] - RESERVE)

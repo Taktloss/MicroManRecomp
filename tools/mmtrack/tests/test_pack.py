@@ -128,14 +128,26 @@ class PackTest(unittest.TestCase):
 
     def test_limits_table(self):
         self.assertEqual(len(limits.MEASURED_FREE), 41)
-        # RUN.GC: heaviest five 312176, the five used in the 8-player runs 301688
-        self.assertEqual(limits.character_extra("SCALECTR"), 312176 - 301688)
-        self.assertEqual(limits.max_data_growth("SCALECTR"), 37656 - 10488 - 16384)
-        self.assertEqual(limits.max_data_growth("ratmaze1"), 325552 - 10488 - 16384)
-        # RIDE.GC (bees): 162600 - 158612; bonus circuits: heaviest five minus lightest five
-        self.assertEqual(limits.character_extra("FLYONBEE"), 3988)
-        self.assertEqual(limits.character_extra("BONUS3"), 312176 - 285804)
-        self.assertTrue(all(limits.max_data_growth(t) > 0 for t in limits.MEASURED_FREE))
+        # RUN.GC, per character: data + SA_BIN + skeleton block (once) and the racer block (each racer)
+        self.assertEqual(limits.character_load(0, 9), 64400 + 13392 + 528)
+        self.assertEqual(limits.racer_block(9), 1156 + 140 * 18)
+        self.assertEqual(limits.racer_block(8), 1156 + 140 * 15)
+        self.assertEqual(limits.racer_block(0), 3116)
+        # 8-player run 2026-12-15 (RATMAZE1, characters 0 0 8 8 9 9 10 11) against the measurement
+        # run (4 4 1 5 2 2 6 6): tail 321680 vs 325552 plus the skeleton block (+160) left in a gap
+        self.assertEqual(limits.character_heap(0, [0, 0, 8, 8, 9, 9, 10, 11])
+                         - limits.character_heap(0, [4, 4, 1, 5, 2, 2, 6, 6]), 325552 - 321680 + 160)
+        # worst: characters 3 9 4 0 2, the three extra racers on 9
+        self.assertEqual(limits.character_heap(0, [3, 9, 4, 0, 2, 9, 9, 9]), 417308)
+        self.assertEqual(limits.character_extra("SCALECTR"), 417308 - 387000)
+        self.assertEqual(limits.max_data_growth("ratmaze1"), 325552 - 30308 - 16384)
+        # RIDE.GC (bees): blocks land in other gaps; measured up to 1776 below the model (FLYONBEE)
+        self.assertEqual(limits.LAYOUT[2], 1776)
+        self.assertEqual(limits.max_data_growth("FLYONBEE"),
+                         150636 - limits.character_extra("FLYONBEE") - 1776 - 16384)
+        # tracks already short of the reserve with the original circuit may not grow at all
+        self.assertEqual(limits.max_data_growth("SCALECTR"), 0)
+        self.assertTrue(all(limits.max_data_growth(t) >= 0 for t in limits.MEASURED_FREE))
         with self.assertRaises(KeyError):
             limits.max_data_growth("A")
 
