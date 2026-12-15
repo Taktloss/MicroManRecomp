@@ -1,0 +1,290 @@
+"""Blender side: operators, panel, preferences. All format work is in convert.py and the core
+library tools/mmtrack (found through the add-on preference "Repo-Ordner")."""
+import contextlib
+import io
+import json
+import os
+import sys
+
+import bpy
+from bpy.props import StringProperty
+
+from . import convert
+
+ADDON = __package__
+COLLECTION = "mmtrack"
+CURVE = "mm_racing_line"
+DEFAULT_REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
+def prefs(context):
+    return context.preferences.addons[ADDON].preferences
+
+
+def core(context):
+    """The mmtrack core library (tools/mmtrack of the repository)."""
+    tools = os.path.join(bpy.path.abspath(prefs(context).repo), "tools")
+    if not os.path.isfile(os.path.join(tools, "mmtrack", "__init__.py")):
+        raise convert.ConvertError(["Repo-Ordner in den Add-on-Einstellungen zeigt nicht auf das "
+                                    "MicroManRecomp-Repository (tools/mmtrack fehlt): %s" % tools])
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import mmtrack
+    from mmtrack import disc, gt, trackdir
+    return mmtrack, disc, gt, trackdir
+
+
+def poly_info(context, j):
+    _, disc, gt, trackdir = core(context)
+    cue = bpy.path.abspath(prefs(context).cue)
+    if not os.path.isfile(cue):
+        raise convert.ConvertError(["Disc (.cue) in den Add-on-Einstellungen fehlt: %s" % cue])
+    f = disc.find(cue, j["track"] + ".GT")
+    info = trackdir.poly_info(gt.read(disc.read_file(cue, f), f.name))
+    return info
+
+
+class MMTRACK_Prefs(bpy.types.AddonPreferences):
+    bl_idname = ADDON
+    repo: StringProperty(name="Repo-Ordner", subtype="DIR_PATH", default=DEFAULT_REPO)
+    cue: StringProperty(name="Disc (.cue)", subtype="FILE_PATH")
+    out: StringProperty(name="Mod-Ausgabe", subtype="DIR_PATH",
+                        description="z. B. <Spielordner>/mods/installed")
+    mod_id: StringProperty(name="Mod-ID", default="mmtrack.meinestrecke")
+
+    def draw(self, context):
+        for p in ("repo", "cue", "out", "mod_id"):
+            self.layout.prop(self, p)
+
+
+# ---------------------------------------------------------------- import
+
+def _material(name, folder, j):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    if name == convert.UNTEXTURED:
+        return mat
+    tex = name[len("mm_tex_"):]
+    t = j.get("textures", {}).get(tex)
+    if not t:
+        return mat
+    path = os.path.join(folder, t["file"])
+    img = bpy.data.images.load(path, check_existing=True)
+    img["mm_texture"] = tex
+    if hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    node = nt.nodes.new("ShaderNodeTexImage")
+    node.image = img
+    node.interpolation = "Closest"
+    if bsdf:
+        nt.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+        nt.links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
+    return mat
+
+
+def _build_mesh(md, folder, j, coll):
+    me = bpy.data.meshes.new(md.name)
+    me.from_pydata(md.verts, [], md.faces)
+    a_poly = me.attributes.new("mm_poly", "INT", "FACE")
+    a_wall = me.attributes.new("mm_wall", "INT", "FACE")
+    a_poly.data.foreach_set("value", md.poly)
+    a_wall.data.foreach_set("value", md.wall)
+    uvl = me.uv_layers.new(name="UVMap")
+    col = me.color_attributes.new("mm_color", "FLOAT_COLOR", "CORNER")
+    names = sorted(set(md.material))
+    for n in names:
+        me.materials.append(_material(n, folder, j))
+    for fi, poly in enumerate(me.polygons):
+        poly.material_index = names.index(md.material[fi])
+        for c, li in enumerate(poly.loop_indices):
+            if md.uv[fi] is not None:
+                uvl.data[li].uv = md.uv[fi][c]
+            col.data[li].color = md.color[fi][c]
+    ob = bpy.data.objects.new(md.name, me)
+    coll.objects.link(ob)
+    return ob
+
+
+class MMTRACK_OT_import(bpy.types.Operator):
+    """Streckenordner (track.json + textures/) als Blender-Objekte laden"""
+    bl_idname = "mmtrack.import_folder"
+    bl_label = "Streckenordner importieren"
+    directory: StringProperty(subtype="DIR_PATH")
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        folder = bpy.path.abspath(self.directory)
+        try:
+            with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
+                j = json.load(fh)
+            info = poly_info(context, j)
+        except (OSError, ValueError, convert.ConvertError) as e:
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        except Exception as e:                       # disc / format errors of the core
+            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
+            return {"CANCELLED"}
+        if COLLECTION in bpy.data.collections:
+            self.report({"ERROR"}, "Es ist schon eine Strecke geladen (Sammlung '%s')." % COLLECTION)
+            return {"CANCELLED"}
+        coll = bpy.data.collections.new(COLLECTION)
+        context.scene.collection.children.link(coll)
+        coll["mm_folder"] = folder
+        for md in convert.to_meshes(j, info["walls"], info["textures"]):
+            _build_mesh(md, folder, j, coll)
+        for f in convert.floor_empties(j):
+            e = bpy.data.objects.new(f.name, None)
+            e.location = f.location
+            e["mm_floor_z"] = f.z
+            coll.objects.link(e)
+        cu = bpy.data.curves.new(CURVE, "CURVE")
+        cu.dimensions = "3D"
+        sp = cu.splines.new("POLY")
+        pts = convert.racing_points(j)
+        sp.points.add(len(pts) - 1)
+        for p, co in zip(sp.points, pts):
+            p.co = (co[0], co[1], co[2], 1.0)
+        sp.use_cyclic_u = True
+        coll.objects.link(bpy.data.objects.new(CURVE, cu))
+        self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
+        return {"FINISHED"}
+
+
+# ---------------------------------------------------------------- export
+
+def _mesh_data(ob):
+    me = ob.data
+    mw = ob.matrix_world
+    md = convert.MeshData(ob.name)
+    md.verts = [tuple(mw @ v.co) for v in me.vertices]
+    a_poly = me.attributes.get("mm_poly")
+    a_wall = me.attributes.get("mm_wall")
+    uvl = me.uv_layers.get("UVMap")
+    col = me.color_attributes.get("mm_color")
+    for fi, poly in enumerate(me.polygons):
+        md.faces.append(list(poly.vertices))
+        md.poly.append(a_poly.data[fi].value if a_poly else -1)
+        md.wall.append(a_wall.data[fi].value if a_wall else 0)
+        md.uv.append([tuple(uvl.data[li].uv) for li in poly.loop_indices] if uvl else None)
+        md.color.append([tuple(col.data[li].color) for li in poly.loop_indices] if col else
+                        [(1.0, 1.0, 1.0, 1.0)] * len(poly.vertices))
+        mat = me.materials[poly.material_index] if me.materials else None
+        md.material.append(mat.name if mat else convert.UNTEXTURED)
+    return md
+
+
+def collect(context):
+    """(folder, original json, new json, dirty images); ConvertError when anything does not fit."""
+    coll = bpy.data.collections.get(COLLECTION)
+    if coll is None or "mm_folder" not in coll:
+        raise convert.ConvertError(["Keine importierte Strecke (Sammlung '%s') gefunden." % COLLECTION])
+    folder = coll["mm_folder"]
+    with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
+        j = json.load(fh)
+    info = poly_info(context, j)
+    meshes, floors, racing = [], {}, None
+    for ob in coll.all_objects:
+        if ob.type == "MESH":
+            meshes.append(_mesh_data(ob))
+        elif ob.type == "EMPTY" and "mm_floor_z" in ob:
+            floors[ob.name] = ob["mm_floor_z"]
+        elif ob.type == "CURVE" and ob.name == CURVE:
+            sp = ob.data.splines
+            if len(sp) != 1:
+                raise convert.ConvertError(["%s: genau ein Linienzug erwartet." % CURVE])
+            racing = [tuple(ob.matrix_world @ p.co.xyz) for p in sp[0].points]
+    if racing is None:
+        raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
+    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing)
+    dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
+    return folder, j, new, dirty
+
+
+def write_folder(context, folder, new, dirty):
+    _, _, _, trackdir = core(context)
+    for im in dirty:
+        im.save()
+    trackdir.write_json(os.path.join(folder, "track.json"), new)
+
+
+class MMTRACK_OT_export(bpy.types.Operator):
+    """Änderungen in den Streckenordner zurückschreiben (track.json und geänderte Texturen)"""
+    bl_idname = "mmtrack.export_folder"
+    bl_label = "In Streckenordner schreiben"
+
+    def execute(self, context):
+        try:
+            folder, _, new, dirty = collect(context)
+            write_folder(context, folder, new, dirty)
+        except convert.ConvertError as e:
+            for m in e.messages:
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Gespeichert: %s (%d Texturen)" % (folder, len(dirty)))
+        return {"FINISHED"}
+
+
+class MMTRACK_OT_build(bpy.types.Operator):
+    """Streckenordner schreiben, prüfen und als Mod-Paket bauen"""
+    bl_idname = "mmtrack.build_mod"
+    bl_label = "Mod bauen"
+
+    def execute(self, context):
+        p = prefs(context)
+        try:
+            folder, j, new, dirty = collect(context)
+            mmtrack, _, _, _ = core(context)
+            if not p.out or not p.mod_id:
+                raise convert.ConvertError(["Mod-Ausgabe und Mod-ID in den Add-on-Einstellungen setzen."])
+            write_folder(context, folder, new, dirty)
+        except convert.ConvertError as e:
+            for m in e.messages:
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        from mmtrack import cli
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            try:
+                rc = cli.main(["pack", bpy.path.abspath(p.cue), j["track"], folder,
+                               "--out", bpy.path.abspath(p.out), "--id", p.mod_id])
+            except SystemExit as e:
+                rc = e.code
+        if rc:
+            for line in err.getvalue().splitlines() or ["Bauen fehlgeschlagen (Code %s)." % rc]:
+                self.report({"ERROR"}, line)
+            return {"CANCELLED"}
+        self.report({"INFO"}, out.getvalue().strip() or "Mod gebaut.")
+        return {"FINISHED"}
+
+
+class MMTRACK_PT_panel(bpy.types.Panel):
+    bl_label = "Micro Maniacs"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "mmtrack"
+
+    def draw(self, context):
+        col = self.layout.column()
+        col.operator(MMTRACK_OT_import.bl_idname, icon="IMPORT")
+        col.operator(MMTRACK_OT_export.bl_idname, icon="EXPORT")
+        col.operator(MMTRACK_OT_build.bl_idname, icon="PACKAGE")
+        ob = context.active_object
+        if ob and ob.type == "EMPTY" and "mm_floor_z" in ob:
+            col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
+
+
+CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_PT_panel)
+
+
+def register():
+    for c in CLASSES:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    for c in reversed(CLASSES):
+        bpy.utils.unregister_class(c)

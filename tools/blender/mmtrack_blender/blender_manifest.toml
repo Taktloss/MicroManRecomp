@@ -1,0 +1,11 @@
+schema_version = "1.0.0"
+
+id = "mmtrack_blender"
+version = "0.2.0"
+name = "Micro Maniacs Strecken (mmtrack)"
+tagline = "Strecken-Ordner von Micro Maniacs importieren, bearbeiten und als Mod bauen"
+maintainer = "MicroManRecomp"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+permissions = ["files"]

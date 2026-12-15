@@ -1,0 +1,214 @@
+"""track.json <-> mesh data, without bpy (tested by tools/blender/tests/test_convert.py).
+
+Coordinates: Blender (X, Y, Z) = (x, -y, -z) / 1000. The game's z grows downwards; this is a
+rotation (no mirror), so Blender's Z is up and face windings stay as in the game. Values are
+rounded back to whole numbers; float32 keeps every s16 value exact.
+
+One mesh per polygon list ("mm_list_NNN"). Faces carry mm_poly (index in the list) and mm_wall
+(1 = footprint polygon of a wall box: moving it moves the wall). Quads are stored by the game as
+0-1-3-2 strips; the face ring is 0-1-3-2. Equal positions inside a list share one vertex, so
+moving it moves every polygon that touches it; a polygon that repeats a corner gets its own
+vertex for the repeat (Blender faces need distinct vertices).
+"""
+import copy
+import math
+from dataclasses import dataclass, field
+
+SCALE = 1000.0
+QUAD_RING = (0, 1, 3, 2)
+UNTEXTURED = "mm_untextured"
+WHOLE_PAGE = (0, 0, 256, 256)
+
+
+class ConvertError(Exception):
+    def __init__(self, messages):
+        self.messages = list(messages)
+        super().__init__("\n".join(self.messages))
+
+
+@dataclass
+class MeshData:
+    name: str
+    verts: list = field(default_factory=list)       # [(X, Y, Z)]
+    faces: list = field(default_factory=list)       # [[vertex index]] in ring order
+    poly: list = field(default_factory=list)        # per face: index in the list
+    wall: list = field(default_factory=list)        # per face: 1 = wall footprint
+    uv: list = field(default_factory=list)          # per face: [(u, v)] per corner, or None
+    color: list = field(default_factory=list)       # per face: [(r, g, b, a)] per corner
+    material: list = field(default_factory=list)    # per face: material name
+
+
+@dataclass
+class FloorEmpty:
+    name: str
+    z: int
+    location: tuple
+
+
+def list_name(i):
+    return "mm_list_%03d" % i
+
+
+def material_name(tex):
+    return UNTEXTURED if tex is None else "mm_tex_" + tex
+
+
+def to_blender(p):
+    return (p[0] / SCALE, -p[1] / SCALE, -p[2] / SCALE)
+
+
+def _num(x, what, errors):
+    if not isinstance(x, (int, float)) or not math.isfinite(x):
+        errors.append("%s: ungültige Zahl %r" % (what, x))
+        return 0
+    return int(round(x * SCALE))
+
+
+def from_blender(p, what, errors):
+    x, y, z = (_num(c, what, errors) for c in p)
+    return [x, -y, -z]
+
+
+def _ring(n):
+    return QUAD_RING if n == 4 else tuple(range(n))
+
+
+def _rect(j, tex):
+    t = j.get("textures", {}).get(tex) if tex else None
+    return tuple(t["rect"]) if t else WHOLE_PAGE
+
+
+def _uv_to(uv, r):
+    return ((uv[0] - r[0] + 0.5) / r[2], 1.0 - (uv[1] - r[1] + 0.5) / r[3])
+
+
+def _uv_from(uv, r):
+    return [int(math.floor(uv[0] * r[2])) + r[0], int(math.floor((1.0 - uv[1]) * r[3])) + r[1]]
+
+
+def to_meshes(j, walls, textures):
+    """walls: [(list, poly)]; textures: {(list, poly): texture name} (trackdir.poly_info)."""
+    walls = {tuple(w) for w in walls}
+    out = []
+    for li, lst in enumerate(j["lists"]):
+        m = MeshData(list_name(li))
+        shared = {}
+        for pi, p in enumerate(lst["polys"]):
+            ring = _ring(len(p["v"]))
+            face = []
+            for k in ring:
+                pos = tuple(p["v"][k])
+                vi = shared.get(pos)
+                if vi is None or vi in face:
+                    vi = len(m.verts)
+                    m.verts.append(to_blender(pos))
+                    shared.setdefault(pos, vi)
+                face.append(vi)
+            tex = textures.get((li, pi))
+            m.faces.append(face)
+            m.poly.append(pi)
+            m.wall.append(1 if (li, pi) in walls else 0)
+            r = _rect(j, tex)
+            m.uv.append(None if p["uv"] is None else [_uv_to(p["uv"][k], r) for k in ring])
+            rgb = p["rgb"] or [[255, 255, 255]]
+            m.color.append([tuple(c / 255.0 for c in rgb[min(k, len(rgb) - 1)]) + (1.0,) for k in ring])
+            m.material.append(material_name(tex))
+        out.append(m)
+    return out
+
+
+def floor_empties(j):
+    return [FloorEmpty("mm_floor_s%d_o%d" % (f["section"], f["index"]), f["z"], (0.0, 0.0, -f["z"] / SCALE))
+            for f in j.get("floors", [])]
+
+
+def racing_points(j):
+    return [to_blender((n["x"], n["y"], n["z"])) for n in j["racing_line"]]
+
+
+def _apply_mesh(lst, m, textures_rect, errors):
+    n = len(lst["polys"])
+    counts = [len(m.faces), len(m.poly), len(m.uv), len(m.color)]
+    if any(c != n for c in counts):
+        errors.append("%s: %d Flächen, die Strecke hat dort %d Polygone. Flächen hinzufügen oder "
+                      "löschen geht noch nicht." % (m.name, len(m.faces), n))
+        return
+    if sorted(m.poly) != list(range(n)):
+        errors.append("%s: Die Flächen-Kennungen mm_poly passen nicht mehr (doppelt oder fehlend)." % m.name)
+        return
+    for fi, pi in enumerate(m.poly):
+        p = lst["polys"][pi]
+        nv = len(p["v"])
+        face = m.faces[fi]
+        what = "%s, Polygon %d" % (m.name, pi)
+        if len(face) != nv:
+            errors.append("%s: %d Ecken statt %d." % (what, len(face), nv))
+            continue
+        ring = _ring(nv)
+        v = [None] * nv
+        for c, k in enumerate(ring):
+            if not 0 <= face[c] < len(m.verts):
+                errors.append("%s: Eckindex %d ungültig." % (what, face[c]))
+                return
+            v[k] = from_blender(m.verts[face[c]], what, errors)
+        p["v"] = v
+        if p["uv"] is not None and m.uv[fi] is not None:
+            r = textures_rect(pi)
+            uv = [None] * nv
+            for c, k in enumerate(ring):
+                uv[k] = _uv_from(m.uv[fi][c], r)
+            p["uv"] = uv
+        if p["rgb"]:
+            cols = {k: m.color[fi][c] for c, k in enumerate(ring)}
+            rgb = []
+            for i in range(len(p["rgb"])):
+                col = cols[i]
+                bad = [x for x in col[:3] if not isinstance(x, (int, float)) or not math.isfinite(x)]
+                if bad:
+                    errors.append("%s: ungültige Farbe %r" % (what, col))
+                    break
+                rgb.append([min(255, max(0, int(round(x * 255.0)))) for x in col[:3]])
+            else:
+                p["rgb"] = rgb
+
+
+def from_meshes(j, meshes, textures=None, floors=None, racing=None):
+    """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)].
+    ConvertError (all problems at once) when the structure no longer matches."""
+    out = copy.deepcopy(j)
+    errors = []
+    byname = {}
+    for m in meshes:
+        byname.setdefault(m.name, m)
+    want = [list_name(i) for i in range(len(out["lists"]))]
+    missing = [n for n in want if n not in byname]
+    extra = sorted(n for n in byname if n not in want)
+    if missing:
+        errors.append("Objekte fehlen oder wurden umbenannt: %s." % ", ".join(missing))
+    if extra:
+        errors.append("Unbekannte Streckenobjekte: %s." % ", ".join(extra))
+    textures = textures or {}
+    for li, name in enumerate(want):
+        if name in byname:
+            _apply_mesh(out["lists"][li], byname[name],
+                        lambda pi, li=li: _rect(out, textures.get((li, pi))), errors)
+    if floors is not None:
+        known = {e.name: i for i, e in enumerate(floor_empties(out))}
+        for name, z in sorted(floors.items()):
+            if name not in known:
+                errors.append("Unbekanntes Boden-Objekt %s." % name)
+            elif isinstance(z, bool) or not isinstance(z, int):
+                errors.append("%s: mm_floor_z muss eine ganze Zahl sein (%r)." % (name, z))
+            else:
+                out["floors"][known[name]]["z"] = z
+    if racing is not None:
+        if len(racing) != len(out["racing_line"]):
+            errors.append("Ideallinie: %d Punkte, die Strecke hat %d. Punkte hinzufügen oder löschen "
+                          "geht noch nicht." % (len(racing), len(out["racing_line"])))
+        else:
+            for i, pt in enumerate(racing):
+                x, y, z = from_blender(pt, "Ideallinie Punkt %d" % i, errors)
+                out["racing_line"][i].update({"x": x, "y": y, "z": z})
+    if errors:
+        raise ConvertError(errors)
+    return out

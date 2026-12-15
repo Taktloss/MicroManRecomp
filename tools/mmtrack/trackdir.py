@@ -93,6 +93,28 @@ def export(track, name, disc_sha256, out_dir):
     write_json(os.path.join(out_dir, "track.json"), j)
 
 
+def poly_info(track):
+    """What track.json does not say about each polygon, keyed (list, poly) in track.json order:
+    {"walls": [(list, poly)] footprint polygons of wall boxes, "textures": {(list, poly): name}}."""
+    from .gt import TRACK_KINDS
+    geo = track.geometry(0)
+    refs = {r for o in objects.read(geo.encode()) for r in o.refs}
+    walls, textures = [], {}
+    for li, pl in enumerate(geo.lists()):
+        q, pi = pl.start, 0
+        for kind, polys in pl.groups:
+            q += 4
+            for p in polys:
+                if q in refs:
+                    walls.append((li, pi))
+                k = vram.texture_key(p)
+                if k:
+                    textures[(li, pi)] = _key_name(k)
+                q += TRACK_KINDS[kind][0]
+                pi += 1
+    return {"walls": walls, "textures": textures}
+
+
 def read_json(track_dir):
     path = os.path.join(track_dir, "track.json")
     try:

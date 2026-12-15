@@ -1,0 +1,152 @@
+"""convert.py without Blender: python3 -m unittest discover -s tools/blender/tests"""
+import copy
+import os
+import struct
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from mmtrack_blender import convert  # noqa: E402
+
+
+def f32(x):
+    """What Blender keeps: float32."""
+    return struct.unpack("<f", struct.pack("<f", x))[0]
+
+
+def blenderize(meshes):
+    """Round every float through float32, as bpy stores it."""
+    for m in meshes:
+        m.verts = [tuple(f32(c) for c in v) for v in m.verts]
+        m.uv = [None if f is None else [tuple(f32(c) for c in uv) for uv in f] for f in m.uv]
+        m.color = [[tuple(f32(c) for c in col) for col in f] for f in m.color]
+    return meshes
+
+
+def track():
+    return {
+        "format": 1, "track": "T", "disc_sha256": "ab" * 32,
+        "floors": [{"section": 1, "index": 0, "z": -4194}],
+        "racing_line": [{"x": 0, "y": 0, "z": -10, "next": 1}, {"x": 500, "y": 0, "z": -10, "next": 0}],
+        "textures": {"0008_21a0": {"file": "textures/0008_21a0.png", "rect": [0, 128, 128, 128]}},
+        "lists": [
+            {"start": 100, "polys": [
+                {"kind": 4, "rgb": None, "uv": None,
+                 "v": [[15122, 8348, -4194], [15122, 10527, -4194], [15286, 8348, -4194], [15286, 10527, -4194]]},
+                {"kind": 12, "rgb": [[10, 20, 30]], "uv": [[0, 128], [127, 128], [0, 255]],
+                 "v": [[15122, 8348, -4194], [15200, 8348, -4194], [15122, 8400, -4300]]}]},
+            {"start": 300, "polys": [
+                {"kind": 16, "rgb": [[1, 2, 3], [4, 5, 6]], "uv": None,
+                 "v": [[-32768, 32767, 0], [32767, -32768, 1], [5, 5, 5]]},
+                {"kind": 8, "rgb": [[60, 64, 92]], "uv": [[79, 208], [64, 208], [64, 208]],
+                 "v": [[7543, 3129, -5401], [7660, 3088, -5449], [7543, 3129, -5401]]}]}]}
+
+
+WALLS = [(0, 0)]
+TEX = {(0, 1): "0008_21a0", (1, 1): "0009_22a0"}
+
+
+class ConvertTest(unittest.TestCase):
+    def setUp(self):
+        self.j = track()
+        self.m = blenderize(convert.to_meshes(self.j, WALLS, TEX))
+
+    def back(self, **kw):
+        return convert.from_meshes(self.j, self.m, TEX, **kw)
+
+    def test_roundtrip_identity(self):
+        self.assertEqual(self.back(), self.j)
+        self.assertEqual([m.name for m in self.m], ["mm_list_000", "mm_list_001"])
+
+    def test_face_deleted_raises(self):
+        m = self.m[0]
+        for a in ("faces", "poly", "wall", "uv", "color", "material"):
+            getattr(m, a).pop()
+        with self.assertRaises(convert.ConvertError) as e:
+            self.back()
+        self.assertIn("mm_list_000", str(e.exception))
+
+    def test_face_added_raises(self):
+        m = self.m[1]
+        m.faces.append([0, 1, 2]); m.poly.append(1); m.wall.append(0)
+        m.uv.append(None); m.color.append([(0, 0, 0, 1)] * 3); m.material.append(m.material[0])
+        with self.assertRaises(convert.ConvertError):
+            self.back()
+
+    def test_renamed_object_raises(self):
+        self.m[1].name = "Cube"
+        with self.assertRaises(convert.ConvertError) as e:
+            self.back()
+        self.assertIn("mm_list_001", str(e.exception))
+
+    def test_poly_index_mixed_up_raises(self):
+        self.m[0].poly = [1, 1]
+        with self.assertRaises(convert.ConvertError):
+            self.back()
+
+    def test_coordinate_roundtrip_exact(self):
+        j = self.back()
+        self.assertEqual(j["lists"][1]["polys"][0]["v"], [[-32768, 32767, 0], [32767, -32768, 1], [5, 5, 5]])
+
+    def test_moved_shared_vertex_moves_both_polys(self):
+        m = self.m[0]
+        corner = m.faces[0][0]                     # (15122, 8348, -4194), shared with poly 1
+        x, y, z = m.verts[corner]
+        m.verts[corner] = (x - 0.5, y, z)          # 500 game units
+        j = self.back()
+        self.assertEqual(j["lists"][0]["polys"][0]["v"][0], [14622, 8348, -4194])
+        self.assertEqual(j["lists"][0]["polys"][1]["v"][0], [14622, 8348, -4194])
+
+    def test_degenerate_poly_keeps_repeated_corner(self):
+        f = self.m[1].faces[1]
+        self.assertEqual(len(set(f)), 3)           # Blender needs distinct face vertices
+        self.assertEqual(self.back()["lists"][1]["polys"][1]["v"][2], [7543, 3129, -5401])
+
+    def test_quad_face_is_a_ring(self):
+        m = self.m[0]
+        ring = [tuple(round(c * 1000) for c in m.verts[i]) for i in m.faces[0]]
+        # game order 0-1-3-2, Blender (x, -y, -z) / 1000
+        self.assertEqual(ring, [(15122, -8348, 4194), (15122, -10527, 4194), (15286, -10527, 4194), (15286, -8348, 4194)])
+
+    def test_uv_and_colour_edit(self):
+        m = self.m[0]
+        uv = m.uv[1]
+        m.uv[1] = [uv[0], uv[1], (uv[2][0], f32(uv[2][1] + 10 / 128))]   # 10 texels up in the image
+        m.color[1] = [(f32(200 / 255), f32(100 / 255), 0.0, 1.0)] + m.color[1][1:]
+        p = self.back()["lists"][0]["polys"][1]
+        self.assertEqual(p["uv"], [[0, 128], [127, 128], [0, 245]])
+        self.assertEqual(p["rgb"], [[200, 100, 0]])
+
+    def test_wall_flag_and_floor_z(self):
+        self.assertEqual(self.m[0].wall, [1, 0])
+        self.assertEqual(self.m[1].wall, [0, 0])
+        fl = convert.floor_empties(self.j)
+        self.assertEqual([(f.name, f.z) for f in fl], [("mm_floor_s1_o0", -4194)])
+        j = self.back(floors={"mm_floor_s1_o0": -4394})
+        self.assertEqual(j["floors"], [{"section": 1, "index": 0, "z": -4394}])
+        with self.assertRaises(convert.ConvertError):
+            self.back(floors={"mm_floor_s9_o0": 1})
+        with self.assertRaises(convert.ConvertError):
+            self.back(floors={"mm_floor_s1_o0": 1.5})
+
+    def test_materials(self):
+        self.assertEqual(self.m[0].material, ["mm_untextured", "mm_tex_0008_21a0"])
+        self.assertEqual(self.m[1].material, ["mm_untextured", "mm_tex_0009_22a0"])
+
+    def test_racing_line(self):
+        pts = convert.racing_points(self.j)
+        self.assertEqual(pts, [(0.0, 0.0, 0.01), (0.5, 0.0, 0.01)])
+        j = self.back(racing=[(0.0, -0.25, 0.01), (0.5, 0.0, 0.01)])
+        self.assertEqual(j["racing_line"][0], {"x": 0, "y": 250, "z": -10, "next": 1})
+        with self.assertRaises(convert.ConvertError):
+            self.back(racing=[(0.0, 0.0, 0.0)])
+
+    def test_input_not_modified(self):
+        before = copy.deepcopy(self.j)
+        self.m[0].verts[0] = (0.0, 0.0, 0.0)
+        self.back()
+        self.assertEqual(self.j, before)
+
+
+if __name__ == "__main__":
+    unittest.main()
