@@ -1,15 +1,23 @@
-"""A changed circuit as a mod package (psxrecomp docs/MOD_PACKAGES.md, file-backed [[overlay]]).
+"""A changed circuit as a mod package (psxrecomp docs/MOD_PACKAGES.md).
 
-The package replaces the circuit's sectors while the disc is read; the ISO directory is not
-changed, and the game takes position and size from it (CdSearchFile, NOTES.md). So the new
-circuit may not be larger than the original and is padded to its size.
+Up to the original file size: a file-backed [[overlay]]. It replaces the circuit's sectors while
+the disc is read; the ISO directory is not changed, and the game takes position and size from it
+(CdSearchFile, NOTES.md), so the circuit is padded to the original size.
+
+Larger: the package ships the circuit as a hidden, verified [[resource]] and enables the
+trusted plugin mmr.track.<name> (mods/plugins/mmr_tracks.c). It puts the file behind the disc
+end and points the directory entry at it (psx_mod_replace_disc_file).
+
+Either way the data block, the part the game keeps in its heap, may only grow by
+limits.max_data_growth(); VRAM and sound parts may not grow at all.
 
 Deterministic: the same input gives byte-identical files (no timestamps, fixed order). For
 netplay every player builds the package from the same source and the same disc."""
 import hashlib
 import os
+import struct
 
-from . import gt
+from . import gt, limits
 
 GAME_ID = "SLES-01921"
 PAL_DISC_SHA256 = "ddfdbf86e1c7b001ff6a9188ce11725a9555678861d488e420ecaa27d0a62166"   # data track
@@ -24,9 +32,12 @@ def _q(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expected):
-    feature = "circuit-" + track.lower()
-    lines = [
+def plugin_id(track):
+    return "mmr.track." + track.lower()
+
+
+def _head(mod_id, version, name, disc_sha256, track, feature):
+    return [
         "format_version = %d" % FORMAT_VERSION,
         "id = %s" % _q(mod_id),
         "version = %s" % _q(version),
@@ -48,6 +59,12 @@ def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expe
         'group = "Circuits"',
         "default_enabled = false",
         "",
+    ]
+
+
+def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expected):
+    feature = "circuit-" + track.lower()
+    lines = _head(mod_id, version, name, disc_sha256, track, feature) + [
         "[[overlay]]",
         "feature = %s" % _q(feature),
         'target = "disc_user"',
@@ -60,27 +77,88 @@ def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expe
     return "\n".join(lines)
 
 
-def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name):
+def plugin_manifest(mod_id, version, name, disc_sha256, track, asset, size, sha):
+    feature = "circuit-" + track.lower()
+    lines = _head(mod_id, version, name, disc_sha256, track, feature) + [
+        "[[plugin]]",
+        "feature = %s" % _q(feature),
+        "id = %s" % _q(plugin_id(track)),
+        "",
+        "[[resource]]",
+        "feature = %s" % _q(feature),
+        'id = "gt"',
+        'label = "Circuit"',
+        'format = "file"',
+        "size = %d" % size,
+        "sha256 = %s" % _q(sha),
+        "default = %s" % _q(asset),
+        "hidden = true",
+        "required = true",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _entry_sizes(data, name):
+    """(vram, sound, data) sizes per MUNG entry, from the header alone."""
+    if data[:4] != b"MUNG" or len(data) < 8:
+        raise PackError("%s: stock circuit is not a MUNG container" % name)
+    n = struct.unpack_from("<H", data, 6)[0]
+    if n == 0 or 8 + 12 * n > len(data):
+        raise PackError("%s: stock circuit header is broken" % name)
+    return [struct.unpack_from("<III", data, 8 + 12 * i) for i in range(n)]
+
+
+def _check_blocks(name, new, old, growth):
+    """new: gt.Track, old: _entry_sizes() of the stock circuit. Per entry: VRAM and sound not
+    larger, data block within the limit (the larger stock data block counts)."""
+    old_data = max(d for _, _, d in old)
+    limit = old_data + growth
+    for i, (v, s, d) in enumerate(new.container["blocks"]):
+        ov, os_, _ = old[min(i, len(old) - 1)]
+        if len(v) > ov:
+            raise PackError("%s: der VRAM-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)"
+                            % (name, i, len(v), ov))
+        if len(s) > os_:
+            raise PackError("%s: der Klang-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)"
+                            % (name, i, len(s), os_))
+        if len(d) > limit:
+            raise PackError("%s: die Strecke ist zu groß: Datenblock %d Bytes, %d Bytes über der Grenze "
+                            "(Original %d + erlaubt %d = %d Bytes, gemessen im ungünstigsten Modus)"
+                            % (name, len(d), len(d) - limit, old_data, growth, limit))
+
+
+def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None):
     """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
-    Returns the package folder out_root/<mod_id>/<version>/."""
-    if len(gt_bytes) > original.size:
-        raise PackError("%s: die Strecke ist größer als das Original (%d > %d Bytes)"
-                        % (original.name, len(gt_bytes), original.size))
+    growth: bytes the data block may grow; None takes limits.max_data_growth(track).
+    Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
+    track = os.path.splitext(os.path.basename(original.name))[0].upper()
     if len(original_bytes) != original.size:
         raise PackError("%s: stock bytes are %d, the directory says %d" % (original.name, len(original_bytes), original.size))
     try:
-        gt.read(gt_bytes, "new circuit")
+        new = gt.read(gt_bytes, "new circuit")
     except gt.FormatError as e:
         raise PackError("not a circuit file: %s" % e)
-    asset_bytes = gt_bytes + b"\x00" * (original.size - len(gt_bytes))
-    track = os.path.splitext(os.path.basename(original.name))[0].upper()
+    old = _entry_sizes(original_bytes, original.name)
+    if growth is None:
+        try:
+            growth = limits.max_data_growth(track)
+        except KeyError:
+            raise PackError("%s: keine gemessene Grenze für diese Strecke" % original.name)
+    _check_blocks(original.name, new, old, growth)
     asset = "assets/%s.GT" % track
+    if len(gt_bytes) <= original.size:
+        asset_bytes = gt_bytes + b"\x00" * (original.size - len(gt_bytes))
+        text = manifest(mod_id, version, name, disc_sha256, track, asset, original.lba * 2048,
+                        hashlib.sha256(asset_bytes).hexdigest(), hashlib.sha256(original_bytes).hexdigest())
+    else:
+        asset_bytes = gt_bytes
+        text = plugin_manifest(mod_id, version, name, disc_sha256, track, asset, len(asset_bytes),
+                               hashlib.sha256(asset_bytes).hexdigest())
     folder = os.path.join(out_root, mod_id, version)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     with open(os.path.join(folder, asset), "wb") as fh:
         fh.write(asset_bytes)
-    text = manifest(mod_id, version, name, disc_sha256, track, asset, original.lba * 2048,
-                    hashlib.sha256(asset_bytes).hexdigest(), hashlib.sha256(original_bytes).hexdigest())
     with open(os.path.join(folder, "manifest.toml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
     return folder
