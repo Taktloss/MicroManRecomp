@@ -107,6 +107,22 @@ Werkzeug. Der Editor selbst erzeugt solche Dateien erst in einem späteren Teil.
 - Sind für dieselbe Strecke ein Overlay-Paket (Originalgröße) und ein Plugin-Paket (größer)
   eingeschaltet, gewinnt das Plugin. Eine Warnung gibt es dafür nicht; schalte nur eines ein.
 
+## Noch größere Strecken mit 8 MB RAM (Teil 3b)
+
+Wächst der Datenblock über die Grenze oben hinaus, baut `pack` ein Paket, das 8 MB RAM
+verlangt, und sagt das mit einem Hinweis.
+
+- **Zweite Grenze:** 6 291 456 Bytes mehr als die 2-MB-Grenze (Heap und Stack rücken um genau
+  so viel nach oben). Damit dürfen auch Bunk Bed Burnout, Hoops-A-Daisy und Straight N Marrow
+  um gut 6 MB wachsen. Darüber bricht `pack` ab; die Meldung endet mit „mit 8 MB RAM“.
+- **Was passiert:** Das Paket verlangt das mitgelieferte Paket `mmr.ram8` (versteckt), und das
+  schaltet die 8-MB-Erweiterung des Frameworks ein. Du musst nichts von Hand einschalten.
+  Ohne ein solches Paket bleibt das Spiel bei 2 MB.
+- **Netplay:** Alle Spieler brauchen dasselbe Paket; wer ein anderes (etwa die 2-MB-Fassung
+  derselben Strecke) oder keins hat, wird abgewiesen. Spielstände (Savestates) passen nur zur
+  selben RAM-Einstellung.
+- **Spiel-Build:** ab diesem Stand (Plugin `mmr_ram8`, fest ins Spiel gebaut).
+
 ## Grenzen (Teil 2)
 
 Der Build prüft und meldet Folgendes verständlich:

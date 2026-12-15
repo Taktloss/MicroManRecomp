@@ -34,8 +34,10 @@ und im Netplay belegt. Vorschlag Teil 3 unter „Offene Fragen“.
 Strecken-Editor Teil 3a fertig (Branch strecken-editor-teil3, 2026-12-15): größere
 `.GT` per Plugin `mmr_tracks` + Paket-Ressource (Framework: Default mit size/sha256),
 Grenze je Strecke gemessen (8er-Netplay, 5 Figuren) minus Figuren-Aufschlag (Datenblock, SA_BIN, Fahrerblöcke; Bienen + Lage) minus 16 KB, 3 Strecken 0,
-im Spiel, Vs 8 und Netplay belegt. 8 MB RAM (Variante C) untersucht, nicht gebaut.
-Wartet auf OK.
+im Spiel, Vs 8 und Netplay belegt.
+Strecken-Editor Teil 3b (8 MB RAM, gleicher Branch, 2026-12-15): Plugin `mmr_ram8` + Paket
+`mmr.ram8` verlegen Heap/Stack in 8 MB; `pack` setzt über der 2-MB-Grenze die Anforderung,
+zweite Grenze +6 291 456. Einzelspiel, Rollback 2 Peers, Vs 8 belegt. Wartet auf OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1002,7 +1004,7 @@ auch Chunk 0.
   - Overlay-Paket und Plugin-Paket für RATMAZE1 gleichzeitig an: das Plugin gewinnt (Datenblock 484 476, Marker im RAM). Es gibt keine Warnung über die doppelte Belegung.
   - Datei 1 Byte über der Grenze: `pack` bricht ab (Exit 2) und schreibt nichts: „die Strecke ist zu groß: Datenblock 485157 Bytes, 1 Bytes über der Grenze (Original 186476 + erlaubt 298680 = 485156 Bytes, gemessen im ungünstigsten Modus)“.
 - Netplay-Desync (Befund, 2026-12-15): In der ersten 8er-Messsitzung riss nach 10 sauberen Rennen bei LASER die Partie ab. Peer 3 wich ab sim 138 658 ab; CPU, RAM und Dirty gleich, nur `clk` und `tim` verschieden (Takt/Timer). Danach „returning to lobby“ bei Peer 3, die anderen meldeten den Abgang. LASER lief in der zweiten Sitzung sauber. 8 Instanzen auf einem Rechner, Debug-Server-Eingaben nur am Host. Logs lagen im Scratchpad (`desync_2026-12-15/`), Ursache offen (siehe Offene Fragen).
-- Variante C, 8 MB (nur untersucht, nicht gebaut):
+- Variante C, 8 MB (untersucht; gebaut in Teil 3b, siehe unten):
   - Framework hat schon das eingebaute Paket `psx.8mb-ram` (`psx_mod_set_main_ram_8mb`, auch per `[[requirement]]` erzwingbar). Die Netplay-Prüfsumme nimmt die echte RAM-Größe; der Host-Plan gilt für alle.
   - Spiel: Heap-Start fest `0x800C9878` (lui/addiu in `0x8004AB74`), Ende = Datenwort `0x80050ECC` (`0x801FFF00`), nur gelesen (Allocator `0x8004ABEC`, Freigabeprüfung `0x8002B498`). Stack: Start-Code `0x80050EDC` setzt `$sp = 0x801FFFF0`, wächst also in den Heap-Rest hinein.
   - Ein Plugin müsste am Start (Instruktions-Hook nach `lui/ori $sp`, Stelle in `game.toml` `mod_instruction_sites`) `$sp` auf `0x807FFFF0` und das Heap-Ende auf `0x807FFF00` setzen: rund 6 MB mehr Heap.
@@ -1025,7 +1027,7 @@ auch Chunk 0.
   - Bienen-Strecken: Die Lage-Abweichung (bis 1 776) ist an zwei Wahlen gemessen, nicht hergeleitet. Andere Wahlen könnten etwas mehr verschieben; die Reserve deckt es mit ab.
   - Overlay- und Plugin-Paket für dieselbe Strecke: Das Plugin gewinnt, aber ohne Hinweis. Soll das Framework hier warnen (allgemein: zwei Features ersetzen dieselbe Disc-Datei)?
   - Nächster Teil (neue Geometrie): Wie viel Heap brauchen umgebaute Chunks zusätzlich zum Datenblock (Arbeitspuffer, BSP)? Die Grenze in `limits.py` deckt nur den Datenblock.
-  - 8 MB (Variante C): bei Bedarf als Spike (Instruction-Hook auf das Heap-Ende + `psx.8mb-ram`); offen sind Verlass auf die 2-MB-Spiegelung und Netplay-Snapshot-Kosten.
+  - 8 MB (Teil 3b, gebaut): offen sind (1) Rollback-Kosten über ein echtes Netz – lokal kaum Resimulationen, die 4× größeren Zustände sind nicht unter Last gemessen; (2) ob irgendein Lesezugriff auf die 2-MB-Spiegelung baut – Menüs, Herausforderung, Vs 8 und Rollback liefen ohne Auffälligkeit, ausgeschlossen ist es nicht; (3) `0x80050F48` rechnet die Größe des libc-Heaps (`0x80050EC4`) mit 2 MB, ob der benutzt wird, ist offen.
   - Ist die Grenze von 5 verschiedenen Figuren eine feste Zahl oder ein Speicherbudget? Bei schweren Figuren könnten es weniger sein (dann wäre die Rechnung vorsichtiger als nötig).
   - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
@@ -1111,6 +1113,9 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-15 – Strecken-Editor Teil 3b (8 MB): Spike (Hook `0x80050EEC`), Spec/Plan, `limits.max_data_growth_8mb`,
+  `pack` mit Anforderung auf `mmr.ram8`, Plugin + Paket `mmr.ram8`, Belege (Rollback 2 Peers, Vs 8 SCALECTR, Abweisung).
+  Spieltests schneller: `quick8.sh` (Frame 300 statt Menü), sofort Start nach Laden.
 - 2026-12-15 – Strecken-Editor Teil 3a: Speichergrenze aller 41 Strecken gemessen,
   Variante C untersucht, Framework-Ressource mit size/sha256, `pack` Plugin-Weg mit Grenze,
   Plugin `mmr_tracks`, Belege Einzelspiel/Vs 8/Netplay, Figuren-Aufschlag. Wartet auf OK.
