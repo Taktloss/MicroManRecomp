@@ -982,6 +982,13 @@ auch Chunk 0.
   - Frei im Rennen 18 156 / 25 820 / 32 900 in drei Läufen; ohne Mod 329 400. Die Streuung kommt allein von den wechselnden Gegnern (Figurenblöcke verschieden groß), nach Abzug wächst der Heap exakt um die 300 000. Daher der Figuren-Aufschlag.
   - Gegenprobe Overlay-Weg (unverändertes RATMAZE1, Originalgröße): Datenblock 186 476, Vorbeiflug und Rennen wie ohne Mod.
   - Mit der Figuren-Korrektur liegt die Grenze für RATMAZE1 bei 298 680; ein Paket mit +300 000 lehnt `pack` jetzt ab.
+- Beleg Vs/Netplay (Aufgabe 6, 2026-12-15, Testpaket RATMAZE1 +298 000 Bytes Datenblock, knapp unter der Grenze 298 680, Marker am Blockende):
+  - Zwei getrennt gebaute Pakete (`pack` zweimal) bytegleich (`diff -r` leer).
+  - 8 Peers (Netplay, 5 Figuren): Datenblock 484 476, frei im Rennen 27 552 (= 325 552 − 298 000, genau wie gemessen vorhergesagt). Marker auf Peer 0/3/7 im RAM. 60 s Vollgas aller 8: desync 0, core_desync 0.
+  - 2 Peers, Gast aus eigener Programmkopie (`build-release/peerB`, Symlinks, eigenes `mods/` mit getrenntem Paket): Herausforderung, Marker auf beiden Peers, eine Runde des Führenden in 48,90 s, Tick 10 528, desync 0, core_mismatch_ticks 0. Frei im Rennen 16 616 (Gegner mit schweren Figuren; liegt über der 16-KB-Reserve, die Figuren-Rechnung hält).
+  - Gast ohne Paket und Gast mit anderem Paket (Overlay in Originalgröße): Start verweigert, „LAN content differs between peers; choose matching mods, options and media before restarting.“, dann `stall=content_mismatch` und Rückkehr in die Lobby.
+  - Overlay-Paket und Plugin-Paket für RATMAZE1 gleichzeitig an: das Plugin gewinnt (Datenblock 484 476, Marker im RAM). Es gibt keine Warnung über die doppelte Belegung.
+  - Datei 1 Byte über der Grenze: `pack` bricht ab (Exit 2) und schreibt nichts: „die Strecke ist zu groß: Datenblock 485157 Bytes, 1 Bytes über der Grenze (Original 186476 + erlaubt 298680 = 485156 Bytes, gemessen im ungünstigsten Modus)“.
 - Netplay-Desync (Befund, 2026-12-15): In der ersten 8er-Messsitzung riss nach 10 sauberen Rennen bei LASER die Partie ab. Peer 3 wich ab sim 138 658 ab; CPU, RAM und Dirty gleich, nur `clk` und `tim` verschieden (Takt/Timer). Danach „returning to lobby“ bei Peer 3, die anderen meldeten den Abgang. LASER lief in der zweiten Sitzung sauber. 8 Instanzen auf einem Rechner, Debug-Server-Eingaben nur am Host. Logs lagen im Scratchpad (`desync_2026-12-15/`), Ursache offen (siehe Offene Fragen).
 - Variante C, 8 MB (nur untersucht, nicht gebaut):
   - Framework hat schon das eingebaute Paket `psx.8mb-ram` (`psx_mod_set_main_ram_8mb`, auch per `[[requirement]]` erzwingbar). Die Netplay-Prüfsumme nimmt die echte RAM-Größe; der Host-Plan gilt für alle.
@@ -996,6 +1003,7 @@ auch Chunk 0.
   - Welchen der zwei `.GT`-Einträge hält das Spiel im Heap? (`pack` nimmt vorsichtig den größeren.)
   - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.
   - Neben dem Datenblock hängen kleine Blöcke an der Figur (Beispiel: 10 624 → 11 728, 3 116 → 3 256, 2 000 → 2 032 bei anderem Gegner, zusammen ≈ 1,3 KB). Nicht im Figuren-Aufschlag, nur in der Reserve.
+  - Overlay- und Plugin-Paket für dieselbe Strecke: Das Plugin gewinnt, aber ohne Hinweis. Soll das Framework hier warnen (allgemein: zwei Features ersetzen dieselbe Disc-Datei)?
   - Ist die Grenze von 5 verschiedenen Figuren eine feste Zahl oder ein Speicherbudget? Bei schweren Figuren könnten es weniger sein (dann wäre die Rechnung vorsichtiger als nötig).
   - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
