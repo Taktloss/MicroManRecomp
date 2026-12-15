@@ -6,11 +6,12 @@
 Spielfiguren aufhalten (Einzelspiel, Vs, Netplay). Der Grundriss bleibt im Spiel unsichtbar.
 
 **Architecture:**
-- Jeder Grundriss wird in konvexe Drei- und Vierecke zerlegt (`blocks.py`).
-- Jedes Stück bekommt:
-  - ein unsichtbares Grundriss-Polygon (Art 4 = Viereck, Art 0 = Dreieck; laut `tools/mm_model.py`
-    „invisible, collision only“, wie die Grundrisse der Originalwände);
-  - ein eigenes Quader-Objekt (Typ 1) mit Vorlagen-Kantenbaum.
+- Jeder Grundriss wird in möglichst wenige konvexe Stücke beliebiger Eckenzahl zerlegt (`blocks.py`).
+- Jedes Stück bekommt (geändert nach dem Spike, Nutzer-OK 2026-12-15):
+  - unsichtbare Träger-Polygone (Fächer aus Art 4 = Viereck und Art 0 = Dreieck), die seine
+    Randkanten tragen;
+  - ein Quader-Objekt (Typ 1) mit einer Kette über alle Randkanten (belegt: Achteck über 3 Vierecke).
+- Der Build begrenzt die Überlappung der Vorfilter auf 16 je Punkt (Spiel wertet höchstens 34 Treffer).
 - Eine allgemeine Einfüge-Funktion (`insert.py`) legt Polygone in eine Sektion und zieht alle
   Offsets nach. `objects.add_box` hängt Quader an.
 - `trackdir.build` ruft das für `blocks` aus `track.json` auf. Das Add-on schreibt `blocks` aus
@@ -67,12 +68,12 @@ Spielfiguren aufhalten (Einzelspiel, Vs, Netplay). Der Grundriss bleibt im Spiel
    Meldung mit Hindernisnummer und Sektion(en), keine Datei. Test in Task 5.
 4. **Hindernis überlappt eine Originalwand oder ein anderes Hindernis.** Erwartung: baut, beide
    blocken. Test in Task 5 (Build ok); im Spiel in Task 7.
-5. **Sehr viele Ecken** (z. B. Kreis mit 64 Punkten). Erwartung: Zerlegung klappt. Über der
-   Objektgrenze aus Task 1 folgt eine Meldung mit Zahl und Grenze. Test in Task 5.
+5. **Sehr viele Ecken** (z. B. Kreis mit 64 Punkten). Erwartung: ein Stück, ein Quader. Dichte
+   Haufen kleiner Hindernisse über der Überlappungsgrenze: Meldung mit Ort. Test in Task 4/5.
 
 ---
 
-### Task 1: Spike – Formatfragen klären (Halt danach)
+### Task 1: Spike – Formatfragen klären (Halt danach) – erledigt, Ergebnisse NOTES „Teil 4: Spike“
 
 Forschung, kein Produktionscode. Ein Wegwerf-Skript unter
 `.superpowers/sdd/2026-12-15-strecken-editor-teil4/tools/spike.py` baut eine `.GT` mit einem
@@ -160,9 +161,10 @@ bei x 15122–15286 als Vergleich).
   – neuer Chunk-0-Payload und die Payload-Offsets der eingefügten Records.
   - Weg A: eine neue Liste (eine Gruppe je Art, Ende `FFFF FFFF`) direkt hinter der letzten
     Liste der Sektion.
+  - Einfügestelle: direkt vor der Objekttabelle (`+0xAC`), belegt in Task 1.
   - Nachgezogen werden:
     - Sektionsgröße `+0x00` (nicht bei 0 in der letzten Sektion);
-    - `+0xAC`, `+0xB8`, alle weiteren Felder aus Task 1;
+    - `+0xAC`, `+0xB8` (weitere Offset-Felder gibt es laut Task 1 nicht);
     - Zelleinträge hinter der Einfügestelle;
     - jeder Baumindex und jeder Blattwert, der auf ein Polygon hinter der Einfügestelle zeigt
       (Sektion für Sektion, wie `objects.update`).
@@ -181,8 +183,8 @@ def test_add_polys_keeps_old_refs(self):
 def test_add_polys_updates_header_fields(self):
     # +0x00, +0xAC, +0xB8 je um len(neue Liste) größer; Sektion 2 beginnt dahinter
     ...
-def test_add_polys_spatial_unchanged(self):
-    self.assertEqual(spatial.build(gt.Geometry(new)), new)   # neue Liste ohne Zelle
+def test_add_polys_cells_unchanged(self):
+    self.assertEqual([s.cells for s in spatial.sections(new)], [s.cells for s in spatial.sections(p)])
 def test_add_polys_last_section_size_zero_stays_zero(self): ...
 def test_add_polys_index_overflow_rejected(self): ...   # Basis + 4*0xFFFF überschritten
 ```
@@ -194,7 +196,7 @@ def test_add_polys_index_overflow_rejected(self): ...   # Basis + 4*0xFFFF über
   wird in jede Sektion mit Raster ein Art-4-Quadrat eingefügt. Danach:
   - `gt.read(gt.write(t))` klappt;
   - alle alten Baumverweise treffen Polygone mit den alten Ecken;
-  - `spatial.build` ist bytegleich.
+  - die Zelltabellen sind unverändert.
 - [ ] **Step 5: Commit** `mmtrack: insert polygons into a chunk-0 section`
 
 ### Task 3: Quader-Objekt anhängen (`objects.add_box`)
@@ -205,26 +207,31 @@ def test_add_polys_index_overflow_rejected(self): ...   # Basis + 4*0xFFFF über
 
 **Interfaces:**
 - Consumes: `BOX_HEAD`, Dreiecks-Flags aus Task 1; `_base`.
-- Produces: `objects.add_box(payload: bytes, section: int, poly_offset: int, nv: int, bbox: tuple) -> bytes`
+- Produces: `objects.add_box(payload: bytes, section: int, chain: list[tuple[int, int, int]], bbox: tuple) -> bytes`
+  - `chain`: je Randkante in Ringreihenfolge `(poly_offset, kind, k)`, k = Kante im Ring des
+    Trägers (0..2 bzw. 0..3).
   - hängt einen Typ-1-Quader (Kopf 0x44 + Baum) hinter das letzte Objekt;
   - Tabelle um 4 Bytes länger, alle Tabelleneinträge +4, `+0x9E` +1;
   - `+0xB8`, Sektionsgröße und die Felder aus Task 1 nachziehen.
-  - Baum:
-    - `nv == 4`: `[(i,0x48,1,-1),(i,0x49,2,-1),(i,0x4A,3,-1),(i,0xDF,i,-1)]`, i = (poly_offset − Basis) / 4;
-    - `nv == 3`: Flags aus Task 1.
+  - Baum (Kette, Werte aus NOTES „Teil 4: Spike“): i = (poly_offset − Basis) / 4, Kantenflag
+    `0x40 | k` (Art 4) bzw. `k` (Art 0);
+    - Knoten außer dem letzten: `(i, flag | 0x08, nächster Knoten, -1)`;
+    - letzter Knoten: `(i, flag | 0x1C | (0x80 bei Art 4), i, -1)`;
+    - ein einzelnes Viereck ergibt so genau die Vorlage `0x48, 0x49, 0x4A, 0xDF`, ein Dreieck `0x08, 0x09, 0x1E`.
   - Sektion ohne Objekttabelle: Tabelle neu anlegen.
-- Konstanten: `BOX_HEAD: bytes`, `TRI_FLAGS: tuple`, `MAX_OBJECTS: int` (Werte aus Task 1).
+- Konstanten: `BOX_HEAD: bytes`, `MAX_OBJECTS = 1000` (je Sektion, Werte aus Task 1).
 
 - [ ] **Step 1: Failing tests**
 
 ```python
 def test_add_box_readable(self):
-    new = objects.add_box(p, 0, off, 4, (0, 0, -300, 100, 100, 0))
+    new = objects.add_box(p, 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
     o = objects.read(new)[-1]
     self.assertEqual((o.type, o.bbox, o.refs), (1, (0, 0, -300, 100, 100, 0), [off]))
     self.assertEqual(o.trees[0x40], synth.quad_tree((off - base) // 4))
 def test_add_box_keeps_existing_objects(self): ...   # alte Objekte: gleiche Bytes, gleiche refs
-def test_add_box_triangle_tree(self): ...
+def test_add_box_triangle_tree(self): ...      # Flags 0x08, 0x09, 0x1E
+def test_add_box_chain_over_three_quads(self): ...   # Achteck: 8 Knoten, letzter 0xDF auf Polygon 3
 def test_add_box_section_without_objects(self): ...
 def test_add_box_over_max_objects_raises(self): ...
 ```
@@ -249,26 +256,31 @@ def test_add_box_over_max_objects_raises(self): ...
     - Selbstschnitt;
     - Fläche 0;
     - Werte außerhalb −32768..32767.
-  - `blocks.decompose(ring) -> list[list[tuple[int, int]]]` zerlegt in konvexe Stücke mit 3 oder
-    4 Ecken.
-    - Drehrichtung wie die Vorlagen (Task 1); Eingabe in beiden Richtungen erlaubt.
-    - Ecken in Spiel-Reihenfolge: Vierecke als Strip 0-1-3-2, so wie `poly4` sie speichert.
-    - Deterministisch: gleiche Eingabe, gleiche Ausgabe.
-- Verfahren: Ohrenschneiden (Ohr mit kleinstem Index zuerst). Dann gierig benachbarte
-  Dreiecke über die gemeinsame Kante zu Vierecken zusammenlegen, wenn das Ergebnis streng
-  konvex ist. Paare in Dreiecksreihenfolge prüfen.
+  - `blocks.decompose(ring) -> list[list[tuple[int, int]]]` zerlegt in konvexe Stücke beliebiger
+    Eckenzahl, Drehrichtung wie die Vorlagen (Ring-Vorzeichen wie in Task 1 belegt); Eingabe in
+    beiden Richtungen erlaubt; deterministisch.
+  - `blocks.carriers(piece) -> tuple[list[list[tuple[int, int]]], list[tuple[int, int]]]`:
+    Fächer ab Ecke 0 in Vierecke (`[0, i, i+1, i+2]`), Rest ein Dreieck; dazu je Randkante in
+    Ringreihenfolge `(Träger-Index, Kante k im Ring des Trägers)`.
+- Verfahren: Ohrenschneiden (Ohr mit kleinstem Index zuerst), dann Hertel-Mehlhorn: Diagonalen in
+  Entstehungsreihenfolge entfernen, wenn beide Nachbarn danach konvex bleiben.
 
 - [ ] **Step 1: Failing tests**
 
 ```python
-def test_square_one_quad(self):
+def test_square_one_piece(self):
     self.assertEqual(len(blocks.decompose(SQ)), 1)
+def test_convex_circle_one_piece(self):
+    self.assertEqual(len(blocks.decompose(CIRCLE64)), 1)
+def test_carriers_octagon(self):
+    polys, edges = blocks.carriers(OCT)
+    self.assertEqual([len(q) for q in polys], [4, 4, 4]); self.assertEqual(len(edges), 8)
 def test_both_windings_same_result(self):
     self.assertEqual(blocks.decompose(SQ), blocks.decompose(SQ[::-1]))
-def test_l_shape_two_quads_cover_area(self):
+def test_l_shape_two_pieces_cover_area(self):
     parts = blocks.decompose(L)
     self.assertEqual(sum(area(p) for p in parts), area(L)); self.assertTrue(all(convex(p) for p in parts))
-def test_circle_64_points(self): ...      # nur Stücke mit 3/4 Ecken, Fläche gleich, alle konvex
+def test_star_concave(self): ...        # Stern mit 10 Ecken: alle Stücke konvex, Fläche gleich
 def test_duplicate_and_collinear_points_removed(self):
     self.assertEqual(blocks.clean([(0,0),(0,0),(50,0),(100,0),(100,100),(0,100),(0,0)]), [(0,0),(100,0),(100,100),(0,100)])
 def test_self_intersection_reported(self): ...     # Schleife (Achterform)
@@ -298,9 +310,13 @@ def test_winding_matches_template(self):
     - **Sektion:** die einzige Sektion, deren Bodenebene (Typ 3) alle Ecken in x/y enthält.
       Ist `section` angegeben, wird nur sie geprüft.
     - **Je Stück:**
-      - `insert.add_polys` mit Art 4 bzw. 0, z = Boden, Normale und `surface_flags` aus Task 1;
-      - dann `objects.add_box` mit dem Rechteck x/y min/max des Stücks, z von Boden − height
-        bis Boden (z wächst nach unten).
+      - `blocks.carriers`, dann `insert.add_polys` mit Art 4 bzw. 0, z = Boden, Normale (0, 0, 4096),
+        `surface_flags` 0;
+      - dann `objects.add_box` mit der Kette und dem Rechteck x/y min/max des Stücks, z von
+        Boden − height bis Boden (z wächst nach unten). `DEFAULT_HEIGHT = 754`.
+    - **Überlappung:** An keinem Punkt dürfen sich mehr als `MAX_OVERLAP = 16` Vorfilter-Rechtecke
+      (Rechteck ±245 in x/y, alte und neue Quader der Sektion, Typ 7 zählt 2) überlappen; sonst
+      Meldung mit Ort, Zahl und Grenze.
     - **Meldungen:** „Hindernis N: …“ mit den Problemen aus `blocks.problems`, dazu:
       - keine Bodenebene;
       - mehrere Sektionen (mit Nummern);
@@ -328,6 +344,7 @@ def test_block_across_two_sections_rejected(self): ...   # Meldung nennt beide S
 def test_block_overlapping_old_wall_builds(self): ...
 def test_l_shape_gives_two_boxes(self): ...
 def test_too_many_objects_rejected(self): ...           # Zahl und Grenze in der Meldung
+def test_overlap_over_16_rejected(self): ...            # 17 Säulen auf einem Fleck
 def test_both_entries_get_the_blocks(self): ...
 def test_spatial_rebuild_still_exact(self):
     self.assertEqual(spatial.build(gt.Geometry(p)), p)
