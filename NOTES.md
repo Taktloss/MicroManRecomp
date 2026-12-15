@@ -39,17 +39,16 @@ Strecken-Editor Teil 3b (8 MB RAM, gleicher Branch, 2026-12-15): Plugin `mmr_ram
 `mmr.ram8` verlegen Heap/Stack in 8 MB; `pack` setzt über der 2-MB-Grenze die Anforderung,
 zweite Grenze +6 291 456. Einzelspiel, Rollback 2 Peers, Vs 8 belegt. Nicht gepusht/gemergt
 (Nutzer sagte „weiter“, ohne Push/Merge zu nennen).
-NÄCHSTER SCHRITT – Strecken-Editor Teil 4 (neue Wände und feste Hindernisse; Ziel des Nutzers:
-eigene Strecken bauen). Entwurf `docs/superpowers/specs/2026-12-15-strecken-editor-teil4-hindernisse-design.md`
-(Bauenden-Prüfung erledigt, Festlegungen eingetragen). Entschieden vom Nutzer (2026-12-15):
-(1) Grundriss-Polygon muss unsichtbar sein; (2) Blender-MCP ist „MCP for Blender“
-(GitHub ahujasid/blender-mcp, heißt jetzt mcp-for-blender). Eingerichtet: `claude mcp add blender`
-(lokal, `uvx mcp-for-blender@2.6.6`, Telemetrie per `DISABLE_TELEMETRY` aus), Add-on geprüft
-(Socket nur localhost:9876, Fremddienste nur mit Schlüssel) unter
-`~/.local/share/mcp-for-blender/addon.py`. Offen: `uv` per dnf (sudo, Nutzer), Add-on in Blender
-installieren und verbinden, Claude Code neu starten. Danach Entwurf freigeben lassen,
-dann Plan (writing-plans), erster Plan-Schritt ist ein Spike (Polygon einfügen, Sichtbarkeit,
-Dreiecks-Vorlage, Objektzahl). Spieltests schnell: `quick8.sh`, sofort Start nach Laden.
+Strecken-Editor Teil 4 (Branch strecken-editor-teil4, 2026-12-15): unsichtbare Wände und
+Hindernisse. `track.json` `blocks` (Polygon, Höhe, optional Sektion), Build zerlegt in konvexe
+Stücke, je Stück ein Quader mit Kettenbaum über unsichtbare Trägerpolygone in Chunk 0;
+Prüfungen (Form, eine Bodenebene, 1000 Objekte, 16 Vorfilter je Punkt). Blender: Objekte mit
+`mm_block = 1`, Knopf „Als Hindernis markieren“. Belege: Einzelrennen (Halt, Gleiten, L),
+Netplay 2 und 8 Peers desync 0, Heap genau um den Datenblock-Zuwachs. Anleitung
+docs/strecken-editor.md „Wände und Hindernisse hinzufügen“. Nicht gepusht/gemergt.
+NÄCHSTER SCHRITT – Strecken-Editor Teil 5 (Vorschlag): sichtbare Geometrie (neue Polygone mit
+Textur in Rasterzellen, damit Hindernisse auch zu sehen sind); danach ggf. KI-Linie automatisch
+um Hindernisse. Erst Entwurf (brainstorming), Nutzer-OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1086,6 +1085,8 @@ auch Chunk 0.
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
   - Welche anderen Objekte Treffer belegen (Ebenen Typ 2/3?), ist nicht geprüft; deshalb Reserve unter 34.
+  - Hindernisse auf Strecken mit sich überdeckenden Bodenebenen (Brücken, mehrere Etagen): nur synthetisch getestet, nicht im Spiel.
+  - KI fährt durch neue Hindernisse (laut Entwurf belegt); eine automatische Ideallinie drumherum gibt es nicht.
 - Strecken-Editor Teil 3a:
   - Welchen der zwei `.GT`-Einträge hält das Spiel im Heap? (`pack` nimmt vorsichtig den größeren.)
   - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.

@@ -87,6 +87,50 @@ ersetzt das Original, auch im Zweikampf und Teamzweikampf.
 (nicht das Paket, es enthält Spieldaten). Jeder baut damit aus seiner eigenen Disc. Der
 Build ist bytegleich, Peers mit anderem Inhalt werden abgewiesen.
 
+## Wände und Hindernisse hinzufügen (Teil 4)
+
+Neue Wände sind unsichtbare Kollisionsblöcke: Die Figuren prallen ab oder gleiten entlang,
+zu sehen ist nichts. (Sichtbare Geometrie kommt in einem späteren Teil; bis dahin kannst
+du vorhandene Wandflächen dorthin schieben.)
+
+1. Eine Fläche auf den Boden zeichnen, als eigenes Mesh-Objekt (z. B. Ebene oder Kreis,
+   Ecken in der Draufsicht setzen). Jede Fläche des Objekts wird ein Hindernis; die Höhe der
+   Ecken zählt nicht, nur x/y.
+2. Objekt auswählen, **Als Hindernis markieren**. Das setzt die Eigenschaft `mm_block = 1`
+   und hängt das Objekt in die Sammlung `mmtrack`.
+3. Optional die Höhe über dem Boden: Eigenschaft `mm_height` (ganze Zahl, Spieleinheiten,
+   Standard 754 wie die Originalwände).
+4. **Mod bauen**. In `track.json` stehen die Hindernisse unter `blocks`
+   (`{"polygon": [[x, y], …], "height": …}`); dort kann man sie auch von Hand eintragen.
+
+Regeln:
+
+- Die Form darf beliebig sein (auch L- oder U-förmig), sich aber nicht selbst schneiden.
+  Der Build zerlegt sie in konvexe Stücke; jedes Stück ist ein Wand-Quader.
+- Ein Hindernis liegt ganz auf **einer** Bodenebene (Sektion). Über eine Sektionsgrenze
+  hinweg: in zwei Flächen teilen. Wo sich zwei Bodenebenen überdecken, `section` in
+  `track.json` angeben.
+- **Die KI fährt hindurch.** Die Computerfahrer prüfen keine Wände. Abhilfe: die Ideallinie
+  (`mm_racing_line`) um das Hindernis herum legen.
+- Immer vom Streckenordner aus weiterarbeiten, nicht von einer gebauten `.GT`: Der Build
+  fügt die Hindernisse jedes Mal neu in die Originalstrecke ein.
+- Jedes Hindernis kostet etwas Speicher (gut 150 Bytes je Stück); die Grenze aus Teil 3
+  gilt, `pack` meldet, wenn es zu viel wird.
+
+Meldungen und was hilft:
+
+| Meldung (Anfang) | Abhilfe |
+|---|---|
+| „Weniger als 3 Ecken“ / „Die Fläche ist 0“ | Fläche mit mindestens 3 Ecken zeichnen. |
+| „Der Umriss schneidet oder berührt sich selbst“ | Ecken so legen, dass sich keine Kanten kreuzen; sonst in zwei Flächen teilen. |
+| „liegt über mehreren Sektionen“ | An der Sektionsgrenze in zwei Flächen teilen. |
+| „liegt auf keiner waagrechten Bodenebene“ | Fläche ganz auf einen Boden legen (Rampen und schräge Böden gehen nicht). |
+| „liegt auf mehreren Bodenebenen … section angeben“ | In `track.json` beim Hindernis `"section": N` eintragen. |
+| „… Objekte (Grenze 1000)“ | Weniger oder größere Hindernisse in dieser Sektion. |
+| „Wand-Vorfilter übereinander (Grenze 16)“ | Hindernisse weiter auseinander stellen oder zu größeren Flächen zusammenfassen. |
+| „mm_height muss eine ganze Zahl sein“ / „height …“ | Ganze Zahl von 1 bis 32767 eintragen. |
+| „Unbekannte Streckenobjekte“ | Für ein neues Hindernis „Als Hindernis markieren“; sonst das Objekt aus `mmtrack` entfernen. |
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
@@ -146,12 +190,12 @@ Der Build prüft und meldet Folgendes verständlich:
 - Material oder Textur einer Fläche tauschen. UVs ändern geht; sie zeigen dann auf andere
   Texel derselben Textur, das Bild selbst bleibt unverändert.
 - Ideallinien mit Abzweigung (NURSERY, RATMAZE2) sind nicht bearbeitbar.
-- Der Editor (`build`, Blender) erzeugt noch keine größeren Strecken: Die geänderte
-  Strecke darf dort nicht größer als das Original werden.
+- Größer als das Original wird eine Strecke im Editor nur durch Hindernisse (Teil 4);
+  die Grenze prüft `pack`.
 
 Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
-- neue Wände und Objekte;
+- neue sichtbare Wände und Objekte (unsichtbare Hindernisse: Teil 4);
 - Oberflächentypen (Grip, Geräusch);
 - Startplätze;
 - neue Texturseiten.
