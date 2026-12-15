@@ -140,3 +140,77 @@ class ObjectsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+GRID2 = bytes(range(16))
+SQ = [(500, 500, -10), (500, 600, -10), (600, 500, -10), (600, 600, -10)]
+
+
+def with_new_quad(objs=True):
+    """Footprint payload plus one inserted kind-4 record; returns (payload, record offset, base)."""
+    from mmtrack import insert
+    o = [synth.plane(-50), synth.box((100, 200, -400, 300, 900, -10), {0x40: synth.quad_tree(1)})] if objs else ()
+    p = synth.section((2, 1, 1), {0: [synth.poly4(FOOT)], 1: [synth.poly8(TRI)]}, objects=o, grid2=GRID2)
+    p, offs = insert.add_polys(p, 0, [gt.Poly(4, synth.poly4(SQ))])
+    return p, offs[0], 0xCC + 8
+
+
+class AddBoxTest(unittest.TestCase):
+    def test_add_box_readable(self):
+        p, off, base = with_new_quad()
+        new = objects.add_box(p, 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
+        o = objects.read(new)[-1]
+        self.assertEqual((o.type, o.bbox, o.refs), (1, (0, 0, -300, 100, 100, 0), [off]))
+        self.assertEqual(o.trees[0x40], synth.quad_tree((off - base) // 4))
+        head = bytearray(new[o.offset:o.offset + 0x44])
+        for k in (0, 2, 4, 8, 10, 12):
+            head[k:k + 2] = b"\0\0"
+        head[0x40:0x44] = b"\0\0\0\0"
+        self.assertEqual(bytes(head), objects.BOX_HEAD)
+
+    def test_add_box_keeps_existing_objects(self):
+        p, off, _ = with_new_quad()
+        new = objects.add_box(p, 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
+        old, cur = objects.read(p), objects.read(new)
+        self.assertEqual(len(cur), len(old) + 1)
+        for a, b in zip(old, cur):
+            self.assertEqual(p[a.offset:a.offset + 52], new[b.offset:b.offset + 52])
+            self.assertEqual(a.refs, b.refs)
+        self.assertEqual(struct.unpack_from("<I", new, 0)[0], len(new))
+        b8 = struct.unpack_from("<I", new, 0xB8)[0]
+        self.assertEqual(new[b8:], GRID2)
+
+    def test_add_box_triangle_tree(self):
+        from mmtrack import insert
+        p, _, base = with_new_quad()
+        p, offs = insert.add_polys(p, 0, [gt.Poly(0, synth.poly0(TRI))])
+        new = objects.add_box(p, 0, [(offs[0], 0, k) for k in range(3)], (0, 0, -300, 100, 100, 0))
+        i = (offs[0] - base) // 4
+        self.assertEqual(objects.read(new)[-1].trees[0x40], [(i, 0x08, 1, -1), (i, 0x09, 2, -1), (i, 0x1E, i, -1)])
+
+    def test_add_box_chain_over_three_quads(self):
+        from mmtrack import insert
+        p, _, base = with_new_quad()
+        p, offs = insert.add_polys(p, 0, [gt.Poly(4, synth.poly4(SQ)) for _ in range(3)])
+        chain = [(offs[0], 4, 0), (offs[0], 4, 1), (offs[0], 4, 2), (offs[1], 4, 1), (offs[1], 4, 2),
+                 (offs[2], 4, 1), (offs[2], 4, 2), (offs[2], 4, 3)]
+        tree = objects.read(objects.add_box(p, 0, chain, (0, 0, -300, 100, 100, 0)))[-1].trees[0x40]
+        i = [(o - base) // 4 for o in offs]
+        self.assertEqual(tree, [(i[0], 0x48, 1, -1), (i[0], 0x49, 2, -1), (i[0], 0x4A, 3, -1),
+                                (i[1], 0x49, 4, -1), (i[1], 0x4A, 5, -1), (i[2], 0x49, 6, -1),
+                                (i[2], 0x4A, 7, -1), (i[2], 0xDF, i[2], -1)])
+
+    def test_add_box_section_without_objects(self):
+        p, off, _ = with_new_quad(objs=False)
+        new = objects.add_box(p, 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
+        objs = objects.read(new)
+        self.assertEqual(len(objs), 1)
+        self.assertEqual(objs[0].refs, [off])
+        self.assertEqual(new[struct.unpack_from("<I", new, 0xB8)[0]:], GRID2)
+
+    def test_add_box_over_max_objects_raises(self):
+        p, off, _ = with_new_quad()
+        b = bytearray(p)
+        struct.pack_into("<H", b, 0x9E, objects.MAX_OBJECTS)
+        with self.assertRaises(gt.FormatError):
+            objects.add_box(bytes(b), 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
