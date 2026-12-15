@@ -33,7 +33,7 @@ Blender-Add-on (tools/blender, Anleitung docs/strecken-editor.md), im Spiel
 und im Netplay belegt. Vorschlag Teil 3 unter „Offene Fragen“.
 Strecken-Editor Teil 3a fertig (Branch strecken-editor-teil3, 2026-12-15): größere
 `.GT` per Plugin `mmr_tracks` + Paket-Ressource (Framework: Default mit size/sha256),
-Grenze je Strecke gemessen (8er-Netplay, 5 Figuren) minus Figuren-Aufschlag minus 16 KB,
+Grenze je Strecke gemessen (8er-Netplay, 5 Figuren) minus Figuren-Aufschlag (Datenblock, SA_BIN, Fahrerblöcke; Bienen + Lage) minus 16 KB, 3 Strecken 0,
 im Spiel, Vs 8 und Netplay belegt. 8 MB RAM (Variante C) untersucht, nicht gebaut.
 Wartet auf OK.
 
@@ -931,54 +931,61 @@ auch Chunk 0.
 - Ergebnis (Nutzer, 2026-12-15: Variante A, Grenze je Strecke, 16 KB Reserve):
   - Jede Strecke im ungünstigsten Fall gemessen: Zweikampf über Netplay, 8 Peers, 5 verschiedene Figuren (8P). Bonusstrecken (nur Herausforderung): 5 Fahrer, Streckentabelle im RAM umgelenkt (H5).
   - „frei“ = Tail im Rennen in Bytes. „Typ“ = Flags & 0xF (Fahrzeugtyp: 0 RUN.GC, 1 RUNSL.GC, 2 RIDE.GC, 3 SKATE.GC).
-  - Figuren: Jede `.GC` (MUNG) hat 12 Einträge, je einer pro Figur; ihr Datenblock liegt byte-genau als Figurenblock im Heap (z. B. RUN.GC 63 552/60 644/60 152/59 548/57 792 = die fünf Blöcke der 8er-Läufe, Einträge 1, 2, 4, 5, 6). Die 8er-Läufe hatten feste Figuren; der „Figuren-Aufschlag“ ist, was die 5 schwersten Einträge mehr brauchen (Bonus: schwerste 5 − leichteste 5, Gegner der Herausforderung wechseln).
-  - „Grenze“ = frei − Figuren-Aufschlag − 16 384 = erlaubtes Wachstum des Datenblocks (`tools/mmtrack/limits.py`).
+  - Figuren (Code 0x80034440..0x800347BC, Allocator-Mitschnitt `fntrace` + Heap-Läufe, 2026-12-15). Je verschiedener Figur (höchstens 5):
+    - Datenblock der Fahrzeug-`.GC` (12 Einträge, Index = Figur; Raster der Figurenwahl spaltenweise: Zeile c%4, Spalte c//4);
+    - Eintrag aus `MANIACS/BIN/SA_BIN.MNG` (gleicher Index, für alle Fahrzeuge: 18 816, 13 640, 13 248, 17 456, 16 648, 4 224, 10 624, 11 728, 9 440, 13 392, 10 544, 17 376);
+    - 16·(1 + drei Skelett-Zähler) in einem gemeinsamen Block (Zähler im Datenblock bei Struktur+0x18, Struktur bei 0 oder hinter dem 0xFFFFFFFE-Kopf; in allen vier `.GC` gleich: 12/12/0, Figur 7 und 11 13/13/0, Figur 9 16/16/0).
+    - Je Fahrer: 1156 + 140·n, n = Zähler + 2 (+1 bei Figur 8), Funktion 0x800346C8, Tabelle 0x80076664 + 0x268·Figur (+0x21C). SKATE und RIDE haben je Fahrer einen festen Zuschlag (408 bzw. 1248), der sich herauskürzt.
+  - Die 8er-Läufe fuhren die Fahrer 4 4 1 5 2 2 6 6. „Figuren-Aufschlag“ = schwerste Wahl (5 Figuren, die 3 übrigen Fahrer auf der mit dem größten Fahrerblock) minus Messwahl; Bonus: schwerste 5 − leichteste 5.
+  - Bienen (RIDE.GC): Die Blöcke landen in anderen Lücken; frei lag bis 1 776 unter dem Modell. „Lage“ zieht das ab (`LAYOUT`).
+  - „Grenze“ = max(0, frei − Figuren-Aufschlag − Lage − 16 384) = erlaubtes Wachstum des Datenblocks (`tools/mmtrack/limits.py`).
   - Gegenproben: GREENHOU in zwei Sitzungen und RATMAZE1 frisch/nach mehreren Rennen byte-gleich. Mehrere Rennen hintereinander verfälschen nichts.
-  - Knappste Strecken: SCALECTR 10 784, CROQUET 13 340, GREENHOU 16 468.
+  - Knappste Strecken: SCALECTR, CROQUET, GREENHOU dürfen gar nicht wachsen: schon mit dem Original bleiben im ungünstigsten Fall nur 7 476 / 10 032 / 13 160 frei (gemessen, Figuren 0 2 3 4 9 9 9 9), weniger als die 16-KB-Reserve. 19 Strecken liegen unter 32 KB.
+  - Prüfläufe ungünstigste Wahl (8 Peers, desync 0), frei gemessen / Modell: SCALECTR 7 476 / 7 348, CROQUET 10 032 / 9 904, GREENHOU 13 160 / 13 032, FLUME 45 096 / 44 936, SK8BOARD 94 796 / 94 668, RAMPSTEP 172 104 / 171 976, JETSKI 253 784 / 253 844, FLYONBEE 124 688 / 126 336. Das Modell liegt sonst 128–160 vorsichtig (der Skelett-Block sitzt in einer vorderen Lücke). Mit Figuren 0 0 8 8 9 9 10 11: RATMAZE1 321 680 (Modell +160), FLUME und SK8BOARD genau, FLYONBEE 1 776 darunter.
 
-  | Nr | Datei | Typ | Modus | frei | Figuren-Aufschlag | Grenze |
+  | Nr | Datei | Typ | Modus | frei | Figuren-Aufschlag + Lage | Grenze |
   |---|---|---|---|---|---|---|
-  | 0 | BATH | 0 | 8P | 119716 | 10488 | 92844 |
-  | 1 | JETSKI | 2 | 8P | 278144 | 3988 | 257772 |
-  | 2 | DARKROOM | 0 | 8P | 151596 | 10488 | 124724 |
-  | 3 | GREENHOU | 0 | 8P | 43340 | 10488 | 16468 |
-  | 4 | FIGEIGHT | 0 | 8P | 63420 | 10488 | 36548 |
-  | 5 | FLYONBEE | 2 | 8P | 150636 | 3988 | 130264 |
-  | 6 | HANDHURD | 0 | 8P | 130076 | 10488 | 103204 |
-  | 7 | CROQUET | 0 | 8P | 40212 | 10488 | 13340 |
-  | 8 | SLICDICE | 0 | 8P | 80872 | 10488 | 54000 |
-  | 9 | TOYSWEEP | 0 | 8P | 76120 | 10488 | 49248 |
-  | 10 | KIDPARTY | 0 | 8P | 54540 | 10488 | 27668 |
-  | 11 | DIY | 0 | 8P | 132640 | 10488 | 105768 |
-  | 12 | CONSOLE | 0 | 8P | 48452 | 10488 | 21580 |
-  | 13 | SK8BOARD | 3 | 8P | 124160 | 9584 | 98192 |
-  | 14 | RUNONCAR | 0 | 8P | 59572 | 10488 | 32700 |
-  | 15 | DOMESTIC | 0 | 8P | 62172 | 10488 | 35300 |
-  | 16 | OPERATIN | 0 | 8P | 51012 | 10488 | 24140 |
-  | 17 | FROZENPO | 0 | 8P | 49984 | 10488 | 23112 |
-  | 18 | RAMPSTEP | 2 | 8P | 196276 | 3988 | 175904 |
-  | 19 | BATHROOM | 0 | 8P | 73580 | 10488 | 46708 |
-  | 20 | STUDENT | 0 | 8P | 82724 | 10488 | 55852 |
-  | 21 | LASER | 0 | 8P | 101512 | 10488 | 74640 |
-  | 22 | TRAIN1 | 0 | 8P | 53236 | 10488 | 26364 |
-  | 23 | FLUME | 1 | 8P | 78348 | 11368 | 50596 |
-  | 24 | ROLLERCO | 0 | 8P | 120920 | 10488 | 94048 |
-  | 25 | WEBWARS | 0 | 8P | 79236 | 10488 | 52364 |
-  | 26 | WARGAME | 0 | 8P | 146488 | 10488 | 119616 |
-  | 27 | RESTAURA | 0 | 8P | 47892 | 10488 | 21020 |
-  | 28 | NURSERY | 0 | 8P | 62760 | 10488 | 35888 |
-  | 29 | SCALECTR | 0 | 8P | 37656 | 10488 | 10784 |
-  | 30 | SCAFFOLD | 0 | 8P | 203984 | 10488 | 177112 |
-  | 31 | BARBEQUE | 0 | 8P | 52860 | 10488 | 25988 |
-  | 32 | RATMAZE1 | 0 | 8P | 325552 | 10488 | 298680 |
-  | 33 | JAP | 0 | 8P | 60472 | 10488 | 33600 |
-  | 34 | TURBOTUR | 2 | 8P | 210132 | 3988 | 189760 |
-  | 35 | TRAIN2 | 0 | 8P | 87912 | 10488 | 61040 |
-  | 36 | RATMAZE2 | 0 | 8P | 232712 | 10488 | 205840 |
-  | 37 | BONUS1 | 0 | H5 | 363216 | 26372 | 320460 |
-  | 38 | BONUS2 | 0 | H5 | 341188 | 26372 | 298432 |
-  | 39 | BONUS3 | 0 | H5 | 375636 | 26372 | 332880 |
-  | 40 | BONUS4 | 0 | H5 | 363692 | 26372 | 320936 |
+  | 0 | BATH | 0 | 8P | 119716 | 30308 | 73024 |
+  | 1 | JETSKI | 2 | 8P | 278144 | 26076 | 235684 |
+  | 2 | DARKROOM | 0 | 8P | 151596 | 30308 | 104904 |
+  | 3 | GREENHOU | 0 | 8P | 43340 | 30308 | 0 |
+  | 4 | FIGEIGHT | 0 | 8P | 63420 | 30308 | 16728 |
+  | 5 | FLYONBEE | 2 | 8P | 150636 | 26076 | 108176 |
+  | 6 | HANDHURD | 0 | 8P | 130076 | 30308 | 83384 |
+  | 7 | CROQUET | 0 | 8P | 40212 | 30308 | 0 |
+  | 8 | SLICDICE | 0 | 8P | 80872 | 30308 | 34180 |
+  | 9 | TOYSWEEP | 0 | 8P | 76120 | 30308 | 29428 |
+  | 10 | KIDPARTY | 0 | 8P | 54540 | 30308 | 7848 |
+  | 11 | DIY | 0 | 8P | 132640 | 30308 | 85948 |
+  | 12 | CONSOLE | 0 | 8P | 48452 | 30308 | 1760 |
+  | 13 | SK8BOARD | 3 | 8P | 124160 | 29492 | 78284 |
+  | 14 | RUNONCAR | 0 | 8P | 59572 | 30308 | 12880 |
+  | 15 | DOMESTIC | 0 | 8P | 62172 | 30308 | 15480 |
+  | 16 | OPERATIN | 0 | 8P | 51012 | 30308 | 4320 |
+  | 17 | FROZENPO | 0 | 8P | 49984 | 30308 | 3292 |
+  | 18 | RAMPSTEP | 2 | 8P | 196276 | 26076 | 153816 |
+  | 19 | BATHROOM | 0 | 8P | 73580 | 30308 | 26888 |
+  | 20 | STUDENT | 0 | 8P | 82724 | 30308 | 36032 |
+  | 21 | LASER | 0 | 8P | 101512 | 30308 | 54820 |
+  | 22 | TRAIN1 | 0 | 8P | 53236 | 30308 | 6544 |
+  | 23 | FLUME | 1 | 8P | 78348 | 33412 | 28552 |
+  | 24 | ROLLERCO | 0 | 8P | 120920 | 30308 | 74228 |
+  | 25 | WEBWARS | 0 | 8P | 79236 | 30308 | 32544 |
+  | 26 | WARGAME | 0 | 8P | 146488 | 30308 | 99796 |
+  | 27 | RESTAURA | 0 | 8P | 47892 | 30308 | 1200 |
+  | 28 | NURSERY | 0 | 8P | 62760 | 30308 | 16068 |
+  | 29 | SCALECTR | 0 | 8P | 37656 | 30308 | 0 |
+  | 30 | SCAFFOLD | 0 | 8P | 203984 | 30308 | 157292 |
+  | 31 | BARBEQUE | 0 | 8P | 52860 | 30308 | 6168 |
+  | 32 | RATMAZE1 | 0 | 8P | 325552 | 30308 | 278860 |
+  | 33 | JAP | 0 | 8P | 60472 | 30308 | 13780 |
+  | 34 | TURBOTUR | 2 | 8P | 210132 | 26076 | 167672 |
+  | 35 | TRAIN2 | 0 | 8P | 87912 | 30308 | 41220 |
+  | 36 | RATMAZE2 | 0 | 8P | 232712 | 30308 | 186020 |
+  | 37 | BONUS1 | 0 | H5 | 363216 | 50028 | 296804 |
+  | 38 | BONUS2 | 0 | H5 | 341188 | 50028 | 274776 |
+  | 39 | BONUS3 | 0 | H5 | 375636 | 50028 | 309224 |
+  | 40 | BONUS4 | 0 | H5 | 363692 | 50028 | 297280 |
 
 - `pack` prüft deshalb nicht die Dateigröße, sondern den größten Datenblock der Einträge gegen Original + Grenze (VRAM- und Klangteil liegen nicht im Heap). Welchen der zwei Einträge das Spiel nimmt, ist offen; der größere zählt.
 - Beleg Plugin-Weg (Aufgabe 5, 2026-12-15, Herausforderung Mice N Easy, 5 Fahrer):
@@ -986,11 +993,11 @@ auch Chunk 0.
   - Heap: Datenblock 486 476 (Original 186 476); Marker steht am Blockende im RAM (`0x801E57F8`). 42 s gefahren, stabil; `mmr_tracks.replace_failed` nie gezählt.
   - Frei im Rennen 18 156 / 25 820 / 32 900 in drei Läufen; ohne Mod 329 400. Die Streuung kommt allein von den wechselnden Gegnern (Figurenblöcke verschieden groß), nach Abzug wächst der Heap exakt um die 300 000. Daher der Figuren-Aufschlag.
   - Gegenprobe Overlay-Weg (unverändertes RATMAZE1, Originalgröße): Datenblock 186 476, Vorbeiflug und Rennen wie ohne Mod.
-  - Mit der Figuren-Korrektur liegt die Grenze für RATMAZE1 bei 298 680; ein Paket mit +300 000 lehnt `pack` jetzt ab.
+  - Mit der Figuren-Korrektur liegt die Grenze für RATMAZE1 bei 298 680; ein Paket mit +300 000 lehnt `pack` jetzt ab. Nach dem vollständigen Figuren-Modell (Review, 2026-12-15) liegt sie bei 278 860; die Belege mit +298 000 / +300 000 liefen mit leichteren Figuren und liegen über der heutigen Grenze.
 - Beleg Vs/Netplay (Aufgabe 6, 2026-12-15, Testpaket RATMAZE1 +298 000 Bytes Datenblock, knapp unter der Grenze 298 680, Marker am Blockende):
   - Zwei getrennt gebaute Pakete (`pack` zweimal) bytegleich (`diff -r` leer).
   - 8 Peers (Netplay, 5 Figuren): Datenblock 484 476, frei im Rennen 27 552 (= 325 552 − 298 000, genau wie gemessen vorhergesagt). Marker auf Peer 0/3/7 im RAM. 60 s Vollgas aller 8: desync 0, core_desync 0.
-  - 2 Peers, Gast aus eigener Programmkopie (`build-release/peerB`, Symlinks, eigenes `mods/` mit getrenntem Paket): Herausforderung, Marker auf beiden Peers, eine Runde des Führenden in 48,90 s, Tick 10 528, desync 0, core_mismatch_ticks 0. Frei im Rennen 16 616 (Gegner mit schweren Figuren). Das liegt 448 Bytes unter dem Modell (325 552 − 298 000 − 10 488 = 17 064): Die Figuren-Nebenblöcke (≈ 1,3 KB) fehlen im Aufschlag. An der Grenze (+298 680) blieben ≈ 15 936 frei, also weniger als die 16-KB-Reserve; für den Stack bleiben effektiv ≈ 14,7–15 KB. Entscheidung beim Nutzer (Nebenblock-Aufschlag oder kleinere Reserve akzeptieren).
+  - 2 Peers, Gast aus eigener Programmkopie (`build-release/peerB`, Symlinks, eigenes `mods/` mit getrenntem Paket): Herausforderung, Marker auf beiden Peers, eine Runde des Führenden in 48,90 s, Tick 10 528, desync 0, core_mismatch_ticks 0. Frei im Rennen 16 616 (Gegner mit schweren Figuren). Das liegt 448 Bytes unter dem Modell (325 552 − 298 000 − 10 488 = 17 064): Die Figuren-Nebenblöcke (≈ 1,3 KB) fehlen im Aufschlag. An der Grenze (+298 680) blieben ≈ 15 936 frei, also weniger als die 16-KB-Reserve; für den Stack bleiben effektiv ≈ 14,7–15 KB. Nutzer wählte den vollständigen Aufschlag (2026-12-15): siehe Figuren-Modell oben; damit liegt die Grenze für RATMAZE1 bei 278 860.
   - Gast ohne Paket und Gast mit anderem Paket (Overlay in Originalgröße): Start verweigert, „LAN content differs between peers; choose matching mods, options and media before restarting.“, dann `stall=content_mismatch` und Rückkehr in die Lobby.
   - Overlay-Paket und Plugin-Paket für RATMAZE1 gleichzeitig an: das Plugin gewinnt (Datenblock 484 476, Marker im RAM). Es gibt keine Warnung über die doppelte Belegung.
   - Datei 1 Byte über der Grenze: `pack` bricht ab (Exit 2) und schreibt nichts: „die Strecke ist zu groß: Datenblock 485157 Bytes, 1 Bytes über der Grenze (Original 186476 + erlaubt 298680 = 485156 Bytes, gemessen im ungünstigsten Modus)“.
@@ -1007,7 +1014,7 @@ auch Chunk 0.
 - Strecken-Editor Teil 3a:
   - Welchen der zwei `.GT`-Einträge hält das Spiel im Heap? (`pack` nimmt vorsichtig den größeren.)
   - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.
-  - Neben dem Datenblock hängen kleine Blöcke an der Figur (Beispiel: 10 624 → 11 728, 3 116 → 3 256, 2 000 → 2 032 bei anderem Gegner, zusammen ≈ 1,3 KB). Nicht im Figuren-Aufschlag, nur in der Reserve.
+  - Bienen-Strecken: Die Lage-Abweichung (bis 1 776) ist an zwei Wahlen gemessen, nicht hergeleitet. Andere Wahlen könnten etwas mehr verschieben; die Reserve deckt es mit ab.
   - Overlay- und Plugin-Paket für dieselbe Strecke: Das Plugin gewinnt, aber ohne Hinweis. Soll das Framework hier warnen (allgemein: zwei Features ersetzen dieselbe Disc-Datei)?
   - Nächster Teil (neue Geometrie): Wie viel Heap brauchen umgebaute Chunks zusätzlich zum Datenblock (Arbeitspuffer, BSP)? Die Grenze in `limits.py` deckt nur den Datenblock.
   - 8 MB (Variante C): bei Bedarf als Spike (Instruction-Hook auf das Heap-Ende + `psx.8mb-ram`); offen sind Verlass auf die 2-MB-Spiegelung und Netplay-Snapshot-Kosten.
