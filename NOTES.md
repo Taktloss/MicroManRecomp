@@ -858,6 +858,21 @@ auch Chunk 0.
   - die Typen 4 und 5;
   - ob der Polygonbereich in allen Sektionen bei +0x114 liegt (Code: Kette ab `+0x18`, siehe `0x80088F10`).
 
+**Wände und Boden im Editor-Kern (Aufgabe 4, 2026-12-15, `tools/mmtrack/objects.py`):**
+- Basis der Polygonindizes ist die erste belegte Zelle der Zelltabelle, in Tabellenreihenfolge. So läuft der Code bei `0x80088F10`.
+  - Verschiebt man Polygone in andere Zellen, kann sich die Basis ändern. Der Build rechnet die Baumindizes und Blattwerte dann neu.
+  - Läge die Basis hinter einem Grundriss, wäre er nicht erreichbar, weil die Indizes vorzeichenlos sind. Der Build meldet das.
+- Prüfung über alle 41 Strecken:
+  - 4410 Objekte mit Kantenbaum. Jeder Baumverweis trifft einen Polygonanfang.
+  - Export/Build bytegleich 41/41.
+- Nur 368 Bäume sind die 4er-Vorlage. 4042 sind echte BSP-Bäume:
+  - a = nächster Knoten, b = späterer Knoten;
+  - bis über 4000 Knoten (RUNONCAR);
+  - vor allem hinter `+0x3C` (1806 Bäume, `+0x40`: 836).
+- Wofür die `+0x3C`-Bäume genau stehen (Boden, Rampen?), ist offen. Der Code ruft für sie denselben Kantentest auf.
+- Folge für Teil 2: Vorlagen-Wände lassen sich frei umformen, wenn sie konvex und gleich gedreht bleiben. Polygone großer Bäume nur gemeinsam verschieben. BSP-Bäume neu erzeugen gehört zu Teil 3.
+- Boden: `floors` in `track.json` (alle Typ-3-Ebenen); z und Verschiebung ändern sich um denselben Betrag.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->

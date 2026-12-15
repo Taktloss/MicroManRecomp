@@ -1,0 +1,236 @@
+"""Section objects of chunk 0: floors and walls (NOTES.md, "Forschung: Boden, Wände, Kollision"
+and "Wandkollision: Code"; physics 0x8008746C in GAME.BIN).
+
+Section header: +0x9E u16 object count, +0xAC u32 object table (from the section start);
+the table holds u32 offsets from the table start. Object type = byte +6 & 0x7F.
+  type 3 (floor plane): origin z at +4 (s16), translation z at +0x2C (s32).
+  type 1/6/7 (box): bbox min x,y,z at +0, max at +8 (s16); u32 tree offsets (from the object,
+  0 = none) at +0x3C/+0x40. Tree node, 8 bytes: u16 poly, u16 flags, s16 a, s16 b.
+  flags & 4: a is a leaf value, flags & 8: b is a leaf value; otherwise a/b are node indices.
+  Leaf value 0xFFFF = free, else a polygon index. Polygon index * 4 is an offset from the
+  section's polygon base: the first non-empty cell of the cell table, in table order
+  (0x80088F10 walks the table that way). The wall test is 2D on the referenced polygon's edges;
+  the bbox (x/y margin 245) only gates it.
+"""
+import struct
+from dataclasses import dataclass, field
+
+from . import spatial
+
+BOX_TYPES = (1, 6, 7)
+FLOOR_TYPE = 3
+FREE = 0xFFFF
+
+
+@dataclass
+class Obj:
+    section: int
+    index: int
+    offset: int
+    type: int
+    bbox: tuple = None
+    trees: dict = field(default_factory=dict)     # {0x3C/0x40: [(poly, flags, a, b)]}
+    refs: list = field(default_factory=list)      # payload offsets of referenced polygons
+    leaves: list = field(default_factory=list)    # [(tree field, node, 'a'/'b')] holding a polygon
+
+
+def _error(msg):
+    from .gt import FormatError
+    return FormatError(msg)
+
+
+def _base(sec):
+    return next((sec.table + c for c in sec.cells if c), None)
+
+
+def _walk(p, at, end, what):
+    """Node list of the tree at payload offset at: nodes reachable from node 0."""
+    nodes, todo, seen = {}, [0], set()
+    while todo:
+        k = todo.pop()
+        if k in seen:
+            continue
+        if k < 0 or at + 8 * k + 8 > end:
+            raise _error("%s: tree node %d lies outside the section" % (what, k))
+        seen.add(k)
+        w, fl, a, b = struct.unpack_from("<HHhh", p, at + 8 * k)
+        nodes[k] = (w, fl, a, b)
+        if not fl & 4:
+            todo.append(a)
+        if not fl & 8:
+            todo.append(b)
+    n = max(nodes) + 1
+    if len(nodes) != n:
+        raise _error("%s: tree has gaps" % what)
+    return [nodes[k] for k in range(n)]
+
+
+def read(payload):
+    out = []
+    for si, sec in enumerate(spatial.sections(payload)):
+        count = struct.unpack_from("<H", payload, sec.offset + 0x9E)[0]
+        if not count:
+            continue
+        table = sec.offset + struct.unpack_from("<I", payload, sec.offset + 0xAC)[0]
+        base = _base(sec)
+        for i in range(count):
+            off = table + struct.unpack_from("<I", payload, table + 4 * i)[0]
+            o = Obj(si, i, off, payload[off + 6] & 0x7F)
+            if o.type in BOX_TYPES:
+                v = struct.unpack_from("<hhhHhhh", payload, off)
+                o.bbox = v[:3] + v[4:]
+                what = "section %d, object %d" % (si, i)
+                for f in (0x3C, 0x40):
+                    rel = struct.unpack_from("<I", payload, off + f)[0]
+                    if not rel:
+                        continue
+                    if base is None:
+                        raise _error("%s: tree but no polygon lists in the section" % what)
+                    nodes = _walk(payload, off + rel, sec.end, what)
+                    o.trees[f] = nodes
+                    for k, (w, fl, a, b) in enumerate(nodes):
+                        o.refs.append(base + 4 * w)
+                        for side, flag, val in (("a", 4, a), ("b", 8, b)):
+                            if fl & flag and val & 0xFFFF != FREE:
+                                o.leaves.append((f, k, side))
+                o.refs = sorted(set(o.refs))
+            out.append(o)
+    return out
+
+
+def _poly_at(geo):
+    """{payload offset: Poly} for every polygon record."""
+    from .gt import TRACK_KINDS
+    out = {}
+    for pl in geo.lists():
+        q = pl.start
+        for kind, polys in pl.groups:
+            q += 4
+            for p in polys:
+                out[q] = p
+                q += TRACK_KINDS[kind][0]
+    return out
+
+
+def _cross_signs(v):
+    """Signs of the turn at each corner of a quad walked 0-1-3-2 (the game's edge order)."""
+    ring = [v[0], v[1], v[3], v[2]]
+    s = []
+    for i in range(4):
+        a, b, c = ring[i], ring[(i + 1) % 4], ring[(i + 2) % 4]
+        s.append((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]))
+    return s
+
+
+def _is_quad_template(o, at):
+    nodes = [n for t in o.trees.values() for n in t]
+    return len(o.refs) == 1 and len(nodes) == 4 and at[o.refs[0]].nv == 4
+
+
+def check(original, new):
+    """Problems with walls after polygons moved (original/new chunk-0 payloads)."""
+    from .gt import Geometry
+    at0, at1 = _poly_at(Geometry(original)), _poly_at(Geometry(new))
+    errors = []
+    for o in read(original):
+        if not o.trees:
+            continue
+        name = "Sektion %d, Wand-Objekt %d" % (o.section, o.index)
+        missing = [r for r in o.refs if r not in at0]
+        if missing:
+            errors.append("%s: der Kantenbaum zeigt auf 0x%x, dort beginnt kein Polygon." % (name, missing[0]))
+            continue
+        base1 = _base(spatial.sections(new)[o.section])
+        if base1 is None or any(not 0 <= (r - base1) // 4 < FREE for r in o.refs):
+            errors.append("%s: Nach dem Verschieben liegt die erste Polygonliste der Sektion (in der "
+                          "Reihenfolge der Zellen) hinter dem Grundriss; der Kantenbaum kann ihn so "
+                          "nicht erreichen. Den Grundriss weniger weit verschieben." % name)
+            continue
+        old = [at0[r].vertices for r in o.refs]
+        cur = [at1[r].vertices for r in o.refs]
+        if old == cur:
+            continue
+        if _is_quad_template(o, at0):
+            s0, s1 = _cross_signs(old[0]), _cross_signs(cur[0])
+            sign0 = 1 if s0[0] > 0 else -1
+            if any(x * sign0 <= 0 for x in s1):
+                if all(x * sign0 < 0 for x in s1):
+                    errors.append("%s: Grundriss (Polygon bei 0x%x) hat jetzt die umgekehrte "
+                                  "Drehrichtung (gespiegelt). Die Wand würde nicht mehr halten."
+                                  % (name, o.refs[0]))
+                else:
+                    errors.append("%s: Grundriss (Polygon bei 0x%x) ist nicht mehr konvex. Die "
+                                  "Wand hätte Lücken." % (name, o.refs[0]))
+        else:
+            deltas = {tuple(c[k] - b[k] for k in range(3)) for vo, vc in zip(old, cur) for b, c in zip(vo, vc)}
+            if len(deltas) != 1:
+                errors.append("%s: Die %d Grundriss-Polygone dieser Wand dürfen nur gemeinsam um "
+                              "denselben Weg verschoben werden." % (name, len(o.refs)))
+    return errors
+
+
+def update(original, new):
+    """new with every wall bbox shifted by its footprint's move and tree indices rebased."""
+    from .gt import Geometry
+    at0, at1 = _poly_at(Geometry(original)), _poly_at(Geometry(new))
+    secs = spatial.sections(new)
+    out = bytearray(new)
+    for o in read(original):
+        if not o.trees:
+            continue
+        old = [v for r in o.refs for v in at0[r].vertices]
+        cur = [v for r in o.refs for v in at1[r].vertices]
+        bb = list(o.bbox)
+        for k in (0, 1):
+            bb[k] += min(v[k] for v in cur) - min(v[k] for v in old)
+            bb[3 + k] += max(v[k] for v in cur) - max(v[k] for v in old)
+        if any(not -32768 <= x <= 32767 for x in bb):
+            raise _error("section %d, object %d: wall box leaves the s16 range" % (o.section, o.index))
+        struct.pack_into("<hhh", out, o.offset, *bb[:3])
+        struct.pack_into("<hhh", out, o.offset + 8, *bb[3:])
+        base0 = _base(spatial.sections(original)[o.section])
+        base1 = _base(secs[o.section])
+        for f, nodes in o.trees.items():
+            at = o.offset + struct.unpack_from("<I", original, o.offset + f)[0]
+
+            def rebase(i):
+                j = (base0 + 4 * i - base1) // 4
+                if not 0 <= j < FREE:
+                    raise _error("section %d, object %d: polygon index %d out of range after the move"
+                                 % (o.section, o.index, j))
+                return j
+            for k, (w, fl, a, b) in enumerate(nodes):
+                a = rebase(a & 0xFFFF) if (f, k, "a") in o.leaves else a
+                b = rebase(b & 0xFFFF) if (f, k, "b") in o.leaves else b
+                struct.pack_into("<HHhh", out, at + 8 * k, rebase(w), fl,
+                                 a if a < 0x8000 else a - 0x10000, b if b < 0x8000 else b - 0x10000)
+    return bytes(out)
+
+
+def floors(payload):
+    return [{"section": o.section, "index": o.index, "z": struct.unpack_from("<h", payload, o.offset + 4)[0]}
+            for o in read(payload) if o.type == FLOOR_TYPE]
+
+
+def set_floors(payload, wanted, errors):
+    """Floor heights from track.json; translation z follows by the same amount."""
+    out = bytearray(payload)
+    objs = {(o.section, o.index): o for o in read(payload) if o.type == FLOOR_TYPE}
+    for f in wanted:
+        try:
+            key, z = (int(f["section"]), int(f["index"])), int(f["z"])
+        except (KeyError, TypeError, ValueError):
+            errors.append("Boden %r: Felder section, index, z (ganze Zahlen) nötig." % (f,))
+            continue
+        o = objs.get(key)
+        if o is None:
+            errors.append("Boden Sektion %d, Objekt %d: dort liegt keine Bodenebene." % key)
+            continue
+        if not -32768 <= z <= 32767:
+            errors.append("Boden Sektion %d, Objekt %d: z %d liegt außerhalb -32768..32767." % (key + (z,)))
+            continue
+        z0 = struct.unpack_from("<h", out, o.offset + 4)[0]
+        t = struct.unpack_from("<i", out, o.offset + 0x2C)[0]
+        struct.pack_into("<h", out, o.offset + 4, z)
+        struct.pack_into("<i", out, o.offset + 0x2C, t - (z - z0))
+    return bytes(out)
