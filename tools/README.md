@@ -87,8 +87,11 @@ blender -b --factory-startup --python tools/blender/tests/blender_smoke.py
 - `spatial`: the chunk-0 sections and their 2048-unit cell grids; `spatial.build` recomputes
   the cell tables after vertices move (byte-identical on all 41 PAL circuits).
 - `pack` builds `<out>/<id>/<version>/` (`manifest.toml` + `assets/<TRACK>.GT`), a
-  file-backed disc overlay for the PAL disc (SLES-01921) only. A changed circuit may not be
-  larger than the original file. Copy the folder to `mods/installed/<id>/<version>/` next to
+  file-backed disc overlay for the PAL disc (SLES-01921) only. A circuit larger than the
+  original becomes a plugin package instead (plugin `mmr.track.<name>` in the game build,
+  resource `gt` with size and sha256); only the data block may grow, up to the per-circuit
+  limit in `mmtrack/limits.py` (measured worst case minus heaviest characters minus 16 KB).
+  `build` still refuses circuits larger than the original. Copy the folder to `mods/installed/<id>/<version>/` next to
   the game and enable it under `[[feature]]` in `mods/state.toml`.
 - The package contains the whole circuit (game data): keep `--out` outside the repository.
 - For personal use. In netplay every player builds the same mod from the same source; the
