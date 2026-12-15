@@ -897,6 +897,35 @@ auch Chunk 0.
   - Tick 12 361, desync 0, core_desync 0, core_mismatch_ticks 0 auf beiden Peers.
 - Nicht getestet: Zweikampf mit 2 lokalen Pads ohne Netplay (der Netplay-Zweikampf ist dasselbe Spiel mit 2 Pads; Multitap-Eingabe lokal nicht skriptbar).
 
+**Strecken-Editor Teil 3a: Speichergrenze (Aufgaben 1–2, 2026-12-15):**
+- Lade-Weg:
+  - `0x80028D90` holt den Dateinamen über `0x8002FDD0` aus der Streckentabelle `0x8006581C` (41 Einträge zu 12 Bytes: Anzeigename, Dateiname, Flags).
+  - Dann `0x8002BF70(pfad, 0, 0x8006512C, modus)`: CdSearchFile `0x80046DCC`, Auftrag (malloc 0x18) in die Warteschlange `0x800656C0`. Modus ≠ 0 → Art 3 (gestreamt, Sprungtabelle `0x80063614` → `0x8002ADB0`).
+  - Das untere Halbbyte der Flags (`+8`) wählt über `0x8002FE54` die Fahrzeug-Figurendatei (`SKATE/RIDE/RUNSL/RUN.GC` unter `\MANIACS\DATA\`).
+- Heap (first fit, `0x8004AB74`): Kopf `*(0x8006959C)`, Start `0x800C9878`, Ende `*(0x80050ECC)` = `0x801FFF00` (≈ 1,27 MB). Block `{size, prev, next}`, Daten ab +0xC. Kein Platz → `break` (Absturz), kein sauberer Fehler.
+- `.GT`: Das Spiel streamt die Datei. VRAM- und Klangteil gehen in VRAM/SPU. Im Heap bleibt genau **ein** Datenblock eines Eintrags in seiner exakten Größe (FLYONBEE 468 112 = größter, BONUS3 141 376 = kleinster).
+- Freier Platz am Heap-Ende im Rennen (Tail; Lücken dazwischen ≤ 5 KB):
+
+  | Modus | Strecke (Datenblock) | Tail frei |
+  |---|---|---|
+  | Zeitfahren, 1 Fahrer | RATMAZE2 (262 708) | ≈ 533 KB |
+  | Herausforderung, 5 Fahrer | RATMAZE1 (186 476) | ≈ 335 KB |
+  | Herausforderung, 5 Fahrer | FLYONBEE (468 112)¹ | 161 080 |
+  | Zweikampf 1P (2 Fahrer) | FLYONBEE | 299 600 |
+  | Netplay 8 Peers, 6 Figuren | RATMAZE1 | 325 552 |
+  | Netplay 8 Peers, 6 Figuren | FLYONBEE | 150 636 |
+  | Netplay 8 Peers, 6 Figuren | GREENHOU (461 204) | **43 340** |
+
+  ¹ Streckentabelle im RAM per Debug-Server auf FLYONBEE umgelenkt (nur Messung).
+- Netplay-Läufe: 8 Peers, desync 0 / core_desync 0. Tail auf GREENHOU 40 s im Rennen stabil (43 340), neue Kleinblöcke kommen aus Lücken.
+- Die Figurenauswahl begrenzt verschiedene Figuren (nach 5–6 verschiedenen werden die übrigen durchgestrichen). Das Spiel rechnet sein Budget also vor der Streckenwahl.
+- Modell: Tail ≈ K(Fahrzeugtyp, Fahrer, Figuren) − Datenblock − kleiner Streckenrest (≈ 7,5 KB Unterschied RATMAZE1/GREENHOU).
+  - Typ 0 (Läufer, Figurenblöcke ≈ 60 KB): K ≈ 505–512 KB bei 8 Spielern.
+  - Typ 2 (Bienen u. a., Figurenblöcke ≈ 31 KB): K ≈ 619 KB.
+  - Der ungünstigste Modus ist 8 Spieler mit 6 verschiedenen Figuren.
+- Ergebnis: Grenze hängt stark von der Strecke ab. Ungünstigster Fall GREENHOU: 43 KB über dem Original, ohne jede Reserve. Typ 1 (FLUME) und Typ 3 (SK8BOARD) noch nicht gemessen.
+- 8 MB (nur notiert): Das Heap-Ende kommt aus `0x80050ECC`. Mit 8 MB RAM ließe es sich weit nach hinten legen (mehrere MB). Nicht eingebaut.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
