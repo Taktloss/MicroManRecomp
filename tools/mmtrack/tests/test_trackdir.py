@@ -65,6 +65,9 @@ class WallsTest(unittest.TestCase):
         self.assertEqual(j["floors"], [{"index": 0, "section": 0, "z": -50}])
         self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
 
+    def test_poly_info_walls(self):
+        self.assertEqual(trackdir.poly_info(gt.read(self.orig))["walls"], [(0, 0)])
+
     def test_build_floor_z(self):
         self.edit(lambda j: j["floors"][0].__setitem__("z", -450))
         self.assertEqual(objects.floors(gt.read(trackdir.build(self.orig, self.dir)).geometry(1).encode())[0]["z"], -450)
@@ -98,6 +101,12 @@ class TrackDirTest(unittest.TestCase):
         j = json.load(open(p))
         fn(j)
         trackdir.write_json(p, j)
+
+    def test_poly_info_textures(self):
+        info = trackdir.poly_info(gt.read(self.orig))
+        name = "%04x_%04x" % (TPAGE, CLUT)
+        self.assertEqual(info["textures"], {(0, 0): name, (1, 0): name})
+        self.assertEqual(info["walls"], [])
 
     def test_export_writes_folder(self):
         j = json.load(open(os.path.join(self.dir, "track.json")))
