@@ -1,0 +1,28 @@
+format_version = 11
+id = "mmr.ram8"
+version = "1.0.0"
+name = "Micro Maniacs 8 MB RAM"
+author = "MicroManRecomp"
+description = "Moves the game's heap and stack into 8 MB RAM, for circuits larger than 2 MB RAM allows. Circuit packages that need it enable it; in netplay the host's selection applies to every player."
+license = "PolyForm-Noncommercial-1.0.0"
+resolver = "declarative"
+
+[[target]]
+game_id = "SLES-01921"
+
+[[feature]]
+id = "heap8"
+name = "Heap in 8 MB RAM"
+description = "Heap end 0x807FFF00 and stack 0x807FFFF0 instead of 2 MB. Requires the 8 MB RAM enhancement."
+group = "Circuits"
+default_enabled = false
+hidden = true
+
+[[plugin]]
+feature = "heap8"
+id = "mmr.ram8.heap"
+
+[[requirement]]
+feature = "heap8"
+package = "psx.enhancement.8mb-ram"
+requires_feature = "8mb-ram"

@@ -39,6 +39,8 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Start code right after $sp is set: heap and stack move into 8 MB RAM (mods/plugins/mmr_ram8.c)
+mod_instruction_sites = ["0x80050EEC"]
 
 [runtime]
 window_title = "Micro Maniacs Recompiled"
