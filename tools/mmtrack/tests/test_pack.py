@@ -138,6 +138,12 @@ class PackTest(unittest.TestCase):
         self.assertEqual(m["plugin"][0], {"feature": "circuit-a", "id": "mmr.track.a"})
         self.assertEqual(m["requirement"], [self.RAM8])
         self.assertEqual((pack.RAM8_PACKAGE, pack.RAM8_FEATURE), ("mmr.ram8", "heap8"))
+        self.assertIn("8 MB RAM", m["feature"][0]["description"])
+        self.assertIn("8 MB RAM", m["description"])
+
+    def test_pack_2mb_description_without_8mb(self):
+        m = self.manifest(self.run_pack("a", grow(GROWTH), growth8=3 * GROWTH))
+        self.assertNotIn("8 MB", m["description"] + m["feature"][0]["description"])
 
     def test_pack_slack_growth_needs_8mb(self):
         new = grow(EXACT)

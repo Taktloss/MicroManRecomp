@@ -33,7 +33,14 @@ static void ram8_start(struct CPUState* cpu, uint32_t address)
 {
     (void)address;
     if (!psx_ram_8mb_active()) return;
-    if (cpu->gpr[29] == STACK_2MB) cpu->gpr[29] = STACK_2MB + GROWTH;
+    /* The a0 == 2 start path keeps the caller's $sp. Only move the heap end
+     * together with the stack: a larger heap with the stack left inside it
+     * would let big circuits overwrite the stack. Otherwise stay original. */
+    if (cpu->gpr[29] != STACK_2MB) {
+        psx_mod_counter_add("mmr_ram8.skipped", 1);
+        return;
+    }
+    cpu->gpr[29] = STACK_2MB + GROWTH;
     psx_mod_write_word(HEAP_END, 0x801FFF00u + GROWTH);
     psx_mod_counter_add("mmr_ram8.applied", 1);
 }

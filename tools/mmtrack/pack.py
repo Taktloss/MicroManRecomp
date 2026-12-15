@@ -36,7 +36,8 @@ def plugin_id(track):
     return "mmr.track." + track.lower()
 
 
-def _head(mod_id, version, name, disc_sha256, track, feature):
+def _head(mod_id, version, name, disc_sha256, track, feature, ram8=False):
+    need = " Requires 8 MB RAM (mmr.ram8, enabled automatically)." if ram8 else ""
     return [
         "format_version = %d" % FORMAT_VERSION,
         "id = %s" % _q(mod_id),
@@ -44,7 +45,7 @@ def _head(mod_id, version, name, disc_sha256, track, feature):
         "name = %s" % _q(name),
         'author = "mmtrack"',
         "description = %s" % _q("Replaces the circuit %s. Built locally from your own disc; "
-                                "for personal use. Netplay: every player needs the identical package." % track),
+                                "for personal use. Netplay: every player needs the identical package.%s" % (track, need)),
         'license = "Proprietary"',
         'resolver = "declarative"',
         "",
@@ -55,7 +56,7 @@ def _head(mod_id, version, name, disc_sha256, track, feature):
         "[[feature]]",
         "id = %s" % _q(feature),
         "name = %s" % _q(name),
-        "description = %s" % _q("Replaces %s.GT." % track),
+        "description = %s" % _q("Replaces %s.GT.%s" % (track, need)),
         'group = "Circuits"',
         "default_enabled = false",
         "",
@@ -83,7 +84,7 @@ RAM8_FEATURE = "heap8"
 
 def plugin_manifest(mod_id, version, name, disc_sha256, track, asset, size, sha, ram8=False):
     feature = "circuit-" + track.lower()
-    lines = _head(mod_id, version, name, disc_sha256, track, feature) + [
+    lines = _head(mod_id, version, name, disc_sha256, track, feature, ram8) + [
         "[[plugin]]",
         "feature = %s" % _q(feature),
         "id = %s" % _q(plugin_id(track)),
