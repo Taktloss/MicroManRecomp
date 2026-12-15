@@ -87,6 +87,25 @@ ersetzt das Original, auch im Zweikampf und Teamzweikampf.
 (nicht das Paket, es enthält Spieldaten). Jeder baut damit aus seiner eigenen Disc. Der
 Build ist bytegleich, Peers mit anderem Inhalt werden abgewiesen.
 
+## Größere Strecken (Teil 3a)
+
+`pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
+Werkzeug. Der Editor selbst erzeugt solche Dateien erst in einem späteren Teil.
+
+- **Grenze:** Nur der Datenblock darf wachsen; VRAM- und Klang-Teil nicht. Wie viel, steht je
+  Strecke in `tools/mmtrack/limits.py`: gemessener freier Speicher im ungünstigsten Modus
+  (Netplay mit 8 Spielern, 5 verschiedene Figuren), abzüglich der schwersten Figuren des
+  Fahrzeugtyps und 16 KB Reserve. Am knappsten sind Bunk Bed Burnout (SCALECTR, 10 784
+  Bytes), Hoops-A-Daisy (CROQUET, 13 340) und Straight N Marrow (GREENHOU, 16 468); viel Luft
+  haben etwa Mice N Easy (RATMAZE1, 298 680) und die Bonusstrecken (über 300 000).
+  Darüber bricht `pack` mit einer Meldung ab, die Überschuss, Original und Grenze nennt.
+- **Spiel-Build:** Eine größere Strecke wird über das Plugin `mmr_tracks` geladen, das fest
+  ins Spiel gebaut ist. Du brauchst also einen Spiel-Build ab diesem Stand. Im Netplay
+  braucht ihn jeder Spieler, dazu dasselbe Paket; abweichende Peers werden abgewiesen.
+- Bis zur Originalgröße bleibt das Paket ein Disc-Overlay wie in Teil 2.
+- Sind für dieselbe Strecke ein Overlay-Paket (Originalgröße) und ein Plugin-Paket (größer)
+  eingeschaltet, gewinnt das Plugin. Eine Warnung gibt es dafür nicht; schalte nur eines ein.
+
 ## Grenzen (Teil 2)
 
 Der Build prüft und meldet Folgendes verständlich:
@@ -110,7 +129,8 @@ Der Build prüft und meldet Folgendes verständlich:
 - Material oder Textur einer Fläche tauschen. UVs ändern geht; sie zeigen dann auf andere
   Texel derselben Textur, das Bild selbst bleibt unverändert.
 - Ideallinien mit Abzweigung (NURSERY, RATMAZE2) sind nicht bearbeitbar.
-- Die geänderte Strecke darf nicht größer als das Original werden.
+- Der Editor (`build`, Blender) erzeugt noch keine größeren Strecken: Die geänderte
+  Strecke darf dort nicht größer als das Original werden.
 
 Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 

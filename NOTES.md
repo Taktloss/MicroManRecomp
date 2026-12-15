@@ -30,7 +30,12 @@ Entscheidung beim Nutzer.
 Strecken-Editor Teil 2 fertig (Branch strecken-editor-teil2, 2026-12-15):
 Streckenordner (export/build/pack), Wände/Boden/Texturen/Ideallinie,
 Blender-Add-on (tools/blender, Anleitung docs/strecken-editor.md), im Spiel
-und im Netplay belegt. Vorschlag Teil 3 unter „Offene Fragen“. Wartet auf OK.
+und im Netplay belegt. Vorschlag Teil 3 unter „Offene Fragen“.
+Strecken-Editor Teil 3a fertig (Branch strecken-editor-teil3, 2026-12-15): größere
+`.GT` per Plugin `mmr_tracks` + Paket-Ressource (Framework: Default mit size/sha256),
+Grenze je Strecke gemessen (8er-Netplay, 5 Figuren) minus Figuren-Aufschlag minus 16 KB,
+im Spiel, Vs 8 und Netplay belegt. 8 MB RAM (Variante C) untersucht, nicht gebaut.
+Wartet auf OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1004,6 +1009,8 @@ auch Chunk 0.
   - Wie tief reicht der Stack in den Heap-Rest? Die 16 KB Reserve decken ihn mit ab, gemessen ist er nicht.
   - Neben dem Datenblock hängen kleine Blöcke an der Figur (Beispiel: 10 624 → 11 728, 3 116 → 3 256, 2 000 → 2 032 bei anderem Gegner, zusammen ≈ 1,3 KB). Nicht im Figuren-Aufschlag, nur in der Reserve.
   - Overlay- und Plugin-Paket für dieselbe Strecke: Das Plugin gewinnt, aber ohne Hinweis. Soll das Framework hier warnen (allgemein: zwei Features ersetzen dieselbe Disc-Datei)?
+  - Nächster Teil (neue Geometrie): Wie viel Heap brauchen umgebaute Chunks zusätzlich zum Datenblock (Arbeitspuffer, BSP)? Die Grenze in `limits.py` deckt nur den Datenblock.
+  - 8 MB (Variante C): bei Bedarf als Spike (Instruction-Hook auf das Heap-Ende + `psx.8mb-ram`); offen sind Verlass auf die 2-MB-Spiegelung und Netplay-Snapshot-Kosten.
   - Ist die Grenze von 5 verschiedenen Figuren eine feste Zahl oder ein Speicherbudget? Bei schweren Figuren könnten es weniger sein (dann wäre die Rechnung vorsichtiger als nötig).
   - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
@@ -1089,6 +1096,9 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-15 – Strecken-Editor Teil 3a: Speichergrenze aller 41 Strecken gemessen,
+  Variante C untersucht, Framework-Ressource mit size/sha256, `pack` Plugin-Weg mit Grenze,
+  Plugin `mmr_tracks`, Belege Einzelspiel/Vs 8/Netplay, Figuren-Aufschlag. Wartet auf OK.
 - 2026-12-15 – Strecken-Editor Teil 2 abgeschlossen: Spieltest der abgewandelten
   RATMAZE1 (Boden, Endwand, Textur, Ideallinie; Einzelrennen und Netplay-Zweikampf,
   desync 0), Blender-Add-on (Import/Export/Mod bauen, Rauchtest, echte Wand in Blender
