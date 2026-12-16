@@ -1098,7 +1098,7 @@ auch Chunk 0.
   - 400: 20,04 ms, −88 000;
   - 800 (4000 Flächen): 20,26 ms, −176 000.
   - Originalwände bleiben vollständig, kein Absturz. Der Speicher sinkt genau um den Datenzuwachs.
-- **Formatgrenze:** Bei 1600 Klötzen (352 KB) laufen die Baumindizes über 0xFFFF (Index × 4 ab Polygonbasis). Neue Flächen schieben die Polygone dahinter nach hinten. Grenze praktisch: Blätter vorzeichenbehaftet ≤ 0x7FFF (Teil-4-Fix), d. h. ≤ 128 KB Polygondaten zwischen Basis und der letzten Wand. Der Build muss das melden.
+- **Formatgrenze:** Bei 1600 Klötzen (352 KB) laufen die Baumindizes über 0xFFFF (Index × 4 ab Polygonbasis); neue Flächen schieben die Polygone dahinter nach hinten. Blätter liest das Spiel vorzeichenlos: Die Originale haben 10 116 Blattwerte über 0x7FFF (z. B. BATH 42 214). Grenze also < 0xFFFF, d. h. knapp 256 KB Polygondaten zwischen Basis und letzter Wand; der Build meldet das (Korrektur 2026-12-16: die Teil-4-Grenze 0x7FFF war zu streng).
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"

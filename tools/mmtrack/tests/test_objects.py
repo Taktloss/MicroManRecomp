@@ -180,11 +180,13 @@ class AddBoxTest(unittest.TestCase):
         b8 = struct.unpack_from("<I", new, 0xB8)[0]
         self.assertEqual(new[b8:], GRID2)
 
-    def test_chain_index_beyond_signed_leaf_is_format_error(self):
-        # the last node keeps the polygon index in the signed leaf a: 0x8000 is not storable
-        objects._chain_tree([(4 * 0x7FFF, 4, 0)], 0)
+    def test_chain_leaf_over_0x7fff_is_stored_unsigned(self):
+        # originals hold 10 116 solid leaves over 0x7FFF: the game reads them unsigned
+        tree = objects._chain_tree([(4 * 0x8000, 4, 0)], 0)
+        packed = struct.pack("<HHhh", *tree[-1])
+        self.assertEqual(struct.unpack_from("<H", packed, 4)[0], 0x8000)
         with self.assertRaises(gt.FormatError):
-            objects._chain_tree([(4 * 0x8000, 4, 0)], 0)
+            objects._chain_tree([(4 * 0xFFFF, 4, 0)], 0)
 
     def test_add_box_triangle_tree(self):
         from mmtrack import insert
