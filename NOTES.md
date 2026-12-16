@@ -45,10 +45,17 @@ Stücke, je Stück ein Quader mit Kettenbaum über unsichtbare Trägerpolygone i
 Prüfungen (Form, eine Bodenebene, 1000 Objekte, 16 Vorfilter je Punkt). Blender: Objekte mit
 `mm_block = 1`, Knopf „Als Hindernis markieren“. Belege: Einzelrennen (Halt, Gleiten, L),
 Netplay 2 und 8 Peers desync 0, Heap genau um den Datenblock-Zuwachs. Anleitung
-docs/strecken-editor.md „Wände und Hindernisse hinzufügen“. Nicht gepusht/gemergt.
-NÄCHSTER SCHRITT – Strecken-Editor Teil 5 (Vorschlag): sichtbare Geometrie (neue Polygone mit
-Textur in Rasterzellen, damit Hindernisse auch zu sehen sind); danach ggf. KI-Linie automatisch
-um Hindernisse. Erst Entwurf (brainstorming), Nutzer-OK.
+docs/strecken-editor.md „Wände und Hindernisse hinzufügen“. Gemergt und gepusht.
+Strecken-Editor Teil 5 (Branch strecken-editor-teil5, 2026-12-16): sichtbare Hindernisse.
+Standard sichtbar: Wände (gekachelt) und Deckel als Kopie einer Originalwand der Strecke
+(`style`: Texturname oder `beleuchtet`, sonst nächste Originalwand), eingehängt in die
+Rasterzelle ihres Mittelpunkts (`insert.add_to_cell`); `visible: false` = Teil 4; Höhe ≤ 3000.
+Baumblätter sind vorzeichenlos (Teil-4-Grenze 0x7FFF auf 0xFFFF korrigiert). Blender: Klotz-
+Vorschau, Wandstil-Menü, Sichtbar-Schalter. Belege: Einzelrennen (sichtbar, Halt wie unsichtbar),
+Netplay 2 und 8 Peers desync 0, Heap genau um den Datenzuwachs. Nicht gepusht/gemergt.
+NÄCHSTER SCHRITT – Vorschlag: KI-Linie automatisch um Hindernisse (die Computerfahrer fahren
+hindurch) oder Variante B (frei modellierte sichtbare Geometrie aus Blender). Erst Entwurf,
+Nutzer-OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1100,6 +1107,27 @@ auch Chunk 0.
   - Originalwände bleiben vollständig, kein Absturz. Der Speicher sinkt genau um den Datenzuwachs.
 - **Formatgrenze:** Bei 1600 Klötzen (352 KB) laufen die Baumindizes über 0xFFFF (Index × 4 ab Polygonbasis); neue Flächen schieben die Polygone dahinter nach hinten. Blätter liest das Spiel vorzeichenlos: Die Originale haben 10 116 Blattwerte über 0x7FFF (z. B. BATH 42 214). Grenze also < 0xFFFF, d. h. knapp 256 KB Polygondaten zwischen Basis und letzter Wand; der Build meldet das (Korrektur 2026-12-16: die Teil-4-Grenze 0x7FFF war zu streng).
 
+**Strecken-Editor Teil 5: Belege (2026-12-16, RATMAZE1):**
+- Ordner mit drei sichtbaren Hindernissen wie in Teil 4 (Querwand 13000–13200 × 9500–10700; Schräge von (12000, 10700) nach (13000, 9700); L 12000–12800 × 9600–10600, 1500 hoch), Stil automatisch = `beleuchtet` (RATMAZE1 hat nur Glaswände).
+  - Build zweimal bytegleich; `pack` zweimal bytegleich (GT sha256 `2a4c21f6bb18…`).
+  - Über das Blender-Add-on (headless, echte Disc) gebaut: dieselbe GT.
+  - Datenblock +3340 Bytes (unsichtbar: +608).
+- Einzelrennen: Die Hindernisse sind als hohe Glaswände sichtbar, die Figur hält vor dem L an (x 11786–11990 bei Wand x = 12000). Gegenprobe mit `visible: false`: x 11777–11942. Die sichtbaren Flächen ändern die Kollision also nicht.
+- Bildzeit p50: ohne Mod 20 040 µs, sichtbar 20 036 µs, unsichtbar 20 043 µs (fps 29,68).
+- Heap-Tail im Einzelrennen schwankt je Lauf um bis zu ±12 KB (Zuteilungen während des Rennens):
+  - sichtbar 322 492 / 314 336 / 314 336;
+  - unsichtbar 317 028 / 337 704 / 325 224;
+  - ohne Mod 325 832.
+  - Je ein Lauf trifft den Datenzuwachs genau (−3340 bzw. −608).
+- Netplay:
+  - 2 Peers, Zweikampf: beide Figuren halten vor den sichtbaren Wänden, desync 0, core_desync 0.
+  - 8 Peers (`np8vs.sh`): Tail 325 552 → 322 212 (−3340, genau der Datenzuwachs), desync 0, core_desync 0.
+- Disc-Durchlauf texturierte Stile (je Strecke mit Art-12/28-Wänden ein sichtbarer 400er-Klotz mitten auf die erste Bodenebene, erster texturierter Stil):
+  - 19 bauen und lesen sich wieder ein;
+  - 4 Meldungen aus Teil 4 (CONSOLE, GREENHOU, TRAIN2: Sektion ohne Polygonlisten; SCALECTR: Klotz ragt über den Boden);
+  - 11 ohne waagrechte Bodenebene;
+  - kein Absturz.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
@@ -1110,6 +1138,8 @@ auch Chunk 0.
 - Strecken-Editor Teil 5 (Spike):
   - Neue Liste in einer Zelle, die vor der bisherigen Polygonbasis liegt: Regel hergeleitet, nicht im Spiel getestet.
   - Flackern/Tiefe nur auf Standbildern geprüft, nicht im Video.
+  - Texturierte Wandstile (Art 12/28) über den fertigen Build nicht im Spiel gesehen; die Testskripte fahren nur RATMAZE1 (nur Glaswände). Im Spike war eine kopierte Art-12-Wand auf RATMAZE1 sichtbar.
+  - Deckel-Dreiecke als Vierecke mit doppelter Ecke: im Spiel nicht einzeln geprüft (alle Testklötze hatten Vierecksdeckel; das L besteht aus zwei Vierecken).
   - Hindernisse auf Strecken mit sich überdeckenden Bodenebenen (Brücken, mehrere Etagen): nur synthetisch getestet, nicht im Spiel.
   - KI fährt durch neue Hindernisse (laut Entwurf belegt); eine automatische Ideallinie drumherum gibt es nicht.
 - Strecken-Editor Teil 3a:
