@@ -8,7 +8,7 @@ triangles) fanned from the piece's first corner. Pieces turn like the game's wal
 """
 import struct
 
-from . import insert, objects, spatial
+from . import gt, insert, objects, spatial, visual
 from .gt import FormatError, Poly
 
 
@@ -165,6 +165,7 @@ def carriers(piece):
     return polys, [(j, k) for _, j, k in edges]
 
 
+MAX_VISIBLE_HEIGHT = 3000     # drawn heights proven in game (NOTES.md, "Teil 5: Spike")
 DEFAULT_HEIGHT = 754        # wall templates: box z from floor - 754 to floor
 MARGIN = 245                # box prefilter margin in x/y (0x8008A1FC)
 MAX_OVERLAP = 16            # prefilters over one point; the game keeps 34 hits, originals reach 14
@@ -219,6 +220,7 @@ def apply(payload, blocks, errors):
         return payload
     floors = floors_xy(payload)
     touched = {}
+    styles = None                                   # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
         name = "Hindernis %d" % n
         if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
@@ -238,6 +240,18 @@ def apply(payload, blocks, errors):
         want = b.get("section")
         if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
             errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
+            continue
+        vis = b.get("visible", True)
+        if not isinstance(vis, bool):
+            errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
+            continue
+        style = b.get("style")
+        if style is not None and not isinstance(style, str):
+            errors.append("%s: style muss ein Name sein (%r)." % (name, style))
+            continue
+        if vis and h > MAX_VISIBLE_HEIGHT:
+            errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
+                          "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
             continue
         probs = problems(ring)
         if probs:
@@ -275,6 +289,20 @@ def apply(payload, blocks, errors):
             errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
                           % (name, z - h))
             continue
+        tmpl = None
+        if vis:
+            if styles is None:
+                styles = visual.wall_styles(gt.Geometry(payload))
+            if not styles:
+                errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
+                              "visible: false setzen." % name)
+                continue
+            key = style if style is not None else visual.nearest_wall_style(gt.Geometry(payload), pts)
+            if key not in styles:
+                errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
+                              % (name, key, ", ".join(sorted(styles))))
+                continue
+            tmpl = styles[key]
         try:
             out = payload
             for piece in pieces:
@@ -283,6 +311,8 @@ def apply(payload, blocks, errors):
                 chain = [(offs[j], 4 if len(rings[j]) == 4 else 0, k) for j, k in edges]
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
                 out = objects.add_box(out, sec, chain, (min(xs), min(ys), z - h, max(xs), max(ys), z))
+            if tmpl is not None:
+                out, _ = insert.add_to_cell(out, sec, visual.faces(pts, z, h, tmpl))
         except FormatError as e:
             errors.append("%s: %s" % (name, e))
             continue
