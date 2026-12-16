@@ -1078,6 +1078,28 @@ auch Chunk 0.
 - Netplay 8 Peers, Zweikampf, 5 Figuren, Paket mit drei Hindernissen: Heap-Tail im Rennen 324 944 gegen 325 552 ohne Mod = −608, genau der Zuwachs des Datenblocks; die Quader belegen zur Laufzeit keinen weiteren Heap. `desync 0`, `core_desync 0` (Host und Peer 7).
 - Hinweis Testskripte: Bei 8 Peers erscheint die Sprachwahl, bei 1–2 Peers nicht (gespeicherte Einstellung); `np8vs.sh` wählt Deutsch.
 
+**Strecken-Editor Teil 5: Spike (2026-12-16, RATMAZE1, Einzelrennen, `screenshot_file`):**
+- **Arten 0/4 sind sichtbar.** Die Annahme „0, 4: unsichtbar, nur Kollision“ (`tools/mm_model.py`) ist falsch. Die senkrechten Glaswände von RATMAZE1 sind Art 4/0 ohne Farbe und ohne Textur. Das Spiel beleuchtet sie zur Laufzeit über die Normale und zeichnet sie durchscheinend. Die Wandkappen oben sind Art 20/16 (Gouraud). Unsichtbar ist nur, was in keiner Rasterzelle hängt (Trägerliste Teil 4).
+- **Andere Strecken:** 2034 senkrechte texturierte Wandvierecke auf der Disc (Art 12: 1194, Art 28: 840; GPU-Code 0x2C/0x3C, halbtransparent 0x2E/0x3E nur 14, JAP und WARGAME). Die Texeldichte schwankt je Strecke (STUDENT ≈ 12 × 21 Einheiten je Texel, GREENHOU ≈ 4 × 7). Folge: Eine Kachel nimmt die Weltgröße ihrer Vorlage an, statt einer festen Dichte.
+- **Einhängen belegt:**
+  - (a) Als neue Gruppe an die Liste der Zelle angehängt (vor `FFFF FFFF`): sichtbar. Der Mittelpunkt bleibt in der Zelle, `spatial.build` ist gleich.
+  - (b) Als neue Liste in einer leeren Zelle (RATMAZE1 Sektion 0, Zelle 60, Liste an der Einfügestelle von Teil 4): sichtbar.
+  - Nachzuziehen ist dasselbe wie in Teil 4: Sektionsgröße, `+0xAC`, `+0xB8`, Zellen, Baumindizes. Bei (b) zusätzlich der Zelleintrag.
+  - Vorsicht Basis: Liegt die neue Zelle in der Tabellenreihenfolge vor der ersten belegten, wird sie zur Polygonbasis. Dann muss die neue Liste vor die alte Basisliste. Damit bleiben alle alten Indizes gleichmäßig verschoben. Nicht im Spiel getestet.
+  - Auf RATMAZE1 Sektion 1 sind alle 18 Zellen belegt; auf der Disc sind 16 059 von 21 845 Zellen leer.
+- **Stil:**
+  - Glas: Art 4 + Deckel Art 20, Kopie der Endwand bzw. Wandkappe; sieht aus wie die Originalwände.
+  - Textur: Art 12, Kopie eines Rohrvierecks; undurchsichtig, verdeckt die Figur korrekt.
+  - Klotz über einer Zellgrenze (in der Zelle des Mittelpunkts eingehängt): vollständig sichtbar.
+- **Rückseiten:** Ein Klotz mit umgekehrter Eckenfolge und Normale ist ebenfalls sichtbar. Das Spiel lässt keine Rückseiten weg; die Normale bestimmt nur das Licht.
+- **Höhe:** 754, 1500 und 3000 werden gezeichnet, nicht abgeschnitten. Belegte Grenze: 3000.
+- **Last** (Klötze zu 5 Flächen, je 220 Bytes): ohne Mod p50 20,04 ms, Tail 325 832.
+  - 100 Klötze: p50 20,04 ms, Tail −22 000;
+  - 400: 20,04 ms, −88 000;
+  - 800 (4000 Flächen): 20,26 ms, −176 000.
+  - Originalwände bleiben vollständig, kein Absturz. Der Speicher sinkt genau um den Datenzuwachs.
+- **Formatgrenze:** Bei 1600 Klötzen (352 KB) laufen die Baumindizes über 0xFFFF (Index × 4 ab Polygonbasis). Neue Flächen schieben die Polygone dahinter nach hinten. Grenze praktisch: Blätter vorzeichenbehaftet ≤ 0x7FFF (Teil-4-Fix), d. h. ≤ 128 KB Polygondaten zwischen Basis und der letzten Wand. Der Build muss das melden.
+
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
@@ -1085,6 +1107,9 @@ auch Chunk 0.
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
   - Welche anderen Objekte Treffer belegen (Ebenen Typ 2/3?), ist nicht geprüft; deshalb Reserve unter 34.
+- Strecken-Editor Teil 5 (Spike):
+  - Neue Liste in einer Zelle, die vor der bisherigen Polygonbasis liegt: Regel hergeleitet, nicht im Spiel getestet.
+  - Flackern/Tiefe nur auf Standbildern geprüft, nicht im Video.
   - Hindernisse auf Strecken mit sich überdeckenden Bodenebenen (Brücken, mehrere Etagen): nur synthetisch getestet, nicht im Spiel.
   - KI fährt durch neue Hindernisse (laut Entwurf belegt); eine automatische Ideallinie drumherum gibt es nicht.
 - Strecken-Editor Teil 3a:
