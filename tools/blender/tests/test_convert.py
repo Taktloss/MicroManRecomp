@@ -242,6 +242,22 @@ class BlocksTest(unittest.TestCase):
         self.assertEqual(round(zs[1] - zs[0], 3), 0.9)
         self.assertEqual(convert.blocks_from_meshes(block_tuples([m], 900)), j["blocks"])
 
+    def test_solid_with_moved_top_corner_rejected(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500], [0, 500]]}]
+        m = convert.blocks_to_meshes(j)[0]
+        x, y, z = m.verts[1]
+        m.verts[1] = (x + 0.5, y, z)                                     # top corner only
+        with self.assertRaises(convert.ConvertError) as cm:
+            convert.blocks_from_meshes(block_tuples([m]))
+        self.assertIn("Ober- und Unterseite", str(cm.exception))
+
+    def test_import_bad_height_type_does_not_crash(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "height": "754"}]
+        m = convert.blocks_to_meshes(j)[0]
+        self.assertEqual(len(m.faces), 1 + 1 + 3)
+
     def test_unknown_mesh_hints_mm_block(self):
         j = track()
         meshes = blenderize(convert.to_meshes(j, [], {})) + [convert.MeshData("Plane")]

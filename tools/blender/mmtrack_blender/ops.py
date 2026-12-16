@@ -306,11 +306,16 @@ def _block_look(ob):
     ob.data.materials.append(mat)
 
 
+_STYLE_ITEMS = []        # Blender keeps pointers into these strings: hold them here
+
+
 def _style_items(self, context):
     coll = bpy.data.collections.get(COLLECTION)
     names = [n for n in (coll.get("mm_styles", "") if coll else "").split(",") if n]
-    items = [("AUTO", "Automatisch (nächste Originalwand)", "")]
-    return items + [(n, n, "Wandstil der Strecke") for n in names]
+    items = [("AUTO", "Automatisch (nächste Originalwand)", "")] + [(n, n, "Wandstil der Strecke") for n in names]
+    if items != _STYLE_ITEMS:
+        _STYLE_ITEMS[:] = items
+    return _STYLE_ITEMS
 
 
 class MMTRACK_OT_set_style(bpy.types.Operator):

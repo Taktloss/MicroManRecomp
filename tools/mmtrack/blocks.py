@@ -220,7 +220,7 @@ def apply(payload, blocks, errors):
         return payload
     floors = floors_xy(payload)
     touched = {}
-    styles = None                                   # from the original walls, read on first use
+    styles = orig = None                            # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
         name = "Hindernis %d" % n
         if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
@@ -292,12 +292,13 @@ def apply(payload, blocks, errors):
         tmpl = None
         if vis:
             if styles is None:
-                styles = visual.wall_styles(gt.Geometry(payload))
+                orig = gt.Geometry(payload)                 # before any block: new walls never count
+                styles = visual.wall_styles(orig)
             if not styles:
                 errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
                               "visible: false setzen." % name)
                 continue
-            key = style if style is not None else visual.nearest_wall_style(gt.Geometry(payload), pts)
+            key = style if style is not None else visual.nearest_wall_style(orig, pts)
             if key not in styles:
                 errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
                               % (name, key, ", ".join(sorted(styles))))
