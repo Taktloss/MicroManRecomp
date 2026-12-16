@@ -116,3 +116,16 @@ Ergibt der Spike, dass ein Punkt nicht sauber geht, kommt die Frage mit Befund z
   massiv). Der Spike prüft, ob das Spiel Rückseiten weglässt; die Drehrichtung folgt daraus.
 - **Nicht einhängbar** (Sektion ohne Raster, Zelle nicht nutzbar): Der Build bricht mit
   Meldung ab, kein stilles Unsichtbar-Bauen (wie Anti-Ziel Teil 4).
+
+## Änderungen nach dem Spike (Nutzer-OK 2026-12-16)
+
+- **Wandstil statt Textur:** `blocks[i].style` (statt `texture`) nennt den Stil einer
+  Originalwand der Strecke: den Texturnamen (wie in `textures`) für texturierte Wände
+  (Art 12/28) oder `beleuchtet` für Wände ohne Textur (Art 4, zur Laufzeit beleuchtet, auf
+  RATMAZE1 Glas). Der Build kopiert das Vorlagen-Polygon samt Farben; eine Kachel hat die
+  Weltgröße der Vorlage. Ohne Angabe: Stil der nächsten Originalwand. Blender: `mm_style`.
+- **Höhe:** sichtbar bis 3000 (belegt).
+- **Einhängen:** Zelle belegt → an ihre Liste anhängen; leer → neue Liste; liegt die leere
+  Zelle in der Tabelle vor der ersten belegten, kommt die neue Liste vor die alte Basisliste.
+- **Formatgrenze:** Baumindizes (Blatt ≤ 0x7FFF) begrenzen die Polygondaten je Sektion; der
+  Build meldet das mit Sektion statt abzustürzen.
