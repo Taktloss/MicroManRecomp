@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import blocks, derive, gt, objects, png, spatial, vram
+from . import blocks, derive, gt, objects, png, spatial, visual, vram
 
 FORMAT = 1
 
@@ -101,7 +101,8 @@ def export(track, name, disc_sha256, out_dir):
 
 def poly_info(track):
     """What track.json does not say about each polygon, keyed (list, poly) in track.json order:
-    {"walls": [(list, poly)] footprint polygons of wall boxes, "textures": {(list, poly): name}}."""
+    {"walls": [(list, poly)] footprint polygons of wall boxes, "textures": {(list, poly): name},
+    "styles": [wall style names for visible obstacles (visual.wall_styles)]}."""
     from .gt import TRACK_KINDS
     geo = track.geometry(0)
     refs = {r for o in objects.read(geo.encode()) for r in o.refs}
@@ -118,7 +119,7 @@ def poly_info(track):
                     textures[(li, pi)] = _key_name(k)
                 q += TRACK_KINDS[kind][0]
                 pi += 1
-    return {"walls": walls, "textures": textures}
+    return {"walls": walls, "textures": textures, "styles": list(visual.wall_styles(geo))}
 
 
 def read_json(track_dir):

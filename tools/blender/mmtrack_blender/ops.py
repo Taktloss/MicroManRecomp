@@ -7,7 +7,7 @@ import os
 import sys
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import EnumProperty, StringProperty
 
 from . import convert
 
@@ -134,6 +134,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
         coll = bpy.data.collections.new(COLLECTION)
         context.scene.collection.children.link(coll)
         coll["mm_folder"] = folder
+        coll["mm_styles"] = ",".join(info.get("styles", []))
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
         for md in convert.blocks_to_meshes(j):
@@ -141,9 +142,13 @@ class MMTRACK_OT_import(bpy.types.Operator):
             me.from_pydata(md.verts, [], md.faces)
             ob = bpy.data.objects.new(md.name, me)
             ob["mm_block"] = 1
-            h = j["blocks"][int(md.name[-3:])].get("height")
-            if h is not None:
-                ob["mm_height"] = h
+            b = j["blocks"][int(md.name[-3:])]
+            if b.get("height") is not None:
+                ob["mm_height"] = b["height"]
+            ob["mm_visible"] = 0 if b.get("visible", True) is False else 1
+            if b.get("style"):
+                ob["mm_style"] = b["style"]
+            _block_look(ob)
             coll.objects.link(ob)
         for f in convert.floor_empties(j):
             e = bpy.data.objects.new(f.name, None)
@@ -204,7 +209,8 @@ def collect(context):
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
             blocks.append((ob.name, [tuple(mw @ v.co) for v in ob.data.vertices],
-                           [list(f.vertices) for f in ob.data.polygons], ob.get("mm_height")))
+                           [list(f.vertices) for f in ob.data.polygons], ob.get("mm_height"),
+                           ob.get("mm_style"), ob.get("mm_visible")))
         elif ob.type == "MESH":
             meshes.append(_mesh_data(ob))
         elif ob.type == "EMPTY" and "mm_floor_z" in ob:
@@ -287,6 +293,56 @@ class MMTRACK_OT_build(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _block_look(ob):
+    """Preview only: the material of a textured wall style, glass-like for the lit style, wire for
+    invisible blocks. The build reads nothing of it."""
+    style = ob.get("mm_style")
+    ob.display_type = "WIRE" if ob.get("mm_visible", 1) == 0 else "SOLID"
+    mat = bpy.data.materials.get(convert.material_name(style)) if style and style != "beleuchtet" else None
+    if mat is None:
+        mat = bpy.data.materials.get("mm_block_lit") or bpy.data.materials.new("mm_block_lit")
+        mat.diffuse_color = (0.65, 0.77, 1.0, 0.5)
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+
+
+def _style_items(self, context):
+    coll = bpy.data.collections.get(COLLECTION)
+    names = [n for n in (coll.get("mm_styles", "") if coll else "").split(",") if n]
+    items = [("AUTO", "Automatisch (nächste Originalwand)", "")]
+    return items + [(n, n, "Wandstil der Strecke") for n in names]
+
+
+class MMTRACK_OT_set_style(bpy.types.Operator):
+    """Wandstil der ausgewählten Hindernisse setzen (Stile von Originalwänden dieser Strecke)"""
+    bl_idname = "mmtrack.set_style"
+    bl_label = "Wandstil"
+    style: EnumProperty(name="Wandstil", items=_style_items)
+
+    def execute(self, context):
+        for ob in context.selected_objects:
+            if ob.type == "MESH" and ob.get("mm_block"):
+                if self.style != "AUTO":
+                    ob["mm_style"] = self.style
+                elif "mm_style" in ob:
+                    del ob["mm_style"]
+                _block_look(ob)
+        return {"FINISHED"}
+
+
+class MMTRACK_OT_toggle_visible(bpy.types.Operator):
+    """Ausgewählte Hindernisse sichtbar/unsichtbar schalten (unsichtbar = nur Kollision, wie Teil 4)"""
+    bl_idname = "mmtrack.toggle_visible"
+    bl_label = "Sichtbar umschalten"
+
+    def execute(self, context):
+        for ob in context.selected_objects:
+            if ob.type == "MESH" and ob.get("mm_block"):
+                ob["mm_visible"] = 0 if ob.get("mm_visible", 1) else 1
+                _block_look(ob)
+        return {"FINISHED"}
+
+
 class MMTRACK_OT_mark_block(bpy.types.Operator):
     """Ausgewählte Meshes als neue Wand/Hindernis markieren (jede Fläche = ein Grundriss auf dem Boden)"""
     bl_idname = "mmtrack.mark_block"
@@ -299,6 +355,9 @@ class MMTRACK_OT_mark_block(bpy.types.Operator):
             if ob.type != "MESH" or ob.name.startswith("mm_list_"):
                 continue
             ob["mm_block"] = 1
+            if "mm_visible" not in ob:
+                ob["mm_visible"] = 1
+            _block_look(ob)
             if coll is not None and ob.name not in coll.objects:
                 coll.objects.link(ob)
             n += 1
@@ -324,12 +383,19 @@ class MMTRACK_PT_panel(bpy.types.Panel):
                 col.prop(ob, '["mm_height"]', text="Höhe über Boden")
             else:
                 col.label(text="Höhe: Standard (754)")
+            vis = ob.get("mm_visible", 1)
+            col.operator(MMTRACK_OT_toggle_visible.bl_idname,
+                         text="Sichtbar: ja" if vis else "Sichtbar: nein (nur Kollision)",
+                         icon="HIDE_OFF" if vis else "HIDE_ON")
+            if vis:
+                col.operator_menu_enum(MMTRACK_OT_set_style.bl_idname, "style",
+                                       text="Wandstil: %s" % ob.get("mm_style", "automatisch"))
         if ob and ob.type == "EMPTY" and "mm_floor_z" in ob:
             col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
 
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_mark_block,
-           MMTRACK_PT_panel)
+           MMTRACK_OT_set_style, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
 
 
 def register():

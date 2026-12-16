@@ -5,7 +5,10 @@ rotation (no mirror), so Blender's Z is up and face windings stay as in the game
 rounded back to whole numbers; float32 keeps every s16 value exact.
 
 Walls and obstacles to add ("blocks" in track.json) are meshes with the object property
-mm_block = 1 (optional mm_height, whole number): every face is one footprint; only x/y count.
+mm_block = 1 (optional mm_height, whole number; mm_style, a wall style name; mm_visible 0/1,
+default 1): every face with an area in x/y is one footprint, faces repeating one are dropped.
+Visible blocks import as solids (the footprint extruded to its height, a preview only), invisible
+ones as the flat footprint.
 One mesh per polygon list ("mm_list_NNN"). Faces carry mm_poly (index in the list) and mm_wall
 (1 = footprint polygon of a wall box: moving it moves the wall). Quads are stored by the game as
 0-1-3-2 strips; the face ring is 0-1-3-2. Equal positions inside a list share one vertex, so
@@ -231,26 +234,46 @@ def block_name(i):
     return "mm_block_%03d" % i
 
 
+DEFAULT_BLOCK_HEIGHT = 754
+
+
 def blocks_to_meshes(j):
-    """One mesh per block, its footprint as one face on the floor of its section (or the first
-    floor when the block names none; the build finds the section itself)."""
+    """One mesh per block on the floor of its section (or the first floor when the block names
+    none; the build finds the section itself): visible blocks as a solid of their height (top
+    face first, in the footprint's order, so the export reads it back), invisible ones flat."""
     zs = {f["section"]: f["z"] for f in j.get("floors", [])}
     first = j["floors"][0]["z"] if j.get("floors") else 0
     out = []
     for i, b in enumerate(j.get("blocks", [])):
         z = zs.get(b.get("section"), first)
         m = MeshData(block_name(i))
+        n = len(b["polygon"])
         m.verts = [to_blender((p[0], p[1], z)) for p in b["polygon"]]
-        m.faces = [list(range(len(m.verts)))]
+        m.faces = [list(range(n))]
+        if b.get("visible", True) is not False:
+            top = z - b.get("height", DEFAULT_BLOCK_HEIGHT)
+            m.verts = [to_blender((p[0], p[1], top)) for p in b["polygon"]] + m.verts
+            m.faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))]
+            m.faces += [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)]
         out.append(m)
     return out
 
 
 def blocks_from_meshes(meshes):
-    """track.json blocks from (name, world verts, faces, mm_height or None), in name order;
-    every face is one block. ConvertError lists all problems."""
+    """track.json blocks from (name, world verts, faces, mm_height or None[, mm_style or None,
+    mm_visible or None]), in name order; every face with an area in x/y is one block, repeats
+    of a footprint are dropped. ConvertError lists all problems."""
     out, errors = [], []
-    for name, verts, faces, height in sorted(meshes, key=lambda m: m[0]):
+    for name, verts, faces, height, *rest in sorted(meshes, key=lambda m: m[0]):
+        style, visible = (list(rest) + [None, None])[:2]
+        if isinstance(visible, float) and visible.is_integer():
+            visible = int(visible)
+        if visible is not None and visible not in (0, 1):
+            errors.append("%s: mm_visible muss 0 oder 1 sein (%r)." % (name, visible))
+            continue
+        if style is not None and not isinstance(style, str):
+            errors.append("%s: mm_style muss ein Name sein (%r)." % (name, style))
+            continue
         if isinstance(height, float) and height.is_integer():
             height = int(height)                    # Blender makes new custom properties float
         if height is not None and (isinstance(height, bool) or not isinstance(height, int)):
@@ -268,6 +291,10 @@ def blocks_from_meshes(meshes):
             b = {"polygon": ring}
             if height is not None:
                 b["height"] = height
+            if style:
+                b["style"] = style
+            if visible == 0:
+                b["visible"] = False
             blocks.append(b)
         if not blocks:
             errors.append("%s: hat keine waagrechte Fläche; ein Hindernis braucht eine Grundfläche." % name)
