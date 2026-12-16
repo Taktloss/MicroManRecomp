@@ -23,6 +23,14 @@ Wände und einen Deckel, die genau zur Kollision passen.
   `findplayer.py`, `stopgame.sh`, `t7.sh`, `np2vs.sh`, `np8vs.sh`, `np8rest.sh`, `poll.py`,
   `heap.py`, `gdis.py`, `game.bin`). Gast für 2 Peers: `build-release/peerB`.
 
+**Nach dem Spike (Nutzer-OK 2026-12-16), gilt vor allen Texten unten:** `texture`/`mm_texture` heißt
+`style`/`mm_style`; Werte: Texturname einer texturierten Originalwand oder `beleuchtet` (Art 4,
+ohne Textur). `visual.wall_textures` → `visual.wall_styles(geo) -> dict[str, Template]`,
+`nearest_wall_texture` → `nearest_wall_style`; `TILE_WORLD` entfällt, Kachelgröße = Weltgröße
+der Vorlage (`Template.size`). Farben kommen aus der Vorlage, `visual.shade` entfällt.
+`MAX_VISIBLE_HEIGHT = 3000`. `add_to_cell`: leere Zelle vor der Basis → Liste vor die alte
+Basisliste. Index über 0x7FFF → `gt.FormatError` (Test `test_index_limit_raises` in Task 2).
+
 **Spec:** `docs/superpowers/specs/2026-12-16-strecken-editor-teil5-sichtbare-hindernisse-design.md`
 
 ## Global Constraints
