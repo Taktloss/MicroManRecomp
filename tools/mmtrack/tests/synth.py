@@ -145,7 +145,7 @@ def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=(), gri
     for ci in sorted(cells):
         table[ci] = tsize + len(body)
         polys = cells[ci]
-        kind = {44: 8, 40: 4}[len(polys[0])]              # one kind per list
+        kind = {44: 8, 40: 4, 52: 12, 32: 0}[len(polys[0])]  # one kind per list (52: kind 12)
         body += struct.pack("<HH", kind, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
     out = head + struct.pack("<%dI" % len(table), *table) + body
     if objects:
