@@ -176,7 +176,7 @@ class BlocksTest(unittest.TestCase):
         j = track()
         j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "section": 1}]
         m = convert.blocks_to_meshes(j)[0]
-        self.assertEqual({v[2] for v in m.verts}, {4.194})
+        self.assertEqual(min(v[2] for v in m.verts), 4.194)               # the solid stands on the floor
 
     def test_two_faces_two_blocks(self):
         verts = [(0, 0, 0), (1, 0, 0), (1, -1, 0), (3, 0, 0), (4, 0, 0), (4, -1, 0)]
@@ -206,6 +206,41 @@ class BlocksTest(unittest.TestCase):
         meshes = blenderize(convert.to_meshes(j, [], {}))
         new = convert.from_meshes(j, meshes, blocks=[("Hindernis", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], 300)])
         self.assertEqual(new["blocks"], [{"polygon": [[0, 0], [1000, 0], [1000, 1000]], "height": 300}])
+
+    def test_block_style_roundtrip(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "style": "0015_7fc0"}]
+        t = [m + ("0015_7fc0", None) for m in block_tuples(convert.blocks_to_meshes(j))]
+        self.assertEqual(convert.blocks_from_meshes(t), j["blocks"])
+
+    def test_invisible_roundtrip(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "visible": False}]
+        meshes = convert.blocks_to_meshes(j)
+        self.assertEqual(len(meshes[0].faces), 1)                         # invisible: flat footprint
+        t = [m + (None, 0) for m in block_tuples(meshes)]
+        self.assertEqual(convert.blocks_from_meshes(t), j["blocks"])
+
+    def test_visible_flag_one_is_default(self):
+        t = [("P", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], None, None, 1)]
+        self.assertEqual(convert.blocks_from_meshes(t), [{"polygon": [[0, 0], [1000, 0], [1000, 1000]]}])
+
+    def test_bad_visible_and_style_rejected(self):
+        for extra, word in (((None, 2), "mm_visible"), ((5, None), "mm_style")):
+            with self.assertRaises(convert.ConvertError) as cm:
+                convert.blocks_from_meshes([("P", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], None) + extra])
+            self.assertIn(word, str(cm.exception))
+
+    def test_preview_solid_exports_footprint(self):
+        j = track()
+        ring = [[0, 0], [1000, 0], [1000, 500], [0, 500]]
+        j["blocks"] = [{"polygon": ring, "height": 900}]
+        m = convert.blocks_to_meshes(j)[0]
+        self.assertEqual(len(m.verts), 8)
+        self.assertEqual(len(m.faces), 4 + 2)                             # sides, bottom, top
+        zs = sorted({round(v[2], 3) for v in m.verts})
+        self.assertEqual(round(zs[1] - zs[0], 3), 0.9)
+        self.assertEqual(convert.blocks_from_meshes(block_tuples([m], 900)), j["blocks"])
 
     def test_unknown_mesh_hints_mm_block(self):
         j = track()

@@ -362,6 +362,10 @@ class BlocksBuildTest(unittest.TestCase):
         self.assertEqual(after[:len(before)], before)
         self.assertEqual(len(after) - len(before), 1)                    # one carrier quad, no visible faces
 
+    def test_poly_info_lists_wall_styles(self):
+        self.assertEqual(trackdir.poly_info(gt.read(vwalled()))["styles"], ["beleuchtet"])
+        self.assertEqual(trackdir.poly_info(gt.read(self.orig))["styles"], [])
+
     def test_block_json_one_per_line(self):
         self.set_blocks([BLOCK, BLOCK])
         text = open(os.path.join(self.dir, "track.json")).read()
