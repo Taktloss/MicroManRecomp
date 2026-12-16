@@ -87,11 +87,11 @@ ersetzt das Original, auch im Zweikampf und Teamzweikampf.
 (nicht das Paket, es enthält Spieldaten). Jeder baut damit aus seiner eigenen Disc. Der
 Build ist bytegleich, Peers mit anderem Inhalt werden abgewiesen.
 
-## Wände und Hindernisse hinzufügen (Teil 4)
+## Wände und Hindernisse hinzufügen (Teil 4 und 5)
 
-Neue Wände sind unsichtbare Kollisionsblöcke: Die Figuren prallen ab oder gleiten entlang,
-zu sehen ist nichts. (Sichtbare Geometrie kommt in einem späteren Teil; bis dahin kannst
-du vorhandene Wandflächen dorthin schieben.)
+Neue Wände sind Kollisionsblöcke: Die Figuren prallen ab oder gleiten entlang. Seit Teil 5
+sind sie im Spiel auch zu sehen (Wände und Deckel im Stil einer Originalwand der Strecke,
+siehe „Hindernisse sichtbar machen“). Mit `visible: false` bleiben sie unsichtbar wie in Teil 4.
 
 1. Eine Fläche auf den Boden zeichnen, als eigenes Mesh-Objekt (z. B. Ebene oder Kreis,
    Ecken in der Draufsicht setzen). Jede Fläche des Objekts wird ein Hindernis; die Höhe der
@@ -130,6 +130,42 @@ Meldungen und was hilft:
 | „Wand-Vorfilter übereinander (Grenze 16)“ | Hindernisse weiter auseinander stellen oder zu größeren Flächen zusammenfassen. |
 | „mm_height muss eine ganze Zahl sein“ / „height …“ | Ganze Zahl von 1 bis 32767 eintragen. |
 | „Unbekannte Streckenobjekte“ | Für ein neues Hindernis „Als Hindernis markieren“; sonst das Objekt aus `mmtrack` entfernen. |
+
+## Hindernisse sichtbar machen (Teil 5)
+
+Jedes Hindernis ist standardmäßig sichtbar. Der Build setzt Wände rundum vom Boden bis zur
+Höhe und einen Deckel darauf, genau auf den Grundriss der Kollision.
+
+- **Wandstil:** Die Wände kopieren eine Originalwand der Strecke, mit Farbe, Licht und
+  Textur. Zur Wahl stehen die Texturen texturierter Originalwände (Name wie unter `textures`,
+  z. B. `0015_7fc0`) und `beleuchtet`, die untexturierten Wände, die das Spiel selbst
+  beleuchtet. Auf Mice N Easy (RATMAZE1) sind das die Glaswände; es ist dort der einzige Stil.
+  Halbtransparente Wände werden nicht angeboten.
+  - In Blender: Panel **Wandstil**, Menü mit den Stilen der Strecke; „Automatisch“ nimmt
+    den Stil der nächsten Originalwand.
+  - In `track.json`: `"style": "…"` beim Hindernis; fehlt es, gilt automatisch.
+  - Eine Kachel ist so groß wie die Originalwand, von der der Stil stammt. Längere Wände
+    werden gekachelt, kürzere Kanten bekommen eine gekürzte Kachel.
+- **Unsichtbar:** in Blender **Sichtbar umschalten** (Drahtgitter = unsichtbar), in
+  `track.json` `"visible": false`. Dann gilt Teil 4: nur Kollision.
+- **Höhe:** Sichtbare Hindernisse sind höchstens 3000 hoch (bis dahin im Spiel geprüft);
+  unsichtbare bis 32767.
+- **Vorschau in Blender:** Sichtbare Hindernisse werden beim Import als Klotz in ihrer Höhe
+  angezeigt. Für den Build zählt weiter nur die Grundfläche. Die Texturvorschau auf dem Klotz
+  ist nur grob.
+- **Speicher:** Ein sichtbares Hindernis kostet deutlich mehr als ein unsichtbares. Beispiel:
+  drei Hindernisse auf Mice N Easy brauchen sichtbar 3340 Bytes, unsichtbar 608. Die
+  Bildrate hat sich im Test nicht verändert, auch mit 800 Klötzen nicht.
+- Die Computerfahrer fahren weiterhin hindurch (siehe oben).
+
+| Meldung (Anfang) | Abhilfe |
+|---|---|
+| „Wandstil … gibt es auf dieser Strecke nicht (vorhanden: …)“ | Einen der genannten Stile nehmen oder `style` weglassen. |
+| „Die Strecke hat keine Originalwand als Vorlage“ | Auf dieser Strecke gibt es keinen Stil (2 von 41 Strecken); `visible: false` setzen. |
+| „sichtbare Hindernisse sind höchstens 3000 hoch“ | Niedriger bauen oder `visible: false`. |
+| „visible muss true oder false sein“ / „mm_visible muss 0 oder 1 sein“ | Wert korrigieren (Blender: Schalter benutzen). |
+| „style muss ein Name sein“ / „mm_style …“ | Stil über das Menü wählen. |
+| „Polygon … läge zu weit hinter der ersten Liste“ | Zu viele neue Flächen in dieser Sektion (grob 250 KB): weniger oder niedrigere sichtbare Hindernisse, oder einige unsichtbar. |
 
 ## Größere Strecken (Teil 3a)
 
@@ -195,7 +231,7 @@ Der Build prüft und meldet Folgendes verständlich:
 
 Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
-- neue sichtbare Wände und Objekte (unsichtbare Hindernisse: Teil 4);
+- frei geformte sichtbare Objekte (Hindernisse sind senkrechte Klötze, Teil 5);
 - Oberflächentypen (Grip, Geräusch);
 - Startplätze;
 - neue Texturseiten.
