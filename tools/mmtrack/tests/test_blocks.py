@@ -131,10 +131,50 @@ def boxes(p, section=None):
     return [o for o in objects.read(p) if o.type == 1 and (section is None or o.section == section)]
 
 
-def apply(p, blks):
+def apply(p, blks, visible=False):
+    """Part-4 tests check the invisible build; visible ones pass visible=None (the default)."""
+    if visible is not None:
+        blks = [dict(b, visible=b.get("visible", visible)) if isinstance(b, dict) else b for b in blks]
     errors = []
     out = blocks.apply(p, blks, errors)
     return out, errors
+
+
+WALL4 = [(10, 10, FLOOR_Z), (10, 10, FLOOR_Z - 754), (10, 510, FLOOR_Z), (10, 510, FLOOR_Z - 754)]
+
+
+def vsec():
+    """Section 0 with a vertical lit wall (kind 4) in cell 0 as the only style."""
+    objs = [synth.plane(FLOOR_Z, (0, 0, 4000, 4000))]
+    return synth.section((2, 1, 1), {0: [synth.poly4(WALL4)]}, objects=objs, grid2=bytes(8))
+
+
+SQ_BLOCK = {"polygon": [[100, 100], [600, 100], [600, 400], [100, 400]]}
+
+
+def cell_lists(p):
+    s = spatial.sections(p)[0]
+    return {ci: gt.Geometry(p).lists() for ci, c in enumerate(s.cells) if c}
+
+
+def cells_ok(p):
+    """Every list hanging in a cell has its vertex centre in that cell (the carrier list of part 4
+    hangs in none, so spatial.build cannot compare after a build)."""
+    s = spatial.sections(p)[0]
+    lists = {l.start: l for l in gt.Geometry(p).lists()}
+    for ci, c in enumerate(s.cells):
+        if c:
+            v = [q for _, ps in lists[s.table + c].groups for p_ in ps for q in p_.vertices]
+            if s.cell_of(tuple(sum(a[k] for a in v) / len(v) for k in range(3))) != ci:
+                return False
+    return True
+
+
+def kinds_in_cell(p, ci):
+    s = spatial.sections(p)[0]
+    start = s.table + s.cells[ci]
+    pl = next(l for l in gt.Geometry(p).lists() if l.start == start)
+    return [(k, len(ps)) for k, ps in pl.groups]
 
 
 class ApplyTest(unittest.TestCase):
@@ -232,3 +272,90 @@ class ApplyTest(unittest.TestCase):
     def test_deterministic(self):
         b = [{"polygon": [[100, 100], [700, 100], [700, 300], [300, 300], [300, 900], [100, 900]]}]
         self.assertEqual(apply(two(), b), apply(two(), b))
+
+
+class VisibleTest(unittest.TestCase):
+    def test_visible_default(self):
+        p = vsec()
+        out, errors = apply(p, [SQ_BLOCK], visible=None)
+        self.assertEqual(errors, [])
+        k = kinds_in_cell(out, 0)
+        self.assertEqual(k[0], (4, 1))                                   # the original wall
+        self.assertEqual(sum(n for _, n in k[1:]), 4 * 1 * 1 + 1)        # 4 walls (500/300 x 754 < tile) + cap
+        self.assertTrue(cells_ok(out))
+        self.assertEqual(len(boxes(out)), 1)
+
+    def test_visible_faces_match_footprint(self):
+        out, _ = apply(vsec(), [SQ_BLOCK], visible=None)
+        s = spatial.sections(out)[0]
+        start = s.table + s.cells[0]
+        pl = next(l for l in gt.Geometry(out).lists() if l.start == start)
+        new = [q for _, ps in pl.groups[1:] for q in ps]
+        xy = {v[:2] for q in new for v in q.vertices}
+        self.assertEqual(xy, {(100, 100), (600, 100), (600, 400), (100, 400)})
+        self.assertEqual({v[2] for q in new for v in q.vertices}, {FLOOR_Z, FLOOR_Z - blocks.DEFAULT_HEIGHT})
+
+    def test_invisible_like_part4(self):
+        p = vsec()
+        out, errors = apply(p, [dict(SQ_BLOCK, visible=False)], visible=None)
+        self.assertEqual(errors, [])
+        self.assertEqual(kinds_in_cell(out, 0), kinds_in_cell(p, 0))
+        self.assertEqual(spatial.sections(out)[0].cells, spatial.sections(p)[0].cells)
+
+    def test_unknown_style(self):
+        p = vsec()
+        out, errors = apply(p, [dict(SQ_BLOCK, style="ffff_ffff")], visible=None)
+        self.assertEqual(out, p)
+        self.assertIn("Hindernis 1", errors[0])
+        self.assertIn("ffff_ffff", errors[0])
+        self.assertIn("beleuchtet", errors[0])                          # offers what exists
+
+    def test_named_style(self):
+        out, errors = apply(vsec(), [dict(SQ_BLOCK, style="beleuchtet")], visible=None)
+        self.assertEqual(errors, [])
+
+    def test_no_style_on_track(self):
+        p = two()                                                        # no vertical walls
+        out, errors = apply(p, [SQ_BLOCK], visible=None)
+        self.assertEqual(out, p)
+        self.assertIn("Hindernis 1", errors[0])
+        self.assertIn("visible", errors[0])
+
+    def test_too_high_visible(self):
+        b = dict(SQ_BLOCK, height=blocks.MAX_VISIBLE_HEIGHT + 1)
+        _, errors = apply(vsec(), [b], visible=None)
+        self.assertIn(str(blocks.MAX_VISIBLE_HEIGHT), " ".join(errors))
+        _, errors = apply(vsec(), [dict(b, visible=False)], visible=None)
+        self.assertEqual(errors, [])
+
+    def test_visible_not_bool(self):
+        _, errors = apply(vsec(), [dict(SQ_BLOCK, visible="ja")], visible=None)
+        self.assertIn("visible", " ".join(errors))
+
+    def test_style_not_string(self):
+        _, errors = apply(vsec(), [dict(SQ_BLOCK, style=3)], visible=None)
+        self.assertIn("style", " ".join(errors))
+
+    def test_two_blocks_one_cell(self):
+        a = {"polygon": [[100, 100], [300, 100], [300, 300], [100, 300]]}
+        b = {"polygon": [[400, 100], [600, 100], [600, 300], [400, 300]]}
+        out, errors = apply(vsec(), [a, b], visible=None)
+        self.assertEqual(errors, [])
+        self.assertEqual(sum(n for _, n in kinds_in_cell(out, 0)[1:]), 2 * 5)
+        self.assertTrue(cells_ok(out))
+        at = objects._poly_at(gt.Geometry(out))
+        for o in boxes(out):                                              # carriers still referenced
+            self.assertEqual({v[2] for r in o.refs for v in at[r].vertices}, {FLOOR_Z})
+
+    def test_block_in_empty_cell(self):
+        b = {"polygon": [[2500, 100], [2900, 100], [2900, 400], [2500, 400]]}
+        p = vsec()
+        out, errors = apply(p, [b], visible=None)
+        self.assertEqual(errors, [])
+        self.assertEqual(spatial.sections(p)[0].cells[1], 0)
+        self.assertNotEqual(spatial.sections(out)[0].cells[1], 0)
+        self.assertTrue(cells_ok(out))
+
+    def test_visible_deterministic(self):
+        b = [{"polygon": [[100, 100], [700, 100], [700, 300], [300, 300], [300, 900], [100, 900]]}]
+        self.assertEqual(apply(vsec(), b, visible=None), apply(vsec(), b, visible=None))

@@ -282,7 +282,17 @@ def floored():
     return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
 
 
-BLOCK = {"polygon": [[1000, 1000], [1600, 1000], [1600, 1400], [1000, 1400]]}
+BLOCK = {"polygon": [[1000, 1000], [1600, 1000], [1600, 1400], [1000, 1400]], "visible": False}
+VBLOCK = {"polygon": [[350, 200], [900, 200], [900, 900], [350, 900]]}       # next to the wall at x 300
+
+
+def vwalled():
+    """floored() plus a vertical lit wall over the old wall's edge x = 300 (the style)."""
+    foot = [(100, 200, -10), (100, 900, -10), (300, 200, -10), (300, 900, -10)]
+    side = [(300, 200, -10), (300, 200, -400), (300, 900, -10), (300, 900, -400)]
+    objs = [synth.plane(-50, (0, 0, 6000, 6000)), synth.box((100, 200, -400, 300, 900, -10), {0x40: synth.quad_tree(1)})]
+    geo = synth.section((3, 1, 1), {0: [synth.poly4(foot), synth.poly4(side)], 2: [tri(4200, 100)]}, objects=objs)
+    return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
 
 
 class BlocksBuildTest(unittest.TestCase):
@@ -336,6 +346,21 @@ class BlocksBuildTest(unittest.TestCase):
         with self.assertRaises(trackdir.BuildError) as cm:
             trackdir.build(self.orig, self.dir)
         self.assertIn("Hindernis 1", str(cm.exception))
+
+    def test_visible_block_twice_identical_and_walls_kept(self):
+        orig = vwalled()
+        folder = os.path.join(self.tmp.name, "v")
+        trackdir.export(gt.read(orig), "RATMAZE1", SHA, folder)
+        p = os.path.join(folder, "track.json")
+        j = json.load(open(p))
+        j["blocks"] = [VBLOCK]
+        trackdir.write_json(p, j)
+        a = trackdir.build(orig, folder)
+        self.assertEqual(a, trackdir.build(orig, folder))
+        before = trackdir.poly_info(gt.read(orig))["walls"]
+        after = trackdir.poly_info(gt.read(a))["walls"]
+        self.assertEqual(after[:len(before)], before)
+        self.assertEqual(len(after) - len(before), 1)                    # one carrier quad, no visible faces
 
     def test_block_json_one_per_line(self):
         self.set_blocks([BLOCK, BLOCK])
