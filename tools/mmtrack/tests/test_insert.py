@@ -92,5 +92,90 @@ class InsertTest(unittest.TestCase):
             insert.add_polys(p, 0, [new_quad()])
 
 
+A = [(400, 400, -10), (400, 600, -10), (600, 400, -10), (600, 600, -10)]       # cell 0 (x < 2048)
+B = [(2400, 400, -10), (2400, 600, -10), (2600, 400, -10), (2600, 600, -10)]   # cell 1
+
+
+def grid_sec(cells):
+    """2x1 grid; a wall box on the polygon B in cell 1 (index from the section's polygon base)."""
+    p = synth.section((2, 1, 1), {c: [synth.poly4(v)] for c, v in cells.items()})
+    s = spatial.sections(p)[0]
+    base = objects._base(s)
+    idx = (s.table + s.cells[1] + 4 - base) // 4
+    objs = [synth.plane(-50), synth.box((2400, 400, -400, 2600, 600, -10), {0x40: synth.quad_tree(idx)})]
+    return synth.section((2, 1, 1), {c: [synth.poly4(v)] for c, v in cells.items()}, objects=objs, grid2=GRID2)
+
+
+def quad(v):
+    return gt.Poly(4, synth.poly4(v))
+
+
+def cells_of(p):
+    return spatial.sections(p)[0].cells
+
+
+class AddToCellTest(unittest.TestCase):
+    def assert_refs_b(self, new):
+        at = polys_at(new)
+        for o in objects.read(new):
+            for r in o.refs:
+                self.assertEqual(at[r].vertices, B)
+
+    def test_append_to_occupied_cell(self):
+        p = grid_sec({0: A, 1: B})
+        new, offs = insert.add_to_cell(p, 0, [quad(SQ)])
+        lists = gt.Geometry(new).lists()
+        self.assertEqual([g[0] for g in lists[0].groups], [4, 4])
+        self.assertEqual(polys_at(new)[offs[0]].vertices, SQ)
+        self.assertEqual(spatial.build(gt.Geometry(new)), new)
+        self.assert_refs_b(new)
+
+    def test_new_list_in_empty_cell(self):
+        sq1 = [(2100, 100, -10), (2100, 200, -10), (2200, 100, -10), (2200, 200, -10)]
+        p2 = synth.section((2, 1, 1), {0: [synth.poly4(A)]})
+        new, offs = insert.add_to_cell(p2, 0, [quad(sq1)])
+        c = cells_of(new)
+        self.assertEqual(c[0], cells_of(p2)[0])
+        self.assertNotEqual(c[1], 0)
+        self.assertEqual(spatial.build(gt.Geometry(new)), new)
+        self.assertEqual(polys_at(new)[offs[0]].vertices, sq1)
+
+    def test_empty_cell_before_base(self):
+        p = grid_sec({1: B})                       # base is the list of cell 1
+        new, offs = insert.add_to_cell(p, 0, [quad(SQ)])
+        self.assertNotEqual(cells_of(new)[0], 0)
+        self.assertEqual(spatial.build(gt.Geometry(new)), new)
+        self.assert_refs_b(new)
+        self.assertEqual(polys_at(new)[offs[0]].vertices, SQ)
+
+    def test_tree_indices_follow(self):
+        p = grid_sec({0: A, 1: B})                 # B lies behind the list of cell 0
+        new, _ = insert.add_to_cell(p, 0, [quad(SQ), quad(SQ)])
+        self.assert_refs_b(new)
+
+    def test_random_appends_keep_cells(self):
+        import random
+        rnd = random.Random(5)
+        p = grid_sec({0: A, 1: B})
+        for _ in range(40):
+            x, y = rnd.randrange(0, 4000), rnd.randrange(0, 1500)
+            w = rnd.randrange(10, 3000)
+            p, _ = insert.add_to_cell(p, 0, [quad([(x, y, -10), (x, y + 50, -10), (x + w, y, -10), (x + w, y + 50, -10)])])
+            self.assertEqual(spatial.build(gt.Geometry(p)), p)
+        self.assert_refs_b(p)
+
+    def test_no_grid_raises(self):
+        p = synth.section((0, 0, 0), {})
+        with self.assertRaises(gt.FormatError):
+            insert.add_to_cell(p, 0, [quad(SQ)])
+
+    def test_index_limit_raises(self):
+        p = grid_sec({0: A, 1: B})                 # B behind cell 0: its leaf index grows
+        many = [quad(SQ)] * 6600                   # 6600 * 40 bytes > 0xFFFF * 4
+        with self.assertRaises(gt.FormatError) as cm:
+            insert.add_to_cell(p, 0, many)
+        self.assertIn("Polygon", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

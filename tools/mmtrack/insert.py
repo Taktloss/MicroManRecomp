@@ -27,18 +27,8 @@ def insert_point(payload, section):
     return min(cand + [s.end])
 
 
-def add_polys(payload, section, polys):
-    """(new payload, payload offsets of the inserted records in input order).
-    polys: gt.Poly records; one group per kind, kinds in first-appearance order."""
-    secs = spatial.sections(payload)
-    if not 0 <= section < len(secs):
-        raise FormatError("section %d does not exist" % section)
-    s = secs[section]
-    base = objects._base(s)
-    if base is None:
-        raise FormatError("section %d has no polygon lists; a wall polygon cannot be referenced there"
-                          % section)
-    at = insert_point(payload, section)
+def _body(polys):
+    """(group bytes, record offsets within them): one group per kind, kinds in first-appearance order."""
     kinds = []
     for p in polys:
         if p.kind not in kinds:
@@ -50,16 +40,20 @@ def add_polys(payload, section, polys):
         for i in group:
             if len(polys[i].raw) != TRACK_KINDS[k][0]:
                 raise FormatError("polygon record (kind %d) is %d bytes" % (k, len(polys[i].raw)))
-            where[i] = at + len(body)
+            where[i] = len(body)
             body += polys[i].raw
-    body += END
-    n = len(body)
-    offs = [where[i] for i in range(len(polys))]
-    for o in offs:
-        if (o - base) // 4 >= objects.FREE:
-            raise FormatError("section %d: polygon at 0x%x lies too far behind the polygon base "
-                              "(index over 0xFFFF)" % (section, o))
+    return body, [where[i] for i in range(len(polys))]
 
+
+def _splice(payload, section, at, body, cell=None):
+    """payload with body inserted at absolute offset at inside the section. Moves what lies
+    behind: section size, FIELDS, cell entries and every tree index or leaf behind at; with cell,
+    that (empty) cell then points at the new list at `at`. The polygon base must stay reachable:
+    tree indices and leaves stay under FREE (the game reads them unsigned: 10 116 original
+    leaves are over 0x7FFF), else FormatError."""
+    s = spatial.sections(payload)[section]
+    base = objects._base(s)
+    n = len(body)
     out = bytearray(payload[:at]) + body + payload[at:]
     hdr = s.offset
     size = _u32(payload, hdr)
@@ -72,6 +66,8 @@ def add_polys(payload, section, polys):
     for ci, c in enumerate(s.cells):
         if c and s.table + c >= at:
             struct.pack_into("<I", out, s.table + 4 * ci, c + n)
+    if cell is not None:
+        struct.pack_into("<I", out, s.table + 4 * cell, at - s.table)
 
     def moved(i):
         """Tree index i (from base) after the insert."""
@@ -88,6 +84,64 @@ def add_polys(payload, section, polys):
                     a = moved(a & 0xFFFF)
                 if (f, k, "b") in o.leaves:
                     b = moved(b & 0xFFFF)
-                struct.pack_into("<HHhh", out, tree + 8 * k, moved(w), fl,
+                w = moved(w)
+                over = [v for v, leaf in ((w, True), (a, (f, k, "a") in o.leaves), (b, (f, k, "b") in o.leaves))
+                        if leaf and v >= objects.FREE]
+                if over:
+                    raise FormatError("Sektion %d: Polygon %d läge zu weit hinter der ersten Liste "
+                                      "(Grenze %d); zu viele neue Flächen in dieser Sektion"
+                                      % (section, over[0], objects.FREE - 1))
+                struct.pack_into("<HHhh", out, tree + 8 * k, w, fl,
                                  a if a < 0x8000 else a - 0x10000, b if b < 0x8000 else b - 0x10000)
-    return bytes(out), offs
+    return bytes(out)
+
+
+def add_polys(payload, section, polys):
+    """(new payload, payload offsets of the inserted records in input order).
+    polys: gt.Poly records; one new list without a grid cell (see module docstring)."""
+    secs = spatial.sections(payload)
+    if not 0 <= section < len(secs):
+        raise FormatError("section %d does not exist" % section)
+    s = secs[section]
+    base = objects._base(s)
+    if base is None:
+        raise FormatError("section %d has no polygon lists; a wall polygon cannot be referenced there"
+                          % section)
+    at = insert_point(payload, section)
+    body, rel = _body(polys)
+    offs = [at + r for r in rel]
+    for o in offs:
+        if (o - base) // 4 >= objects.FREE:
+            raise FormatError("section %d: polygon at 0x%x lies too far behind the polygon base "
+                              "(index over 0xFFFF)" % (section, o))
+    return _splice(payload, section, at, bytes(body) + END), offs
+
+
+def add_to_cell(payload, section, polys):
+    """(new payload, payload offsets of the inserted records) with polys drawn by the game: they
+    go into the grid cell of their vertex centre (NOTES.md, "Teil 5: Spike"). An occupied cell's
+    list gets them as new groups in front of its end mark; an empty cell gets a new list, in
+    front of the old base list when the cell comes first in table order (it becomes the base),
+    else at the insert point. The list's centre stays in its cell: the centre of the new
+    vertices is in it, and so is every mix with the old ones (cells are convex)."""
+    secs = spatial.sections(payload)
+    if not 0 <= section < len(secs):
+        raise FormatError("section %d does not exist" % section)
+    s = secs[section]
+    if not s.cells:
+        raise FormatError("Sektion %d hat kein Raster; dort lässt sich nichts Sichtbares einhängen" % section)
+    verts = [v for p in polys for v in p.vertices]
+    if not verts:
+        raise FormatError("no polygons to attach")
+    centre = tuple(sum(v[k] for v in verts) / len(verts) for k in range(3))
+    ci = s.cell_of(centre)
+    body, rel = _body(polys)
+    if s.cells[ci]:
+        q = s.table + s.cells[ci]
+        while payload[q:q + 4] != END:
+            k, n = struct.unpack_from("<HH", payload, q)
+            q += 4 + n * TRACK_KINDS[k][0]
+        return _splice(payload, section, q, bytes(body)), [q + r for r in rel]
+    first = next((i for i, c in enumerate(s.cells) if c), None)
+    at = s.table + s.cells[first] if first is not None and ci < first else insert_point(payload, section)
+    return _splice(payload, section, at, bytes(body) + END, cell=ci), [at + r for r in rel]
