@@ -251,7 +251,8 @@ def blocks_to_meshes(j):
         m.verts = [to_blender((p[0], p[1], z)) for p in b["polygon"]]
         m.faces = [list(range(n))]
         if b.get("visible", True) is not False:
-            top = z - b.get("height", DEFAULT_BLOCK_HEIGHT)
+            h = b.get("height", DEFAULT_BLOCK_HEIGHT)
+            top = z - (h if isinstance(h, int) and not isinstance(h, bool) else DEFAULT_BLOCK_HEIGHT)
             m.verts = [to_blender((p[0], p[1], top)) for p in b["polygon"]] + m.verts
             m.faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))]
             m.faces += [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)]
@@ -280,12 +281,16 @@ def blocks_from_meshes(meshes):
             errors.append("%s: mm_height muss eine ganze Zahl sein (%r)." % (name, height))
             continue
         seen, blocks = set(), []
+        solid = False
         for face in faces:
             ring = [from_blender(verts[k], name, errors)[:2] for k in face]
             # faces standing upright (sides of a solid) have no footprint; top and bottom repeat it
             area = sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring)))
             key = frozenset(map(tuple, ring))
-            if area == 0 or key in seen:
+            if area == 0:
+                solid = True                        # a side face: the object is a solid
+                continue
+            if key in seen:
                 continue
             seen.add(key)
             b = {"polygon": ring}
@@ -298,6 +303,11 @@ def blocks_from_meshes(meshes):
             blocks.append(b)
         if not blocks:
             errors.append("%s: hat keine waagrechte Fläche; ein Hindernis braucht eine Grundfläche." % name)
+        elif solid and len(blocks) > 1:
+            errors.append("%s: Klotz mit verschiedener Ober- und Unterseite (oder schrägen Seiten). Ecken "
+                          "oben und unten gleich setzen, oder für mehrere Hindernisse flache Flächen "
+                          "ohne Seiten zeichnen." % name)
+            continue
         out.extend(blocks)
     if errors:
         raise ConvertError(errors)

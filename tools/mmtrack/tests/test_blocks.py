@@ -274,7 +274,36 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(apply(two(), b), apply(two(), b))
 
 
+def poly12(verts, uv=((0, 31), (0, 0), (15, 31), (15, 0))):
+    """Kind-12 textured quad (52 bytes), code 0x2C, palette 0x7FC0, page 0x0015."""
+    r = bytearray(b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts))
+    r += struct.pack("<hhhH", 4096, 0, 0, 0) + bytes((100, 110, 120, 0x2C))
+    r += bytes(uv[0]) + struct.pack("<H", 0x7FC0) + bytes(uv[1]) + struct.pack("<H", 0x0015)
+    r[6], r[7] = uv[2]
+    r[14], r[15] = uv[3]
+    return bytes(r)
+
+
+def two_styles():
+    """Lit wall in cell 0 (x 10), textured wall in cell 1 (x 3600)."""
+    tex = [(3600, 500, FLOOR_Z), (3600, 500, FLOOR_Z - 400), (3600, 1500, FLOOR_Z), (3600, 1500, FLOOR_Z - 400)]
+    objs = [synth.plane(FLOOR_Z, (0, 0, 4000, 4000))]
+    return synth.section((2, 1, 1), {0: [synth.poly4(WALL4)], 1: [poly12(tex)]}, objects=objs, grid2=bytes(8))
+
+
 class VisibleTest(unittest.TestCase):
+    def test_auto_style_ignores_earlier_blocks(self):
+        b = {"polygon": [[3000, 1000], [3200, 1000], [3200, 1200], [3000, 1200]]}
+        a = {"polygon": [[3000, 700], [3200, 700], [3200, 900], [3000, 900]], "style": "beleuchtet"}
+        alone, errors = apply(two_styles(), [b], visible=None)
+        self.assertEqual(errors, [])
+        both, errors = apply(two_styles(), [a, b], visible=None)
+        self.assertEqual(errors, [])
+        k1 = kinds_in_cell(alone, 1)
+        k2 = kinds_in_cell(both, 1)
+        self.assertEqual(k1[-1][0], 12)                                  # B: nearest original wall is textured
+        self.assertEqual(k2[-1][0], 12)                                  # also after A's lit walls
+
     def test_visible_default(self):
         p = vsec()
         out, errors = apply(p, [SQ_BLOCK], visible=None)
