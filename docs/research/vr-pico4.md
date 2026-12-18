@@ -533,3 +533,25 @@ danach 2× oder mehr.
 Stand der Sitzung: Das Spiel läuft auf der Pico 4 standalone, als Kino-Leinwand mit Diorama-Stereo (Tiefenkarte aus den gezeichneten 3D-Dreiecken),
 Pico-Controller als Gamepad, Ton, stabil 50 fps im Rennen. Alles liegt in `~/Projects/MicroManAndroidSpike/` (README dort), Framework-Änderungen nur
 in der Arbeitskopie `fw/` (Patch `patches/fw-android-spike.patch`); `psxrecomp/` und `recomp-ui/` sind unverändert, nichts ist committed.
+
+## 19. Texturier-Shader für die Pico beschleunigen (2026-12-18, Stand ohne Pico-Messung)
+
+**Auftrag:** 2× Auflösung im Rennen stabil bei 50 fps (Ausgangslage Abschnitt 18: ca. 31 ms GPU pro Frame bei 2×, Debug-Messung `frame_perf`).
+Die Brille war nicht angeschlossen, deshalb gibt es **noch keine Pico-Zahlen**; alles Folgende ist am Desktop und im Android-Emulator geprüft.
+
+**Geändert (Spike-Repo `~/Projects/MicroManAndroidSpike`, Commits `b146a55`, `e34a6f0`; Framework-Arbeitskopie `fw/`, Patch `patches/fw-android-spike.patch`):**
+1. `TEX_FS` (Texturier-Fragment-Shader, `gpu_gl_renderer.c`): VRAM- und Paletten-Zugriffe ohne `textureSize`-Bereichsprüfung (der rohe Spiegel ist immer 1024×512,
+   die Koordinate ist schon maskiert); Ableitungen `dFdx/dFdy` nur noch, wenn ein Filter, HD-Textur oder LOD sie liest (die Bedingung ist pro Primitiv konstant,
+   daher bleiben die Ableitungen im Quad definiert); Dither-Matrix ohne dynamisch indiziertes Konstanten-Array.
+2. **PGXP-Tiefentest aus** (`PSX_PGXP_DEPTH=0`), stattdessen `PSX_PGXP_COLOR=1`: Das Renderer-Transport der 3D-Dreiecke (Tiefenwerte für die Stereo-Tiefenkarte) läuft auch dann,
+   wenn nur Farbperspektive aktiv ist. Am Desktop gleiche Dreieckszahl (ca. 540 3D-Dreiecke pro Frame) und gleiches Bild; spart auf der Pico Tiefenpuffer-Schreibzugriffe und Tests
+   (der Tiefentest ändert zudem die Zeichenreihenfolge gegenüber dem Original).
+3. Messschalter: `PSX_GL_LITE=1` (Texturier-Shader auf Minimum: nächster Texel, Modulation, Maskenbit), `PSX_GLES_MINOR`, `PSX_ES_NO_DUAL=1` (Compile-Test im Emulator ohne
+   Dual-Source-Blending).
+
+**Geprüft:** Desktop-Build zeigt das Rennbild unverändert (Savestate, Sichtvergleich). Der geänderte Shader kompiliert als ESSL 3.00 im Android-Emulator (Host-GPU, ES 3.0), auch die LITE-Variante.
+Pixelgleichheit gegen den alten Shader ist nicht automatisch geprüft (das Rennbild bewegt sich, kein fester Frame).
+
+**Offen / nächster Schritt:** Pico anschließen und `analysis/pico_ab.sh` laufen lassen (Debug-APK `app/out-dbg`, ein Savestate im Rennen). Es misst `scene_gpu_ms_avg` und fps für: 2× neu,
+2× alt (Tiefentest an), 2× mit LITE-Shader, 2× ohne Dithering, 1×, 1× + Supersample 1,5. Ergebnis zeigt, ob der Shader (LITE schnell) oder etwas anderes
+(Überlappung, Blend, FBO-Wechsel auf der Kachel-GPU) die Zeit kostet. Weitere Kandidaten je nach Messung: `mediump` für Farbrechnung, Texturseiten-Cache, Pass-Anzahl reduzieren.
