@@ -555,3 +555,31 @@ Pixelgleichheit gegen den alten Shader ist nicht automatisch geprüft (das Rennb
 **Offen / nächster Schritt:** Pico anschließen und `analysis/pico_ab.sh` laufen lassen (Debug-APK `app/out-dbg`, ein Savestate im Rennen). Es misst `scene_gpu_ms_avg` und fps für: 2× neu,
 2× alt (Tiefentest an), 2× mit LITE-Shader, 2× ohne Dithering, 1×, 1× + Supersample 1,5. Ergebnis zeigt, ob der Shader (LITE schnell) oder etwas anderes
 (Überlappung, Blend, FBO-Wechsel auf der Kachel-GPU) die Zeit kostet. Weitere Kandidaten je nach Messung: `mediump` für Farbrechnung, Texturseiten-Cache, Pass-Anzahl reduzieren.
+
+## 20. Ergebnis: Auflösung auf der Pico 4 (2026-12-19)
+
+**Ursache der Leistungsgrenze gefunden und behoben.** Der Texturier-Shader war es nicht (Abschnitt 19): Mit auf das Minimum gekürztem Shader (`PSX_GL_LITE`) liefen 2× nur 9 % schneller
+(Debug-Build, Rennen: 39,0 → 35,5 ms pro Frame). Der Engpass war die **Anzahl der Render-Pass-Wechsel** auf der kachelbasierten Adreno-GPU: `hr_end()` band nach **jedem** Zeichenstapel die
+Fensterfläche (Framebuffer 0) und `hr_begin()` danach die hochaufgelöste Spielfläche wieder an, bei ca. 47 Stapeln pro Frame rund 90 Wechsel. Jeder Wechsel beendet den Pass und schreibt/lädt die ganze
+Fläche (bei 2× ca. 8 MB Farbe plus Tiefe/Stencil). Das erklärt auch, warum die Kosten mit der Auflösung stiegen, obwohl der Shader kaum betroffen war.
+Die Framework-Autoren kennen das Muster (Kommentar im Code zu Apples GL: „every switch ends a render pass“) und lösen es für die Spiegelflächen mit einer Warteschlange;
+für den Normalbetrieb fehlte es.
+
+**Änderung:** `PSX_GL_KEEP_FBO=1` (`hr_end()` lässt die Spielfläche gebunden; Präsentation und Swap binden das Fenster explizit). Android-Standard gesetzt. Desktop-Bild unverändert
+(Hires-Screenshot geprüft).
+
+**Messungen (Pico 4, Rennen, Release-Build, fps / Last des Emulations-Threads):**
+
+| Einstellung | fps | Last |
+|---|---|---|
+| 2× ohne Änderung (Ausgangslage) | 42–48, Einbrüche | 100 % |
+| 2× mit `KEEP_FBO` | 50,0 | ca. 82 % |
+| 3× mit `KEEP_FBO` | 50,0 | ca. 80 % |
+| 4× mit `KEEP_FBO` | 50,0 (ein Ausreißer 48,6) | ca. 82 %, kurz 96 % |
+
+Debug-Build (GPU-Zeitabfragen, nur relativ vergleichbar): 2× Standard 39,0 ms / 25 fps; 2× Lite-Shader 35,5 ms / 28 fps; 2× `KEEP_FBO` 30,3 ms / 33 fps.
+
+**Standard jetzt:** 3× (720p), `KEEP_FBO` an, PGXP-Tiefentest aus (Tiefe der Stereo-Karte über PGXP-Farbe), FSR1 aus.
+**Offen:** Ton und Stereo im längeren Rennen mit dem neuen Standard vom Nutzer prüfen lassen; Einbruch am Rennstart; das Muster (viele kleine Stapel, ca. 50 pro Frame, je ca. 7 Dreiecke) könnte durch
+stärkeres Zusammenfassen noch Last sparen. Messskripte: `analysis/pico_one.sh` (halbautomatisch, App muss vom Nutzer in der Brille geöffnet werden, weil die Pico `adb`-Starts bei offener Ansicht ablehnt).
+Spike-Repo-Commits: `ee20481`, `a010afe`.
