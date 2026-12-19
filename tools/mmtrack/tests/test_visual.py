@@ -128,5 +128,79 @@ class FacesTest(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+def poly20(verts, code=0x38, rgb=(10, 20, 30), flags=(0x0201, 0x0003, 0x0394, 0xC080)):
+    """One kind-20 record (gouraud quad, 52 bytes): 4 vertices with their u16, normal, 3 colour
+    words (code in the first); the fourth colour lives in the u16 of v0 (r, g) and v1 (b, 0)."""
+    r = bytearray(b"".join(struct.pack("<hhhH", x, y, z, fl) for (x, y, z), fl in zip(verts, flags)))
+    r += struct.pack("<hhhH", 4096, 0, 0, 0)
+    r += bytes(rgb) + bytes((code,)) + bytes(rgb) + b"\0" + bytes(rgb) + b"\0"
+    assert len(r) == 52
+    return bytes(r)
+
+
+FLAT20 = [(0, 0, FLOOR), (100, 0, FLOOR), (0, 100, FLOOR), (100, 100, FLOOR)]
+WALL20 = [(3000, 0, FLOOR), (3000, 0, FLOOR - 300), (3000, 600, FLOOR), (3000, 600, FLOOR - 300)]
+SEMI20 = [(0, 3000, FLOOR), (0, 3000, FLOOR - 300), (600, 3000, FLOOR), (600, 3000, FLOOR - 300)]
+
+
+def geo20(cells=None):
+    cells = cells or {0: [(20, poly20(FLAT20))], 1: [(20, poly20(SEMI20, code=0x3A))],
+                      2: [(20, poly20(WALL20, rgb=(1, 2, 3)))]}
+    return gt.Geometry(synth.section((3, 1, 1), cells))
+
+
+class ColorTest(unittest.TestCase):
+    def test_parse_color(self):
+        self.assertEqual(visual.parse_color("farbe:C05030"), (0xC0, 0x50, 0x30))
+        self.assertIsNone(visual.parse_color("beleuchtet"))
+        self.assertIsNone(visual.parse_color("0015_7fc0"))
+        for bad in ("farbe:12345", "farbe:gg0000", "farbe:", "farbe:1234567"):
+            with self.assertRaises(ValueError):
+                visual.parse_color(bad)
+
+    def test_color_template_prefers_vertical(self):
+        t = visual.color_template(geo20())
+        self.assertEqual(t.kind, 20)
+        self.assertEqual(t.raw[40:43], bytes((1, 2, 3)))                 # the opaque vertical one
+        self.assertEqual(t.size, (1024, 1024))
+        self.assertIsNone(t.uv)
+        flat = visual.color_template(geo20({0: [(20, poly20(FLAT20))]}))
+        self.assertEqual(flat.kind, 20)                                   # any opaque one as fallback
+        self.assertIsNone(visual.color_template(geo20({0: [(20, poly20(SEMI20, code=0x3A))]})))
+        self.assertIsNone(visual.color_template(geo()))
+
+    def test_shade(self):
+        self.assertEqual(visual.shade((0, 0, -4096)), 256)
+        self.assertEqual(visual.shade((0, 4096, 0)), 140 + 90 * (3276 + 4096) // 8192)
+        self.assertEqual(visual.shade((0, -4096, 0)), 140 + 90 * (-3277 + 4096) // 8192)
+
+    def test_colored_faces(self):
+        t = visual.color_template(geo20())
+        faces = visual.faces(SQUARE, FLOOR, 2500, t, (200, 100, 50))
+        self.assertTrue(all(f.kind == 20 for f in faces))
+        for f in faces:
+            k = visual.shade(f.normal)
+            c = tuple(v * k // 256 for v in (200, 100, 50))
+            self.assertEqual(f.colors, [c, c, c])
+            self.assertEqual(bytes(f.raw[6:8]), bytes(c[:2]))
+            self.assertEqual(bytes(f.raw[14:16]), bytes((c[2], 0)))
+            self.assertEqual(bytes(f.raw[43:52:4]), bytes(t.raw[43:52:4]))   # codes kept
+            self.assertEqual(bytes(f.raw[22:24] + f.raw[30:32]), bytes(t.raw[22:24] + t.raw[30:32]))
+            xs = [v[0] for v in f.vertices]
+            ys = [v[1] for v in f.vertices]
+            zs = [v[2] for v in f.vertices]
+            self.assertLessEqual(max(zs) - min(zs), 1024)
+            if max(zs) != min(zs):
+                self.assertLessEqual(math.hypot(max(xs) - min(xs), max(ys) - min(ys)), 1024)
+        caps = [f for f in faces if f.normal == (0, 0, -4096)]
+        self.assertEqual(caps[0].colors[0], (200, 100, 50))
+
+    def test_colored_deterministic(self):
+        t = visual.color_template(geo20())
+        a = [bytes(f.raw) for f in visual.faces(L, FLOOR, 754, t, (9, 8, 7))]
+        b = [bytes(f.raw) for f in visual.faces(L, FLOOR, 754, t, (9, 8, 7))]
+        self.assertEqual(a, b)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -132,7 +132,8 @@ def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=(), gri
     u32 size at +0x00, u32 nx,ny,nz at +0x08, u32 nx*ny at +0x14, u32 cell-table offset at +0x18,
     world->local rotation (9 x s16, 4096 = 1.0) at +0x3C and translation (3 x s32) at +0x50,
     header 0xCC bytes, then the cell table (u32 offset from the table, 0 = empty), then lists.
-    cells: {cell index: [poly records]} -> one list per cell (kind 8 or 4, from the record size)."""
+    cells: {cell index: [poly records]} -> one list per cell (kind from the record size: 8, 4,
+    12 for 52 bytes, 0); a (kind, raw) pair instead of a record names the kind (kind 20 is 52 too)."""
     nx, ny, nz = dims
     head = bytearray(0xCC)
     struct.pack_into("<III", head, 8, nx, ny, nz)
@@ -145,7 +146,10 @@ def section(dims, cells, translation=(0, 0, 0), size_field=None, objects=(), gri
     for ci in sorted(cells):
         table[ci] = tsize + len(body)
         polys = cells[ci]
-        kind = {44: 8, 40: 4, 52: 12, 32: 0}[len(polys[0])]  # one kind per list (52: kind 12)
+        if isinstance(polys[0], tuple):
+            kind, polys = polys[0][0], [p for _, p in polys]
+        else:
+            kind = {44: 8, 40: 4, 52: 12, 32: 0}[len(polys[0])]  # one kind per list (52: kind 12)
         body += struct.pack("<HH", kind, len(polys)) + b"".join(polys) + b"\xff\xff\xff\xff"
     out = head + struct.pack("<%dI" % len(table), *table) + body
     if objects:
