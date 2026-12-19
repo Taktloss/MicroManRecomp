@@ -14,6 +14,11 @@
 
 Status-Werte: offen · in Arbeit · blockiert · erledigt
 
+**VR (Pico 4) ist eine eigene Version:** Zweig `vr` = `master` plus die VR-Commits
+(Bericht `docs/research/vr-pico4.md`; der Android/VR-Code liegt im lokalen Spike-Repo
+`~/Projects/MicroManAndroidSpike`, wird nie gepusht). Nach jedem Merge nach `master`:
+`git rebase master vr` und `vr` mit `--force-with-lease` pushen. VR-Arbeit nur auf `vr`.
+
 ## Aktueller Stand
 <!-- 2–5 Sätze: Wo stehen wir gerade, was ist der nächste Schritt? -->
 Phase 4 lokal fertig (2 Spieler), offen: Lobby/echtes Online (Nutzer).
