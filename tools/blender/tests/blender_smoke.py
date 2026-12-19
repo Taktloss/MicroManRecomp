@@ -85,6 +85,12 @@ def main():
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(j["blocks"] == [{"height": 300, "polygon": [[1000, 1000], [1600, 1000], [1600, 1400], [1000, 1400]],
                            "style": "beleuchtet"}], "styled block in the json: %s" % j["blocks"])
+    check(bpy.ops.mmtrack.set_color(color=(0.7529, 0.3137, 0.1882)) == {"FINISHED"}
+          and ob.get("mm_style") == "farbe:c05030", "set colour: %s" % ob.get("mm_style"))
+    check(ob.data.materials[0].name == "mm_farbe_c05030", "colour preview material")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export coloured block")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["blocks"][0].get("style") == "farbe:c05030", "colour in the json: %s" % j["blocks"])
     bpy.data.objects.remove(ob)
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after removing the block")
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "json back to the original")

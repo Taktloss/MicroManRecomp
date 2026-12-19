@@ -7,7 +7,7 @@ import os
 import sys
 
 import bpy
-from bpy.props import EnumProperty, StringProperty
+from bpy.props import EnumProperty, FloatVectorProperty, StringProperty
 
 from . import convert
 
@@ -135,6 +135,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
         context.scene.collection.children.link(coll)
         coll["mm_folder"] = folder
         coll["mm_styles"] = ",".join(info.get("styles", []))
+        coll["mm_color_ok"] = 1 if info.get("color") else 0
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
         for md in convert.blocks_to_meshes(j):
@@ -294,11 +295,16 @@ class MMTRACK_OT_build(bpy.types.Operator):
 
 
 def _block_look(ob):
-    """Preview only: the material of a textured wall style, glass-like for the lit style, wire for
-    invisible blocks. The build reads nothing of it."""
+    """Preview only: the material of a textured wall style, its colour for a colour style, glass-like
+    for the lit style, wire for invisible blocks. The build reads nothing of it."""
     style = ob.get("mm_style")
     ob.display_type = "WIRE" if ob.get("mm_visible", 1) == 0 else "SOLID"
-    mat = bpy.data.materials.get(convert.material_name(style)) if style and style != "beleuchtet" else None
+    col = convert.color_preview(style)
+    if col:
+        mat = bpy.data.materials.get(col[0]) or bpy.data.materials.new(col[0])
+        mat.diffuse_color = col[1]
+    else:
+        mat = bpy.data.materials.get(convert.material_name(style)) if style and style != "beleuchtet" else None
     if mat is None:
         mat = bpy.data.materials.get("mm_block_lit") or bpy.data.materials.new("mm_block_lit")
         mat.diffuse_color = (0.65, 0.77, 1.0, 0.5)
@@ -331,6 +337,25 @@ class MMTRACK_OT_set_style(bpy.types.Operator):
                     ob["mm_style"] = self.style
                 elif "mm_style" in ob:
                     del ob["mm_style"]
+                _block_look(ob)
+        return {"FINISHED"}
+
+
+class MMTRACK_OT_set_color(bpy.types.Operator):
+    """Ausgewählte Hindernisse deckend in einer Farbe zeigen (Wandstil farbe:RRGGBB)"""
+    bl_idname = "mmtrack.set_color"
+    bl_label = "Farbe wählen"
+    color: FloatVectorProperty(name="Farbe", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0,
+                               default=(0.75, 0.31, 0.19))
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        style = convert.color_style(self.color)
+        for ob in context.selected_objects:
+            if ob.type == "MESH" and ob.get("mm_block"):
+                ob["mm_style"] = style
                 _block_look(ob)
         return {"FINISHED"}
 
@@ -395,12 +420,15 @@ class MMTRACK_PT_panel(bpy.types.Panel):
             if vis:
                 col.operator_menu_enum(MMTRACK_OT_set_style.bl_idname, "style",
                                        text="Wandstil: %s" % ob.get("mm_style", "automatisch"))
+                coll = bpy.data.collections.get(COLLECTION)
+                if coll is None or coll.get("mm_color_ok", 1):
+                    col.operator(MMTRACK_OT_set_color.bl_idname, text="Farbe wählen …", icon="COLOR")
         if ob and ob.type == "EMPTY" and "mm_floor_z" in ob:
             col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
 
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_mark_block,
-           MMTRACK_OT_set_style, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
+           MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
 
 
 def register():
