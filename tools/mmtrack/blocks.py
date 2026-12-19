@@ -220,7 +220,7 @@ def apply(payload, blocks, errors):
         return payload
     floors = floors_xy(payload)
     touched = {}
-    styles = orig = None                            # from the original walls, read on first use
+    styles = orig = colour = None                   # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
         name = "Hindernis %d" % n
         if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
@@ -289,21 +289,37 @@ def apply(payload, blocks, errors):
             errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
                           % (name, z - h))
             continue
-        tmpl = None
+        tmpl = rgb = None
         if vis:
             if styles is None:
                 orig = gt.Geometry(payload)                 # before any block: new walls never count
                 styles = visual.wall_styles(orig)
-            if not styles:
+                colour = visual.color_template(orig)
+            key = style
+            if key is None:
+                key = (visual.nearest_wall_style(orig, pts) if styles
+                       else visual.DEFAULT_COLOR if colour else None)
+            if key is None:
                 errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
                               "visible: false setzen." % name)
                 continue
-            key = style if style is not None else visual.nearest_wall_style(orig, pts)
-            if key not in styles:
-                errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
-                              % (name, key, ", ".join(sorted(styles))))
+            try:
+                rgb = visual.parse_color(key)
+            except ValueError as e:
+                errors.append("%s: %s" % (name, e))
                 continue
-            tmpl = styles[key]
+            if rgb is not None:
+                if colour is None:
+                    errors.append("%s: Die Strecke hat keine Vorlage für farbige Wände; anderen Stil "
+                                  "wählen oder visible: false setzen." % name)
+                    continue
+                tmpl = colour
+            elif key not in styles:
+                errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
+                              % (name, key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour))))
+                continue
+            else:
+                tmpl = styles[key]
         try:
             out = payload
             for piece in pieces:
@@ -313,7 +329,7 @@ def apply(payload, blocks, errors):
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
                 out = objects.add_box(out, sec, chain, (min(xs), min(ys), z - h, max(xs), max(ys), z))
             if tmpl is not None:
-                out, _ = insert.add_to_cell(out, sec, visual.faces(pts, z, h, tmpl))
+                out, _ = insert.add_to_cell(out, sec, visual.faces(pts, z, h, tmpl, rgb))
         except FormatError as e:
             errors.append("%s: %s" % (name, e))
             continue

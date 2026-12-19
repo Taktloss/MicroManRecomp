@@ -388,3 +388,83 @@ class VisibleTest(unittest.TestCase):
     def test_visible_deterministic(self):
         b = [{"polygon": [[100, 100], [700, 100], [700, 300], [300, 300], [300, 900], [100, 900]]}]
         self.assertEqual(apply(vsec(), b, visible=None), apply(vsec(), b, visible=None))
+
+
+WALL20 = [(3600, 500, FLOOR_Z), (3600, 500, FLOOR_Z - 300), (3600, 1500, FLOOR_Z), (3600, 1500, FLOOR_Z - 300)]
+
+
+def poly20(verts, code=0x38, rgb=(10, 20, 30)):
+    r = bytearray(b"".join(struct.pack("<hhhH", x, y, z, 0x0102) for x, y, z in verts))
+    r += struct.pack("<hhhH", 4096, 0, 0, 0)
+    r += bytes(rgb) + bytes((code,)) + bytes(rgb) + b"\0" + bytes(rgb) + b"\0"
+    return bytes(r)
+
+
+def csec(lit=True, color=True):
+    """Lit wall in cell 0 (optional), opaque kind-20 wall in cell 1 (optional)."""
+    objs = [synth.plane(FLOOR_Z, (0, 0, 4000, 4000))]
+    cells = {}
+    if lit:
+        cells[0] = [synth.poly4(WALL4)]
+    if color:
+        cells[1] = [(20, poly20(WALL20))]
+    return synth.section((2, 1, 1), cells, objects=objs, grid2=bytes(8))
+
+
+C_BLOCK = {"polygon": [[2500, 100], [3000, 100], [3000, 400], [2500, 400]]}
+
+
+def last_group(p, ci):
+    s = spatial.sections(p)[0]
+    start = s.table + s.cells[ci]
+    pl = next(l for l in gt.Geometry(p).lists() if l.start == start)
+    return pl.groups[-1]
+
+
+class ColorBlockTest(unittest.TestCase):
+    def test_color_style_adds_kind20_in_cell(self):
+        out, errors = apply(csec(), [dict(C_BLOCK, style="farbe:C05030")], visible=None)
+        self.assertEqual(errors, [])
+        kind, polys = last_group(out, 1)
+        self.assertEqual(kind, 20)
+        caps = [p for p in polys if p.normal == (0, 0, -4096)]
+        self.assertEqual(caps[0].colors[0], (0xC0, 0x50, 0x30))
+        self.assertTrue(cells_ok(out))
+
+    def test_bad_color_message(self):
+        out, errors = apply(csec(), [dict(C_BLOCK, style="farbe:xyz")], visible=None)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("farbe:RRGGBB", errors[0])
+
+    def test_color_without_template(self):
+        out, errors = apply(csec(color=False), [dict(C_BLOCK, style="farbe:c05030")], visible=None)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("keine Vorlage für farbige Wände", errors[0])
+
+    def test_default_grey_without_wall_style(self):
+        out, errors = apply(csec(lit=False), [C_BLOCK], visible=None)
+        self.assertEqual(errors, [])
+        kind, polys = last_group(out, 1)
+        self.assertEqual(kind, 20)
+        caps = [p for p in polys if p.normal == (0, 0, -4096)]
+        self.assertEqual(caps[0].colors[0], (0xA0, 0xA0, 0xA0))
+
+    def test_no_template_at_all_keeps_part5_message(self):
+        out, errors = apply(csec(lit=False, color=False), [C_BLOCK], visible=None)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("keine Originalwand als Vorlage", errors[0])
+
+    def test_auto_style_unchanged_with_wall_styles(self):
+        out, errors = apply(csec(), [C_BLOCK], visible=None)
+        self.assertEqual(errors, [])
+        kinds = [k for pl in gt.Geometry(out).lists() for k, _ in pl.groups]
+        self.assertEqual(kinds.count(20), 1)                         # only the original kind-20 group
+
+    def test_color_build_twice_identical(self):
+        blks = [dict(C_BLOCK, style="farbe:c05030"),
+                {"polygon": [[500, 2000], [900, 2000], [900, 2600]], "style": "farbe:00ff00", "height": 2000}]
+        a, e1 = apply(csec(), blks, visible=None)
+        b, e2 = apply(csec(), blks, visible=None)
+        self.assertEqual((e1, e2), ([], []))
+        self.assertEqual(a, b)
+        self.assertTrue(cells_ok(a))

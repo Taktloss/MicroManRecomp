@@ -366,6 +366,15 @@ class BlocksBuildTest(unittest.TestCase):
         self.assertEqual(trackdir.poly_info(gt.read(vwalled()))["styles"], ["beleuchtet"])
         self.assertEqual(trackdir.poly_info(gt.read(self.orig))["styles"], [])
 
+    def test_poly_info_color_flag(self):
+        self.assertFalse(trackdir.poly_info(gt.read(vwalled()))["color"])
+        side = [(300, 200, -10), (300, 200, -400), (300, 900, -10), (300, 900, -400)]
+        r = bytearray(b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in side))
+        r += struct.pack("<hhhH", 4096, 0, 0, 0) + bytes((9, 9, 9, 0x38)) + bytes((9, 9, 9, 0)) * 2
+        geo = synth.section((3, 1, 1), {0: [(20, bytes(r))], 2: [tri(4200, 100)]},
+                            objects=[synth.plane(-50, (0, 0, 6000, 6000))])
+        self.assertTrue(trackdir.poly_info(gt.read(synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])))["color"])
+
     def test_block_json_one_per_line(self):
         self.set_blocks([BLOCK, BLOCK])
         text = open(os.path.join(self.dir, "track.json")).read()
