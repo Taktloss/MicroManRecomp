@@ -52,7 +52,12 @@ Standard sichtbar: Wände (gekachelt) und Deckel als Kopie einer Originalwand de
 Rasterzelle ihres Mittelpunkts (`insert.add_to_cell`); `visible: false` = Teil 4; Höhe ≤ 3000.
 Baumblätter sind vorzeichenlos (Teil-4-Grenze 0x7FFF auf 0xFFFF korrigiert). Blender: Klotz-
 Vorschau, Wandstil-Menü, Sichtbar-Schalter. Belege: Einzelrennen (sichtbar, Halt wie unsichtbar),
-Netplay 2 und 8 Peers desync 0, Heap genau um den Datenzuwachs. Nicht gepusht/gemergt.
+Netplay 2 und 8 Peers desync 0, Heap genau um den Datenzuwachs. Gemergt und gepusht (2026-12-16).
+Strecken-Editor Teil 6 (Branch strecken-editor-teil6, 2026-12-19): farbige, deckende Hindernisse.
+Wandstil `farbe:RRGGBB`: Kopie eines deckenden Art-20-Polygons der Strecke (Gouraud-Viereck,
+GPU-Code 0x38), alle Ecken einfarbig, Wände ganzzahlig nach Richtung schattiert, Kacheln
+1024 × 1024. Ohne Originalwand-Stil, aber mit Farbvorlage: Standard grau. Blender: „Farbe
+wählen …“ (Farbdialog), Vorschau in der Farbe. Belege unter „Teil 6: Belege“. Nicht gemergt.
 NÄCHSTER SCHRITT – Vorschlag: KI-Linie automatisch um Hindernisse (die Computerfahrer fahren
 hindurch) oder Variante B (frei modellierte sichtbare Geometrie aus Blender). Erst Entwurf,
 Nutzer-OK.
@@ -1127,6 +1132,32 @@ auch Chunk 0.
   - 4 Meldungen aus Teil 4 (CONSOLE, GREENHOU, TRAIN2: Sektion ohne Polygonlisten; SCALECTR: Klotz ragt über den Boden);
   - 11 ohne waagrechte Bodenebene;
   - kein Absturz.
+
+**Strecken-Editor Teil 6: Spike und Belege (2026-12-19, RATMAZE1):**
+- Anlass: Ein sichtbarer Klotz des Nutzers war auf Mice N Easy kaum zu sehen. Ursache: Die Strecke
+  hat als Wandstil nur `beleuchtet` (Glas, Art 4), und das Spiel zeichnet ihn durchsichtig wie die
+  Glasscheiben. Es fehlen keine Flächen (Screenshot im Spiel).
+- Texturen auf RATMAZE1: nur Krümelboden (`0008_2160`, `0008_21a0`) und zwei 16 × 1-Verläufe; als
+  Wand unbrauchbar.
+- Art 20 (Gouraud-Viereck, 52 Bytes): 4 × (x, y, z, u16) + Normale + 3 Farbwörter (Code im
+  ersten: 0x38 deckend, 0x3A halbtransparent). Die vierte Eckfarbe liegt in den u16 von v0
+  (r, g) und v1 (b, 0); an vier Originalflächen geprüft (z. B. d5e7ff/d9ecff/d3e7ff, v0/v1 =
+  d9ec/ff00). Die u16 von v2/v3 (z. B. 9403/80c0) bleiben aus der Vorlage (Bedeutung offen).
+- Vorlagen: 38 von 41 Strecken haben ein deckendes Art-20-Polygon, 29 davon senkrecht. Ohne:
+  BONUS2, JAP, JETSKI.
+- Disc-Durchlauf (farbiger 400er-Klotz mitten auf der ersten Bodenebene): 22 bauen und lesen sich
+  wieder ein, 3 ohne Farbvorlage, 5 Meldungen aus Teil 4 (BONUS3, CONSOLE, GREENHOU, TRAIN2:
+  Sektion ohne Polygonlisten; SCALECTR: ragt über den Boden), 11 ohne waagrechte Bodenebene,
+  kein Absturz.
+- Ordner des Nutzers plus ein Klotz vor dem Start (`farbe:c05030`, `farbe:30a050`, Höhe 1000):
+  `pack` zweimal bytegleich (GT sha256 `8df1cc8664dd…`, unsichtbar `045ffc2299d2…`).
+  Datenblock +936 Bytes sichtbar, +304 unsichtbar.
+- Einzelrennen: Klötze deckend und schattiert sichtbar. Halt vor der Kante x = 11400: sichtbar
+  x 11365–11398, unsichtbar 11330–11397 (gleiche Startspur).
+- Netplay: 2 Peers Zweikampf, beide sehen den Klotz und halten davor, desync 0, core_desync 0;
+  8 Peers (`np8vs.sh`) im Rennen, alle 8 desync 0 / core_desync 0, Klotz im Bild.
+  Die Menü-Skripte liefen im ersten Versuch nicht bis ins Rennen (Figuren-/Streckenwahl hing),
+  im zweiten schon; Ursache Timing, nicht die Strecke.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"

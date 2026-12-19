@@ -1,13 +1,17 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 2:
+SLES-01921) und spielst sie als Mod. Stand Teil 6:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
-- die Ideallinie der KI ändern.
+- die Ideallinie der KI ändern,
+- Strecken größer machen als das Original (Teil 3),
+- neue Wände und Hindernisse einbauen (Teil 4), sichtbar im Stil einer Originalwand
+  (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6).
 
-Neue Polygone, Objekte oder Wände sind noch nicht möglich (siehe „Grenzen“).
+Frei modellierte Geometrie und ganz neue Strecken sind noch nicht möglich; die
+Computerfahrer kennen neue Hindernisse noch nicht (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -158,10 +162,28 @@ Höhe und einen Deckel darauf, genau auf den Grundriss der Kollision.
   Bildrate hat sich im Test nicht verändert, auch mit 800 Klötzen nicht.
 - Die Computerfahrer fahren weiterhin hindurch (siehe oben).
 
+### Farbige Hindernisse (Teil 6)
+
+Mit dem Wandstil `farbe:RRGGBB` (Hex wie in Bildprogrammen, z. B. `"style": "farbe:c05030"`)
+wird ein Hindernis deckend in dieser Farbe gezeigt. Der Deckel hat die volle Farbe, die
+Seiten sind je nach Richtung etwas dunkler, damit der Klotz räumlich wirkt. Das ist der Weg
+für massive Klötze auf Strecken, die nur Glaswände haben, wie Mice N Easy.
+
+- In Blender: **Farbe wählen …** im Panel öffnet einen Farbwähler; die Vorschau zeigt den
+  Klotz in der Farbe.
+- Als Vorlage dient eine einfarbige, deckende Originalfläche der Strecke. 38 von 41 Strecken
+  haben eine; auf den anderen gibt es eine Meldung.
+- Strecken ganz ohne Originalwand-Stil, aber mit Farbvorlage: Hindernisse ohne `style` werden
+  grau (`farbe:a0a0a0`).
+- Speicher: weniger als der Glasstil, weil die Kacheln größer sind (Beispiel: zwei farbige
+  Klötze auf Mice N Easy 936 Bytes).
+
 | Meldung (Anfang) | Abhilfe |
 |---|---|
 | „Wandstil … gibt es auf dieser Strecke nicht (vorhanden: …)“ | Einen der genannten Stile nehmen oder `style` weglassen. |
-| „Die Strecke hat keine Originalwand als Vorlage“ | Auf dieser Strecke gibt es keinen Stil (2 von 41 Strecken); `visible: false` setzen. |
+| „Stil … Farbe als farbe:RRGGBB angeben“ | Genau sechs Hex-Ziffern nach `farbe:`. |
+| „Die Strecke hat keine Vorlage für farbige Wände“ | Auf dieser Strecke (3 von 41) einen anderen Stil nehmen oder `visible: false`. |
+| „Die Strecke hat keine Originalwand als Vorlage“ | Auf dieser Strecke gibt es weder Stil noch Farbvorlage; `visible: false` setzen. |
 | „sichtbare Hindernisse sind höchstens 3000 hoch“ | Niedriger bauen oder `visible: false`. |
 | „visible muss true oder false sein“ / „mm_visible muss 0 oder 1 sein“ | Wert korrigieren (Blender: Schalter benutzen). |
 | „style muss ein Name sein“ / „mm_style …“ | Stil über das Menü wählen. |
