@@ -8,6 +8,11 @@ of the style polygon; walls are cut into tiles along the edge and upwards, the c
 quads over the convex pieces of the footprint (triangles as quads with a repeated corner).
 The game draws both sides (spike), the normal only sets the light: walls point outwards, the
 cap up (0, 0, -4096; game z grows downwards).
+
+A colour style `farbe:RRGGBB` (part 6) copies an opaque gouraud quad of the track (kind 20, GPU
+code 0x38) and paints it in one colour, walls darker by direction (NOTES.md, "Teil 6: Spike").
+Kind 20 keeps three colour words after the normal; the fourth colour sits in the u16 after the
+vertices: v0 = (r, g), v1 = (b, 0).
 """
 import math
 from dataclasses import dataclass
@@ -16,6 +21,11 @@ from . import blocks, gt, vram
 
 LIT = "beleuchtet"
 STYLE_KINDS = (4, 12, 28)
+COLOR = "farbe:"
+DEFAULT_COLOR = "farbe:a0a0a0"
+COLOR_KIND = 20
+COLOR_OPAQUE = 0x38                  # GPU code of an opaque gouraud quad (0x3A: semi-transparent)
+COLOR_TILE = (1024, 1024)
 
 
 @dataclass
@@ -92,6 +102,53 @@ def nearest_wall_style(geo, ring):
     return min(hits)[1] if hits else None
 
 
+def parse_color(style):
+    """(r, g, b) of a colour style, None for any other style; ValueError for a bad colour."""
+    if not style.lower().startswith(COLOR):
+        return None
+    h = style[len(COLOR):]
+    if len(h) != 6 or any(c not in "0123456789abcdefABCDEF" for c in h):
+        raise ValueError("Stil %r: Farbe als farbe:RRGGBB angeben (6 Hex-Ziffern)." % style)
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def color_template(geo):
+    """Template for colour styles: the first opaque vertical kind-20 quad, else the first opaque
+    kind-20 quad; None without one."""
+    first = None
+    for pl in geo.lists():
+        for kind, polys in pl.groups:
+            if kind != COLOR_KIND:
+                continue
+            for p in polys:
+                if p.raw[43] != COLOR_OPAQUE:
+                    continue
+                if _vertical(p):
+                    return Template(COLOR, kind, bytes(p.raw), COLOR_TILE, None)
+                if first is None:
+                    first = p
+    return None if first is None else Template(COLOR, COLOR_KIND, bytes(first.raw), COLOR_TILE, None)
+
+
+def shade(normal):
+    """Light factor out of 256: cap 256, walls 140..230 by direction (whole numbers only)."""
+    nx, ny, nz = normal
+    if nz:
+        return 256
+    light = (3 * nx + 4 * ny) // 5
+    return 140 + (90 * (light + 4096)) // 8192
+
+
+def _paint(p, rgb):
+    k = shade(p.normal)
+    c = bytes(v * k // 256 for v in rgb)
+    for o in (40, 44, 48):
+        p.raw[o:o + 3] = c
+    p.raw[6:8] = c[0:2]
+    p.raw[14:16] = bytes((c[2], 0))
+    return p
+
+
 def _uv_at(t, s, h):
     """UV at fraction s along and h up the style polygon (bilinear over its four corners)."""
     def lerp(a, b, f):
@@ -143,9 +200,10 @@ def _wall_tiles(t, a, b, floor_z, height):
     return out
 
 
-def faces(ring, floor_z, height, tmpl):
+def faces(ring, floor_z, height, tmpl, rgb=None):
     """gt.Poly faces of an obstacle: walls from floor_z up to floor_z - height in tiles of the
-    style, then the cap. ring: footprint corners (x, y), any turning direction."""
+    style, then the cap. ring: footprint corners (x, y), any turning direction. rgb: colour of a
+    colour style (tmpl from color_template), walls shaded by direction."""
     pts = blocks.clean(ring)
     if blocks._area2(pts) < 0:
         pts = pts[::-1]
@@ -167,4 +225,6 @@ def faces(ring, floor_z, height, tmpl):
                 uvs = [c[0], c[1], c[3], c[2]]
             out.append(_face(tmpl, verts, (0, 0, -4096), uvs))
             i = take[2] if take[3] == take[2] else take[3]
+    if rgb is not None:
+        out = [_paint(p, rgb) for p in out]
     return out
