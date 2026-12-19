@@ -121,6 +121,15 @@ class FacesTest(unittest.TestCase):
             self.assertEqual(f.normal, (0, 0, -4096))
         self.assertEqual(total, abs(area(L)))
 
+    def test_cap_winds_like_original_floors(self):
+        # RATMAZE1: all 590 original floors with an upward normal run counter-clockwise in
+        # x/y (stored ring 0-1-3-2); the game culls the other way round (NOTES.md, Teil 6)
+        for ring in (SQUARE, L, list(reversed(L)), [(0, 0), (3000, 0), (3000, 2500), (0, 2500)]):
+            for f in visual.faces(ring, FLOOR, 754, self.st["beleuchtet"]):
+                if f.normal == (0, 0, -4096):
+                    v = f.vertices
+                    self.assertGreater(area([v[0][:2], v[1][:2], v[3][:2], v[2][:2]]), 0)
+
     def test_deterministic(self):
         t = self.st["0015_7fc0"]
         a = [f.raw for f in visual.faces(L, FLOOR, 754, t)]
@@ -194,6 +203,25 @@ class ColorTest(unittest.TestCase):
                 self.assertLessEqual(math.hypot(max(xs) - min(xs), max(ys) - min(ys)), 1024)
         caps = [f for f in faces if f.normal == (0, 0, -4096)]
         self.assertEqual(caps[0].colors[0], (200, 100, 50))
+
+    def test_large_cap_is_tiled(self):
+        t = visual.color_template(geo20())
+        for ring, exact in (([(0, 0), (3000, 0), (3000, 2500), (0, 2500)], True),
+                            ([(1500, 0), (3000, 1500), (1500, 3000), (0, 1500)], False)):
+            caps = [f for f in visual.faces(ring, FLOOR, 300, t, (9, 8, 7)) if f.normal == (0, 0, -4096)]
+            self.assertGreater(len(caps), 1)
+            total = 0
+            for f in caps:
+                v = f.vertices
+                xs = [p[0] for p in v]
+                ys = [p[1] for p in v]
+                self.assertLessEqual(max(xs) - min(xs), 1024)
+                self.assertLessEqual(max(ys) - min(ys), 1024)
+                total += abs(area([v[0][:2], v[1][:2], v[3][:2], v[2][:2]]))
+            if exact:
+                self.assertEqual(total, abs(area(ring)))
+            else:
+                self.assertAlmostEqual(total / abs(area(ring)), 1.0, places=3)
 
     def test_colored_deterministic(self):
         t = visual.color_template(geo20())
