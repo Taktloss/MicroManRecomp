@@ -5,7 +5,8 @@ its normal at run time (`beleuchtet`, glass on RATMAZE1), or a textured quad (ki
 named like the textures in track.json. Faces copy the style's record (colours, GPU code,
 texture page, palette) and change only vertices, normal and UVs. One tile has the world size
 of the style polygon; walls are cut into tiles along the edge and upwards, the cap is a fan of
-quads over the convex pieces of the footprint (triangles as quads with a repeated corner).
+quads over the convex pieces of the footprint, cut on a 1024 grid and wound counter-clockwise
+like the original floors (triangles as quads with a repeated corner).
 The game draws both sides (spike), the normal only sets the light: walls point outwards, the
 cap up (0, 0, -4096; game z grows downwards).
 
@@ -16,6 +17,7 @@ vertices: v0 = (r, g), v1 = (b, 0).
 """
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 from . import blocks, gt, vram
 
@@ -200,6 +202,63 @@ def _wall_tiles(t, a, b, floor_z, height):
     return out
 
 
+CAP_TILE = 1024                      # cap pieces are cut on this grid (GPU drops huge polygons)
+
+
+def _cut(a, b, axis, v):
+    """Point where edge a-b crosses axis = v, rounded the same way from either direction."""
+    p, q = (a, b) if a < b else (b, a)
+    o = 1 - axis
+    t = Fraction(v - p[axis], q[axis] - p[axis])
+    r = [0, 0]
+    r[axis] = v
+    r[o] = p[o] + round((q[o] - p[o]) * t)
+    return tuple(r)
+
+
+def _clip(poly, axis, v, keep_low):
+    out = []
+    for i in range(len(poly)):
+        a, b = poly[i - 1], poly[i]
+        ina = a[axis] <= v if keep_low else a[axis] >= v
+        inb = b[axis] <= v if keep_low else b[axis] >= v
+        if inb:
+            if not ina:
+                out.append(_cut(a, b, axis, v))
+            out.append(b)
+        elif ina:
+            out.append(_cut(a, b, axis, v))
+    clean = []
+    for p in out:
+        if not clean or clean[-1] != p:
+            clean.append(p)
+    if len(clean) > 1 and clean[0] == clean[-1]:
+        clean.pop()
+    return clean
+
+
+def _cap_tiles(pts):
+    """Convex pieces of the footprint cut on a CAP_TILE grid from its lower corner, each turning
+    counter-clockwise in x/y like every original floor (the game culls the other way round)."""
+    x0 = min(p[0] for p in pts)
+    y0 = min(p[1] for p in pts)
+    x1 = max(p[0] for p in pts)
+    y1 = max(p[1] for p in pts)
+    out = []
+    for piece in blocks.decompose(pts):
+        piece = [tuple(p) for p in piece]
+        for gx in range(x0, x1, CAP_TILE):
+            col = _clip(_clip(piece, 0, gx, False), 0, gx + CAP_TILE, True)
+            if len(col) < 3:
+                continue
+            for gy in range(y0, y1, CAP_TILE):
+                cell = _clip(_clip(col, 1, gy, False), 1, gy + CAP_TILE, True)
+                a = blocks._area2(cell) if len(cell) >= 3 else 0
+                if a:
+                    out.append(cell if a > 0 else cell[::-1])      # wound like the original floors
+    return out
+
+
 def faces(ring, floor_z, height, tmpl, rgb=None):
     """gt.Poly faces of an obstacle: walls from floor_z up to floor_z - height in tiles of the
     style, then the cap. ring: footprint corners (x, y), any turning direction. rgb: colour of a
@@ -211,7 +270,7 @@ def faces(ring, floor_z, height, tmpl, rgb=None):
     for k in range(len(pts)):
         out += _wall_tiles(tmpl, pts[k], pts[(k + 1) % len(pts)], floor_z, height)
     top = floor_z - height
-    for piece in blocks.decompose(pts):
+    for piece in _cap_tiles(pts):
         n = len(piece)
         i = 1
         while i < n - 1:
