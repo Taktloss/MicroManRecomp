@@ -1150,14 +1150,22 @@ auch Chunk 0.
   Sektion ohne Polygonlisten; SCALECTR: ragt über den Boden), 11 ohne waagrechte Bodenebene,
   kein Absturz.
 - Ordner des Nutzers plus ein Klotz vor dem Start (`farbe:c05030`, `farbe:30a050`, Höhe 1000):
-  `pack` zweimal bytegleich (GT sha256 `8df1cc8664dd…`, unsichtbar `045ffc2299d2…`).
-  Datenblock +936 Bytes sichtbar, +304 unsichtbar.
+  `pack` zweimal bytegleich (GT sha256 `8df1cc8664dd…`, unsichtbar `045ffc2299d2…`; nach dem
+  Deckel-Fix `fce1e42cb8a5…`, wieder zweimal gleich). Datenblock +936 Bytes sichtbar (nach dem
+  Fix +988, Deckel gekachelt), +304 unsichtbar.
 - Einzelrennen: Klötze deckend und schattiert sichtbar. Halt vor der Kante x = 11400: sichtbar
   x 11365–11398, unsichtbar 11330–11397 (gleiche Startspur).
 - Netplay: 2 Peers Zweikampf, beide sehen den Klotz und halten davor, desync 0, core_desync 0;
   8 Peers (`np8vs.sh`) im Rennen, alle 8 desync 0 / core_desync 0, Klotz im Bild.
   Die Menü-Skripte liefen im ersten Versuch nicht bis ins Rennen (Figuren-/Streckenwahl hing),
-  im zweiten schon; Ursache Timing, nicht die Strecke.
+  im zweiten schon; Ursache Timing, nicht die Strecke. Beide Netplay-Läufe waren vor dem
+  Deckel-Fix (nur gezeichnete Flächen geändert, keine Kollision).
+- **Deckel waren seit Teil 5 unsichtbar** (Review-Befund nachgeprüft): Alle 590 Originalböden mit
+  Normale nach oben laufen in x/y gegen den Uhrzeigersinn (Ring 0-1-3-2), unsere Deckel liefen
+  im Uhrzeigersinn; das Spiel verwirft sie. Im Spiel waren nur die Wände zu sehen, bei jeder
+  Größe und auch innerhalb einer Zelle. Fix: Deckel gegen den Uhrzeigersinn und auf einem
+  1024er-Raster zerschnitten. Danach im Spiel deckend sichtbar (Klotz über einer Zellgrenze und
+  2500 × 2500). Teil-5-Builds mit sichtbaren Klötzen ändern dadurch ihre Bytes.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
