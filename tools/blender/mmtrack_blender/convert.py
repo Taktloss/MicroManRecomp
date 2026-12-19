@@ -5,7 +5,7 @@ rotation (no mirror), so Blender's Z is up and face windings stay as in the game
 rounded back to whole numbers; float32 keeps every s16 value exact.
 
 Walls and obstacles to add ("blocks" in track.json) are meshes with the object property
-mm_block = 1 (optional mm_height, whole number; mm_style, a wall style name; mm_visible 0/1,
+mm_block = 1 (optional mm_height, whole number; mm_style, a wall style name or farbe:rrggbb; mm_visible 0/1,
 default 1): every face with an area in x/y is one footprint, faces repeating one are dropped.
 Visible blocks import as solids (the footprint extruded to its height, a preview only), invisible
 ones as the flat footprint.
@@ -52,6 +52,28 @@ class FloorEmpty:
 
 def list_name(i):
     return "mm_list_%03d" % i
+
+
+COLOR = "farbe:"
+
+
+def color_style(rgb):
+    """Wall style farbe:rrggbb from a Blender colour (sRGB, 0..1; clamped)."""
+    return COLOR + "".join("%02x" % round(min(1.0, max(0.0, c)) * 255) for c in rgb[:3])
+
+
+def color_preview(style):
+    """(material name, linear RGBA) of a colour style for the viewport, None for other styles."""
+    if not isinstance(style, str) or not style.lower().startswith(COLOR):
+        return None
+    h = style[len(COLOR):].lower()
+    if len(h) != 6 or any(c not in "0123456789abcdef" for c in h):
+        return None
+
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return "mm_farbe_" + h, tuple(lin(int(h[i:i + 2], 16)) for i in (0, 2, 4)) + (1.0,)
 
 
 def material_name(tex):

@@ -213,6 +213,26 @@ class BlocksTest(unittest.TestCase):
         t = [m + ("0015_7fc0", None) for m in block_tuples(convert.blocks_to_meshes(j))]
         self.assertEqual(convert.blocks_from_meshes(t), j["blocks"])
 
+    def test_color_style_roundtrip(self):
+        j = track()
+        j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "style": "farbe:c05030"}]
+        t = [m + ("farbe:c05030", None) for m in block_tuples(convert.blocks_to_meshes(j))]
+        self.assertEqual(convert.blocks_from_meshes(t), j["blocks"])
+
+    def test_color_preview(self):
+        name, rgba = convert.color_preview("farbe:FF8000")
+        self.assertEqual(name, "mm_farbe_ff8000")
+        self.assertEqual(rgba[0], 1.0)
+        self.assertAlmostEqual(rgba[1], ((128 / 255 + 0.055) / 1.055) ** 2.4, places=6)   # sRGB -> linear
+        self.assertEqual(rgba[2], 0.0)
+        self.assertEqual(rgba[3], 1.0)
+        self.assertIsNone(convert.color_preview("beleuchtet"))
+        self.assertIsNone(convert.color_preview("farbe:zz"))
+
+    def test_color_style_name(self):
+        self.assertEqual(convert.color_style((0.7529, 0.3137, 0.0)), "farbe:c05000")
+        self.assertEqual(convert.color_style((1.2, -0.1, 0.5)), "farbe:ff0080")
+
     def test_invisible_roundtrip(self):
         j = track()
         j["blocks"] = [{"polygon": [[0, 0], [1000, 0], [1000, 500]], "visible": False}]
