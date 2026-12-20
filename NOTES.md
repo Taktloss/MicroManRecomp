@@ -62,10 +62,18 @@ Strecken-Editor Teil 6 (Branch strecken-editor-teil6, 2026-12-19): farbige, deck
 Wandstil `farbe:RRGGBB`: Kopie eines deckenden Art-20-Polygons der Strecke (Gouraud-Viereck,
 GPU-Code 0x38), alle Ecken einfarbig, Wände ganzzahlig nach Richtung schattiert, Kacheln
 1024 × 1024. Ohne Originalwand-Stil, aber mit Farbvorlage: Standard grau. Blender: „Farbe
-wählen …“ (Farbdialog), Vorschau in der Farbe. Belege unter „Teil 6: Belege“. Nicht gemergt.
-NÄCHSTER SCHRITT – Vorschlag: KI-Linie automatisch um Hindernisse (die Computerfahrer fahren
-hindurch) oder Variante B (frei modellierte sichtbare Geometrie aus Blender). Erst Entwurf,
-Nutzer-OK.
+wählen …“ (Farbdialog), Vorschau in der Farbe. Belege unter „Teil 6: Belege“. Gemergt und
+gepusht (2026-12-19).
+Strecken-Editor Teil 7 (Branch strecken-editor-teil7, 2026-12-20): Fahrlinie der Computerfahrer.
+`track.json` `racing_line` in Fahrtrichtung mit `id` (neue Punkte ohne), beliebig viele Punkte
+(3–1000), Altformat mit `next` bei gleicher Punktzahl weiter gültig; unveränderte Nummern →
+bytegleich (41/41). Neu nummerierte Linie → Build beschriftet die Zellraster aller Sektionen
+um (`line.retag`, Befund „Teil 7: Spike Fahrlinie“). `line CUE DIR` / Blender-Knopf „Fahrlinie
+um Hindernisse legen“: Umweg 300 um jedes Hindernis (konvexe Hülle, kürzere gültige Seite);
+`build`/`pack`/Blender-Export melden Linie durch Hindernis. Belege unter „Teil 7: Belege“.
+Nicht gemergt.
+NÄCHSTER SCHRITT – Vorschlag: Variante B (frei modellierte sichtbare Geometrie aus Blender)
+oder Startplätze. Erst Entwurf, Nutzer-OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1170,6 +1178,26 @@ auch Chunk 0.
   - 11 ohne waagrechte Bodenebene;
   - kein Absturz.
 
+**Strecken-Editor Teil 7: Belege (2026-12-20):**
+- Export → Build ohne Änderung: 41/41 bytegleich (39 neues Format, NURSERY/RATMAZE2 mit
+  Abzweigung bleiben im Altformat).
+- Umbeschriftung gegen Spike-Variante `mehrr2` (RATMAZE1, im Spiel belegt): Chunk 9 gleich,
+  Zellraster bis auf eine Grenzzelle gleich (Spalte 9 Zeile 0: 10 statt 11; der Spike rechnete
+  mit genäherten Rastermaßen).
+- `line` auf dem Nutzerordner RATMAZE1 (Klotz 8888–10888 × 6010–6989): „kein Platz zum
+  Ausweichen“ – richtig, bis zu den Wänden bei y 5849/7258 bleiben 161/269. Kopie mit Klotz
+  400 × 400 (9800–10200 × 6337–6737, Höhe 600): 2 Punkte bei y 7037 eingefügt, Punkt 7
+  entfernt; zweiter Lauf 0. `pack` zweimal bytegleich.
+- Je Strecke ein 400er-Klotz auf der Linie: 11 Umweg, 5 Meldung (3 kein Platz, 2 Punkt 0 zu
+  nah), 25 ohne passende waagrechte Bodenebene/Gabel übersprungen, 0 Abstürze; alle Umwege
+  schnittfrei und beim zweiten Lauf unverändert.
+- Original-Quader, durch die die Originallinie fährt, sind keine Wände (BATHROOM: 188 hohe
+  Stufen); sie zählen für den Umweg nicht.
+- Einzelrennen (offscreen, Spieler fährt per Autolenkung): drei Computerfahrer je drei
+  Durchfahrten am Klotz, 0 Proben im Klotz, Rennen endet (Ergebnisliste 47,39 / 56,06 /
+  1:10,85).
+- Netplay 2 Peers Zweikampf mit dem Paket: Rennen läuft, desync 0, core_desync 0.
+
 **Strecken-Editor Teil 6: Spike und Belege (2026-12-19, RATMAZE1):**
 - Anlass: Ein sichtbarer Klotz des Nutzers war auf Mice N Easy kaum zu sehen. Ursache: Die Strecke
   hat als Wandstil nur `beleuchtet` (Glas, Art 4), und das Spiel zeichnet ihn durchsichtig wie die
@@ -1310,6 +1338,9 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-20 – Strecken-Editor Teil 7 (Fahrlinie): Spike (Zellraster tragen Linienpunkt-Nummern),
+  `line.py` (Format mit id, Umbeschriftung, Umweg), CLI `line`, Blender-Knopf, Belege
+  Einzelrennen und Netplay. VR auf eigenem Zweig `vr`. Wartet auf OK.
 - 2026-12-15 – Strecken-Editor Teil 3b (8 MB): Spike (Hook `0x80050EEC`), Spec/Plan, `limits.max_data_growth_8mb`,
   `pack` mit Anforderung auf `mmr.ram8`, Plugin + Paket `mmr.ram8`, Belege (Rollback 2 Peers, Vs 8 SCALECTR, Abweisung).
   Spieltests schneller: `quick8.sh` (Frame 300 statt Menü), sofort Start nach Laden.
