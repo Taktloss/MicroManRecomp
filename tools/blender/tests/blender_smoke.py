@@ -101,6 +101,20 @@ def main():
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(j["lists"][0]["polys"][0]["v"][0] == [96, 100, 0], "moved vertex in the json: %s" % j["lists"][0]["polys"][0]["v"][0])
 
+    # racing line: insert a point after the second, delete the third original one
+    cu = bpy.data.objects["mm_racing_line"]
+    pts = [tuple(p.co) for p in cu.data.splines[0].points]
+    pts.insert(2, (1.0, -0.5, 0.0, 1.0))
+    del pts[3]
+    set_curve(cu, pts)
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export edited racing line")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check([e.get("id") for e in j["racing_line"]] == [0, 1, None, 3], "line ids: %s" % j["racing_line"])
+    out = os.path.join(tmp, "x.GT")
+    from mmtrack import cli
+    check(cli.main(["build", cue, folder, "--out", out]) == 0, "build edited racing line")
+    check(len(gt.read(open(out, "rb").read()).racing_line(0)) == 4, "built line has 4 points")
+
     r, msg = run(bpy.ops.mmtrack.build_mod)          # pack accepts only the PAL disc
     check(r == {"CANCELLED"} and "not the supported disc" in msg, "build mod refuses a foreign disc: %s" % msg)
 
@@ -124,8 +138,52 @@ def main():
         r, msg = run(op)
         check(r == {"CANCELLED"} and "Traceback" not in msg and "track.json" in msg,
               "broken track.json reported: %s" % msg.splitlines()[-1:])
+    route_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
+
+
+def set_curve(ob, pts):
+    """Replace the curve's one spline by these points (what inserting/deleting in edit mode leaves)."""
+    cu = ob.data
+    cu.splines.clear()
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for p, co in zip(sp.points, pts):
+        p.co = co
+    sp.use_cyclic_u = True
+
+
+def route_smoke(tmp):
+    """The route button on a track with a floor and an obstacle on the line."""
+    from mmtrack import line
+    plane = synth.plane(0, rect=(0, 0, 10000, 4000))
+    geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[plane])
+    data = synth.make_gt(geo=geo, nodes=[(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3),
+                                         (1000, 3000, 0, 0)])
+    d = os.path.join(tmp, "r")
+    os.makedirs(d)
+    cue = synth.make_disc(d, {"MANIACS/TRACK/R.GT": data})
+    folder = os.path.join(d, "r")
+    trackdir.export(gt.read(data), "R", disc.image_sha256(cue), folder)
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    for ob in list(bpy.data.collections["mmtrack"].all_objects):
+        bpy.data.objects.remove(ob)
+    bpy.data.collections.remove(bpy.data.collections["mmtrack"])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import route track")
+    me = bpy.data.meshes.new("Klotz")
+    me.from_pydata([(4.8, -0.8, 0.0), (5.2, -0.8, 0.0), (5.2, -1.2, 0.0), (4.8, -1.2, 0.0)], [], [[0, 1, 2, 3]])
+    ob = bpy.data.objects.new("Klotz", me)
+    bpy.data.collections["mmtrack"].objects.link(ob)
+    ob["mm_block"] = 1
+    check(bpy.ops.mmtrack.route_line() == {"FINISHED"}, "route button")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    n = len(bpy.data.objects["mm_racing_line"].data.splines[0].points)
+    check(len(j["racing_line"]) > 4 and n == len(j["racing_line"]), "curve rebuilt: %d points" % n)
+    check(line.crossings(j["racing_line"], j["blocks"]) == [], "no crossing left")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after route")
+    j2 = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j2["racing_line"] == j["racing_line"], "export keeps the routed line and its ids")
 
 
 try:

@@ -149,8 +149,58 @@ def floor_empties(j):
             for f in j.get("floors", [])]
 
 
+def _racing_order(line):
+    """Indices in driving order: new format as listed, old format (next, no id) along next from 0."""
+    old = any("next" in e for e in line) and not any("id" in e for e in line)
+    if not old:
+        return list(range(len(line)))
+    out, cur = [], 0
+    for _ in range(len(line)):
+        out.append(cur)
+        nxt = line[cur].get("next")
+        if not isinstance(nxt, int) or not 0 < nxt < len(line) or nxt in out:
+            break
+        cur = nxt
+    return out if len(out) == len(line) else list(range(len(line)))
+
+
 def racing_points(j):
-    return [to_blender((n["x"], n["y"], n["z"])) for n in j["racing_line"]]
+    """Racing line points in driving order (Blender coordinates)."""
+    line = j["racing_line"]
+    return [to_blender((line[i]["x"], line[i]["y"], line[i]["z"])) for i in _racing_order(line)]
+
+
+def racing_ids(j):
+    """[[id, x, y, z]] of the points that carry a node number (old format: the index); stored on the
+    curve as mm_line_ids so the export can tell kept points from new ones."""
+    line = j["racing_line"]
+    old = any("next" in e for e in line) and not any("id" in e for e in line)
+    return [[i if old else line[i]["id"], line[i]["x"], line[i]["y"], line[i]["z"]]
+            for i in _racing_order(line) if old or "id" in line[i]]
+
+
+def racing_entries(points, known, errors=None):
+    """Curve points (Blender coordinates) -> racing_line in the new format. The first point is
+    node 0; another point keeps its id when it sits exactly where one remembered point (not 0)
+    sat and that id is still free; every other point is new (no id)."""
+    errors = [] if errors is None else errors
+    spots = {}
+    for k in known or []:
+        if k[0] != 0:
+            spots.setdefault(tuple(k[1:4]), []).append(k[0])
+    out, used = [], set()
+    for i, p in enumerate(points):
+        x, y, z = from_blender(p, "Ideallinie Punkt %d" % i, errors)
+        e = {"x": x, "y": y, "z": z}
+        if i == 0:
+            e = {"id": 0, **e}
+        else:
+            ids = [n for n in spots.get((x, y, z), []) if n not in used]
+            if len(spots.get((x, y, z), [])) == 1 and ids:
+                used.add(ids[0])
+                e = {"id": ids[0], **e}
+        out.append(e)
+    return out
 
 
 def _apply_mesh(j, lst, m, tex_of, errors):
@@ -204,8 +254,9 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
-def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None):
-    """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)];
+def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None):
+    """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
+    with known = the curve's mm_line_ids (default: the ids of j);
     blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects.
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
@@ -226,22 +277,16 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None)
         if name in byname:
             _apply_mesh(out, out["lists"][li], byname[name], lambda pi, li=li: textures.get((li, pi)), errors)
     if floors is not None:
-        known = {e.name: i for i, e in enumerate(floor_empties(out))}
+        empties = {e.name: i for i, e in enumerate(floor_empties(out))}
         for name, z in sorted(floors.items()):
-            if name not in known:
+            if name not in empties:
                 errors.append("Unbekanntes Boden-Objekt %s." % name)
             elif isinstance(z, bool) or not isinstance(z, int):
                 errors.append("%s: mm_floor_z muss eine ganze Zahl sein (%r)." % (name, z))
             else:
-                out["floors"][known[name]]["z"] = z
+                out["floors"][empties[name]]["z"] = z
     if racing is not None:
-        if len(racing) != len(out["racing_line"]):
-            errors.append("Ideallinie: %d Punkte, die Strecke hat %d. Punkte hinzufügen oder löschen "
-                          "geht noch nicht." % (len(racing), len(out["racing_line"])))
-        else:
-            for i, pt in enumerate(racing):
-                x, y, z = from_blender(pt, "Ideallinie Punkt %d" % i, errors)
-                out["racing_line"][i].update({"x": x, "y": y, "z": z})
+        out["racing_line"] = racing_entries(racing, racing_ids(j) if known is None else known, errors)
     if blocks is not None:
         try:
             out["blocks"] = blocks_from_meshes(blocks)
