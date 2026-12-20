@@ -151,12 +151,22 @@ def scene_images():
     return out
 
 
+def _srgb(v):
+    """Scene-linear 0..1 -> sRGB 0..1."""
+    v = max(0.0, min(1.0, v))
+    return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
 def write_image_png(context, img, path):
-    """The image as an 8-bit RGBA PNG at its own size (rows top-down), whatever its source format."""
+    """The image as an 8-bit RGBA PNG at its own size (rows top-down), whatever its source format.
+    Float buffers (16-bit PNG, EXR, HDR) hold scene-linear colour: written as sRGB, as Blender
+    shows them."""
     core(context)                    # puts tools/ on sys.path
     from mmtrack import png
     w, h = img.size
     px = list(img.pixels[:])
+    if img.is_float and not img.colorspace_settings.is_data:
+        px = [v if i % 4 == 3 else _srgb(v) for i, v in enumerate(px)]
     rows = []
     for y in range(h - 1, -1, -1):
         o = y * w * 4

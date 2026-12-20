@@ -198,7 +198,7 @@ def prepare(track_dir, images_json, errors):
             continue
         try:
             w, h, rows = png.read(os.path.join(track_dir, im["file"]))
-        except (OSError, png.PngError) as e:
+        except (OSError, ValueError, png.PngError) as e:
             errors.append(where + "%s nicht lesbar (%s)." % (im["file"], e))
             continue
         tw, th = target_size(w, h)
@@ -250,6 +250,7 @@ def layout(prepared, free, errors):
     order = sorted(prepared, key=lambda p: (-len(_tiles_of(0, 0, p.w, p.h)), p.name))
     need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
     placed = []
+    stuck = None
     for p in order:
         for t in free:
             if t not in left:
@@ -263,8 +264,15 @@ def layout(prepared, free, errors):
             placed.append((p, x, y, span))
             break
         else:
+            stuck = p
             break
     pal_tiles = [t for t in free if t in left][:-(-len(order) // PALETTES_PER_TILE)]
+    if stuck is not None and need <= len(free):
+        errors.append("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
+                      "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
+                      "breit belegt nur eine Kachelspalte)."
+                      % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, len(free)))
+        return {}, {}
     if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < len(order):
         errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
                       "verwenden." % (max(1, need - len(free)), len(free), need))

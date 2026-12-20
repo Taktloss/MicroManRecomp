@@ -385,6 +385,24 @@ def image_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported image")
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "image json unchanged")
     check(open(os.path.join(folder, "textures", "eigene", "holz.png"), "rb").read() == pbefore, "PNG unchanged")
+    # a 16-bit PNG loads as a float (scene-linear) buffer: the export must still write sRGB values
+    grey = bpy.data.images.new("grau", 8, 8)
+    grey.pixels[:] = [0.5, 0.5, 0.5, 1.0] * 64
+    p16 = os.path.join(d, "grau16.png")
+    grey.filepath_raw = p16
+    grey.file_format = "PNG"
+    scene = bpy.context.scene
+    scene.render.image_settings.color_depth = "16"
+    grey.save_render(p16, scene=scene)
+    bpy.data.images.remove(grey)
+    g16 = bpy.data.images.load(p16)
+    check(g16.is_float, "16-bit PNG loads as float")
+    m16 = bpy.data.materials.get("mm_bild_holz")
+    next(n for n in m16.node_tree.nodes if n.type == "TEX_IMAGE").image = g16
+    out16 = os.path.join(d, "g16.png")
+    ops.write_image_png(bpy.context, g16, out16)
+    _, _, rows = png.read(out16)
+    check(abs(rows[0][0][0] - 128) <= 2 and rows[0][0][3] == 255, "16-bit PNG exported as sRGB: %s" % (rows[0][0],))
 
 
 try:
