@@ -3,7 +3,9 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import images  # noqa: E402
+import tempfile  # noqa: E402
+
+from mmtrack import images, png  # noqa: E402
 
 
 def _xy(t):
@@ -29,6 +31,96 @@ class TileTable(unittest.TestCase):
     def test_tile_union(self):
         c = {"blocks": [(b"\0" * 4096, b"", b"")], "tiles": [0x0410, 0x0411]}
         self.assertEqual(images.tile_union([c]), {0x0410, 0x0411})
+
+
+def c15(r, g, b):
+    return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)
+
+
+class Prepare(unittest.TestCase):
+    def test_target_size(self):
+        for src, dst in (((256, 256), (256, 256)), ((512, 256), (256, 128)), ((300, 200), (256, 171)),
+                         ((1000, 1), (256, 1)), ((10, 20), (10, 20)), ((200, 300), (171, 256))):
+            self.assertEqual(images.target_size(*src), dst, src)
+
+    def test_shrink_box_average(self):
+        row = [(0, 0, 0, 255), (255, 255, 255, 255)] * 256
+        w, h, rows = images.shrink(512, 2, [row, row])
+        self.assertEqual((w, h), (256, 1))
+        self.assertEqual(rows[0][0], (127, 127, 127, 255))
+
+    def test_shrink_alpha_half(self):
+        _, _, rows = images.shrink(512, 1, [[(0, 0, 0, 0), (200, 100, 50, 255)] * 256])
+        self.assertEqual(rows[0][0], (200, 100, 50, 255))
+        _, _, rows = images.shrink(1024, 1, [([(0, 0, 0, 0)] * 3 + [(200, 100, 50, 255)]) * 256])
+        self.assertEqual(rows[0][0][3], 0)
+
+    def test_shrink_small_unchanged(self):
+        rows = [[(1, 2, 3, 255), (4, 5, 6, 0)]]
+        self.assertEqual(images.shrink(2, 1, rows), (2, 1, rows))
+
+    def test_quantize_few_colors(self):
+        rows = [[(255, 0, 0, 255), (0, 0, 0, 255), (0, 255, 0, 255), (9, 9, 9, 10)]]
+        pal, idx = images.quantize(rows)
+        self.assertEqual(len(pal), 16)
+        self.assertEqual(pal[0], 0)
+        self.assertEqual(pal[1:4], [0x8000, c15(255, 0, 0), c15(0, 255, 0)])
+        self.assertEqual(idx, [[2, 1, 3, 0]])
+
+    def test_quantize_many_colors(self):
+        rows = [[(i * 8, i * 8, i * 8, 255) for i in range(32)]]
+        pal, idx = images.quantize(rows)
+        self.assertEqual(images.quantize(rows), (pal, idx))
+        self.assertEqual(len(set(pal[1:])), 15)
+        self.assertTrue(all(1 <= i <= 15 for i in idx[0]))
+        self.assertEqual(sorted(set(idx[0])), list(range(1, 16)))
+
+    def test_quantize_degenerate(self):
+        pal, idx = images.quantize([[(5, 5, 5, 0)] * 3])
+        self.assertEqual(idx, [[0, 0, 0]])
+        self.assertEqual(pal, [0] + [0x8000] * 15)
+        pal, idx = images.quantize([[(255, 255, 255, 255)] * 3])
+        self.assertEqual(pal[1], 0x7FFF)
+        self.assertEqual(idx, [[1, 1, 1]])
+
+    def test_prepare_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "textures", "eigene"))
+            png.write(os.path.join(d, "textures", "eigene", "a.png"), 300, 2, [[(255, 0, 0, 255)] * 300] * 2)
+            errors = []
+            out = images.prepare(d, {"a": {"file": "textures/eigene/a.png", "size": [256, 2]}}, errors)
+        self.assertEqual(errors, [])
+        self.assertEqual([(p.name, p.w, p.h) for p in out], [("a", 256, 2)])
+        self.assertEqual(out[0].index[0][0], 1)
+        self.assertEqual(images.prepare(d, None, errors), [])
+        self.assertEqual(images.prepare(d, {}, errors), [])
+
+    def test_prepare_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            png.write(os.path.join(d, "x.png"), 300, 200, [[(1, 2, 3, 255)] * 300] * 200)
+            with open(os.path.join(d, "bad.png"), "wb") as fh:
+                fh.write(b"JPEG")
+            cases = [
+                {"x": {"file": "fehlt.png", "size": [1, 1]}},
+                {"x": {"file": "bad.png", "size": [1, 1]}},
+                {"x": {"file": "x.png", "size": [256, 128]}},
+                {"x": {"file": "x.png"}},
+                {"A-b": {"file": "x.png", "size": [256, 171]}},
+            ]
+            msgs = []
+            for c in cases:
+                errors = []
+                self.assertEqual(images.prepare(d, c, errors), [])
+                self.assertEqual(len(errors), 1, (c, errors))
+                msgs.append(errors[0])
+            errors = []
+            images.prepare(d, ["x"], errors)
+            self.assertEqual(len(errors), 1)
+        for m in msgs[:4]:
+            self.assertTrue(m.startswith("Bild x: "), m)
+        self.assertIn("neu exportieren", msgs[2])
+        self.assertIn("256 × 171", msgs[2])
+        self.assertTrue(msgs[4].startswith("Bild A-b: "), msgs[4])
 
 
 if __name__ == "__main__":

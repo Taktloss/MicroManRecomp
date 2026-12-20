@@ -2,7 +2,17 @@
 in VRAM tiles other stock circuits use and this one leaves free, retarget a polygon template.
 
 Tile id t: x = (t & 0xFF) * 32, y = (t >> 8) * 32 halfwords (see vram.py)."""
-from . import vram
+import os
+import re
+from dataclasses import dataclass
+
+from . import png, vram
+
+NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
+STYLE = "bild:"
+MAX_SIDE = 256
+COLOURS = 15                 # plus colour 0 = transparent
+STP = 0x8000                 # black with the STP bit: drawn, not transparent
 
 # Union of the tile positions of all 41 stock circuits (both MUNG entries of every circuit carry
 # the same tiles). `check` compares it with the disc.
@@ -50,3 +60,143 @@ def free_tiles(container):
     """Tiles a stock circuit uses and this one (entry 0) does not, in placement order."""
     own = set(vram._entry_tiles(container)[0])
     return sorted(ORIGINAL_TILES - own, key=_order)
+
+
+def target_size(w, h):
+    """Size after shrinking: the longer side becomes MAX_SIDE when it is larger, never enlarged."""
+    if max(w, h) <= MAX_SIDE:
+        return w, h
+    if w >= h:
+        return MAX_SIDE, max(1, (h * MAX_SIDE + w // 2) // w)
+    return max(1, (w * MAX_SIDE + h // 2) // h), MAX_SIDE
+
+
+def shrink(w, h, rows):
+    """(w2, h2, rows2): box filter over whole numbers; only pixels with alpha >= 128 give colour,
+    a pixel is opaque when at least half of its source pixels are."""
+    w2, h2 = target_size(w, h)
+    if (w2, h2) == (w, h):
+        return w, h, rows
+    out = []
+    for y in range(h2):
+        ya, yb = y * h // h2, max(y * h // h2 + 1, (y + 1) * h // h2)
+        row = []
+        for x in range(w2):
+            xa, xb = x * w // w2, max(x * w // w2 + 1, (x + 1) * w // w2)
+            n = (yb - ya) * (xb - xa)
+            solid = [rows[sy][sx] for sy in range(ya, yb) for sx in range(xa, xb) if rows[sy][sx][3] >= 128]
+            if len(solid) * 2 >= n:
+                k = len(solid)
+                row.append(tuple(sum(p[c] for p in solid) // k for c in range(3)) + (255,))
+            else:
+                row.append((0, 0, 0, 0))
+        out.append(row)
+    return w2, h2, out
+
+
+def _c15(px):
+    return (px[0] >> 3) | ((px[1] >> 3) << 5) | ((px[2] >> 3) << 10)
+
+
+def _ch(c):
+    return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
+
+
+def _median_cut(counts):
+    """Up to COLOURS representative 15-bit colours of {colour: count} (deterministic)."""
+    boxes = [sorted(counts.items())]
+    while len(boxes) < COLOURS:
+        best = None
+        for i, b in enumerate(boxes):
+            if len(b) < 2:
+                continue
+            spans = [max(_ch(c)[k] for c, _ in b) - min(_ch(c)[k] for c, _ in b) for k in range(3)]
+            key = (max(spans), sum(n for _, n in b), -i)
+            if best is None or key > best[0]:
+                best = (key, i, spans.index(max(spans)))
+        if best is None:
+            break
+        _, i, k = best
+        b = sorted(boxes[i], key=lambda cn: (_ch(cn[0])[k], cn[0]))
+        total = sum(n for _, n in b)
+        cum, cut = 0, len(b) - 1
+        for j, (_, n) in enumerate(b):
+            cum += n
+            if cum * 2 >= total:
+                cut = min(j + 1, len(b) - 1)
+                break
+        boxes[i:i + 1] = [b[:cut], b[cut:]]
+    out = []
+    for b in boxes:
+        total = sum(n for _, n in b)
+        m = [sum(_ch(c)[k] * n for c, n in b) // total for k in range(3)]
+        out.append(m[0] | (m[1] << 5) | (m[2] << 10))
+    return out
+
+
+def quantize(rows):
+    """(palette of 16 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0), the
+    rest at most COLOURS colours (median cut, nearest colour, lowest index on a tie)."""
+    counts = {}
+    for row in rows:
+        for px in row:
+            if px[3] >= 128:
+                c = _c15(px)
+                counts[c] = counts.get(c, 0) + 1
+    cols = sorted(counts) if len(counts) <= COLOURS else _median_cut(counts)
+    pal = [0] + [c or STP for c in cols]
+    pal += [STP] * (16 - len(pal))
+    chans = [_ch(c) for c in cols]
+    near = {}
+    for c in counts:
+        if c not in near:
+            q = _ch(c)
+            near[c] = 1 + min(range(len(cols)),
+                              key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
+    return pal, [[near[_c15(px)] if px[3] >= 128 else 0 for px in row] for row in rows]
+
+
+@dataclass
+class Prepared:
+    name: str
+    w: int
+    h: int
+    palette: list
+    index: list
+
+
+def _size_ok(s):
+    return (isinstance(s, list) and len(s) == 2
+            and all(not isinstance(v, bool) and isinstance(v, int) and 1 <= v <= MAX_SIDE for v in s))
+
+
+def prepare(track_dir, images_json, errors):
+    """Prepared images of track.json "images", sorted by name; problems go to errors."""
+    if not images_json:
+        return []
+    if not isinstance(images_json, dict):
+        errors.append("images muss eine Zuordnung Name → {file, size} sein.")
+        return []
+    out = []
+    for name, im in sorted(images_json.items()):
+        where = "Bild %s: " % name
+        if not NAME_RE.match(name):
+            errors.append(where + "Name nur aus a-z, 0-9 und _ (1 bis 32 Zeichen).")
+            continue
+        if not isinstance(im, dict) or not isinstance(im.get("file"), str) or not _size_ok(im.get("size")):
+            errors.append(where + "braucht file (Pfad zum PNG) und size [Breite, Höhe] bis %d." % MAX_SIDE)
+            continue
+        try:
+            w, h, rows = png.read(os.path.join(track_dir, im["file"]))
+        except (OSError, png.PngError) as e:
+            errors.append(where + "%s nicht lesbar (%s)." % (im["file"], e))
+            continue
+        tw, th = target_size(w, h)
+        if [tw, th] != im["size"]:
+            errors.append(where + "hat jetzt %d × %d, exportiert war %d × %d; neu exportieren."
+                          % (tw, th, im["size"][0], im["size"][1]))
+            continue
+        w, h, rows = shrink(w, h, rows)
+        pal, idx = quantize(rows)
+        out.append(Prepared(name, w, h, pal, idx))
+    return out
