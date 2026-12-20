@@ -113,6 +113,15 @@ def _uv_from(uv, r):
     return [int(math.floor(uv[0] * r[2])) + r[0], int(math.floor((1.0 - uv[1]) * r[3])) + r[1]]
 
 
+def _uv_from_clamped(uv, r):
+    """_uv_from for decor: Blender's 0..1 edges (u 1.0, v 0.0) stay on the last texel; values
+    clearly outside 0..1 still land outside the rect, so the build reports them."""
+    eps = 1e-4
+    u = min(uv[0], 1.0 - eps) if uv[0] <= 1.0 + eps else uv[0]
+    v = max(uv[1], eps) if uv[1] >= -eps else uv[1]
+    return _uv_from((max(u, 0.0) if u >= -eps else u, min(v, 1.0) if v <= 1.0 + eps else v), r)
+
+
 def to_meshes(j, walls, textures):
     """walls: [(list, poly)]; textures: {(list, poly): texture name} (trackdir.poly_info)."""
     walls = {tuple(w) for w in walls}
@@ -266,7 +275,7 @@ def decor_from_meshes(j, meshes):
             tex = style if style and style != LIT and not style.startswith(COLOR) else None
             uv = None
             if tex and m.uv[fi] is not None:
-                uv = [_uv_from(u, _rect(j, tex)) for u in m.uv[fi]]
+                uv = [_uv_from_clamped(u, _rect(j, tex)) for u in m.uv[fi]]
             if len(pts) > 4 or (len(pts) == 4 and not _planar(pts)):
                 parts = [(0, k, k + 1) for k in range(1, len(pts) - 1)]
             else:

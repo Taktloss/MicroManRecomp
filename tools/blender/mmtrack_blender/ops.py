@@ -192,6 +192,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
         coll["mm_folder"] = folder
         coll["mm_styles"] = ",".join(info.get("styles", []))
         coll["mm_color_ok"] = 1 if info.get("color") else 0
+        coll["mm_decor_ok"] = 1          # imported with decor support: the scene owns the decor
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
         for md in convert.blocks_to_meshes(j):
@@ -343,7 +344,8 @@ def collect(context):
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
-                               known=known, start=start, decor=decor)
+                               known=known, start=start,
+                               decor=decor if decor or coll.get("mm_decor_ok") else None)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 

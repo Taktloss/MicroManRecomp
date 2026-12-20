@@ -317,6 +317,13 @@ class DecorTest(unittest.TestCase):
         self.assertEqual([len(f["v"]) for f in faces], [3, 3, 3, 3, 3])
         self.assertEqual(faces[0]["v"], [[0, 0, 0], [400, 0, 0], [500, 300, 0]])
 
+    def test_decor_unit_square_uv_inside_rect(self):
+        m = convert.decor_to_meshes(self.j)[0]
+        m.uv[0] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        uv = convert.decor_from_meshes(self.j, [m])[0]["faces"][0].get("uv")
+        u0, v0, w, h = self.j["textures"]["0008_21a0"]["rect"]
+        self.assertTrue(uv is None or all(u0 <= u < u0 + w and v0 <= v < v0 + h for u, v in uv), uv)
+
     def test_from_meshes_decor_none_keeps(self):
         out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})))
         self.assertEqual(out["decor"], DECOR)
