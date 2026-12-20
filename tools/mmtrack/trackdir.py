@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import blocks, derive, gt, line, objects, png, spatial, start, visual, vram
+from . import blocks, decor, derive, gt, line, objects, png, spatial, start, visual, vram
 
 FORMAT = 1
 
@@ -95,7 +95,8 @@ def export(track, name, disc_sha256, out_dir):
          "floors": objects.floors(geo.encode()),
          "racing_line": line.to_json(track.racing_line(0)),
          "textures": textures,
-         "blocks": []}
+         "blocks": [],
+         "decor": []}
     if [c for c in track.entries[0] if c.type == 11]:
         j["start"] = start.read(track)
     write_json(os.path.join(out_dir, "track.json"), j)
@@ -323,6 +324,8 @@ def build(original_bytes, track_dir):
                 new = objects.set_floors(new, j["floors"], errors)
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors)     # new walls and obstacles
+            if not errors:
+                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors)   # drawn only
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break
