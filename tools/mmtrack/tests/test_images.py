@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 import tempfile  # noqa: E402
 
 import struct  # noqa: E402
+import time  # noqa: E402
 
 from mmtrack import gt, images, png, vram  # noqa: E402
 import synth  # noqa: E402
@@ -170,6 +171,58 @@ class Prepare(unittest.TestCase):
         self.assertIn("neu exportieren", msgs[2])
         self.assertIn("256 × 171", msgs[2])
         self.assertTrue(msgs[4].startswith("Bild A-b: "), msgs[4])
+
+
+def ramp(w=256, h=8):
+    return [[(x, x, x, 255) for x in range(w)] for _ in range(h)]
+
+
+def grey8(pal, i):                       # palette entry -> 8-bit grey (red channel)
+    return (pal[i] & 31) * 255 // 31
+
+
+class Quantize8(unittest.TestCase):
+    def test_quantize_default_unchanged(self):
+        rows = ramp()
+        self.assertEqual(images.quantize(rows), images.quantize(rows, 15, False))
+        self.assertEqual(len(images.quantize(rows)[0]), 16)
+
+    def test_quantize256_exact_and_cut(self):
+        rows = [[((i * 8) & 255, (i * 8) >> 8 << 3, 0, 255) for i in range(255)]]
+        pal, idx = images.quantize(rows, 255)
+        self.assertEqual(len(pal), 256)
+        self.assertEqual(pal[0], 0)
+        self.assertEqual(sorted(pal[i] & 0x7FFF for i in set(idx[0])), sorted({images._c15(p) for p in rows[0]}))
+        rows = [[((i * 8) & 255, (i * 8) >> 8 << 3, 0, 255) for i in range(256)]]
+        pal, idx = images.quantize(rows, 255)
+        self.assertEqual(len(pal), 256)
+        self.assertTrue(all(1 <= v <= 255 for v in idx[0]))
+
+    def test_dither_tracks_brightness(self):
+        rows = ramp()
+        for dither in (True, False):
+            pal, idx = images.quantize(rows, 15, dither)
+            errs = [abs(sum(grey8(pal, idx[y][x]) for y in range(8) for x in range(b, b + 16)) / 128
+                        - sum(range(b, b + 16)) / 16) for b in range(16, 240, 16)]   # inner blocks: the
+            # palette (box means) has no colour beyond the outermost ones, so the end blocks cannot match
+            if dither:
+                self.assertLessEqual(max(errs), 3, errs)
+            else:
+                self.assertGreater(max(errs), 3, errs)
+
+    def test_dither_transparent_and_flat(self):
+        c, t = (200, 100, 50, 255), (0, 0, 0, 0)
+        pal, idx = images.quantize([[c, t, c], [t, t, t]], 15, True)
+        self.assertEqual(idx, [[1, 0, 1], [0, 0, 0]])
+        pa, ia = images.quantize([[c, (10, 200, 30, 255), t, c]], 15, True)
+        pb, ib = images.quantize([[t, t, t, c]], 15, True)
+        self.assertEqual(pa[ia[0][3]], pb[ib[0][3]])
+
+    def test_dither_speed(self):
+        rows = [[((x * 7 + y * 3) & 255, (x * y) & 255, (x ^ y) & 255, 255) for x in range(256)] for y in range(256)]
+        t0 = time.time()
+        images.quantize(rows, 255, True)
+        self.assertLess(time.time() - t0, 15)
 
 
 def prep(name, w, h, fill=1):
