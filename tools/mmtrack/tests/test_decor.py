@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import decor, gt, spatial, visual  # noqa: E402
+from mmtrack import decor, gt, images, spatial, visual  # noqa: E402
 import synth  # noqa: E402
 from test_visual import FLAT20, UV12, WALL4, WALL12, poly12, poly20  # noqa: E402
 
@@ -179,6 +179,50 @@ class ApplyTest(unittest.TestCase):
         out, e = run([{"name": "a", "faces": [{"v": sq(100, 100), "style": "beleuchtet"}]}])
         self.assertEqual(e, [])
         self.assertEqual({p.kind for p in new_polys(payload(), out)}, {4})
+
+
+
+SLOT = images.Slot("a", 16, 8, page=0x19, clut=0x4036, u0=8, v0=32)
+
+
+def run_img(decor_, pay=None):
+    errors = []
+    before = pay or payload()
+    out = decor.apply(before, decor_, {}, errors, images={"a": SLOT})
+    return before, out, errors
+
+
+class ImageDecorTest(unittest.TestCase):
+    def test_image_style_uv_offset(self):
+        before, out, e = run_img([{"name": "a", "faces": [{"v": sq(100, 100)[:3], "style": "bild:a",
+                                                           "uv": [[0, 0], [3, 0], [3, 1]]}]}])
+        self.assertEqual(e, [])
+        ps = new_polys(before, out)
+        self.assertEqual(set(ps[0].uv), {(8, 32), (11, 32), (11, 33)})
+        for p in ps:
+            self.assertEqual(p.tpage & 0x19F, 0x19)
+            self.assertEqual(p.clut, 0x4036)
+
+    def test_image_style_default_uv(self):
+        before, out, e = run_img([{"name": "a", "faces": [{"v": sq(100, 100), "style": "bild:a"}]}])
+        self.assertEqual(e, [])
+        self.assertEqual(set(new_polys(before, out)[0].uv), {(8, 32), (23, 32), (23, 39), (8, 39)})
+
+    def test_image_uv_outside(self):
+        _, _, e = run_img([{"name": "a", "faces": [{"v": sq(100, 100)[:3], "style": "bild:a",
+                                                    "uv": [[0, 0], [16, 0], [3, 1]]}]}])
+        self.assertIn("UV liegt außerhalb des Bildes a", " ".join(e))
+        self.assertTrue(e[0].startswith("Deko a, Fläche 1"))
+
+    def test_image_unknown(self):
+        _, _, e = run_img([{"name": "a", "faces": [{"v": sq(100, 100), "style": "bild:b"}]}])
+        self.assertIn("Bild b gibt es nicht", " ".join(e))
+
+    def test_image_no_template(self):
+        pay = synth.section((1, 1, 1), {0: [synth.poly4(WALL4)]}, translation=(0, 0, 2048))
+        _, out, e = run_img([{"name": "a", "faces": [{"v": sq(100, 100), "style": "bild:a"}]}], pay)
+        self.assertIn("keine deckende texturierte Vorlage", " ".join(e))
+        self.assertEqual(out, pay)
 
 
 if __name__ == "__main__":

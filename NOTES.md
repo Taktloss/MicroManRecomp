@@ -84,6 +84,13 @@ Aussehen je Fläche über das Material (`mm_tex_<textur>`, `mm_farbe_rrggbb`, `m
 ohne = automatisch). `decor.py`: jede Fläche zweimal (beide Seiten), Kante höchstens 1024,
 Einhängen in die Zelle des Flächenmittelpunkts (Sektion nach x/y, über dem Raster oberste Zelle).
 Ohne `decor` bytegleich. Belege unter „Teil 9: Spike Deko“ und „Teil 9: Belege“. Gemergt und gepusht (2026-12-20).
+Strecken-Editor Teil 10 (Branch strecken-editor-teil10, 2026-12-20): eigene Bilder. Blender-
+Material `mm_bild_<name>` → PNG `textures/eigene/<name>.png` + `track.json` `images` (Größe nach
+dem Verkleinern) → Stil `bild:<name>` für Deko und Hindernisse. `images.py`: höchstens
+256 × 256, 15 Farben + durchsichtig (Median-Cut), 4 Bit, eigene Palette; Kacheln an Stellen, die
+andere Originalstrecken nutzen (`ORIGINAL_TILES`, 184; `check` vergleicht mit der Disc), in beiden
+Einträgen; `pack` erlaubt zusätzliche Kacheln nur dort. Ohne `images` bytegleich. Belege unter
+„Teil 10: Spike eigene Texturen“ und „Teil 10: Belege“. Noch nicht gemergt.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1310,6 +1317,24 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 10: Belege (2026-12-20, offscreen):**
+- Volle Ladung RATMAZE1 (`export` → 14 Bilder: 8 × 256², 5 × 256 × 128, 1 × 128 × 96 als
+  senkrechte Deko-Schilder bei x 12500, dazu ein Hindernis 1024 × 300 mit `bild:b00` → `build`,
+  `pack` `t10.voll`): 184 Kacheln je Eintrag (12 eigene + 172 neue), beide gleich; Kopf 768 Bytes.
+- Einzelrennen 4 Läufe (`t10run.sh`): jedes Mal Rennstart, kein Hänger. Bilder scharf und
+  farbrichtig (Karo, Diagonale, schwarzer Rand), Hindernis als rot karierter Kasten. VRAM-Abzug:
+  alle 184 Kacheln bytegleich zum Build. Bereich außerhalb der Streckenkacheln (x ≥ 512): gleich
+  wie ohne Mod (2 Läufe ohne Mod, 2 mit; ein Abzug später im Rennen weicht bei x 576–831,
+  y 0–127 ab, auch ohne Mod zeitabhängig).
+- Zweikampf 8 Peers (`np8vs.sh`, EXTRA_STATE mit `t10.voll`): Rennen, nach Gas Hindernis-Bild
+  sichtbar, Kacheln bei Peer 0 und 7 bytegleich zum Build, desync 0, core_desync 0 (auch nach
+  dem Fahren); Heap-Tail im Rennen 323 664.
+- SCALECTR: Bild 128 × 224 belegt genau die 8 freien Kacheln (eine Spalte x 0x1e, y-Kachel
+  8–15, 7 Bild + 1 Palette); `pack` nimmt es an. Nicht gefahren (Menüweg zu SCALECTR fehlt im
+  Skript). DOMESTIC: „Bilder: 8 Kacheln fehlen (frei 0, gebraucht 8)“.
+- Blender (Smoke): JPG 300 × 200 auf `mm_bild_holz` → PNG 300 × 200, `size` [256, 171], Build,
+  Re-Import mit Material, Stilmenü `bild:holz`, zweiter Export bytegleich.
+
 **Strecken-Editor Teil 9: Belege (2026-12-20):**
 - Echter Weg: `export` RATMAZE1 → `decor` mit schrägem Krümel-Brett (Textur `0008_21a0`, UV
   ein Viertel → vergrößert), orangem Bogen (`farbe:ff8000`, 3 Flächen, über die Zellgrenze
@@ -1330,8 +1355,14 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 10 (eigene Texturen):
   - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
-    Belegt nur für RATMAZE1 (Einzelrennen, Zweikampf 2 und 8 Peers).
-  - Einmaliger Hänger nach dem Laden im ersten Spike-Lauf (vermutlich Menü-Timing des Skripts).
+    Belegt für RATMAZE1 mit voller Ladung (Einzelrennen, Zweikampf 8 Peers); SCALECTR nur gebaut.
+  - Einmaliger Hänger nach dem Laden im ersten Spike-Lauf (vermutlich Menü-Timing des Skripts);
+    in Teil 10 nicht wieder aufgetreten (4 Einzelrennen, 1 Zweikampf mit voller Ladung).
+  - Lesen oder schreiben Textur-Animationen (Datenchunk −2) einer Strecke außerhalb ihrer eigenen
+    Kacheln? Dann könnten sie eigene Bilder überschreiben. Nicht untersucht.
+  - Noch offen (Review): Import/Export in Blender bei von Hand kaputtem `images`/`decor` wirft statt
+    zu melden; große Fotos sind langsam (Python-Schleifen); `pack` lehnt doppelte Zusatzkacheln
+    einer von Hand gebauten .GT nicht ab.
 - Strecken-Editor Teil 9 (Deko):
   - Deko über der Rasterhöhe (Wandhöhe) hängt in der obersten Zelle ihrer Spalte; ob das Spiel
     sie dort beim Kameraschwenk zu früh ausblendet, ist nur für Höhen bis 700 im Bild geprüft.

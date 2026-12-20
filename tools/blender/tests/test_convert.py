@@ -465,5 +465,76 @@ class BlocksTest(unittest.TestCase):
         self.assertIn("mm_block", str(cm.exception))
 
 
+def _core_images():
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "mmtrack")
+    sys.path.insert(0, os.path.join(path, ".."))
+    from mmtrack import images
+    return images
+
+
+IMG = {"a": {"file": "textures/eigene/a.png", "size": [256, 128]}}
+
+
+class ImagesTest(unittest.TestCase):
+    def setUp(self):
+        self.j = dict(track(), images=copy.deepcopy(IMG), decor=[
+            {"name": "s", "faces": [{"v": [[0, 0, 0], [1000, 0, 0], [1000, 0, -500]], "style": "bild:a",
+                                     "uv": [[0, 0], [200, 0], [200, 100]]},
+                                    {"v": [[0, 0, 0], [1000, 0, -500], [0, 0, -500]], "style": "bild:a"}]}])
+
+    def meshes(self):
+        return blenderize(convert.to_meshes(self.j, set(), {}))
+
+    def test_image_size_rule_matches_core(self):
+        import random
+        images = _core_images()
+        rnd = random.Random(10)
+        sizes = [(256, 256), (512, 256), (300, 200), (1000, 1), (10, 20), (200, 300)]
+        sizes += [(rnd.randint(1, 4096), rnd.randint(1, 4096)) for _ in range(50)]
+        for w, h in sizes:
+            self.assertEqual(convert.image_target_size(w, h), images.target_size(w, h), (w, h))
+
+    def test_decor_image_roundtrip(self):
+        ms = blenderize(convert.decor_to_meshes(self.j))
+        self.assertEqual(ms[0].material, ["mm_bild_a", "mm_bild_a"])
+        self.assertEqual(convert.decor_from_meshes(self.j, ms), self.j["decor"])
+
+    def test_images_only_used(self):
+        out = convert.from_meshes(self.j, self.meshes(), decor=blenderize(convert.decor_to_meshes(self.j)),
+                                  images={"a": (512, 256), "b": (64, 64)})
+        self.assertEqual(out["images"], IMG)
+
+    def test_images_size_from_material_image(self):
+        out = convert.from_meshes(self.j, self.meshes(), decor=blenderize(convert.decor_to_meshes(self.j)),
+                                  images={"a": (300, 200)})
+        self.assertEqual(out["images"]["a"]["size"], [256, 171])
+
+    def test_no_images_no_key(self):
+        j = track()
+        out = convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})), decor=[], images={})
+        self.assertNotIn("images", out)
+
+    def test_images_none_keeps(self):
+        out = convert.from_meshes(self.j, self.meshes())
+        self.assertEqual(out["images"], IMG)
+
+    def test_block_image_style_needs_material(self):
+        blocks = [("mm_block_000", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], None, "bild:c", None)]
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.from_meshes(self.j, self.meshes(), blocks=blocks, decor=[], images={})
+        self.assertIn("mm_bild_c", " ".join(c.exception.messages))
+
+    def test_block_image_style_counts_as_used(self):
+        blocks = [("mm_block_000", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], None, "bild:a", None)]
+        out = convert.from_meshes(self.j, self.meshes(), blocks=blocks, decor=[], images={"a": (256, 128)})
+        self.assertEqual(out["images"], IMG)
+
+    def test_image_material_name_rules(self):
+        m = convert.decor_to_meshes(self.j)[0]
+        m.material[0] = "mm_bild_A-b"
+        with self.assertRaises(convert.ConvertError):
+            convert.decor_from_meshes(self.j, [m])
+
+
 if __name__ == "__main__":
     unittest.main()

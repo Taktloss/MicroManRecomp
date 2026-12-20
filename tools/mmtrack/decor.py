@@ -16,7 +16,7 @@ centre (insert.add_to_cell). Decor is only drawn; it has no collision.
 """
 import math
 
-from . import gt, insert, spatial, visual, vram
+from . import gt, images as imgs, insert, spatial, visual, vram
 from .gt import FormatError
 
 MAX_EDGE = 1024
@@ -177,9 +177,9 @@ def _check_face(where, f, errors):
     return True
 
 
-def apply(payload, decor, textures, errors):
+def apply(payload, decor, textures, errors, images=None):
     """payload with every decor face hung in; problems go to errors ("Deko <name>, Fläche <i>:")
-    and leave the payload unchanged."""
+    and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>."""
     if decor is None or decor == []:
         return payload
     if not isinstance(decor, list):
@@ -191,6 +191,8 @@ def apply(payload, decor, textures, errors):
     tex = texture_templates(geo)
     styles = visual.wall_styles(geo)
     colour = visual.color_template(geo)
+    image_tmpl = imgs.poly_template(geo)
+    images = images or {}
     secs = spatial.sections(payload)
     groups = {}
     first = len(errors)
@@ -217,7 +219,26 @@ def apply(payload, decor, textures, errors):
                 errors.append("%s: %s" % (where, e))
                 continue
             rect = None
-            if rgb is not None:
+            if key.startswith(imgs.STYLE):
+                slot = images.get(key[len(imgs.STYLE):])
+                if slot is None:
+                    errors.append("%s: Bild %s gibt es nicht (vorhanden: %s)."
+                                  % (where, key[len(imgs.STYLE):], ", ".join(sorted(images)) or "keine"))
+                    continue
+                if image_tmpl is None:
+                    errors.append("%s: Die Strecke hat keine deckende texturierte Vorlage für Bilder." % where)
+                    continue
+                uv = f.get("uv")
+                if uv is not None:
+                    if not all(0 <= u < slot.w and 0 <= v < slot.h for u, v in uv):
+                        errors.append("%s: UV liegt außerhalb des Bildes %s (0..%d, 0..%d); die Fläche in "
+                                      "Blender unterteilen statt das Bild zu kacheln."
+                                      % (where, slot.name, slot.w - 1, slot.h - 1))
+                        continue
+                    f = dict(f, uv=[[u + slot.u0, v + slot.v0] for u, v in uv])
+                tmpl = imgs.retarget(image_tmpl, slot)
+                rect = (slot.u0, slot.v0, slot.w, slot.h)
+            elif rgb is not None:
                 tmpl = colour
             elif key == visual.LIT:
                 tmpl = styles.get(visual.LIT)
@@ -232,7 +253,7 @@ def apply(payload, decor, textures, errors):
                 errors.append("%s: Stil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
                               % (where, key, ", ".join(have)))
                 continue
-            if rect is not None and f.get("uv") is not None:
+            if rect is not None and f.get("uv") is not None and not key.startswith(imgs.STYLE):
                 u0, v0, w, h = rect
                 if not all(u0 <= u <= u0 + w - 1 and v0 <= v <= v0 + h - 1 for u, v in f["uv"]):
                     errors.append("%s: UV liegt außerhalb der Textur %s (%d..%d, %d..%d); die Fläche in "

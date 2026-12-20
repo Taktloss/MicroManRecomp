@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import blocks  # noqa: E402
+from mmtrack import blocks, images  # noqa: E402
 
 SQ = [(0, 0), (100, 0), (100, 100), (0, 100)]
 L = [(0, 0), (300, 0), (300, 100), (100, 100), (100, 300), (0, 300)]
@@ -100,9 +100,6 @@ class BlocksTest(unittest.TestCase):
         for ring in (SQ, SQ[::-1], L, STAR):
             self.assertTrue(all(s * TEMPLATE_SIGN > 0 for p in blocks.decompose(ring) for s in cross_signs(p)))
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -468,3 +465,48 @@ class ColorBlockTest(unittest.TestCase):
         self.assertEqual((e1, e2), ([], []))
         self.assertEqual(a, b)
         self.assertTrue(cells_ok(a))
+
+
+SLOT = images.Slot("a", 16, 8, page=0x19, clut=0x4036, u0=8, v0=32)
+LONG = {"polygon": [[100, 100], [2148, 100], [2148, 400], [100, 400]], "style": "bild:a"}
+
+
+class ImageBlockTest(unittest.TestCase):
+    def build(self, p, b):
+        errors = []
+        out = blocks.apply(p, [b], errors, images={"a": SLOT})
+        return out, errors
+
+    def test_image_wall(self):
+        out, errors = self.build(two_styles(), LONG)
+        self.assertEqual(errors, [])
+        new = [q for q in gt.Geometry(out).polys() if q.clut == 0x4036]
+        self.assertEqual(len(new), 2 + 2 + 1 + 1 + 2)                    # 2 long walls x 2, 2 short, cap 2
+        full = {(8, 39), (23, 39), (8, 32), (23, 32)}
+        long_walls = [q for q in new if q.normal[2] == 0 and q.normal[0] == 0]
+        self.assertEqual(len(long_walls), 4)
+        for q in long_walls:
+            self.assertEqual(set(q.uv), full)
+        for q in new:
+            self.assertEqual(q.tpage & 0x19F, 0x19)
+        caps = [q for q in new if q.normal == (0, 0, -4096)]
+        self.assertEqual(len(caps), 2)
+        for q in caps:
+            self.assertEqual(set(q.uv), full)
+
+    def test_image_wall_quad_only(self):
+        objs = [synth.plane(FLOOR_Z, (0, 0, 4000, 4000))]
+        p = synth.section((2, 1, 1), {0: [synth.poly4(WALL4)],
+                                      1: [synth.poly8([(3000, 10, FLOOR_Z), (3100, 10, FLOOR_Z), (3000, 90, FLOOR_Z)])]},
+                          objects=objs, grid2=bytes(8))
+        out, errors = self.build(p, LONG)
+        self.assertIn("keine deckende texturierte Vorlage", " ".join(errors))
+        self.assertEqual(out, p)
+
+    def test_image_unknown(self):
+        _, errors = self.build(two_styles(), dict(LONG, style="bild:zz"))
+        self.assertIn("Bild zz gibt es nicht", " ".join(errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
