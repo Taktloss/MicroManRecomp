@@ -138,8 +138,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.check(moved, payload=payload)[0], [])
 
     def test_hints(self):
-        _, h = self.check(ORIG, floors=[])
-        self.assertTrue(any("Boden" in m for m in h), h)
+        self.assertEqual(self.check(ORIG, floors=[]), ([], []))       # no floor hint (unreliable)
         _, h = self.check(dict(ORIG, y=10240 - 3000), floors=[floor(-4194, (0, 0, 20000, 20000))])
         self.assertTrue(any("Punkt 0" in m for m in h), h)
         _, h = self.check(dict(ORIG, angle=180))
@@ -151,7 +150,8 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(start.problems(synth.make_gt(extra_chunks=[c11()]), {}), ([], []))
 
     def test_unchanged_start_not_checked(self):
-        data = synth.make_gt(extra_chunks=[c11()])         # no floors at all: a moved start gets hints
+        nodes = [(100, 200, 0, 1), (1100, 200, 0, 2), (1100, 1200, 0, 0)]   # far from the start
+        data = synth.make_gt(nodes=nodes, extra_chunks=[c11()])
         s = start.read(gt.read(data))
         self.assertEqual(start.problems(data, {"start": dict(s, angle=359.98)}), ([], []))
         self.assertTrue(start.problems(data, {"start": dict(s, x=s["x"] + 10)})[1])
