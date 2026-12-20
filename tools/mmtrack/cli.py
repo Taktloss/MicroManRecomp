@@ -7,6 +7,9 @@
                 the circuit as an editable track folder (track.json + textures/*.png)
   build <cue> <DIR> --out FILE.GT
                 apply a track folder to the original circuit (checks everything first)
+  line <cue> <DIR>
+                lay the racing line of the computer drivers around the folder's obstacles
+                (writes track.json; build and pack print where the line runs through one)
   pack <cue> <TRACK> <file.gt | DIR> --out DIR --id ID [--version V] [--name N]
                 a changed circuit (or track folder) as a mod package DIR/<id>/<version>/
                 (copy it to <game>/mods/installed/ and enable it in the launcher's Mods page)
@@ -17,7 +20,7 @@ import sys
 
 import os
 
-from . import disc, gt, pack, trackdir, vram
+from . import disc, gt, line, pack, trackdir, vram
 
 
 def cmd_check(a):
@@ -90,6 +93,37 @@ def cmd_build(a):
     with open(a.out, "wb") as fh:
         fh.write(new)
     print("%s -> %s" % (a.dir, a.out))
+    _hints(a.dir)
+    return 0
+
+
+def _hints(folder):
+    j = trackdir.read_json(folder)
+    for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
+        print(m)
+
+
+def cmd_line(a):
+    """Lay the racing line of a folder around its obstacles (writes track.json)."""
+    j = trackdir.read_json(a.dir)
+    sha = disc.image_sha256(a.cue)
+    try:
+        if j.get("disc_sha256") != sha:
+            raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
+        orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
+        floors, walls = line.context(orig, j)
+        entries = line.normalize(j.get("racing_line"), gt.read(orig).racing_line(0))
+        new = line.route(entries, j.get("blocks", []), floors, walls)
+    except line.LineError as e:
+        for m in e.messages:
+            print("Fehler: %s" % m, file=sys.stderr)
+        return 2
+    added = sum("id" not in e for e in new) - sum("id" not in e for e in entries)
+    removed = len(entries) + added - len(new)
+    if new != j.get("racing_line"):
+        j["racing_line"] = new
+        trackdir.write_json(os.path.join(a.dir, "track.json"), j)
+    print("%d Umweg-Punkte eingefügt, %d entfernt" % (added, removed))
     return 0
 
 
@@ -108,6 +142,7 @@ def cmd_pack(a):
             return 2
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
+        _hints(a.file)
     else:
         try:
             with open(a.file, "rb") as fh:
@@ -149,6 +184,10 @@ def main(argv=None):
     b.add_argument("dir")
     b.add_argument("--out", required=True)
     b.set_defaults(fn=cmd_build)
+    ln = sub.add_parser("line")
+    ln.add_argument("cue")
+    ln.add_argument("dir")
+    ln.set_defaults(fn=cmd_line)
     p = sub.add_parser("pack")
     p.add_argument("cue")
     p.add_argument("track")
