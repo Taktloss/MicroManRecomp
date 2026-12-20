@@ -113,6 +113,15 @@ def _uv_from(uv, r):
     return [int(math.floor(uv[0] * r[2])) + r[0], int(math.floor((1.0 - uv[1]) * r[3])) + r[1]]
 
 
+def _uv_from_clamped(uv, r):
+    """_uv_from for decor: Blender's 0..1 edges (u 1.0, v 0.0) stay on the last texel; values
+    clearly outside 0..1 still land outside the rect, so the build reports them."""
+    eps = 1e-4
+    u = min(uv[0], 1.0 - eps) if uv[0] <= 1.0 + eps else uv[0]
+    v = max(uv[1], eps) if uv[1] >= -eps else uv[1]
+    return _uv_from((max(u, 0.0) if u >= -eps else u, min(v, 1.0) if v <= 1.0 + eps else v), r)
+
+
 def to_meshes(j, walls, textures):
     """walls: [(list, poly)]; textures: {(list, poly): texture name} (trackdir.poly_info)."""
     walls = {tuple(w) for w in walls}
@@ -168,6 +177,122 @@ def start_from_pose(loc, rot_z, errors):
 def slot_locals():
     """The four measured driver slots in the arrow's local frame (shown, never exported)."""
     return [(ox / SCALE, -oy / SCALE, 0.0) for ox, oy in SLOT_OFFSETS]
+
+
+DECOR_PREFIX = "mm_decor_"
+LIT = "beleuchtet"
+LIT_MATERIAL = "mm_beleuchtet"
+
+
+def decor_name(d, i):
+    n = d.get("name") if isinstance(d, dict) else None
+    return DECOR_PREFIX + (n if isinstance(n, str) and n else "%03d" % i)
+
+
+def decor_material(style):
+    """Material name for a decor face style (None: no material = automatic style)."""
+    if style is None:
+        return None
+    if style == LIT:
+        return LIT_MATERIAL
+    col = color_preview(style)
+    return col[0] if col else material_name(style)
+
+
+def _style_of(mat, errors, where):
+    if mat is None:
+        return None
+    if mat == LIT_MATERIAL:
+        return LIT
+    if mat.startswith("mm_farbe_") and color_preview(COLOR + mat[len("mm_farbe_"):]):
+        return COLOR + mat[len("mm_farbe_"):]
+    if mat.startswith("mm_tex_") and len(mat) > len("mm_tex_"):
+        return mat[len("mm_tex_"):]
+    errors.append("%s: Material %s ist kein Deko-Aussehen (mm_tex_…, mm_farbe_rrggbb, %s)."
+                  % (where, mat, LIT_MATERIAL))
+    return None
+
+
+def _default_uv(rect, n):
+    u0, v0, w, h = rect
+    return [[u0, v0], [u0 + w - 1, v0], [u0 + w - 1, v0 + h - 1], [u0, v0 + h - 1]][:n]
+
+
+def decor_to_meshes(j):
+    """One mesh per decor entry; corners shared by position, a material name (or None) and
+    UVs (in the texture's rect, the default rect when the face has none) per face."""
+    out = []
+    for i, d in enumerate(j.get("decor", [])):
+        m = MeshData(decor_name(d, i))
+        shared = {}
+        for f in d.get("faces", []):
+            face = []
+            for p in f["v"]:
+                pos = tuple(p)
+                vi = shared.get(pos)
+                if vi is None or vi in face:
+                    vi = len(m.verts)
+                    m.verts.append(to_blender(pos))
+                    shared.setdefault(pos, vi)
+                face.append(vi)
+            m.faces.append(face)
+            style = f.get("style")
+            m.material.append(decor_material(style))
+            tex = style if style and style != LIT and not color_preview(style) else None
+            if tex:
+                r = _rect(j, tex)
+                m.uv.append([_uv_to(u, r) for u in (f.get("uv") or _default_uv(r, len(f["v"])))])
+            else:
+                m.uv.append(None)
+            m.poly.append(-1)
+            m.wall.append(0)
+            m.color.append([(1.0, 1.0, 1.0, 1.0)] * len(face))
+        out.append(m)
+    return out
+
+
+def _planar(pts):
+    a, b, c, d = pts
+    u = [b[k] - a[k] for k in range(3)]
+    w = [c[k] - a[k] for k in range(3)]
+    n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+    ln = math.sqrt(sum(x * x for x in n))
+    return ln == 0 or abs(sum(n[k] * (d[k] - a[k]) for k in range(3))) / ln <= 1.0
+
+
+def decor_from_meshes(j, meshes):
+    """track.json decor from the decor meshes (MeshData in world coordinates): polygons with more
+    than four corners and bent quads become triangle fans."""
+    errors = []
+    out = []
+    for m in sorted(meshes, key=lambda m: m.name):
+        name = m.name[len(DECOR_PREFIX):] if m.name.startswith(DECOR_PREFIX) else m.name
+        faces = []
+        for fi, face in enumerate(m.faces):
+            where = "%s, Fläche %d" % (m.name, fi + 1)
+            pts = [from_blender(m.verts[k], m.name, errors) for k in face]
+            style = _style_of(m.material[fi], errors, where)
+            tex = style if style and style != LIT and not style.startswith(COLOR) else None
+            uv = None
+            if tex and m.uv[fi] is not None:
+                uv = [_uv_from_clamped(u, _rect(j, tex)) for u in m.uv[fi]]
+            if len(pts) > 4 or (len(pts) == 4 and not _planar(pts)):
+                parts = [(0, k, k + 1) for k in range(1, len(pts) - 1)]
+            else:
+                parts = [tuple(range(len(pts)))]
+            for part in parts:
+                f = {"v": [pts[k] for k in part]}
+                if style is not None:
+                    f["style"] = style
+                if uv is not None:
+                    puv = [uv[k] for k in part]
+                    if puv != _default_uv(_rect(j, tex), len(part)):
+                        f["uv"] = puv
+                faces.append(f)
+        out.append({"name": name, "faces": faces})
+    if errors:
+        raise ConvertError(errors)
+    return out
 
 
 def floor_empties(j):
@@ -298,11 +423,13 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
-def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None):
+def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None,
+                decor=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
     blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
-    start: (location, rotation about z) of the mm_start arrow, None = keep j["start"].
+    start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
+    decor: MeshData of the decor meshes, None = keep j["decor"].
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
     errors = []
@@ -342,6 +469,11 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             errors.extend(e.messages)
     if start is not None:
         out["start"] = start_from_pose(start[0], start[1], errors)
+    if decor is not None:
+        try:
+            out["decor"] = decor_from_meshes(j, decor)
+        except ConvertError as e:
+            errors.extend(e.messages)
     if errors:
         raise ConvertError(errors)
     return out

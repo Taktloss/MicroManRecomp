@@ -106,6 +106,62 @@ def _build_mesh(md, folder, j, coll):
     return ob
 
 
+def _decor_material(name, folder, j):
+    if name == convert.LIT_MATERIAL:
+        mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        mat.diffuse_color = (0.65, 0.77, 1.0, 0.5)
+        return mat
+    if name.startswith("mm_farbe_"):
+        col = convert.color_preview(convert.COLOR + name[len("mm_farbe_"):])
+        mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        mat.diffuse_color = col[1]
+        return mat
+    return bpy.data.materials.get(name) or _material(name, folder, j)
+
+
+def _build_decor(md, folder, j, coll):
+    """A decor mesh (mm_decor = 1) with its materials (an empty slot = automatic style) and UVs;
+    a stale object of the same name goes first, or the new one would get another name."""
+    old = bpy.data.objects.get(md.name)
+    if old is not None:
+        bpy.data.objects.remove(old)
+    me = bpy.data.meshes.new(md.name)
+    me.from_pydata(md.verts, [], md.faces)
+    uvl = me.uv_layers.new(name="UVMap")
+    names = sorted(set(md.material), key=lambda n: (n is not None, n or ""))
+    for n in names:
+        me.materials.append(None if n is None else _decor_material(n, folder, j))
+    for fi, poly in enumerate(me.polygons):
+        poly.material_index = names.index(md.material[fi])
+        if md.uv[fi] is not None:
+            for c, li in enumerate(poly.loop_indices):
+                uvl.data[li].uv = md.uv[fi][c]
+    ob = bpy.data.objects.new(md.name, me)
+    ob["mm_decor"] = 1
+    coll.objects.link(ob)
+    return ob
+
+
+def _decor_data(context, ob):
+    """MeshData of a decor object in world coordinates, modifiers applied."""
+    dg = context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    try:
+        mw = ob.matrix_world
+        md = convert.MeshData(ob.name)
+        md.verts = [tuple(mw @ v.co) for v in me.vertices]
+        uvl = me.uv_layers.active
+        for poly in me.polygons:
+            md.faces.append(list(poly.vertices))
+            mat = me.materials[poly.material_index] if len(me.materials) > poly.material_index else None
+            md.material.append(mat.name if mat else None)
+            md.uv.append([tuple(uvl.data[li].uv) for li in poly.loop_indices] if uvl else None)
+        return md
+    finally:
+        ev.to_mesh_clear()
+
+
 class MMTRACK_OT_import(bpy.types.Operator):
     """Streckenordner (track.json + textures/) als Blender-Objekte laden"""
     bl_idname = "mmtrack.import_folder"
@@ -136,6 +192,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
         coll["mm_folder"] = folder
         coll["mm_styles"] = ",".join(info.get("styles", []))
         coll["mm_color_ok"] = 1 if info.get("color") else 0
+        coll["mm_decor_ok"] = 1          # imported with decor support: the scene owns the decor
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
         for md in convert.blocks_to_meshes(j):
@@ -158,6 +215,8 @@ class MMTRACK_OT_import(bpy.types.Operator):
             coll.objects.link(e)
         racing_curve(coll, j)
         start_arrow(coll, j)
+        for md in convert.decor_to_meshes(j):
+            _build_decor(md, folder, j, coll)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
         return {"FINISHED"}
 
@@ -257,13 +316,15 @@ def collect(context):
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
     info = poly_info(context, j)
-    meshes, floors, racing, blocks, known, start = [], {}, None, [], None, None
+    meshes, floors, racing, blocks, known, start, decor = [], {}, None, [], None, None, []
     for ob in coll.all_objects:
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
             blocks.append((ob.name, [tuple(mw @ v.co) for v in ob.data.vertices],
                            [list(f.vertices) for f in ob.data.polygons], ob.get("mm_height"),
                            ob.get("mm_style"), ob.get("mm_visible")))
+        elif ob.type == "MESH" and ob.get("mm_decor"):
+            decor.append(_decor_data(context, ob))
         elif ob.type == "MESH":
             meshes.append(_mesh_data(ob))
         elif ob.type == "EMPTY" and ob.name == convert.START:
@@ -283,7 +344,8 @@ def collect(context):
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
-                               known=known, start=start)
+                               known=known, start=start,
+                               decor=decor if decor or coll.get("mm_decor_ok") else None)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -443,6 +505,15 @@ def _style_items(self, context):
     return _STYLE_ITEMS
 
 
+def _decor_set_all(ob, name):
+    """One look for every face of a decor object (None = automatic style)."""
+    coll = bpy.data.collections.get(COLLECTION)
+    folder = coll.get("mm_folder", "") if coll else ""
+    ob.data.materials.clear()
+    if name is not None:
+        ob.data.materials.append(_decor_material(name, folder, {}))
+
+
 class MMTRACK_OT_set_style(bpy.types.Operator):
     """Wandstil der ausgewählten Hindernisse setzen (Stile von Originalwänden dieser Strecke)"""
     bl_idname = "mmtrack.set_style"
@@ -451,6 +522,8 @@ class MMTRACK_OT_set_style(bpy.types.Operator):
 
     def execute(self, context):
         for ob in context.selected_objects:
+            if ob.type == "MESH" and ob.get("mm_decor"):
+                _decor_set_all(ob, None if self.style == "AUTO" else convert.decor_material(self.style))
             if ob.type == "MESH" and ob.get("mm_block"):
                 if self.style != "AUTO":
                     ob["mm_style"] = self.style
@@ -476,6 +549,8 @@ class MMTRACK_OT_set_color(bpy.types.Operator):
             if ob.type == "MESH" and ob.get("mm_block"):
                 ob["mm_style"] = style
                 _block_look(ob)
+            elif ob.type == "MESH" and ob.get("mm_decor"):
+                _decor_set_all(ob, convert.decor_material(style))
         return {"FINISHED"}
 
 
@@ -514,6 +589,28 @@ class MMTRACK_OT_mark_block(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MMTRACK_OT_mark_decor(bpy.types.Operator):
+    """Ausgewählte Meshes als Deko markieren: nur sichtbar, man fährt hindurch. Aussehen je Fläche
+    über das Material (mm_tex_…, mm_farbe_rrggbb, mm_beleuchtet; ohne = automatisch)"""
+    bl_idname = "mmtrack.mark_decor"
+    bl_label = "Als Deko markieren"
+
+    def execute(self, context):
+        coll = bpy.data.collections.get(COLLECTION)
+        n = 0
+        for ob in context.selected_objects:
+            if ob.type != "MESH" or ob.name.startswith("mm_list_") or ob.get("mm_block"):
+                continue
+            ob["mm_decor"] = 1
+            if not ob.name.startswith(convert.DECOR_PREFIX):
+                ob.name = convert.DECOR_PREFIX + ob.name
+            if coll is not None and ob.name not in coll.objects:
+                coll.objects.link(ob)
+            n += 1
+        self.report({"INFO"}, "%d Deko-Objekt(e) markiert." % n)
+        return {"FINISHED"}
+
+
 class MMTRACK_PT_panel(bpy.types.Panel):
     bl_label = "Micro Maniacs"
     bl_space_type = "VIEW_3D"
@@ -527,6 +624,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
         col.operator(MMTRACK_OT_build.bl_idname, icon="PACKAGE")
         col.operator(MMTRACK_OT_route_line.bl_idname, icon="CURVE_PATH")
         col.operator(MMTRACK_OT_mark_block.bl_idname, icon="MOD_SOLIDIFY")
+        col.operator(MMTRACK_OT_mark_decor.bl_idname, icon="SHADING_TEXTURE")
         ob = context.active_object
         if ob and ob.type == "MESH" and ob.get("mm_block"):
             if "mm_height" in ob:
@@ -548,7 +646,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_route_line, MMTRACK_OT_mark_block,
-           MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
+           MMTRACK_OT_mark_decor, MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
 
 
 def register():

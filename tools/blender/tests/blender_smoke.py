@@ -140,6 +140,7 @@ def main():
               "broken track.json reported: %s" % msg.splitlines()[-1:])
     route_smoke(tmp)
     start_smoke(tmp)
+    decor_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
 
@@ -253,6 +254,60 @@ def start_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after re-import")
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(j["start"]["x"] == 11293, "moved arrow exported after re-import: %s" % j["start"])
+
+
+def decor_smoke(tmp):
+    """A free mesh marked as decor: material = texture style, exported, built, re-imported."""
+    d = os.path.join(tmp, "d")
+    os.makedirs(d)
+    data = test_trackdir.original()
+    cue = synth.make_disc(d, {"MANIACS/TRACK/D.GT": data})
+    folder = os.path.join(d, "d")
+    trackdir.export(gt.read(data), "D", disc.image_sha256(cue), folder)
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    for ob in list(bpy.data.collections["mmtrack"].all_objects):
+        bpy.data.objects.remove(ob)
+    bpy.data.collections.remove(bpy.data.collections["mmtrack"])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import decor track")
+    tex = "%04x_%04x" % (test_trackdir.TPAGE, test_trackdir.CLUT)
+    me = bpy.data.meshes.new("Bogen")
+    me.from_pydata([(0.3, -0.3, 0.0), (0.7, -0.3, 0.0), (0.7, -0.7, 0.0), (0.3, -0.7, 0.0),
+                    (0.3, -0.3, 0.4), (0.7, -0.3, 0.4)], [], [[0, 3, 2, 1], [0, 1, 5, 4]])
+    me.materials.append(bpy.data.materials.get("mm_tex_" + tex) or bpy.data.materials.new("mm_tex_" + tex))
+    ob = bpy.data.objects.new("Bogen", me)
+    bpy.context.scene.collection.objects.link(ob)
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    check(bpy.ops.mmtrack.mark_decor() == {"FINISHED"}, "mark decor")
+    check(ob.name == "mm_decor_Bogen" and ob.get("mm_decor") == 1, "decor named %s" % ob.name)
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export decor: %s" % msg)
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    faces = j["decor"][0]["faces"] if j["decor"] else []
+    check(j["decor"] and j["decor"][0]["name"] == "Bogen" and len(faces) == 2
+          and all(f.get("style") == tex for f in faces), "decor in the json: %s" % j["decor"])
+    check(faces[0]["v"] == [[300, 300, 0], [300, 700, 0], [700, 700, 0], [700, 300, 0]], "corners %s" % faces[0]["v"])
+    out = os.path.join(d, "x.GT")
+    from mmtrack import cli
+    check(cli.main(["build", cue, folder, "--out", out]) == 0, "build with decor")
+    before = open(os.path.join(folder, "track.json"), encoding="utf-8").read()
+    for o in list(bpy.data.collections["mmtrack"].all_objects):
+        bpy.data.objects.remove(o)
+    bpy.data.collections.remove(bpy.data.collections["mmtrack"])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with decor")
+    ob = bpy.data.objects.get("mm_decor_Bogen")
+    check(ob is not None and ob.get("mm_decor") == 1 and len(ob.data.polygons) == 2, "decor re-imported")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported decor")
+    check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "decor json unchanged")
+    # a scene imported before part 9 (no marker, no decor objects) keeps the folder's decor
+    coll = bpy.data.collections["mmtrack"]
+    del coll["mm_decor_ok"]
+    bpy.data.objects.remove(bpy.data.objects["mm_decor_Bogen"])
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export old scene")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(len(j["decor"]) == 1, "old scene keeps decor: %s" % j["decor"])
 
 
 try:

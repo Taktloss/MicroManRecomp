@@ -252,6 +252,34 @@ Plätze lassen sich nicht verschieben, die Abstände stehen im Spielprogramm.
 - Unbekannt sind der Platz des 5. Fahrers und die Aufstellung im Vs-Modus mit bis zu 8 Fahrern.
 - Bleibt der Pfeil, wo er war, ändert sich an den Startdaten nichts.
 
+## Deko (Teil 9)
+
+Deko ist alles, was man nur sieht: Bögen, Schilder, schräge Bretter, schwebende Platten. Man
+fährt hindurch, es gibt keine Kollision (dafür sind die Hindernisse da).
+
+1. Ein beliebiges Mesh in Blender modellieren, auswählen, im Panel „Als Deko markieren“. Es heißt
+   dann `mm_decor_<name>`.
+2. Das Aussehen kommt aus dem Material jeder Fläche:
+   - `mm_tex_<textur>`: eine Textur der Strecke (die Materialien gibt es nach dem Import). Die UVs
+     zählen: 0..1 ist die ganze Textur; ohne UVs liegt sie einmal auf der Fläche. UVs außerhalb
+     0..1 (Kacheln) gehen nicht: die Fläche dann unterteilen.
+   - `mm_farbe_rrggbb`: eine Farbe, zum Licht schattiert (oben hell, Seiten dunkler). „Farbe
+     wählen …“ im Panel setzt sie für alle Flächen der ausgewählten Deko.
+   - `mm_beleuchtet`: das helle Glas der Strecke.
+   - kein Material: wie bei Hindernissen die nächste Originalwand.
+3. Exportieren oder „Mod bauen“ wie sonst.
+
+- Jede Fläche wird von beiden Seiten gezeichnet (das Spiel zeigt freie Flächen sonst nur von
+  vorn); die Richtung der Flächen ist also egal.
+- **Kanten höchstens 1024 Einheiten.** Große Flächen werden zwar gezeichnet, verdecken aber die
+  Fahrer, wenn diese darüber fahren (das Spiel sortiert nach der mittleren Tiefe einer Fläche).
+  Große Flächen in Blender unterteilen (Subdivide).
+- Vielecke und verbogene Vierecke teilt der Export selbst in Dreiecke.
+- Fehler (der Build bricht ab): zu lange Kante, UV außerhalb der Textur, Fläche außerhalb der
+  Strecke, unbekannte Textur oder Farbe, Fläche ohne Ausdehnung, zu viele Flächen in einer
+  Sektion (einige Tausend).
+- Ohne Deko bleibt die Strecke bytegleich.
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
