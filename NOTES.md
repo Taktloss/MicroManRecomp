@@ -679,13 +679,23 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
 MUNG-Einträge sind zwei Builds im Abstand von Sekunden. Bei BARBEQUE unterscheidet sich
 auch Chunk 0.
 
-**Startplätze (offen):**
-- Die Startposition des Spielers (9284, 10010, -4194) steht nicht wörtlich in `.GT`,
-  `.TT`, GAME.BIN, PRERACE.BIN oder der EXE (als s16, s32 oder 20.12).
-- Mod-Test mit Chunk-11-Knoten 0 um +1000 in x: die alte Startposition fehlt danach im
-  RAM. Wohin der Spieler stattdessen kommt, war nicht eindeutig zu finden.
-- Nächster Schritt: Fahrerstruktur stabil finden (Zeiger statt fester Adresse) und
-  Chunk 11 gegen Chunk 9 Knoten 0 einzeln testen.
+**Startplätze (Spike Teil 8, 2026-12-20, RATMAZE1, Mod-Weg, offscreen):**
+- Fahrerpositionen: Slots mit Abstand 0xC38 ab `0x80169F4C` (s16 x, y, z), Adresse bei
+  jedem Start gleich. Werkzeuge `.superpowers/tools/t8start.sh` (Positionen ab Laden
+  mitschreiben, `t8poll.py`), `t8gas.py` (Fahrtrichtung beim Losfahren).
+- Original-Aufstellung RATMAZE1 (4 Slots, Spieler zuerst): (9307, 9991), (9148, 10170),
+  (9277, 10173), (9302, 10308), z -4194. Der HUD zeigt 5 Fahrer; Slot 4 hält keine
+  Position (5. Fahrer anderswo, offen).
+- **Chunk 11 Knoten 0 bestimmt die Startaufstellung:** x +1000 → alle Plätze genau +1000.
+  Richtung (dx, dy) von (4096, 0) auf (0, -4096) → alle Plätze um denselben Winkel um
+  Knoten 0 gedreht (Versatz (14,-249), (-145,-70), (-16,-67), (9,68) bei Richtung +x), und
+  der Spieler fährt in die neue Richtung los (-y statt +x).
+- Chunk 9 Knoten 0 (Fahrlinie) um +1000: keine Wirkung auf die Aufstellung.
+- Die Versätze der einzelnen Plätze stehen nicht in Chunk 11 (vermutlich im Code, je
+  Spielerzahl); einzelne Plätze sind damit nicht frei setzbar. Vs-Modus mit 8 Fahrern
+  ungeprüft.
+- Schreibspur (`wtrace`) zeichnet Schreibzugriffe aus Overlay-Code nicht auf (Overlays mit
+  `PSX_NO_DEBUG_TOOLS` gebaut); deshalb Änderungstests statt Spur.
 
 **„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
 - Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
