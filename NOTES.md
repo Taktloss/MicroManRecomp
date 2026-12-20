@@ -715,6 +715,29 @@ auch Chunk 0.
 - Originale: BONUS1 Startrichtung weicht 101° von Linie 0→1 ab (Original, kein Fehler; geprüft
   wird ohnehin nur ein veränderter Start).
 
+**Strecken-Editor Teil 9: Spike Deko (2026-12-20, RATMAZE1, Mod-Weg, offscreen):**
+- Werkzeuge: Generator `/tmp/.../t9/gen.py` (Wegwerf), `.superpowers/tools/t9run.sh <name> <variante>`
+  (Rennen, Screenshot am Start und je Gas-Schritt). Deko verschiebt den Heap, die Fahrerslots
+  liegen dann nicht mehr bei `0x80169F4C`.
+- **Rückseiten fehlen:** Freie Flächen zeichnet das Spiel nur von einer Seite. Platten in
+  umgekehrter Windung (gleiche Stelle) sind unsichtbar, senkrechte Bretter in einer Windung
+  ebenso (von hinten gesehen). Mit beiden Windungen (zweite Fläche a,d,c,b, Normale negiert)
+  ist alles sichtbar. → Deko jede Fläche zweimal.
+- Sichtbare Seite einer waagrechten Platte: Ring gegen den Uhrzeigersinn in x/y (wie die Originalböden),
+  Normale dazu (0, 0, -4096) = −(v1−v0)×(v2−v0).
+- **Schräg (45°) und schwebend:** gezeichnet, Farbe wie gesetzt.
+- **Kantenlänge:** Flächen mit 1024, 2048 und 4096 Kante werden gezeichnet, auch teils außerhalb
+  des Bilds. Aber eine 4096 lange Platte 15 über dem Boden verdeckt den Fahrer, sobald er über ihre
+  hintere Hälfte fährt (Sortierung nach mittlerer Tiefe). In 1024er-Kacheln (auch 512, 256) bleibt
+  der Fahrer in allen Bildern sichtbar. → Grenze 1024.
+- **Zellen:** drei Bretter in drei Zellen (eines über einer Zellgrenze) alle sichtbar; Einhängen in
+  der Zelle des Flächenmittelpunkts reicht. Sektion 0 statt 1 für dieselbe Stelle: ebenfalls sichtbar.
+- **Textur:** Krümel-Textur (8, 8608) einer Bodenfläche als Vorlage auf schwebender Platte sichtbar;
+  halbe UV ergibt sichtbar gestreckte Krümel. Glasplatte (`beleuchtet`, Art 4) senkrecht sichtbar.
+- **Last:** 2000 Deko-Flächen: p50 20 007 µs wie ohne Mod (fps 29,7), Heap-Tail 325 832 → 213 832
+  (genau der Datenzuwachs). 4000 Flächen in Sektion 1: Formatgrenze der Baumindizes (`insert`
+  meldet „Polygon 65557 … Grenze 65534“).
+
 **„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
 - Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
   Strecken 0.
