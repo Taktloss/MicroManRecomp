@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import decor, gt, objects, png, spatial, start, trackdir, vram  # noqa: E402
+from mmtrack import decor, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
@@ -295,9 +295,6 @@ class TrackDirTest(unittest.TestCase):
         self.assertIn("20e0", "\n".join(cm.exception.messages))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def floored():
     """Like walled(), with a floor plane over x/y 0..6000 in section 0."""
@@ -533,3 +530,77 @@ class DecorBuildTest(unittest.TestCase):
             self.assertTrue(any(m.startswith("Deko") or m.startswith("decor") for m in c.exception.messages),
                             (bad, c.exception.messages))
 
+
+class ImagesTest(unittest.TestCase):
+    FACE = [[300, 300, 0], [700, 300, 0], [700, 700, 0], [300, 700, 0]]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = original()
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+        os.makedirs(os.path.join(self.dir, "textures", "eigene"))
+        png.write(os.path.join(self.dir, "textures", "eigene", "a.png"), 300, 40,
+                  [[(255, 0, 0, 255)] * 150 + [(0, 0, 255, 255)] * 150] * 40)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def edit(self, fn, track=None):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        fn(j)
+        trackdir.write_json(p, j)
+
+    def use(self, j, faces=1, size=(256, 34)):
+        j["images"] = {"a": {"file": "textures/eigene/a.png", "size": list(size)}}
+        j["decor"] = [{"name": "d%d" % i, "faces": [{"v": self.FACE, "style": "bild:a"}]} for i in range(faces)]
+
+    def test_images_absent_identical(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+        self.edit(lambda j: j.update(images={}))
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_images_unused_cost_nothing(self):
+        self.edit(lambda j: j.update(images={"a": {"file": "textures/eigene/a.png", "size": [256, 34]}}))
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_images_build(self):
+        self.edit(lambda j: self.use(j, faces=2))
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        per = vram._entry_tiles(t.container)
+        self.assertEqual(per[0], per[1])
+        self.assertEqual(per[0][0], 0x410)
+        self.assertEqual(len(per[0]), 1 + 4 + 1)                 # own + 256 x 34 (2 x 2 tiles) + palette
+        new = [p for p in t.geometry(0).polys() if p.clut is not None and p.clut != CLUT]
+        self.assertEqual(len(new), 8)                            # 2 faces, triangle template: 2 x 2 windings
+        self.assertEqual(len({p.clut for p in new}), 1)
+        self.assertEqual(len({p.tpage for p in new}), 1)
+        v = vram.Vram.from_container(t.container, 1)
+        clut = new[0].clut
+        cx, cy = (clut & 63) * 16, clut >> 6
+        self.assertEqual(v._hw(cx, cy), 0)
+        self.assertEqual({v._hw(cx + 1, cy), v._hw(cx + 2, cy)}, {0x001F, 0x7C00})
+
+    def test_images_no_room(self):
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
+        full = sorted(images.ORIGINAL_TILES)
+        orig = synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)], vram=bytes(2048 * len(full)), tiles=full)
+        trackdir.export(gt.read(orig), "DOMESTIC", SHA, os.path.join(self.tmp.name, "u"))
+        self.dir = os.path.join(self.tmp.name, "u")
+        os.makedirs(os.path.join(self.dir, "textures", "eigene"))
+        png.write(os.path.join(self.dir, "textures", "eigene", "a.png"), 4, 4, [[(1, 2, 3, 255)] * 4] * 4)
+        self.edit(lambda j: self.use(j, size=(4, 4)))
+        with self.assertRaises(trackdir.BuildError) as c:
+            trackdir.build(orig, self.dir)
+        self.assertIn("Kacheln fehlen", " ".join(c.exception.messages))
+
+    def test_images_bad_entry_is_build_error(self):
+        self.edit(lambda j: self.use(j, size=(10, 10)))
+        with self.assertRaises(trackdir.BuildError) as c:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("neu exportieren", " ".join(c.exception.messages))
+
+
+if __name__ == "__main__":
+    unittest.main()

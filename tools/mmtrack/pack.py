@@ -9,7 +9,8 @@ trusted plugin mmr.track.<name> (mods/plugins/mmr_tracks.c). It puts the file be
 end and points the directory entry at it (psx_mod_replace_disc_file).
 
 Either way the data block, the part the game keeps in its heap, may only grow by
-limits.max_data_growth(); VRAM and sound parts may not grow at all.
+limits.max_data_growth(); the sound part may not grow, the VRAM part only by tiles at positions
+other stock circuits use and this one leaves free (images.free_tiles, part 10).
 
 Deterministic: the same input gives byte-identical files (no timestamps, fixed order). For
 netplay every player builds the package from the same source and the same disc."""
@@ -17,7 +18,7 @@ import hashlib
 import os
 import struct
 
-from . import gt, limits
+from . import gt, images, limits, vram
 
 GAME_ID = "SLES-01921"
 PAL_DISC_SHA256 = "ddfdbf86e1c7b001ff6a9188ce11725a9555678861d488e420ecaa27d0a62166"   # data track
@@ -123,17 +124,39 @@ def _entry_sizes(data, name):
     return [struct.unpack_from("<III", data, 8 + 12 * i) for i in range(n)]
 
 
+def _stock_tiles(data, sizes):
+    """Container-like {"blocks", "tiles"} of the stock circuit from its header (the stock bytes
+    may carry padding behind the last block, which gt.read refuses)."""
+    n = sum(v for v, _, _ in sizes) // vram.TILE
+    if 8 + 12 * len(sizes) + 2 * n > len(data):
+        raise PackError("stock circuit header is broken")
+    tiles = list(struct.unpack_from("<%dH" % n, data, 8 + 12 * len(sizes)))
+    return {"blocks": [(bytes(v), b"", b"") for v, _, _ in sizes], "tiles": tiles}
+
+
+def _check_vram(name, new_container, old_container):
+    """Every entry keeps the stock tiles first; extra tiles only at free positions."""
+    old = vram._entry_tiles(old_container)
+    free = set(images.free_tiles(old_container))
+    for i, tiles in enumerate(vram._entry_tiles(new_container)):
+        o = old[min(i, len(old) - 1)]
+        if list(tiles[:len(o)]) != list(o):
+            raise PackError("%s: die VRAM-Kacheln von Eintrag %d weichen vom Original ab" % (name, i))
+        bad = [t for t in tiles[len(o):] if t not in free]
+        if bad:
+            raise PackError("%s: der VRAM-Teil von Eintrag %d hat Kacheln an Stellen, die keine Strecke "
+                            "nutzt oder diese Strecke schon belegt (%s)"
+                            % (name, i, ", ".join("%04x" % t for t in bad)))
+
+
 def _check_blocks(name, new, old, growth, ram8=False):
-    """new: gt.Track, old: _entry_sizes() of the stock circuit. Per entry: VRAM and sound not
-    larger, data block within the limit (the larger stock data block counts). Returns how far the
-    largest data block grew over the stock one."""
+    """new: gt.Track, old: _entry_sizes() of the stock circuit. Per entry: sound not larger, data
+    block within the limit (the larger stock data block counts). The VRAM part is _check_vram's.
+    Returns how far the largest data block grew over the stock one."""
     old_data = max(d for _, _, d in old)
     limit = old_data + growth
     for i, (v, s, d) in enumerate(new.container["blocks"]):
-        ov, os_, _ = old[min(i, len(old) - 1)]
-        if len(v) > ov:
-            raise PackError("%s: der VRAM-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)"
-                            % (name, i, len(v), ov))
+        _, os_, _ = old[min(i, len(old) - 1)]
         if len(s) > os_:
             raise PackError("%s: der Klang-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)"
                             % (name, i, len(s), os_))
@@ -160,6 +183,7 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
     except gt.FormatError as e:
         raise PackError("not a circuit file: %s" % e)
     old = _entry_sizes(original_bytes, original.name)
+    _check_vram(original.name, new.container, _stock_tiles(original_bytes, old))
     try:
         if growth is None:
             growth = limits.max_data_growth(track)
