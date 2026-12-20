@@ -235,6 +235,24 @@ def start_smoke(tmp):
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     msgs = ops.start_messages(bpy.context, j)
     check(any("Platz 1" in m for m in msgs), "export warns about the start slot: %s" % msgs)
+    # a stale arrow left in the scene (other track objects are renamed loudly; the arrow
+    # would be ignored silently): a re-import must still give an arrow the export reads
+    bpy.data.objects.remove(ob)
+    coll = bpy.data.collections["mmtrack"]
+    stale = {"mm_start"} | {c.name for c in bpy.data.objects["mm_start"].children}
+    for o in list(coll.objects):
+        if o.name in stale:
+            bpy.context.scene.collection.objects.link(o)
+        else:
+            bpy.data.objects.remove(o)
+    bpy.data.collections.remove(coll)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import over a stale arrow")
+    ar = bpy.data.objects.get("mm_start")
+    check(ar is not None and ar.name in bpy.data.collections["mmtrack"].objects, "fresh arrow named mm_start")
+    ar.location.x += 1.0
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after re-import")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["start"]["x"] == 11293, "moved arrow exported after re-import: %s" % j["start"])
 
 
 try:
