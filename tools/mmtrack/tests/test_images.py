@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 import tempfile  # noqa: E402
 
 import struct  # noqa: E402
+import time  # noqa: E402
 
 from mmtrack import gt, images, png, vram  # noqa: E402
 import synth  # noqa: E402
@@ -130,6 +131,27 @@ class Prepare(unittest.TestCase):
         self.assertEqual(images.prepare(d, None, errors), [])
         self.assertEqual(images.prepare(d, {}, errors), [])
 
+    def test_prepare_levels(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows = [[(x, 255 - x, 3 * x & 255, 255) for x in range(64)]] * 8
+            png.write(os.path.join(d, "a.png"), 64, 8, rows)
+            base = {"file": "a.png", "size": [64, 8]}
+            errors = []
+            p16 = images.prepare(d, {"a": dict(base)}, errors)[0]
+            p256 = images.prepare(d, {"a": dict(base, farben=256)}, errors)[0]
+            pr = images.prepare(d, {"a": dict(base, raster=True)}, errors)[0]
+            self.assertEqual(errors, [])
+            self.assertEqual((p16.bits, len(p16.palette)), (4, 16))
+            self.assertEqual((p256.bits, len(p256.palette)), (8, 256))
+            self.assertEqual((pr.bits, pr.index), (4, images.quantize(rows, 15, True)[1]))
+            self.assertEqual(p256.index, images.quantize(rows, 255)[1])
+            for extra, text in ((dict(farben=255), "farben muss 16 oder 256 sein."),
+                                (dict(farben=True), "farben muss 16 oder 256 sein."),
+                                (dict(raster=1), "raster muss true oder false sein.")):
+                errors = []
+                self.assertEqual(images.prepare(d, {"a": dict(base, **extra)}, errors), [])
+                self.assertEqual(errors, ["Bild a: " + text])
+
     def test_prepare_corrupt_png_is_message(self):
         with tempfile.TemporaryDirectory() as d:
             png.write(os.path.join(d, "x.png"), 20, 20, [[(i, 2 * i, 3, 255) for i in range(20)]] * 20)
@@ -172,8 +194,61 @@ class Prepare(unittest.TestCase):
         self.assertTrue(msgs[4].startswith("Bild A-b: "), msgs[4])
 
 
-def prep(name, w, h, fill=1):
-    return images.Prepared(name, w, h, [0] + [0x1234] * 15, [[fill] * w for _ in range(h)])
+def ramp(w=256, h=8):
+    return [[(x, x, x, 255) for x in range(w)] for _ in range(h)]
+
+
+def grey8(pal, i):                       # palette entry -> 8-bit grey (red channel)
+    return (pal[i] & 31) * 255 // 31
+
+
+class Quantize8(unittest.TestCase):
+    def test_quantize_default_unchanged(self):
+        rows = ramp()
+        self.assertEqual(images.quantize(rows), images.quantize(rows, 15, False))
+        self.assertEqual(len(images.quantize(rows)[0]), 16)
+
+    def test_quantize256_exact_and_cut(self):
+        rows = [[((i * 8) & 255, (i * 8) >> 8 << 3, 0, 255) for i in range(255)]]
+        pal, idx = images.quantize(rows, 255)
+        self.assertEqual(len(pal), 256)
+        self.assertEqual(pal[0], 0)
+        self.assertEqual(sorted(pal[i] & 0x7FFF for i in set(idx[0])), sorted({images._c15(p) for p in rows[0]}))
+        rows = [[((i * 8) & 255, (i * 8) >> 8 << 3, 0, 255) for i in range(256)]]
+        pal, idx = images.quantize(rows, 255)
+        self.assertEqual(len(pal), 256)
+        self.assertTrue(all(1 <= v <= 255 for v in idx[0]))
+
+    def test_dither_tracks_brightness(self):
+        rows = ramp()
+        for dither in (True, False):
+            pal, idx = images.quantize(rows, 15, dither)
+            errs = [abs(sum(grey8(pal, idx[y][x]) for y in range(8) for x in range(b, b + 16)) / 128
+                        - sum(range(b, b + 16)) / 16) for b in range(16, 240, 16)]   # inner blocks: the
+            # palette (box means) has no colour beyond the outermost ones, so the end blocks cannot match
+            if dither:
+                self.assertLessEqual(max(errs), 3, errs)
+            else:
+                self.assertGreater(max(errs), 3, errs)
+
+    def test_dither_transparent_and_flat(self):
+        c, t = (200, 100, 50, 255), (0, 0, 0, 0)
+        pal, idx = images.quantize([[c, t, c], [t, t, t]], 15, True)
+        self.assertEqual(idx, [[1, 0, 1], [0, 0, 0]])
+        pa, ia = images.quantize([[c, (10, 200, 30, 255), t, c]], 15, True)
+        pb, ib = images.quantize([[t, t, t, c]], 15, True)
+        self.assertEqual(pa[ia[0][3]], pb[ib[0][3]])
+
+    def test_dither_speed(self):
+        rows = [[((x * 7 + y * 3) & 255, (x * y) & 255, (x ^ y) & 255, 255) for x in range(256)] for y in range(256)]
+        t0 = time.time()
+        images.quantize(rows, 255, True)
+        self.assertLess(time.time() - t0, 15)
+
+
+def prep(name, w, h, fill=1, bits=4):
+    n = 16 if bits == 4 else 256
+    return images.Prepared(name, w, h, [0] + [0x1234] * (n - 1), [[fill] * w for _ in range(h)], bits)
 
 
 def rat_free():
@@ -248,6 +323,70 @@ class Layout(unittest.TestCase):
         self.assertEqual(images.layout([], [], errors), ({}, {}))
 
 
+class Layout8(unittest.TestCase):
+    def one(self, w, h=32):
+        errors = []
+        slots, tiles = images.layout([prep("a", w, h, 7, bits=8)], rat_free(), errors)
+        self.assertEqual(errors, [])
+        return slots["a"], tiles
+
+    def test_layout8_widths(self):
+        for w, n, u0 in ((64, 1, 64), (65, 2, 64), (192, 3, 64), (193, 4, 0), (256, 4, 0)):
+            s, tiles = self.one(w)
+            self.assertEqual(len(tiles), n + 8, w)                    # image + palette strip
+            self.assertEqual((s.mode, s.u0), (1, u0), w)
+            self.assertLessEqual(s.u0 + s.w - 1, 255)
+            x = (s.page & 15) * 64 + s.u0 // 2
+            self.assertEqual(x % 64 + 32 * n <= 128, True)
+
+    def test_layout8_bytes(self):
+        p = images.Prepared("a", 4, 1, [0] + list(range(1, 256)), [[1, 2, 3, 4]], 8)
+        errors = []
+        slots, tiles = images.layout([p], rat_free(), errors)
+        s = slots["a"]
+        x, y = (s.page & 15) * 64 + s.u0 // 2, (s.page >> 4) * 256 + s.v0
+        blk = tiles[tid(x, y)]
+        o = ((y % 32) * 32 + x % 32) * 2
+        self.assertEqual(struct.unpack_from("<2H", blk, o), (0x0201, 0x0403))
+        cx, cy = (s.clut & 63) * 16, s.clut >> 6
+        row = b"".join(tiles[tid(cx + 32 * i, cy)][(cy % 32) * 64:(cy % 32) * 64 + 64] for i in range(8))
+        self.assertEqual(list(struct.unpack("<256H", row)), p.palette)
+
+    def test_layout8_strip_rows(self):
+        imgs = [prep("p%02d" % k, 64, 32, bits=8) for k in range(33)]
+        errors = []
+        slots, tiles = images.layout(imgs, rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 33 + 16)
+        cluts = [(slots["p%02d" % k].clut & 63, slots["p%02d" % k].clut >> 6) for k in range(33)]
+        self.assertEqual([cy % 32 for _, cy in cluts], [k % 32 for k in range(33)])
+        self.assertEqual(len({cx for cx, _ in cluts[:32]}), 1)
+        self.assertNotEqual((cluts[0][0], cluts[0][1] // 32), (cluts[32][0], cluts[32][1] // 32))
+
+    def test_layout_mixed_disjoint(self):
+        imgs = [prep("e", 256, 128, bits=8)] + [prep("f%d" % i, 256, 256) for i in range(3)]
+        errors = []
+        slots, tiles = images.layout(imgs, rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 16 + 8 + 48 + 1)
+        self.assertTrue(set(tiles) <= set(rat_free()))
+        self.assertEqual([slots[n].mode for n in ("e", "f0", "f1", "f2")], [1, 0, 0, 0])
+
+    def test_layout8_no_room(self):
+        column = [((y // 32) << 8) | 0x1e for y in range(256, 512, 32)]
+        errors = []
+        self.assertEqual(images.layout([prep("w", 256, 256, bits=8)], column, errors), ({}, {}))
+        self.assertEqual(errors, ["Bild w (256 Farben, 256 × 256) findet keinen Platz; auf 16 Farben stellen "
+                                  "oder kleiner machen."])
+
+    def test_layout8_no_strip(self):
+        column = [((y // 32) << 8) | 0x1e for y in range(256, 512, 32)]
+        errors = []
+        self.assertEqual(images.layout([prep("w", 64, 32, bits=8)], column, errors), ({}, {}))
+        self.assertEqual(errors, ["Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; "
+                                  "Bilder auf 16 Farben stellen."])
+
+
 class Template(unittest.TestCase):
     def slot(self):
         return images.Slot("a", 64, 32, page=0x19, clut=0x4036, u0=128, v0=96)
@@ -264,6 +403,13 @@ class Template(unittest.TestCase):
         r = images.retarget(t, self.slot())
         self.assertEqual((r.clut, r.tpage & 0x19F), (0x4036, 0x19))
         self.assertEqual(bytes(r.raw[32:35]), bytes((128, 128, 128)))
+
+    def test_retarget_mode(self):
+        p = gt.Poly(12, poly12(WALL12, UV12, tpage=0x0015 | 0x0060 | 0x0100))
+        s = self.slot()
+        self.assertEqual(images.retarget(p, s).tpage & 0x1E0, 0x0060)
+        s.mode = 1
+        self.assertEqual(images.retarget(p, s).tpage & 0x1E0, 0x0060 | 0x0080)
 
     def test_poly_template(self):
         semi = poly12(SEMI, UV12, code=0x2E)

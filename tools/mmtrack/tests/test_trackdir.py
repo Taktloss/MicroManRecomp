@@ -565,6 +565,17 @@ class ImagesTest(unittest.TestCase):
         self.edit(lambda j: j.update(images={"a": {"file": "textures/eigene/a.png", "size": [256, 34]}}))
         self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
 
+    def test_images_build_256(self):
+        def fn(j):
+            self.use(j)
+            j["images"]["a"]["farben"] = 256
+        self.edit(fn)
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        per = vram._entry_tiles(t.container)
+        self.assertEqual(len(per[0]), 1 + 8 + 8)                 # own + 256 x 34 at 8 bit (4 x 2) + strip
+        new = [p for p in t.geometry(0).polys() if p.clut is not None and p.clut != CLUT]
+        self.assertTrue(new and all(p.tpage & 0x180 == 0x080 for p in new))
+
     def test_images_build(self):
         self.edit(lambda j: self.use(j, faces=2))
         t = gt.read(trackdir.build(self.orig, self.dir))

@@ -199,6 +199,22 @@ def image_target_size(w, h):
     return max(1, (w * IMAGE_MAX_SIDE + h // 2) // h), IMAGE_MAX_SIDE
 
 
+IMAGE_LEVELS = ("16", "16R", "256")    # 16 colours, 16 dithered, 256 colours
+
+
+def image_level(entry):
+    """Colour level of a track.json images entry: farben 256 -> "256", raster -> "16R", else "16"."""
+    if not isinstance(entry, dict):
+        return "16"
+    if entry.get("farben") == 256 and not isinstance(entry.get("farben"), bool):
+        return "256"
+    return "16R" if entry.get("raster") is True else "16"
+
+
+def _level_fields(level):
+    return {"256": {"farben": 256}, "16R": {"raster": True}}.get(level, {})
+
+
 def image_name_ok(name):
     return bool(_IMAGE_NAME.match(name))
 
@@ -464,7 +480,8 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
     blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
     start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
     decor: MeshData of the decor meshes, None = keep j["decor"];
-    images: {name: (width, height)} of the scene's mm_bild_ material images, None = keep
+    images: {name: (width, height, level)} of the scene's mm_bild_ material images (level one of
+    IMAGE_LEVELS), None = keep
     j["images"]; else "images" lists exactly the images decor and blocks use.
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
@@ -506,8 +523,9 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
     if start is not None:
         out["start"] = start_from_pose(start[0], start[1], errors)
     if images is not None:
-        out["images"] = {n: {"file": "%s/%s.png" % (IMAGE_DIR, n), "size": list(image_target_size(*wh))}
-                         for n, wh in sorted(images.items())}
+        out["images"] = {n: dict({"file": "%s/%s.png" % (IMAGE_DIR, n), "size": list(image_target_size(w, h))},
+                                 **_level_fields(level))
+                         for n, (w, h, level) in sorted(images.items())}
     if decor is not None:
         try:
             out["decor"] = decor_from_meshes(out, decor)

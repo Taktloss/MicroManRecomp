@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 10:
+SLES-01921) und spielst sie als Mod. Stand Teil 11:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -12,7 +12,7 @@ SLES-01921) und spielst sie als Mod. Stand Teil 10:
   (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6),
 - den Startplatz verschieben (Teil 8),
 - frei modellierte Deko einbauen, nur sichtbar (Teil 9),
-- eigene Bilder auf Deko und Hindernisse legen (Teil 10).
+- eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11).
 
 Befahrbare neue Böden und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
@@ -302,9 +302,9 @@ Was der Build daraus macht:
 
 - **Größe:** höchstens 256 × 256 Bildpunkte. Größere Bilder werden verkleinert (die längere Seite
   wird 256, Seitenverhältnis bleibt), kleinere bleiben, wie sie sind.
-- **Farben:** 15 Farben plus durchsichtig je Bild. Durchsichtig ist, was Alpha unter 128 hat;
-  alles andere wird auf die 15 häufigsten Farbgruppen gebracht (ohne Rastern). Flächige Bilder
-  mit klaren Farben sehen am besten aus; Fotos werden fleckig. 256 Farben kommen später.
+- **Farben:** je nach Stufe (siehe „Farbstufen“) 15 oder 255 Farben plus durchsichtig je Bild.
+  Durchsichtig ist, was Alpha unter 128 hat; alles andere wird auf die häufigsten Farbgruppen
+  gebracht.
 - **Platz:** Die Bilder kommen in VRAM-Stellen, die andere Originalstrecken nutzen und diese frei
   lässt. RATMAZE1 hat 172 freie Kacheln: 8 Bilder 256 × 256, 5 Bilder 256 × 128 und ein kleines
   (128 × 96) passen zusammen hinein. Ein Bild braucht je 128 Bildpunkte Breite und 32 Zeilen eine
@@ -324,6 +324,36 @@ Fehler (der Build bricht ab), jeweils mit „Bild <name>: …“:
 
 Ohne eigene Bilder bleibt die Strecke bytegleich. `pack` lässt zusätzliche VRAM-Kacheln nur an
 den freien Stellen zu.
+
+### Farbstufen (Teil 11)
+
+Im Panel steht beim aktiven Objekt mit `mm_bild_`-Material das Feld **Farben**:
+
+| Stufe | Platz (256 × 256) | gut für | in `track.json` |
+|---|---|---|---|
+| 16 Farben (Vorgabe) | 16 Kacheln | Schilder, Muster, Flächiges | – |
+| 16 Farben gerastert | 16 Kacheln | Verläufe, weiche Übergänge | `"raster": true` |
+| 256 Farben | 32 Kacheln + Palettenstreifen | Fotos | `"farben": 256` |
+
+- **Gerastert:** Zwischentöne werden beim Build als feines Punktmuster gemischt (Floyd-Steinberg).
+  Verläufe haben dann keine Stufen; aus der Nähe sieht man die Punkte. Bei sehr bunten Bildern
+  wirkt es körnig.
+- **256 Farben:** ein Bildpunkt braucht ein Byte statt eines halben, also je 64 Bildpunkte Breite
+  und 32 Zeilen eine Kachel. Die Paletten liegen in Streifen aus 8 freien Kacheln nebeneinander
+  (32 Bilder je Streifen). Auf RATMAZE1 passen etwa 4 Bilder 256 × 256 mit 256 Farben, oder
+  gemischt (zum Beispiel ein Foto 256 × 128 und drei Bilder 256 × 256 mit 16 Farben). SCALECTR
+  hat keinen Streifen frei: dort nur 16 Farben.
+- **Bauzeit:** ein 256 × 256-Bild mit 256 Farben braucht einige Sekunden.
+
+Zusätzliche Meldungen:
+
+- „Bild x (256 Farben, w × h) findet keinen Platz; auf 16 Farben stellen oder kleiner machen.“
+- „Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; Bilder auf 16 Farben
+  stellen.“
+- „farben muss 16 oder 256 sein.“ / „raster muss true oder false sein.“ (nur bei von Hand
+  bearbeiteter `track.json`).
+
+Ohne `farben` und `raster` baut eine Strecke aus Teil 10 bytegleich.
 
 ## Größere Strecken (Teil 3a)
 
@@ -391,7 +421,9 @@ Der Build prüft und meldet Folgendes verständlich:
 Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
 - befahrbare neue Böden und Rampen (Deko aus Teil 9 ist nur sichtbar);
-- Oberflächentypen (Grip, Geräusch);
-- eigene Bilder mit 256 Farben (bisher 16 je Bild).
+- Oberflächentypen (Grip, Geräusch).
+
+Noch nicht eingebaut: mehrere 16-Farben-Paletten in einem Bild (Block-Paletten, fast
+256-Farben-Qualität bei halbem Platz).
 
 Belege und offene Fragen: `NOTES.md`, Abschnitt „Strecken-Editor – Belege“.

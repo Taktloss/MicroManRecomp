@@ -90,7 +90,9 @@ dem Verkleinern) → Stil `bild:<name>` für Deko und Hindernisse. `images.py`: 
 256 × 256, 15 Farben + durchsichtig (Median-Cut), 4 Bit, eigene Palette; Kacheln an Stellen, die
 andere Originalstrecken nutzen (`ORIGINAL_TILES`, 184; `check` vergleicht mit der Disc), in beiden
 Einträgen; `pack` erlaubt zusätzliche Kacheln nur dort. Ohne `images` bytegleich. Belege unter
-„Teil 10: Spike eigene Texturen“ und „Teil 10: Belege“. Noch nicht gemergt.
+„Teil 10: Spike eigene Texturen“ und „Teil 10: Belege“. Gemergt und gepusht (2026-12-20).
+Strecken-Editor Teil 11 (Branch strecken-editor-teil11, 2026-12-20): Farbstufen je Bild (16, 16
+gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“. Noch nicht gemergt.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1316,6 +1318,30 @@ auch Chunk 0.
   noch das Menü, also verrutschte Menü-Eingaben; nicht wieder aufgetreten (offen).
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
+
+**Strecken-Editor Teil 11: Spike 8-Bit-Bilder (2026-12-20, RATMAZE1, offscreen):**
+- Wegwerf-Skript (Scratchpad `t11/spike.py`): `images.layout` von Hand ersetzt. Bild a 256 × 64
+  (8 Bit, Verlauf rot nach rechts, 4 Bänder, 129 Farben, schwarze Striche bei u 0/64/128/255)
+  bei VRAM (640, 128), also über zwei 64er-Spalten (u0 0); Bild b 64 × 64 (Schachbrett) bei
+  (608, 128), u0 64; beide 256er-Paletten im Streifen (608..863, 192..193). tpage Bit 7 gesetzt.
+- Rennen: a glatt, alle 4 Striche an ihrem Platz, Bänder richtig; b unverzerrt, scharf.
+  VRAM-Abzug: a, b und Streifen bytegleich zum Build (0 Abweichungen).
+- Ergebnis: keine Einschränkung nötig – 8-Bit-Bilder dürfen zwei 64er-Spalten überspannen und
+  innerhalb der Seite beginnen.
+
+**Strecken-Editor Teil 11: Belege (2026-12-20, offscreen):**
+- Echter Weg in Blender (headless, echte Disc, Scratchpad `t11/st.py`): `export` RATMAZE1 →
+  Import → drei Schilder bei x 11300: „foto“ (JPG 512 × 256, Farbkreis-Verlauf mit zwei
+  Lichtkreisen) auf 256, „verlauf“ (dasselbe Bild) auf 16 gerastert, „flach“ (PNG, Streifen mit
+  schwarzem Rand) auf 16 → Export schreibt `farben: 256` bzw. `raster: true` → `build` 3,1 s →
+  `pack` `t11.st`. 53 Kacheln je Eintrag (12 eigene + 16 Foto + 8 Streifen + 8 Verlauf + 8 flach +
+  1 Paletten-Kachel).
+- Einzelrennen (`t11run.sh`): 256 glatt mit weichen Kreisen, gerastert als Punktmuster ohne
+  Stufen (bei vollem Regenbogen auf 16 Farben körnig), 16 wie Teil 10. VRAM-Abzug: alle 53
+  Kacheln bytegleich zum Build.
+- Zweikampf 8 Peers (`np8vs.sh`, EXTRA_STATE mit `t11.st`): Foto-Schild sichtbar, die 41 neuen
+  Kacheln bei Peer 0 und 7 bytegleich zum Build, desync 0, core_desync 0 (auch nach Gas);
+  Heap-Tail im Rennen 325 224.
 
 **Strecken-Editor Teil 10: Belege (2026-12-20, offscreen):**
 - Volle Ladung RATMAZE1 (`export` → 14 Bilder: 8 × 256², 5 × 256 × 128, 1 × 128 × 96 als

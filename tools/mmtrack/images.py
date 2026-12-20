@@ -13,6 +13,7 @@ NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
 MAX_SIDE = 256
 COLOURS = 15                 # plus colour 0 = transparent
+COLOURS8 = 255               # 8-bit images, plus colour 0
 STP = 0x8000                 # black with the STP bit: drawn, not transparent
 
 # Union of the tile positions of all 41 stock circuits (both MUNG entries of every circuit carry
@@ -120,10 +121,10 @@ def _split(box, k):
     return b[:-1], b[-1:]
 
 
-def _median_cut(counts):
+def _median_cut(counts, n=COLOURS):
     """Up to COLOURS representative 15-bit colours of {colour: count} (deterministic)."""
     boxes = [sorted(counts.items())]
-    while len(boxes) < COLOURS:
+    while len(boxes) < n:
         best = None
         for i, b in enumerate(boxes):
             if len(b) < 2:
@@ -144,26 +145,60 @@ def _median_cut(counts):
     return out
 
 
-def quantize(rows):
-    """(palette of 16 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0), the
-    rest at most COLOURS colours (median cut, nearest colour, lowest index on a tie)."""
+def _nearest(chans, q):
+    return 1 + min(range(len(chans)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
+
+
+def quantize(rows, colours=COLOURS, dither=False):
+    """(palette of colours + 1 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0),
+    the rest at most `colours` colours (median cut, nearest colour in 5 bit, lowest index on a
+    tie). dither: Floyd-Steinberg in 8 bit over the opaque pixels, integer, rows left to right."""
     counts = {}
     for row in rows:
         for px in row:
             if px[3] >= 128:
                 c = _c15(px)
                 counts[c] = counts.get(c, 0) + 1
-    cols = sorted(counts) if len(counts) <= COLOURS else _median_cut(counts)
+    cols = sorted(counts) if len(counts) <= colours else _median_cut(counts, colours)
     pal = [0] + [c or STP for c in cols]
-    pal += [STP] * (16 - len(pal))
+    pal += [STP] * (colours + 1 - len(pal))
     chans = [_ch(c) for c in cols]
     near = {}
-    for c in counts:
+
+    def index(c):
         if c not in near:
-            q = _ch(c)
-            near[c] = 1 + min(range(len(cols)),
-                              key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
-    return pal, [[near[_c15(px)] if px[3] >= 128 else 0 for px in row] for row in rows]
+            near[c] = _nearest(chans, _ch(c))
+        return near[c]
+
+    if not dither:
+        return pal, [[index(_c15(px)) if px[3] >= 128 else 0 for px in row] for row in rows]
+    pal8 = [tuple(v * 255 // 31 for v in ch) for ch in chans]
+    w = max((len(r) for r in rows), default=0)
+    out = []
+    err = [[0, 0, 0] for _ in range(w + 2)]          # current row, offset 1
+    for row in rows:
+        nxt = [[0, 0, 0] for _ in range(w + 2)]
+        line = []
+        for x, px in enumerate(row):
+            if px[3] < 128:
+                line.append(0)
+                continue
+            e = err[x + 1]
+            t = [min(255, max(0, px[k] + e[k])) for k in range(3)]
+            q = tuple((v * 31 + 127) // 255 for v in t)
+            i = index(q[0] | (q[1] << 5) | (q[2] << 10))
+            line.append(i)
+            p = pal8[i - 1]
+            for k in range(3):
+                d = t[k] - p[k]
+                if d:
+                    err[x + 2][k] += d * 7 // 16
+                    nxt[x][k] += d * 3 // 16
+                    nxt[x + 1][k] += d * 5 // 16
+                    nxt[x + 2][k] += d // 16
+        out.append(line)
+        err = nxt
+    return pal, out
 
 
 @dataclass
@@ -173,6 +208,7 @@ class Prepared:
     h: int
     palette: list
     index: list
+    bits: int = 4                # 4 (16 colours) or 8 (256 colours)
 
 
 def _size_ok(s):
@@ -206,9 +242,16 @@ def prepare(track_dir, images_json, errors):
             errors.append(where + "hat jetzt %d × %d, exportiert war %d × %d; neu exportieren."
                           % (tw, th, im["size"][0], im["size"][1]))
             continue
+        farben, raster = im.get("farben", 16), im.get("raster", False)
+        if isinstance(farben, bool) or farben not in (16, 256):
+            errors.append(where + "farben muss 16 oder 256 sein.")
+            continue
+        if not isinstance(raster, bool):
+            errors.append(where + "raster muss true oder false sein.")
+            continue
         w, h, rows = shrink(w, h, rows)
-        pal, idx = quantize(rows)
-        out.append(Prepared(name, w, h, pal, idx))
+        pal, idx = quantize(rows, COLOURS8 if farben == 256 else COLOURS, raster)
+        out.append(Prepared(name, w, h, pal, idx, 8 if farben == 256 else 4))
     return out
 
 
@@ -224,14 +267,20 @@ class Slot:
     clut: int
     u0: int
     v0: int
+    mode: int = 0            # tpage bits 7-8: 0 = 4 bit, 1 = 8 bit
 
 
 def _tid(x, y):
     return ((y // 32) << 8) | (x // 32)
 
 
-def _tiles_of(x, y, w, h):
-    return [_tid(x + 32 * i, y + 32 * j) for j in range((h + 31) // 32) for i in range((w + 127) // 128)]
+def _cols(w, bits=4):
+    """Tile columns of an image w pixels wide at 4 or 8 bit."""
+    return ((w * bits + 15) // 16 + 31) // 32
+
+
+def _tiles_of(x, y, w, h, bits=4):
+    return [_tid(x + 32 * i, y + 32 * j) for j in range((h + 31) // 32) for i in range(_cols(w, bits))]
 
 
 def _put(tiles, x, y, value):
@@ -240,45 +289,88 @@ def _put(tiles, x, y, value):
     struct.pack_into("<H", blk, ((y % 32) * 32 + x % 32) * 2, value)
 
 
-def layout(prepared, free, errors):
-    """({name: Slot}, {tile id: 2048 bytes}): images by size (largest first, then name) at the
-    first free anchor in `free` order whose tiles are all free and in one texture page; then
-    the palettes in the next free tile(s). Not enough room: one error and ({}, {})."""
-    if not prepared:
-        return {}, {}
-    left = set(free)
-    order = sorted(prepared, key=lambda p: (-len(_tiles_of(0, 0, p.w, p.h)), p.name))
-    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
+STRIP = 8                    # tiles side by side for 256-colour palettes, 32 palettes each
+
+
+def _place(group, free, left):
+    """[(p, x, y, span)] at the first free anchors (see layout); the image that found no room or None."""
     placed = []
-    stuck = None
-    for p in order:
+    for p in group:
+        cols = _cols(p.w, p.bits)
         for t in free:
             if t not in left:
                 continue
             x, y = vram._tile_xy(t)
-            span = _tiles_of(x, y, p.w, p.h)
-            if (x % 64) + 32 * ((p.w + 127) // 128) > 64 or (y % 256) + p.h > 256 \
+            span = _tiles_of(x, y, p.w, p.h, p.bits)
+            if (x % 64) + 32 * cols > 16 * p.bits or x + 32 * cols > 1024 or (y % 256) + p.h > 256 \
                     or not all(q in left for q in span):
                 continue
             left.difference_update(span)
             placed.append((p, x, y, span))
             break
         else:
-            stuck = p
-            break
-    pal_tiles = [t for t in free if t in left][:-(-len(order) // PALETTES_PER_TILE)]
-    if stuck is not None and need <= len(free):
+            return placed, p
+    return placed, None
+
+
+def layout(prepared, free, errors):
+    """({name: Slot}, {tile id: 2048 bytes}): 8-bit images by size (largest first, then name) at
+    the first free anchor in `free` order whose tiles are all free and in one texture page, then
+    their 256-colour palettes in strips of 8 free tiles in one tile row (32 palettes a strip);
+    then the 4-bit images the same way and their palettes in the next free tile(s). Not enough
+    room: one error and ({}, {})."""
+    if not prepared:
+        return {}, {}
+    left = set(free)
+    key = lambda p: (-len(_tiles_of(0, 0, p.w, p.h, p.bits)), p.name)  # noqa: E731
+    order8 = sorted((p for p in prepared if p.bits == 8), key=key)
+    order = sorted((p for p in prepared if p.bits != 8), key=key)
+    placed8, stuck8 = _place(order8, free, left)
+    if stuck8 is not None:
+        errors.append("Bild %s (256 Farben, %d × %d) findet keinen Platz; auf 16 Farben stellen oder kleiner "
+                      "machen." % (stuck8.name, stuck8.w, stuck8.h))
+        return {}, {}
+    strips = []
+    for _ in range(-(-len(order8) // 32)):
+        for t in free:
+            if (t & 0xFF) + STRIP <= 32 and all(t + i in left for i in range(STRIP)):
+                left.difference_update(t + i for i in range(STRIP))
+                strips.append(t)
+                break
+        else:
+            errors.append("Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; Bilder auf "
+                          "16 Farben stellen.")
+            return {}, {}
+    avail = len(left)
+    rest = [t for t in free if t in left]
+    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
+    placed, stuck = _place(order, rest, left)
+    pal_tiles = [t for t in rest if t in left][:-(-len(order) // PALETTES_PER_TILE)]
+    if stuck is not None and need <= avail:
         errors.append("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
                       "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
                       "breit belegt nur eine Kachelspalte)."
-                      % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, len(free)))
+                      % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, avail))
         return {}, {}
     if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < len(order):
         errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
-                      "verwenden." % (max(1, need - len(free)), len(free), need))
+                      "verwenden." % (max(1, need - avail), avail, need))
         return {}, {}
     tiles = {}
     slots = {}
+    for k, (p, x, y, span) in enumerate(placed8):
+        for q in span:
+            tiles.setdefault(q, bytearray(vram.TILE))
+        for py, row in enumerate(p.index):
+            for hx in range((p.w + 1) // 2):
+                v = row[2 * hx] | ((row[2 * hx + 1] << 8) if 2 * hx + 1 < p.w else 0)
+                _put(tiles, x + hx, y + py, v)
+        cx, cy = vram._tile_xy(strips[k // 32])
+        cy += k % 32
+        for i, c in enumerate(p.palette):
+            _put(tiles, cx + i, cy, c)
+        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
+                             (x % 64) * 2, y % 256, 1)
     for k, (p, x, y, span) in enumerate(placed):
         for q in span:
             tiles.setdefault(q, bytearray(vram.TILE))
@@ -316,12 +408,12 @@ def poly_template(geo, quad_only=False):
 
 
 def retarget(p, slot):
-    """Copy of the template showing the image: page and 4-bit mode in tpage, the image's CLUT,
+    """Copy of the template showing the image: page and colour mode in tpage, the image's CLUT,
     colour 128 (texture as drawn)."""
     q = gt.Poly(p.kind, bytes(p.raw))
     o = q._tex()
     struct.pack_into("<H", q.raw, o + 2, slot.clut)
-    struct.pack_into("<H", q.raw, o + 6, (q.tpage & ~0x019F & 0xFFFF) | slot.page)
+    struct.pack_into("<H", q.raw, o + 6, (q.tpage & ~0x019F & 0xFFFF) | slot.page | (slot.mode << 7))
     c = 8 * q.nv + 8
     q.raw[c:c + 3] = bytes((128, 128, 128))
     return q
