@@ -4,9 +4,10 @@ in VRAM tiles other stock circuits use and this one leaves free, retarget a poly
 Tile id t: x = (t & 0xFF) * 32, y = (t >> 8) * 32 halfwords (see vram.py)."""
 import os
 import re
+import struct
 from dataclasses import dataclass
 
-from . import png, vram
+from . import gt, png, visual, vram
 
 NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
@@ -200,3 +201,133 @@ def prepare(track_dir, images_json, errors):
         pal, idx = quantize(rows)
         out.append(Prepared(name, w, h, pal, idx))
     return out
+
+
+PALETTES_PER_TILE = 64       # 16 halfwords each: 2 per row, 32 rows
+
+
+@dataclass
+class Slot:
+    name: str
+    w: int
+    h: int
+    page: int                # tpage bits 0-4
+    clut: int
+    u0: int
+    v0: int
+
+
+def _tid(x, y):
+    return ((y // 32) << 8) | (x // 32)
+
+
+def _tiles_of(x, y, w, h):
+    return [_tid(x + 32 * i, y + 32 * j) for j in range((h + 31) // 32) for i in range((w + 127) // 128)]
+
+
+def _put(tiles, x, y, value):
+    """Halfword (x, y) of VRAM into its tile block."""
+    blk = tiles.setdefault(_tid(x, y), bytearray(vram.TILE))
+    struct.pack_into("<H", blk, ((y % 32) * 32 + x % 32) * 2, value)
+
+
+def layout(prepared, free, errors):
+    """({name: Slot}, {tile id: 2048 bytes}): images by size (largest first, then name) at the
+    first free anchor in `free` order whose tiles are all free and in one texture page; then
+    the palettes in the next free tile(s). Not enough room: one error and ({}, {})."""
+    if not prepared:
+        return {}, {}
+    left = set(free)
+    order = sorted(prepared, key=lambda p: (-len(_tiles_of(0, 0, p.w, p.h)), p.name))
+    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
+    placed = []
+    for p in order:
+        for t in free:
+            if t not in left:
+                continue
+            x, y = vram._tile_xy(t)
+            span = _tiles_of(x, y, p.w, p.h)
+            if (x % 64) + 32 * ((p.w + 127) // 128) > 64 or (y % 256) + p.h > 256 \
+                    or not all(q in left for q in span):
+                continue
+            left.difference_update(span)
+            placed.append((p, x, y, span))
+            break
+        else:
+            break
+    pal_tiles = [t for t in free if t in left][:-(-len(order) // PALETTES_PER_TILE)]
+    if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < len(order):
+        errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
+                      "verwenden." % (max(1, need - len(free)), len(free), need))
+        return {}, {}
+    tiles = {}
+    slots = {}
+    for k, (p, x, y, span) in enumerate(placed):
+        for q in span:
+            tiles.setdefault(q, bytearray(vram.TILE))
+        for py, row in enumerate(p.index):
+            for hx in range((p.w + 3) // 4):
+                v = 0
+                for n in range(4):
+                    if hx * 4 + n < p.w:
+                        v |= row[hx * 4 + n] << (4 * n)
+                _put(tiles, x + hx, y + py, v)
+        tx, ty = vram._tile_xy(pal_tiles[k // PALETTES_PER_TILE])
+        cx, cy = tx + 16 * (k % 2), ty + (k % PALETTES_PER_TILE) // 2
+        for i, c in enumerate(p.palette):
+            _put(tiles, cx + i, cy, c)
+        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
+                             (x % 64) * 4, y % 256)
+    return slots, {t: bytes(b) for t, b in sorted(tiles.items())}
+
+
+def poly_template(geo, quad_only=False):
+    """First opaque textured kind-12 polygon, else (unless quad_only) the first kind-8 one."""
+    tri = None
+    for pl in geo.lists():
+        for kind, polys in pl.groups:
+            if kind not in (8, 12):
+                continue
+            for p in polys:
+                if visual._semi(p):
+                    continue
+                if kind == 12:
+                    return p
+                if tri is None:
+                    tri = p
+    return None if quad_only else tri
+
+
+def retarget(p, slot):
+    """Copy of the template showing the image: page and 4-bit mode in tpage, the image's CLUT,
+    colour 128 (texture as drawn)."""
+    q = gt.Poly(p.kind, bytes(p.raw))
+    o = q._tex()
+    struct.pack_into("<H", q.raw, o + 2, slot.clut)
+    struct.pack_into("<H", q.raw, o + 6, (q.tpage & ~0x019F & 0xFFFF) | slot.page)
+    c = 8 * q.nv + 8
+    q.raw[c:c + 3] = bytes((128, 128, 128))
+    return q
+
+
+def wall_template(geo, slot):
+    """visual.Template for obstacle walls and caps: every COLOR_TILE piece shows the whole image,
+    its lower edge at the bottom of the wall. None without an opaque textured quad."""
+    p = poly_template(geo, quad_only=True)
+    if p is None:
+        return None
+    q = retarget(p, slot)
+    u1, v1 = slot.u0 + slot.w - 1, slot.v0 + slot.h - 1
+    uv = {(0, 0): (slot.u0, v1), (1, 0): (u1, v1), (0, 1): (slot.u0, slot.v0), (1, 1): (u1, slot.v0)}
+    return visual.Template(STYLE + slot.name, q.kind, bytes(q.raw), visual.COLOR_TILE, uv)
+
+
+def install(container, tiles):
+    """Append the new tiles to the VRAM part of every entry (same tiles in each)."""
+    if not tiles:
+        return
+    ids = sorted(tiles)
+    extra = b"".join(tiles[t] for t in ids)
+    per = vram._entry_tiles(container)
+    container["blocks"] = [(v + extra, s, d) for v, s, d in container["blocks"]]
+    container["tiles"] = [t for own in per for t in list(own) + ids]

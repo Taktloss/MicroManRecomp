@@ -5,7 +5,13 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 import tempfile  # noqa: E402
 
-from mmtrack import images, png  # noqa: E402
+import struct  # noqa: E402
+
+from mmtrack import gt, images, png, vram  # noqa: E402
+import synth  # noqa: E402
+from test_visual import FLOOR, SEMI, UV12, WALL12, poly12  # noqa: E402
+
+RAT_OWN = [0x410, 0x411, 0x412, 0x510, 0x511, 0x512, 0x610, 0x611, 0x612, 0x710, 0x711, 0x712]
 
 
 def _xy(t):
@@ -121,6 +127,125 @@ class Prepare(unittest.TestCase):
         self.assertIn("neu exportieren", msgs[2])
         self.assertIn("256 × 171", msgs[2])
         self.assertTrue(msgs[4].startswith("Bild A-b: "), msgs[4])
+
+
+def prep(name, w, h, fill=1):
+    return images.Prepared(name, w, h, [0] + [0x1234] * 15, [[fill] * w for _ in range(h)])
+
+
+def rat_free():
+    return sorted(images.ORIGINAL_TILES - set(RAT_OWN), key=images._order)
+
+
+def tid(x, y):
+    return ((y // 32) << 8) | (x // 32)
+
+
+class Layout(unittest.TestCase):
+    def test_layout_sizes(self):
+        errors = []
+        slots, tiles = images.layout([prep("a", 128, 32), prep("b", 129, 32), prep("c", 128, 33)],
+                                     rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 1 + 2 + 2 + 1)            # images + one palette tile
+        for s in slots.values():
+            self.assertLessEqual(s.u0 + s.w - 1, 255)
+            self.assertLessEqual(s.v0 + s.h - 1, 255)
+
+    def test_layout_same_page(self):
+        errors = []
+        slots, tiles = images.layout([prep("a", 256, 64)], rat_free(), errors)
+        s = slots["a"]
+        self.assertEqual(s.u0, 0)
+        pal = tid((s.clut & 63) * 16, s.clut >> 6)
+        pages = {(vram._tile_xy(t)[0] // 64, vram._tile_xy(t)[1] // 256) for t in tiles if t != pal}
+        self.assertEqual(len(pages), 1)
+
+    def test_layout_pixels(self):
+        p = images.Prepared("a", 4, 1, [0, 1, 2, 3, 4] + [0x8000] * 11, [[1, 2, 3, 4]])
+        errors = []
+        slots, tiles = images.layout([p], rat_free(), errors)
+        s = slots["a"]
+        x = (s.page & 15) * 64 + s.u0 // 4
+        y = (s.page >> 4) * 256 + s.v0
+        blk = tiles[tid(x, y)]
+        o = ((y % 32) * 32 + x % 32) * 2
+        self.assertEqual(struct.unpack_from("<H", blk, o)[0], 0x4321)
+        cx, cy = (s.clut & 63) * 16, s.clut >> 6
+        self.assertEqual(cx % 16, 0)
+        pb = tiles[tid(cx, cy)]
+        po = ((cy % 32) * 32 + cx % 32) * 2
+        self.assertEqual(list(struct.unpack_from("<16H", pb, po)), p.palette)
+
+    def test_layout_full(self):
+        imgs = ([prep("q%d" % i, 256, 256) for i in range(8)] + [prep("h%d" % i, 256, 128) for i in range(5)]
+                + [prep("k", 128, 96)])
+        errors = []
+        slots, tiles = images.layout(imgs, rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 172)
+        self.assertEqual(set(tiles), set(rat_free()))
+        errors = []
+        self.assertEqual(images.layout(imgs + [prep("z", 16, 16)], rat_free(), errors), ({}, {}))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Kacheln fehlen", errors[0])
+
+    def test_layout_no_free(self):
+        errors = []
+        self.assertEqual(images.layout([prep("a", 8, 8)], [], errors), ({}, {}))
+        self.assertIn("Kacheln fehlen", errors[0])
+        self.assertEqual(images.layout([], [], errors), ({}, {}))
+
+
+class Template(unittest.TestCase):
+    def slot(self):
+        return images.Slot("a", 64, 32, page=0x19, clut=0x4036, u0=128, v0=96)
+
+    def test_retarget(self):
+        p = gt.Poly(12, poly12(WALL12, UV12, tpage=0x0015 | 0x0060 | 0x0100))
+        q = images.retarget(p, self.slot())
+        self.assertEqual(q.tpage & 0x19F, 0x19)
+        self.assertEqual(q.tpage & ~0x19F & 0xFFFF, 0x0060)
+        self.assertEqual(q.clut, 0x4036)
+        self.assertEqual(bytes(q.raw[40:43]), bytes((128, 128, 128)))
+        self.assertEqual(p.tpage, 0x0175)               # the template stays as it was
+        t = gt.Poly(8, synth.poly8([(1, 2, 3), (4, 5, 6), (7, 8, 9)]))
+        r = images.retarget(t, self.slot())
+        self.assertEqual((r.clut, r.tpage & 0x19F), (0x4036, 0x19))
+        self.assertEqual(bytes(r.raw[32:35]), bytes((128, 128, 128)))
+
+    def test_poly_template(self):
+        semi = poly12(SEMI, UV12, code=0x2E)
+        tri = synth.poly8([(1, 2, 3), (4, 5, 6), (7, 8, 9)])
+        quad = poly12(WALL12, UV12)
+        g = gt.Geometry(synth.section((3, 1, 1), {0: [semi], 1: [tri], 2: [quad]}))
+        self.assertEqual(images.poly_template(g).kind, 12)
+        g = gt.Geometry(synth.section((2, 1, 1), {0: [semi], 1: [tri]}))
+        self.assertEqual(images.poly_template(g).kind, 8)
+        self.assertIsNone(images.poly_template(g, quad_only=True))
+        g = gt.Geometry(synth.section((1, 1, 1), {0: [semi]}))
+        self.assertIsNone(images.poly_template(g))
+
+    def test_wall_template(self):
+        g = gt.Geometry(synth.section((1, 1, 1), {0: [poly12(WALL12, UV12)]}))
+        t = images.wall_template(g, self.slot())
+        self.assertEqual(t.size, (1024, 1024))
+        self.assertEqual(t.uv, {(0, 0): (128, 127), (1, 0): (191, 127), (0, 1): (128, 96), (1, 1): (191, 96)})
+        self.assertEqual(gt.Poly(t.kind, t.raw).clut, 0x4036)
+
+    def test_install_roundtrip(self):
+        data = synth.make_gt(vram=b"\0" * 2048, tiles=[0x410])
+        t = gt.read(data)
+        pattern = bytes(range(256)) * 8
+        images.install(t.container, {0x411: pattern})
+        t2 = gt.read(gt.write(t))
+        self.assertEqual(t2.container["tiles"], [0x410, 0x411, 0x410, 0x411])
+        for e in (0, 1):
+            v = vram.Vram.from_container(t2.container, e)
+            self.assertEqual(v._hw(544, 128), 0x0100)
+        t3 = gt.read(data)
+        images.install(t3.container, {})
+        self.assertEqual(gt.write(t3), data)
 
 
 if __name__ == "__main__":
