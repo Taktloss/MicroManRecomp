@@ -83,7 +83,7 @@ Meshes in Blender „Als Deko markieren“ → `track.json` `decor` → nur geze
 Aussehen je Fläche über das Material (`mm_tex_<textur>`, `mm_farbe_rrggbb`, `mm_beleuchtet`,
 ohne = automatisch). `decor.py`: jede Fläche zweimal (beide Seiten), Kante höchstens 1024,
 Einhängen in die Zelle des Flächenmittelpunkts (Sektion nach x/y, über dem Raster oberste Zelle).
-Ohne `decor` bytegleich. Belege unter „Teil 9: Spike Deko“ und „Teil 9: Belege“. Nicht gemergt.
+Ohne `decor` bytegleich. Belege unter „Teil 9: Spike Deko“ und „Teil 9: Belege“. Gemergt und gepusht (2026-12-20).
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
