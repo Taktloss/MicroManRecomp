@@ -66,7 +66,7 @@ wählen …“ (Farbdialog), Vorschau in der Farbe. Belege unter „Teil 6: Bele
 gepusht (2026-12-19).
 Strecken-Editor Teil 7 (Branch strecken-editor-teil7, 2026-12-20): Fahrlinie der Computerfahrer.
 `track.json` `racing_line` in Fahrtrichtung mit `id` (neue Punkte ohne), beliebig viele Punkte
-(3–1000), Altformat mit `next` bei gleicher Punktzahl weiter gültig; unveränderte Nummern →
+(3–255; Rasterzellen speichern die Nummer in einem Byte), Altformat mit `next` bei gleicher Punktzahl weiter gültig; unveränderte Nummern →
 bytegleich (41/41). Neu nummerierte Linie → Build beschriftet die Zellraster aller Sektionen
 um (`line.retag`, Befund „Teil 7: Spike Fahrlinie“). `line CUE DIR` / Blender-Knopf „Fahrlinie
 um Hindernisse legen“: Umweg 300 um jedes Hindernis (konvexe Hülle, kürzere gültige Seite);

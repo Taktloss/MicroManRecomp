@@ -13,7 +13,8 @@ import struct
 
 from . import blocks as blockmod, derive, gt, objects, spatial
 
-MIN_POINTS, MAX_POINTS = 3, 1000
+MIN_POINTS, MAX_POINTS = 3, 255      # grid cells hold the node number in one byte, 0xFF = none
+HEIGHT = 500            # line points farther above/below an obstacle's floor are on another level
 MARGIN = 300            # detour distance from an obstacle (spike: AI strays up to ~200 off the line)
 NO_NODE = 0xFF
 FORK = ("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
@@ -546,6 +547,40 @@ def _overlap(a, b):
     return True
 
 
+def _level(ob, e):
+    """The line point is on the obstacle's floor level (not a floor above or below it)."""
+    return abs(e["z"] - ob.z) <= HEIGHT
+
+
+def _bridge(ob, a, b, obs, walls, floors):
+    """Points between a and b after the line points between them fell inside the obstacle: none
+    when the straight piece is fine, else the shorter valid way round the obstacle's corners."""
+    p, q = (a["x"], a["y"]), (b["x"], b["y"])
+    if not _enters(ob.test, p, q) and _valid(ob, p, [], q, [ob], walls, floors):
+        return []
+    n = len(ob.corners)
+
+    def near(v):
+        return min(range(n), key=lambda i: (math.hypot(ob.corners[i][0] - v[0], ob.corners[i][1] - v[1]), i))
+    i0, i1 = near(p), near(q)
+    best = None
+    for side, step in enumerate((1, -1)):
+        path, i = [ob.corners[i0]], i0
+        while i != i1:
+            i = (i + step) % n
+            path.append(ob.corners[i])
+        path = _taut(ob, p, path, q)
+        if _valid(ob, p, path, q, [ob], walls, floors) and not any(
+                _enters(ob.test, u, v) for u, v in zip([p] + path, path + [q])):
+            key = (_length([p] + path + [q]), side)
+            if best is None or key < best[0]:
+                best = (key, path)
+    if best is None:
+        raise LineError(["Hindernis %s blockiert die Fahrlinie, kein Platz zum Ausweichen."
+                         % ", ".join(map(str, ob.names))])
+    return [{"x": int(x), "y": int(y), "z": ob.z} for x, y in best[1]]
+
+
 def _taut(ob, p, path, q):
     path = list(path)
     while len(path) > 1 and not _enters(ob.test, p, path[1]):
@@ -565,7 +600,8 @@ def _valid(ob, p, path, q, obs, walls, floors):
             pass
         elif not _covered(rects, a, b):
             return False
-        if any(_enters(o.test, a, b) for o in obs) or any(_rect_hit(w, a, b) for w in walls):
+        others = [ob] if i == len(chain) - 2 else obs     # the next obstacle gets its own detour later
+        if any(_enters(o.test, a, b) for o in others) or any(_rect_hit(w, a, b) for w in walls):
             return False
     return True
 
@@ -605,15 +641,22 @@ def route(entries, blocks, floors, walls, margin=MARGIN):
     obs = _obstacles(blocks, floors, margin)
     out = [dict(e) for e in entries]
     for ob in obs:
-        keep = []
+        keep, gap = [], set()
         for e in out:
-            if _inside(ob.test, (e["x"], e["y"])):
+            if _level(ob, e) and _inside(ob.test, (e["x"], e["y"])):
                 if e.get("id") == 0:
                     raise LineError(["Punkt 0 (Start der Rundenzählung) liegt im Hindernis %s oder näher "
                                      "als %d daran; Hindernis oder Punkt 0 verschieben." % (ob.names[0], margin)])
+                gap.add(len(keep))
                 continue
             keep.append(e)
-        out = keep
+        if len(keep) < MIN_POINTS:
+            raise LineError(["Hindernis %d verdeckt fast die ganze Fahrlinie." % ob.names[0]])
+        out = []
+        for k, e in enumerate(keep):                  # a removed point leaves a gap: check or bridge it
+            out.append(e)
+            if (k + 1) % len(keep) in gap or (k + 1 == len(keep) and len(keep) in gap):
+                out += _bridge(ob, e, keep[(k + 1) % len(keep)], obs, walls, floors)
     for _ in range(len(obs) + 2):
         changed, nxt = False, []
         for i, e in enumerate(out):
@@ -624,7 +667,9 @@ def route(entries, blocks, floors, walls, margin=MARGIN):
             for ob in obs:
                 c = _clip(ob.test, p, q)
                 if _enters(ob.test, p, q):
-                    hits.append((c[0], ob))
+                    t = (c[0] + c[1]) / 2                 # height of the line where it meets the obstacle
+                    if abs(e["z"] + t * (f["z"] - e["z"]) - ob.z) <= HEIGHT:
+                        hits.append((c[0], ob))
             if not hits:
                 continue
             ob = min(hits, key=lambda h: h[0])[1]

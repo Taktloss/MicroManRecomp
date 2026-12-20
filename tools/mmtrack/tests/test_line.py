@@ -89,8 +89,8 @@ class FormatTest(unittest.TestCase):
         self.assertIn("mindestens 3", err(line.nodes, line.to_json(line6())[:2], line6()))
 
     def test_too_many(self):
-        j = line.to_json(line6()) + [{"x": 5, "y": 5, "z": 0} for _ in range(995)]
-        self.assertIn("höchstens 1000", err(line.nodes, j, line6()))
+        j = line.to_json(line6()) + [{"x": 5, "y": 5, "z": 0} for _ in range(250)]     # 256: tag 255 = none
+        self.assertIn("höchstens 255", err(line.nodes, j, line6()))
 
     def test_bad_coordinate(self):
         j = line.to_json(line6())
@@ -319,6 +319,45 @@ class ContextTest(unittest.TestCase):
         floors, walls = line.context(data, {})
         self.assertEqual(floors, [(0, 0, 0, 0, 10000, 4000)])
         self.assertEqual(walls, [(4000, 2000, 4200, 2200)])
+
+
+class RouteReviewTest(unittest.TestCase):
+    def test_two_blocks_one_piece(self):
+        blocks = [block(3000, 800, 3400, 1200), block(6000, 800, 6400, 1200)]
+        out = line.route(ring_entries(), blocks, FLOOR, [])
+        self.assertEqual(line.crossings(out, blocks), [])
+        self.assertEqual(line.route(out, blocks, FLOOR, []), out)
+
+    def test_removed_point_gap_checked(self):
+        # L-shaped corridor: x 0..10000 at y 0..2000 and x 8000..10000 up to y 10000
+        floors = [(1, 0, 0, 0, 10000, 2000), (1, 0, 8000, 2000, 10000, 10000)]
+        pts = [(1000, 1000), (9000, 1000), (9000, 9000), (8500, 9500)]
+        b = block(8800, 800, 9200, 1200)
+        try:
+            out = line.route(ring_entries(pts), [b], floors, [])
+        except line.LineError:
+            return
+        xy = [(e["x"], e["y"]) for e in out]
+        given = set(zip(pts, pts[1:] + pts[:1]))
+        for a, c in zip(xy, xy[1:] + xy[:1]):
+            if (a, c) not in given:
+                self.assertTrue(line._covered([f[2:] for f in floors], a, c), (a, c))
+
+    def test_ramp_piece_counts(self):
+        floors = [(1, 700, 0, 0, 10000, 4000)]
+        entries = ring_entries()
+        entries[0]["z"], entries[3]["z"] = 0, 0
+        for e in entries[1:3]:
+            e["z"] = 1400                        # 0 -> 1400 along the bottom piece: ~700 at x 5000
+        b = block(4800, 800, 5200, 1200)
+        out = line.route(entries, [b], floors, [])
+        self.assertEqual(line.crossings(out, [b]), [])
+
+    def test_other_level_ignored(self):
+        floors = FLOOR + [(2, -3000, 0, 0, 10000, 4000)]
+        b = dict(block(4800, 800, 5200, 1200), section=2)
+        entries = ring_entries()
+        self.assertEqual(line.route(entries, [b], floors, []), entries)
 
 
 class NormalizeTest(unittest.TestCase):

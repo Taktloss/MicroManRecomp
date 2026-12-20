@@ -101,6 +101,13 @@ class CliTest(unittest.TestCase):
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
 
+    def test_line_command_bad_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            rc, text = self.cli("line", cue, os.path.join(d, "fehlt"))
+        self.assertEqual(rc, 2)
+        self.assertNotIn("Traceback", text)
+
 
 if __name__ == "__main__":
     unittest.main()
