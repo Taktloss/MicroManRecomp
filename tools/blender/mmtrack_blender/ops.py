@@ -156,17 +156,32 @@ class MMTRACK_OT_import(bpy.types.Operator):
             e.location = f.location
             e["mm_floor_z"] = f.z
             coll.objects.link(e)
-        cu = bpy.data.curves.new(CURVE, "CURVE")
-        cu.dimensions = "3D"
-        sp = cu.splines.new("POLY")
-        pts = convert.racing_points(j)
-        sp.points.add(len(pts) - 1)
-        for p, co in zip(sp.points, pts):
-            p.co = (co[0], co[1], co[2], 1.0)
-        sp.use_cyclic_u = True
-        coll.objects.link(bpy.data.objects.new(CURVE, cu))
+        racing_curve(coll, j)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
         return {"FINISHED"}
+
+
+def racing_curve(coll, j):
+    """The racing line as one cyclic poly curve in driving order; mm_line_ids (JSON) remembers
+    where each numbered point sat, so the export can tell kept points from new ones."""
+    old = bpy.data.objects.get(CURVE)
+    if old is not None:
+        cu_old = old.data
+        bpy.data.objects.remove(old)
+        if cu_old.users == 0:
+            bpy.data.curves.remove(cu_old)
+    cu = bpy.data.curves.new(CURVE, "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("POLY")
+    pts = convert.racing_points(j)
+    sp.points.add(len(pts) - 1)
+    for p, co in zip(sp.points, pts):
+        p.co = (co[0], co[1], co[2], 1.0)
+    sp.use_cyclic_u = True
+    ob = bpy.data.objects.new(CURVE, cu)
+    ob["mm_line_ids"] = json.dumps(convert.racing_ids(j))
+    coll.objects.link(ob)
+    return ob
 
 
 # ---------------------------------------------------------------- export
@@ -205,7 +220,7 @@ def collect(context):
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
     info = poly_info(context, j)
-    meshes, floors, racing, blocks = [], {}, None, []
+    meshes, floors, racing, blocks, known = [], {}, None, [], None
     for ob in coll.all_objects:
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
@@ -221,9 +236,15 @@ def collect(context):
             if len(sp) != 1:
                 raise convert.ConvertError(["%s: genau ein Linienzug erwartet." % CURVE])
             racing = [tuple(ob.matrix_world @ p.co.xyz) for p in sp[0].points]
+            if "mm_line_ids" in ob:
+                try:
+                    known = json.loads(ob["mm_line_ids"])
+                except ValueError:
+                    known = None
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
-    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks)
+    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
+                               known=known)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -251,7 +272,49 @@ class MMTRACK_OT_export(bpy.types.Operator):
         except Exception as e:                       # disc, format, image save: report, no traceback
             self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
             return {"CANCELLED"}
+        _report_crossings(self, context, new)
         self.report({"INFO"}, "Gespeichert: %s (%d Texturen)" % (folder, len(dirty)))
+        return {"FINISHED"}
+
+
+def _report_crossings(op, context, new):
+    core(context)
+    from mmtrack import line
+    for m in line.crossings(new.get("racing_line", []), new.get("blocks", [])):
+        op.report({"WARNING"}, m)
+
+
+class MMTRACK_OT_route_line(bpy.types.Operator):
+    """Szene in den Streckenordner schreiben und die Fahrlinie der Computerfahrer mit Abstand um
+    alle Hindernisse legen (Kurve wird neu aufgebaut)"""
+    bl_idname = "mmtrack.route_line"
+    bl_label = "Fahrlinie um Hindernisse legen"
+
+    def execute(self, context):
+        try:
+            folder, _, new, dirty = collect(context)
+            _, disc, gt, _ = core(context)
+            from mmtrack import line
+            cue = bpy.path.abspath(prefs(context).cue)
+            orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+            floors, walls = line.context(orig, new)
+            entries = line.normalize(new["racing_line"], gt.read(orig).racing_line(0))
+            routed = line.route(entries, new.get("blocks", []), floors, walls)
+            added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
+            new["racing_line"] = routed
+            write_folder(context, folder, new, dirty)
+            racing_curve(bpy.data.collections[COLLECTION], new)
+        except convert.ConvertError as e:
+            for m in e.messages:
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        except Exception as e:
+            msgs = getattr(e, "messages", None) or ["%s: %s" % (type(e).__name__, e)]
+            for m in msgs:
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Fahrlinie: %d Umweg-Punkte eingefügt, %d entfernt."
+                    % (added, len(entries) + added - len(routed)))
         return {"FINISHED"}
 
 
@@ -406,6 +469,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
         col.operator(MMTRACK_OT_import.bl_idname, icon="IMPORT")
         col.operator(MMTRACK_OT_export.bl_idname, icon="EXPORT")
         col.operator(MMTRACK_OT_build.bl_idname, icon="PACKAGE")
+        col.operator(MMTRACK_OT_route_line.bl_idname, icon="CURVE_PATH")
         col.operator(MMTRACK_OT_mark_block.bl_idname, icon="MOD_SOLIDIFY")
         ob = context.active_object
         if ob and ob.type == "MESH" and ob.get("mm_block"):
@@ -427,7 +491,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
             col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
 
 
-CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_mark_block,
+CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_route_line, MMTRACK_OT_mark_block,
            MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
 
 

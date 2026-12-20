@@ -143,15 +143,77 @@ class ConvertTest(unittest.TestCase):
         pts = convert.racing_points(self.j)
         self.assertEqual(pts, [(0.0, 0.0, 0.01), (0.5, 0.0, 0.01)])
         j = self.back(racing=[(0.0, -0.25, 0.01), (0.5, 0.0, 0.01)])
-        self.assertEqual(j["racing_line"][0], {"x": 0, "y": 250, "z": -10, "next": 1})
-        with self.assertRaises(convert.ConvertError):
-            self.back(racing=[(0.0, 0.0, 0.0)])
+        self.assertEqual(j["racing_line"], [{"id": 0, "x": 0, "y": 250, "z": -10},
+                                            {"id": 1, "x": 500, "y": 0, "z": -10}])
+
+    def test_from_meshes_other_count(self):
+        j = self.back(racing=[(0.0, 0.0, 0.01), (0.25, 0.0, 0.01), (0.5, 0.0, 0.01)])
+        self.assertEqual(j["racing_line"], [{"id": 0, "x": 0, "y": 0, "z": -10}, {"x": 250, "y": 0, "z": -10},
+                                            {"id": 1, "x": 500, "y": 0, "z": -10}])
+
+    def test_from_meshes_known_ids(self):
+        known = [[0, 0, 0, -10], [1, 500, 0, -10], [7, 900, 0, -10]]
+        j = self.back(racing=[(0.0, 0.0, 0.01), (0.9, 0.0, 0.01)], known=known)
+        self.assertEqual([e.get("id") for e in j["racing_line"]], [0, 7])
+
+    def test_from_meshes_known_ids_with_floors(self):
+        known = [[0, 0, 0, -10], [7, 900, 0, -10]]
+        j = self.back(racing=[(0.0, 0.0, 0.01), (0.9, 0.0, 0.01)], known=known,
+                      floors={"mm_floor_s1_o0": -4194})
+        self.assertEqual([e.get("id") for e in j["racing_line"]], [0, 7])
 
     def test_input_not_modified(self):
         before = copy.deepcopy(self.j)
         self.m[0].verts[0] = (0.0, 0.0, 0.0)
         self.back()
         self.assertEqual(self.j, before)
+
+
+OLD6 = {"racing_line": [{"x": 0, "y": 0, "z": 0, "next": 1}, {"x": 1000, "y": 0, "z": 0, "next": 2},
+                         {"x": 2000, "y": 0, "z": 0, "next": 5}, {"x": 3000, "y": 1000, "z": 0, "next": 4},
+                         {"x": 0, "y": 1000, "z": 0, "next": 0}, {"x": 3000, "y": 0, "z": 0, "next": 3}]}
+
+
+def bl(x, y, z=0):
+    return tuple(f32(c) for c in convert.to_blender((x, y, z)))
+
+
+class RacingTest(unittest.TestCase):
+    KNOWN = [[0, 0, 0, 0], [1, 1000, 0, 0], [2, 2000, 0, 0], [5, 3000, 0, 0]]
+
+    def test_racing_points_driving_order(self):
+        self.assertEqual(convert.racing_points(OLD6), [convert.to_blender(p) for p in
+                         [(0, 0, 0), (1000, 0, 0), (2000, 0, 0), (3000, 0, 0), (3000, 1000, 0), (0, 1000, 0)]])
+
+    def test_racing_points_new_format_listed(self):
+        j = {"racing_line": [{"id": 0, "x": 0, "y": 0, "z": 0}, {"x": 5, "y": 0, "z": 0}, {"id": 3, "x": 9, "y": 0, "z": 0}]}
+        self.assertEqual(len(convert.racing_points(j)), 3)
+
+    def test_racing_ids(self):
+        self.assertEqual(convert.racing_ids(OLD6)[:4], [[0, 0, 0, 0], [1, 1000, 0, 0], [2, 2000, 0, 0], [5, 3000, 0, 0]])
+        j = {"racing_line": [{"id": 0, "x": 0, "y": 0, "z": 0}, {"x": 5, "y": 0, "z": 0}, {"id": 3, "x": 9, "y": 0, "z": 0}]}
+        self.assertEqual(convert.racing_ids(j), [[0, 0, 0, 0], [3, 9, 0, 0]])
+
+    def test_racing_entries_insert(self):
+        pts = [bl(0, 0), bl(1000, 0), bl(1500, 0), bl(2000, 0), bl(3000, 0)]
+        self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 1, None, 2, 5])
+
+    def test_racing_entries_delete(self):
+        pts = [bl(0, 0), bl(2000, 0), bl(3000, 0)]
+        self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 2, 5])
+
+    def test_racing_entries_first_is_id0(self):
+        pts = [bl(100, 50), bl(1000, 0), bl(2000, 0)]
+        out = convert.racing_entries(pts, self.KNOWN)
+        self.assertEqual(out[0], {"id": 0, "x": 100, "y": 50, "z": 0})
+
+    def test_racing_entries_moved_loses_id(self):
+        pts = [bl(0, 0), bl(1001, 0), bl(2000, 0)]
+        self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, None, 2])
+
+    def test_racing_entries_duplicate_position_once(self):
+        pts = [bl(0, 0), bl(1000, 0), bl(1000, 0)]
+        self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 1, None])
 
 
 def block_tuples(meshes, height=None):
