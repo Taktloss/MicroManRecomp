@@ -626,6 +626,38 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   - `w1` ist immer 4096.
   - Die Felder bleiben unbenannt (`gt.RacingNode`).
 
+**Strecken-Editor Teil 7: Spike Fahrlinie (2026-12-20, RATMAZE1, Mod-Weg, offscreen):**
+- **Zellraster je Sektion (belegt im Code und im Spiel):** Der Sektionskopf trägt ein zweites
+  Raster: Zellbreite/-höhe u16 `+0xB0/+0xB2`, Spalten/Zeilen u16 `+0xB4/+0xB6`, Offset u32
+  `+0xB8` (ab Sektionsanfang) auf `Spalten × Zeilen` Datensätze zu 8 Bytes (zeilenweise).
+  Lage: lokal = M·pos/4096 + T (`+0x3C` Matrix, `+0x50` s32 ×3) + `+0xBC` (s16 ×3); Zelle =
+  lokal / Zellgröße (`0x800276AC`). RATMAZE1 Sektion 1: Ursprung (4718, 5767), Zelle 525,
+  20 × 10.
+- Datensatz: Byte 0 Flags (Bit 0 = keine Fahrbahn, `0x8002963C` liefert dann 0), Byte 2 =
+  **Nummer des Linienpunkts, auf den man in dieser Zelle zufährt** (0xFF = keiner), Rest offen.
+  Der Fahrer speichert den Datensatz unter seinen Füßen (`racer+0x2E0`, `0x800940DC`).
+- KI-Fortschritt (`0x8008FA38`): Punkt aus der Zelle unter dem Fahrer; nur wenn er `next` oder
+  `b` des aktuellen Punkts ist, rückt die KI weiter. Fahrerstruktur: aktuelle Punkte u32 bei
+  `racer+0xCC/+0xD0/+0xD4/+0xD8` (im 0xC38-Slot ab Position: `+0x8E8…`).
+- Folge: **Punkte einfügen ohne Zellen umzubeschriften bricht die KI** (Fahrer pendeln am Start
+  oder hängen an Punkt 0 fest; belegt mit Einfügen hinter Punkt 0, 1, 2; „ans Ende hängen und
+  über next einhängen“ hängt an Punkt 0). Einfügen hinter Punkt 6 lief nur zufällig.
+  Löschen (Punkt 1, Punkte 7+12) lief auch ohne Umbeschriftung.
+- **Mit Umbeschriftung klappt es:** Zellen eines Abschnitts A→B werden dem nächstgelegenen
+  neuen Teilstück zugeordnet (Nummer = dessen Endpunkt), danach neue Nummern. Variante mit
+  17 Punkten (2 Zusatzpunkte am Start, Umweg mit 2 Punkten 300 neben einem 400er-Klotz,
+  Punkt 7 im Klotz gelöscht): KI fährt ganze Runden über alle Punkte, am Klotz nur auf der
+  Umweg-Seite (y 7050–7250, Linie 7037, Klotz bis 6737), 0 Messpunkte im Klotz.
+  Netplay 2 Peers mit diesem Mod: desync 0, core_desync 0 (1500 Ticks).
+- Abstand 300 reicht: die KI weicht am Umweg bis etwa +200 von der Linie ab.
+- **KI und Hindernisse:** Mit der Originallinie blieben die KI-Fahrer an einem sichtbaren
+  400er-Klotz (Höhe 600) an der Kante hängen (x ≈ 10200), statt hindurchzufahren.
+- Chunk 20 (64 B je Eintrag, Getter `0x80029330` = `Tabelle[i*64 + j]`) gehört **nicht** zur
+  Linie: nur auf RATMAZE1 und einer weiteren Strecke gleich viele Einträge wie Punkte.
+- Alle 41 Strecken: Rasterwerte außer 0xFF liegen unter der Punktzahl (Prüfung per Skript).
+- Testwerkzeuge: `.superpowers/tools/t7run.sh`, `t7slotrun.sh`, `t7drive.py`, `t7slot.py`,
+  `t7retag.py`; ohne Monitor mit `SDL_VIDEODRIVER=offscreen`.
+
 **Chunk 11 (nicht belegt):**
 - 20 Bytes je Eintrag `{s16 x,y,z, s16 dx,dy (Einheitsrichtung, 4096 = 1,0), s16 ?, u32 distance
   (24 Bit genutzt), u16 768, u16 819/410/1229/41, s16 -12851}`.

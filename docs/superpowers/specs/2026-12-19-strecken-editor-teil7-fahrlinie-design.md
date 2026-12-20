@@ -18,6 +18,14 @@ Der Nutzer will beides:
 - **Punkte hinzufügen und löschen.** `track.json` `racing_line` darf mehr oder weniger Punkte
   haben als das Original; der Build schreibt Chunk 9 mit der neuen Anzahl in beide MUNG-Einträge
   und rechnet `distance` neu (`derive.racing_distances`).
+- **Zellraster umbeschriften** (Befund Spike, NOTES „Teil 7: Spike Fahrlinie“): Jede Sektion
+  in Chunk 0 hat ein Zellraster, dessen Zellen die Nummer des Punkts tragen, auf den man dort
+  zufährt; die KI rückt nur über diese Nummern weiter. Wird die Linie neu nummeriert, beschriftet
+  der Build alle Raster beider MUNG-Einträge um: Eine Zelle mit Nummer B (Bit 0 von Byte 0
+  frei, Byte 2 ≠ 0xFF) gehörte zum alten Abschnitt „letzter erhaltener Punkt vor B → erster
+  erhaltener Punkt ab B“; sie bekommt den Endpunkt des nächstgelegenen neuen Teilstücks dieses
+  Abschnitts (Abstand in der Rasterebene der Sektion), dann die neue Nummer. Unveränderte
+  Nummerierung → Raster unverändert.
 - **Automatik als eigener Schritt (Weg B).** Befehl `python3 -m tools.mmtrack line <ordner>`
   und in Blender der Knopf „Fahrlinie um Hindernisse legen“. Er schreibt Umweg-Punkte in die
   Linie im Ordner (bzw. in die Blender-Kurve). Danach sind es gewöhnliche Punkte: sichtbar,
@@ -36,6 +44,13 @@ Der Nutzer will beides:
 - Kein Ausweichen der Computerfahrer per Kollision; nur die Linie ändert sich.
 - Keine Änderung an Chunk 11 (Rücksetzpunkte?, nicht belegt) und keine Startplätze.
 - Keine Änderungen an `psxrecomp/` oder `recomp-ui/`.
+
+## Spike-Ergebnis (2026-12-20)
+
+Mehr und weniger Punkte gehen, **wenn die Zellraster umbeschriftet werden** (ohne: KI hängt am
+Start). Umweg 300 neben einem 400er-Klotz: KI fährt ganze Runden, nie im Klotz; Netplay 2 Peers
+desync 0. Ohne Umweg bleiben die KI-Fahrer an sichtbaren Klötzen hängen (nicht „hindurch“).
+Einzelheiten: NOTES.md.
 
 ## Vorab zu belegen (Spike, erster Schritt des Plans)
 

@@ -18,6 +18,7 @@
 - Unveränderte Folge der `id`s (keine neuen, keine fehlenden, Original-Reihenfolge entlang `next`) → Punkte zurück an ihre Original-Nummern, `next` wie Original (bytegleich). Sonst neu nummeriert: Listenindex, `next = i+1`, letzter → 0.
 - Neue Punkte: `a`, `b`, `w1`, `w2` vom Vorgänger in Fahrtrichtung. `distance` immer über `derive.racing_distances`.
 - Linien mit Abzweigung (`b` ≠ -1 irgendwo): Punktzahl ändern → Meldung; Automatik → Meldung.
+- Neu nummerierte Linie → Zellraster aller Sektionen beider Einträge umbeschriften (`line.retag`); sonst bricht die KI (Spike).
 - Umweg: konvexe Hülle des Hindernisses + Abstand (Startwert 300, aus Spike bestätigen), Ecken als ganze Zahlen nach außen gerundet; kürzere gültige Seite; gültig = Punkte und Stücke ganz auf Bodenrechtecken der Hindernis-Sektion, kein Schnitt mit anderen vergrößerten Hindernissen oder Original-Quadern (`objects.BOX_TYPES`, bbox x/y, nicht vergrößert); z = Bodenhöhe des Hindernisses. Alles-oder-nichts, idempotent, deterministisch.
 - Meldungen deutsch. Keine Änderungen an `psxrecomp/`, `recomp-ui/`. Keine Spieldaten committen.
 - Tests: `python3 -m unittest discover -s tools/mmtrack/tests`, `python3 -m unittest discover -s tools/blender/tests`, `timeout 180 blender -b --factory-startup --python tools/blender/tests/blender_smoke.py`.
@@ -58,7 +59,8 @@
   - `line.walk(nodes: list[gt.RacingNode]) -> list[int]` – Knotennummern ab 0 entlang `next` (ValueError bei Gabel/kein Kreis).
   - `line.to_json(nodes) -> list[dict]` – neues Format in Fahrtrichtung mit `id`.
   - `line.normalize(entries: list[dict], orig: list[gt.RacingNode]) -> list[dict]` – altes Format → neues (gleiche Punktzahl verlangt), neues Format → geprüft durchgereicht. LineError mit allen Meldungen.
-  - `line.nodes(entries, orig) -> list[gt.RacingNode] | None` – None = unverändert; sonst fertige Knoten mit Distanzen.
+  - `line.nodes(entries, orig) -> tuple[list[gt.RacingNode], list[int | None]] | None` – None = unverändert; sonst fertige Knoten mit Distanzen und je Knoten die Original-Nummer (`None` = neu). (Ruling nach Spike: `ids` werden für das Umbeschriften gebraucht.)
+  - `line.retag(payload: bytes, old: list[gt.RacingNode], nodes: list[gt.RacingNode], ids: list[int | None]) -> bytes` – Chunk-0-Nutzdaten mit umbeschrifteten Zellrastern (Spec „Zellraster umbeschriften“; Sektionskopf `+0xB0/+0xB2` Zellgröße, `+0xB4/+0xB6` Spalten/Zeilen, `+0xB8` Offset, Lage über `+0x3C` Matrix, `+0x50` T, `+0xBC` Zusatz; Datensatz 8 Bytes, Byte 2 Nummer, nur wenn `byte0 & 1 == 0` und `byte2 != 0xFF`).
 - Consumes: `derive.racing_distances`, `gt.RacingNode`.
 
 - [ ] Step 1: Tests in `test_line.py` (synthetische Linie, 6 Knoten, `next` mit nachträglich angehängten Knoten wie CONSOLE: 0→1→2→5→3→4→0):
@@ -72,11 +74,15 @@
   - `test_old_format_same_count`: Einträge mit `next`, Index = Nummer → wie heute (verschobener Punkt übernommen).
   - `test_old_format_other_count` → LineError mit „neu exportieren“.
   - `test_fork_change_count`: ein Knoten mit `b` = 3 und Einfügen → LineError.
+  - `test_retag_insert` (synthetische Sektion mit Raster 4 × 1, Zelle 1000, Identität, Linie 0→1 entlang x, Zellen tragen 1): Punkt bei x 2000 eingefügt → Zellen 0–1 tragen den neuen Punkt (1), Zellen 2–3 den alten Punkt 1 (jetzt 2).
+  - `test_retag_delete`: Punkt gelöscht → seine Zellen tragen den Folgepunkt (neue Nummer).
+  - `test_retag_skips_ff_and_offroad`: Zellen mit 0xFF oder Bit 0 bleiben unverändert.
+  - `test_retag_rotated_section`: Sektion mit gedrehter Matrix (wie RATMAZE1 Sektion 3) → Zuordnung in der Rasterebene richtig.
 - [ ] Step 2: Laufen lassen. Expected: FAIL (Modul fehlt).
-- [ ] Step 3: `line.py` implementieren; `trackdir.export` schreibt `line.to_json`; `_apply_racing_line` nutzt `line.nodes` (LineError → errors, Präfix „Ideallinie: “).
+- [ ] Step 3: `line.py` implementieren; `trackdir.export` schreibt `line.to_json`; `_apply_racing_line` nutzt `line.nodes` (LineError → errors, Präfix „Ideallinie: “) und bei geänderter Nummerierung `line.retag` auf Chunk 0 jedes MUNG-Eintrags.
 - [ ] Step 4: `test_trackdir.py`: `test_export_line_new_format` (Einträge haben `id`, kein `next`), vorhandene Tests mit `next` an neues Format anpassen bzw. als Altformat-Test behalten. Ganze Suite.
   Expected: OK.
-- [ ] Step 5: Disc-Check im Scratch: alle Strecken ohne Gabel exportieren → bauen → `.GT` bytegleich zum Original. Expected: alle gleich (Zahl notieren).
+- [ ] Step 5: Disc-Check im Scratch: alle Strecken ohne Gabel exportieren → bauen → `.GT` bytegleich zum Original. Expected: alle gleich (Zahl notieren). Zusätzlich RATMAZE1 mit der Spike-Linie `mehrr2` als `track.json` (neues Format) bauen → Zellraster identisch zu `.superpowers/tools/t7retag.py` (Spike) bis auf die Rundungsregel (Abweichungen begründen).
 - [ ] Step 6: Commit `mmtrack: racing line in driving order with ids, points may be added and removed`.
 
 ### Task 3: Automatik und Hinweise (`line.route`, `line.crossings`, CLI)
@@ -88,7 +94,7 @@
 - Produces:
   - `line.context(orig_gt: bytes, j: dict) -> tuple[list, list]` – `(floors, walls)`: `floors` = `blocks.floors_xy` auf Chunk 0 nach `objects.set_floors(…, j["floors"])`, `walls` = `[(x0, y0, x1, y1)]` der Original-Quader (`objects.BOX_TYPES`).
   - `line.crossings(entries, blocks) -> list[str]` – „Hinweis: Die Fahrlinie läuft durch Hindernis N (zwischen Punkt i und i+1).“ (Punktnummern 1-basiert in Listenreihenfolge, Hindernis 1-basiert wie `blocks.apply`).
-  - `line.route(entries, blocks, floors, walls, margin=MARGIN) -> list[dict]` – neue Liste (neues Format), LineError bei kein Platz / Punkt 0 im Umriss / Gabel. `MARGIN` = Wert aus Task 1.
+  - `line.route(entries, blocks, floors, walls, margin=MARGIN) -> list[dict]` – neue Liste (neues Format), LineError bei kein Platz / Punkt 0 im Umriss / Gabel. `MARGIN` = 300 (Task 1 bestätigt).
   - CLI: `python3 -m tools.mmtrack line CUE DIR` – schreibt `track.json` (über `trackdir.write_json`), gibt „N Umweg-Punkte eingefügt, M entfernt“ aus; Fehler → `Fehler: …`, Exit 2, Datei unverändert. `build` und `pack` (Ordner) drucken `line.crossings` auf stdout.
 - Consumes: Task 2 (`line.normalize`), `blocks.clean`, `blocks.floors_xy`, `objects`.
 
