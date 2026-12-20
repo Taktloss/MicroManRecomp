@@ -232,6 +232,8 @@ class Template(unittest.TestCase):
         self.assertEqual(t.size, (1024, 1024))
         self.assertEqual(t.uv, {(0, 0): (128, 127), (1, 0): (191, 127), (0, 1): (128, 96), (1, 1): (191, 96)})
         self.assertEqual(gt.Poly(t.kind, t.raw).clut, 0x4036)
+        self.assertEqual(images.wall_template(g, self.slot(), 754).size, (1024, 754))
+        self.assertEqual(images.wall_template(g, self.slot(), 3000).size, (1024, 1000))
 
     def test_install_roundtrip(self):
         data = synth.make_gt(vram=b"\0" * 2048, tiles=[0x410])

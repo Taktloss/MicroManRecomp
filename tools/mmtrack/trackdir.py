@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import blocks, decor, derive, gt, line, objects, png, spatial, start, visual, vram
+from . import blocks, decor, derive, gt, images, line, objects, png, spatial, start, visual, vram
 
 FORMAT = 1
 
@@ -288,6 +288,33 @@ def _apply_textures(t, j, track_dir, errors, exported):
         v.to_track(t)
 
 
+def _image_names(j):
+    """Image names that a decor face or a block style names (bild:<name>); malformed entries are
+    skipped here, decor/blocks report them."""
+    styles = []
+    decor_ = j.get("decor") if isinstance(j.get("decor"), list) else []
+    blocks_ = j.get("blocks") if isinstance(j.get("blocks"), list) else []
+    for d in decor_:
+        if isinstance(d, dict) and isinstance(d.get("faces"), list):
+            styles += [f.get("style") for f in d["faces"] if isinstance(f, dict)]
+    styles += [b.get("style") for b in blocks_ if isinstance(b, dict)]
+    return {s[len(images.STYLE):] for s in styles if isinstance(s, str) and s.startswith(images.STYLE)}
+
+
+def _prepare_images(t, j, track_dir, errors):
+    """(slots, tiles) of the images that are used; unused entries cost no VRAM."""
+    entries = j.get("images")
+    if not entries:
+        return {}, {}
+    if isinstance(entries, dict):
+        used = _image_names(j)
+        entries = {n: v for n, v in entries.items() if n in used}
+    prepared = images.prepare(track_dir, entries, errors)
+    if errors:
+        return {}, {}
+    return images.layout(prepared, images.free_tiles(t.container), errors)
+
+
 def build(original_bytes, track_dir):
     """New .GT bytes from the original and the folder; BuildError lists every problem."""
     j = read_json(track_dir)
@@ -296,6 +323,9 @@ def build(original_bytes, track_dir):
                           % (j.get("format"), FORMAT)])
     t = gt.read(original_bytes)
     errors = []
+    slots, tiles = _prepare_images(t, j, track_dir, errors)
+    if errors:
+        raise BuildError(errors)
     base = t.geometry(0)
     exported = _textures(base.polys())
     for e in range(len(t.entries)):
@@ -323,9 +353,9 @@ def build(original_bytes, track_dir):
             if "floors" in j:
                 new = objects.set_floors(new, j["floors"], errors)
             if not errors:
-                new = blocks.apply(new, j.get("blocks", []), errors)     # new walls and obstacles
+                new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors:
-                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors)   # drawn only
+                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots)   # drawn only
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break
@@ -338,4 +368,5 @@ def build(original_bytes, track_dir):
         _apply_textures(t, j, track_dir, errors, exported)
     if errors:
         raise BuildError(errors)
+    images.install(t.container, tiles)      # same new tiles in every entry
     return gt.write(t)          # the size limit is pack's job (parts 3a/3b)

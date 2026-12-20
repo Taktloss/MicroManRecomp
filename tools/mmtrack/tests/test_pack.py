@@ -8,7 +8,7 @@ import tomllib
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import cli, gt, limits, pack  # noqa: E402
+from mmtrack import cli, gt, images, limits, pack  # noqa: E402
 from mmtrack.disc import DiscFile  # noqa: E402
 import synth  # noqa: E402
 
@@ -54,6 +54,22 @@ class PackTest(unittest.TestCase):
     def manifest(self, folder):
         with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
             return tomllib.load(fh)
+
+    def with_tiles(self, tiles):
+        t = gt.read(ORIG)
+        images.install(t.container, {x: bytes(2048) for x in tiles})
+        return gt.write(t)
+
+    def test_vram_extra_free_ok(self):
+        self.run_pack("a", self.with_tiles([0x411, 0x412]))
+
+    def test_vram_extra_taken_error(self):
+        with self.assertRaises(pack.PackError) as cm:
+            self.run_pack("a", self.with_tiles([0x0000]))
+        self.assertIn("VRAM", str(cm.exception))
+
+    def test_vram_same_unchanged(self):
+        self.run_pack("a", ORIG)
 
     def test_pack_deterministic(self):
         self.run_pack("a")

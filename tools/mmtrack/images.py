@@ -310,16 +310,21 @@ def retarget(p, slot):
     return q
 
 
-def wall_template(geo, slot):
-    """visual.Template for obstacle walls and caps: every COLOR_TILE piece shows the whole image,
-    its lower edge at the bottom of the wall. None without an opaque textured quad."""
+def wall_template(geo, slot, height=None):
+    """visual.Template for obstacle walls and caps: pieces COLOR_TILE wide and the wall height
+    split into equal parts of at most COLOR_TILE (height None: COLOR_TILE), each showing the whole
+    image, its lower edge at the bottom. None without an opaque textured quad."""
     p = poly_template(geo, quad_only=True)
     if p is None:
         return None
     q = retarget(p, slot)
     u1, v1 = slot.u0 + slot.w - 1, slot.v0 + slot.h - 1
     uv = {(0, 0): (slot.u0, v1), (1, 0): (u1, v1), (0, 1): (slot.u0, slot.v0), (1, 1): (u1, slot.v0)}
-    return visual.Template(STYLE + slot.name, q.kind, bytes(q.raw), visual.COLOR_TILE, uv)
+    tw, th = visual.COLOR_TILE
+    if height is not None:
+        n = -(-height // th)
+        th = -(-height // n)
+    return visual.Template(STYLE + slot.name, q.kind, bytes(q.raw), (tw, th), uv)
 
 
 def install(container, tiles):
