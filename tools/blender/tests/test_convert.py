@@ -270,6 +270,62 @@ class StartTest(unittest.TestCase):
         self.assertEqual(out["start"], {"x": 2000, "y": 2000, "z": 3000, "angle": 90.0})
 
 
+DECOR = [{"name": "bogen", "faces": [
+    {"v": [[0, 0, -100], [400, 0, -100], [400, 400, -100], [0, 400, -100]], "style": "0008_21a0",
+     "uv": [[0, 128], [63, 128], [63, 191], [0, 191]]},
+    {"v": [[0, 0, -100], [400, 0, -100], [400, 0, -500]], "style": "farbe:c05030"},
+    {"v": [[0, 400, -100], [400, 400, -100], [400, 400, -500]], "style": "beleuchtet"},
+    {"v": [[0, 0, -500], [0, 400, -500], [0, 400, -900]]},
+    {"v": [[100, 0, -100], [500, 0, -100], [500, 400, -100], [100, 400, -100]], "style": "0008_21a0"}]}]
+
+
+class DecorTest(unittest.TestCase):
+    def setUp(self):
+        self.j = dict(track(), decor=copy.deepcopy(DECOR))
+
+    def test_decor_roundtrip(self):
+        ms = blenderize(convert.decor_to_meshes(self.j))
+        self.assertEqual([m.name for m in ms], ["mm_decor_bogen"])
+        self.assertEqual(convert.decor_from_meshes(self.j, ms), DECOR)
+
+    def test_decor_material_styles(self):
+        m = convert.decor_to_meshes(self.j)[0]
+        self.assertEqual(m.material, ["mm_tex_0008_21a0", "mm_farbe_c05030", "mm_beleuchtet", None,
+                                      "mm_tex_0008_21a0"])
+
+    def test_decor_default_uv_stays_implicit(self):
+        m = convert.decor_to_meshes(self.j)[0]
+        self.assertIsNotNone(m.uv[4])            # the rect laid once, so Blender shows it
+        self.assertNotIn("uv", convert.decor_from_meshes(self.j, [m])[0]["faces"][4])
+
+    def test_decor_unknown_material_error(self):
+        m = convert.decor_to_meshes(self.j)[0]
+        m.material[1] = "Material.001"
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.decor_from_meshes(self.j, [m])
+        self.assertIn("Material.001", " ".join(c.exception.messages))
+
+    def test_decor_ngon_and_nonplanar_split(self):
+        m = convert.MeshData("mm_decor_x")
+        m.verts = [convert.to_blender(p) for p in
+                   [(0, 0, 0), (400, 0, 0), (500, 300, 0), (200, 500, 0), (-100, 300, 0),
+                    (0, 0, -1000), (400, 0, -1000), (400, 400, -1200), (0, 400, -1000)]]
+        m.faces = [[0, 1, 2, 3, 4], [5, 6, 7, 8]]
+        m.uv = [None, None]
+        m.material = [None, None]
+        faces = convert.decor_from_meshes({}, [m])[0]["faces"]
+        self.assertEqual([len(f["v"]) for f in faces], [3, 3, 3, 3, 3])
+        self.assertEqual(faces[0]["v"], [[0, 0, 0], [400, 0, 0], [500, 300, 0]])
+
+    def test_from_meshes_decor_none_keeps(self):
+        out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})))
+        self.assertEqual(out["decor"], DECOR)
+
+    def test_from_meshes_decor_set(self):
+        out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})), decor=[])
+        self.assertEqual(out["decor"], [])
+
+
 def block_tuples(meshes, height=None):
     """MeshData of blocks -> what ops.collect hands to convert (name, verts, faces, height)."""
     return [(m.name, [tuple(f32(c) for c in v) for v in m.verts], m.faces, height) for m in meshes]

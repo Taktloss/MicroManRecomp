@@ -117,6 +117,12 @@ class ApplyTest(unittest.TestCase):
     def test_section_of(self):
         self.assertEqual(decor.section_of(payload(), (100, 100, Z)), 0)
         self.assertIsNone(decor.section_of(payload(), (100, 5000, Z)))
+        self.assertEqual(decor.section_of(payload(), (100, 100, -9000)), 0)    # above the grid: same column
+
+    def test_face_above_grid_hangs_in_top_cell(self):
+        out, e = run([{"name": "a", "faces": [{"v": sq(100, 100, z=-6000), "style": "farbe:ff0000"}]}])
+        self.assertEqual(e, [])
+        self.assertEqual(len(new_polys(payload(), out)), 2)
 
     def test_apply_groups_by_cell(self):
         before = payload()

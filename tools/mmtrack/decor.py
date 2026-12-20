@@ -78,14 +78,20 @@ def texture_templates(geo):
 
 
 def section_of(payload, point):
-    """First section with a grid whose cells contain the point; None if there is none."""
+    """Section with a grid whose cells contain the point in x/y; of several, the first that also
+    contains its height, else the nearest in height (the grid ends at wall height: decor above
+    it hangs in the top cell of its column, cell_of clamps). None outside every grid."""
+    best = None
     for i, s in enumerate(spatial.sections(payload)):
         if not s.cells:
             continue
         loc = s.to_local(point)
-        if all(0 <= loc[k] < s.dims[k] * spatial.CELL for k in range(3)):
-            return i
-    return None
+        if not all(0 <= loc[k] < s.dims[k] * spatial.CELL for k in range(2)):
+            continue
+        dz = max(0, -loc[2], loc[2] - (s.dims[2] * spatial.CELL - 1))
+        if best is None or dz < best[0]:
+            best = (dz, i)
+    return None if best is None else best[1]
 
 
 def _paint(p, rgb):
