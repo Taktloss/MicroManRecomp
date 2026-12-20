@@ -68,8 +68,8 @@ Nutzer bekommt einen Bericht. Punkt 0 und seine Lage bleiben im Spike unverände
 
 ## Regeln für die Linie im Ordner
 
-- Mindestens 3 Punkte, höchstens 1000 (deutlich über dem Originalmaximum; genaue Obergrenze
-  ergibt sich aus der Datengrenze von Teil 3: jeder Punkt kostet 40 Bytes, 20 je MUNG-Eintrag).
+- Mindestens 3 Punkte, höchstens 255 (Nachtrag nach Review: die Zellraster speichern die
+  Punktnummer in einem Byte, 0xFF = kein Punkt; jeder Punkt kostet zudem 40 Bytes, 20 je MUNG-Eintrag).
 - **Reihenfolge = Fahrtrichtung, Kennung je Punkt** (Entscheidung nach Builder-Check: auf 10
   Strecken ohne Abzweigung, z. B. CONSOLE, DOMESTIC, FLUME, ist `next` nicht `i+1`, Punkte wurden
   im Original ans Ende gehängt). `export` schreibt `racing_line` ab Punkt 0 entlang `next` und gibt
