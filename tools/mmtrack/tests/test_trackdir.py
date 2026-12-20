@@ -206,6 +206,31 @@ class TrackDirTest(unittest.TestCase):
         self.assertEqual(ns[1].x, 2000)
         self.assertEqual([n.distance for n in ns], [5414, 2000, 3414, 4414])
 
+    def test_export_line_new_format(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        self.assertEqual(j["racing_line"][1], {"id": 1, "x": 1000, "y": 0, "z": 0})
+        self.assertNotIn("next", j["racing_line"][0])
+
+    def test_build_line_insert_both_entries(self):
+        self.edit(lambda j: j["racing_line"].insert(1, {"x": 500, "y": 0, "z": 0}))
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        for e in (0, 1):
+            ns = t.racing_line(e)
+            self.assertEqual([(n.x, n.next) for n in ns], [(0, 1), (500, 2), (1000, 3), (1000, 4), (0, 0)])
+            self.assertEqual(ns[0].distance, 4000)
+
+    def test_build_line_old_format_moved(self):
+        self.edit(lambda j: j.__setitem__("racing_line", [
+            {"x": 0, "y": 0, "z": 0, "next": 1}, {"x": 2000, "y": 0, "z": 0, "next": 2},
+            {"x": 1000, "y": 1000, "z": 0, "next": 3}, {"x": 0, "y": 1000, "z": 0, "next": 0}]))
+        self.assertEqual(gt.read(trackdir.build(self.orig, self.dir)).racing_line(0)[1].x, 2000)
+
+    def test_build_line_error_is_build_error(self):
+        self.edit(lambda j: j["racing_line"].pop(0))
+        with self.assertRaises(trackdir.BuildError) as cm:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("Ideallinie: Punkt 0", "\n".join(cm.exception.messages))
+
     def test_build_texture_edit(self):
         j = json.load(open(os.path.join(self.dir, "track.json")))
         tex = j["textures"]["0008_2020"]

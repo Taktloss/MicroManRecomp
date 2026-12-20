@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import blocks, derive, gt, objects, png, spatial, visual, vram
+from . import blocks, derive, gt, line, objects, png, spatial, visual, vram
 
 FORMAT = 1
 
@@ -93,7 +93,7 @@ def export(track, name, disc_sha256, out_dir):
          "lists": [{"start": pl.start, "polys": [_poly_json(p) for _, g in pl.groups for p in g]}
                    for pl in geo.lists()],
          "floors": objects.floors(geo.encode()),
-         "racing_line": [{"x": n.x, "y": n.y, "z": n.z, "next": n.next} for n in track.racing_line(0)],
+         "racing_line": line.to_json(track.racing_line(0)),
          "textures": textures,
          "blocks": []}
     write_json(os.path.join(out_dir, "track.json"), j)
@@ -201,30 +201,19 @@ def _apply_polys(geo, j, errors):
 
 
 def _apply_racing_line(t, j, errors):
+    """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry."""
     old = t.racing_line(0)
-    jn = j.get("racing_line", [])
-    if len(jn) != len(old):
-        errors.append("Ideallinie: %d Punkte im Ordner, %d in der Strecke. Punkte hinzufügen "
-                      "oder entfernen geht noch nicht." % (len(jn), len(old)))
-        return
-    nodes = [gt.RacingNode(**vars(n)) for n in old]
-    changed = False
-    for i, (n, q) in enumerate(zip(nodes, jn), 1):
-        xyz = _ints([q.get("x"), q.get("y"), q.get("z")], -32768, 32767, "Ideallinie Punkt %d" % i, errors)
-        nxt = _ints([q.get("next")], 0, len(nodes) - 1, "Ideallinie Punkt %d Nachfolger" % i, errors)
-        if xyz is None or nxt is None:
-            continue
-        if (n.x, n.y, n.z, n.next) != (*xyz, nxt[0]):
-            n.x, n.y, n.z, n.next = *xyz, nxt[0]
-            changed = True
-    if not changed or errors:
-        return
     try:
-        for n, d in zip(nodes, derive.racing_distances(nodes)):
-            n.distance = d
-    except ValueError as e:
-        errors.append("Ideallinie: %s" % e)
+        got = line.nodes(j.get("racing_line", []), old)
+    except line.LineError as e:
+        errors.extend("Ideallinie: %s" % m for m in e.messages)
         return
+    if got is None:
+        return
+    nodes, ids = got
+    for e in range(len(t.entries)):
+        c = t.chunk(e, 0)
+        c.payload = line.retag(c.payload, old, nodes, ids)
     t.set_racing_line(nodes)
 
 
