@@ -71,9 +71,15 @@ bytegleich (41/41). Neu nummerierte Linie → Build beschriftet die Zellraster a
 um (`line.retag`, Befund „Teil 7: Spike Fahrlinie“). `line CUE DIR` / Blender-Knopf „Fahrlinie
 um Hindernisse legen“: Umweg 300 um jedes Hindernis (konvexe Hülle, kürzere gültige Seite);
 `build`/`pack`/Blender-Export melden Linie durch Hindernis. Belege unter „Teil 7: Belege“.
-Nicht gemergt.
-NÄCHSTER SCHRITT – Vorschlag: Variante B (frei modellierte sichtbare Geometrie aus Blender)
-oder Startplätze. Erst Entwurf, Nutzer-OK.
+Gemergt und gepusht (2026-12-20).
+Strecken-Editor Teil 8 (Branch strecken-editor-teil8, 2026-12-20): Startplatz. `track.json`
+`start` {x, y, z, angle} = Chunk 11 Knoten 0 (Anker der ganzen Aufstellung, beide Einträge;
+dz bleibt). Unverändert → bytegleich. Build-Fehler: Platz in eigenem Hindernis (gleiche Ebene)
+oder Wand-Box; Hinweise: >2048 von Linienpunkt 0, Richtung >90° gegen die Linie. Kein
+Bodenhinweis (unzuverlässig, s. Belege). Blender: Pfeil `mm_start` mit Richtungskegel und vier
+Platzkugeln, Warnung beim Export. Belege unter „Teil 8: Belege“. Nicht gemergt.
+NÄCHSTER SCHRITT – Vorschlag: Variante B (frei modellierte sichtbare Geometrie aus Blender).
+Erst Entwurf, Nutzer-OK.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -697,6 +703,18 @@ auch Chunk 0.
 - Schreibspur (`wtrace`) zeichnet Schreibzugriffe aus Overlay-Code nicht auf (Overlays mit
   `PSX_NO_DEBUG_TOOLS` gebaut); deshalb Änderungstests statt Spur.
 
+**Strecken-Editor Teil 8: Belege (2026-12-20):**
+- Echter Weg: `export` RATMAZE1 → `start` x +1000, angle 270 → `pack` → Mod `t8.e2e`, offscreen.
+  Gemessene Plätze (10044, 10226), (10223, 10384), (10226, 10255), (10360, 10231) =
+  `start.slots` ±1. Gas: (10044, 10226) → (10044, 9611), also Losfahren in -y wie gedreht.
+  Rennen läuft (LAP 1, Zeit zählt). Eine ganze Runde ist mit den Werkzeugen nicht gefahren
+  (offen).
+- Bodenerkennung unter den Original-Aufstellungen (Start +1 Einheit, volle Prüfung):
+  `blocks.floors_xy` findet unter 29/41 keinen waagrechten Boden; Streckenpolygone (ohne
+  Sektions-Verschiebung) unter 14/41 nicht innerhalb 500. Deshalb kein Bodenhinweis.
+- Originale: BONUS1 Startrichtung weicht 101° von Linie 0→1 ab (Original, kein Fehler; geprüft
+  wird ohnehin nur ein veränderter Start).
+
 **„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
 - Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
   Strecken 0.
@@ -1245,6 +1263,11 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 8 (Startplatz):
+  - Wo steht der 5. Fahrer (Slot 4 ohne Position)? Aufstellung im Vs-Modus mit bis zu 8 Fahrern?
+    Die Prüfung kennt nur die vier vermessenen Plätze (RATMAZE1-Versätze, für alle Strecken angenommen).
+  - Sind die Versätze auf allen Strecken gleich? Nur RATMAZE1 vermessen.
+  - Zählt eine Runde bei weit verschobenem Start richtig? Sind die übrigen Chunk-11-Knoten Rücksetzpunkte?
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
@@ -1348,6 +1371,8 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-20 – Strecken-Editor Teil 8 (Startplatz): Spike (Chunk 11 Knoten 0 = Anker),
+  `start.py`, `track.json` `start`, Build-Prüfung, Blender-Pfeil, Beleg im Spiel. Wartet auf OK.
 - 2026-12-20 – Strecken-Editor Teil 7 (Fahrlinie): Spike (Zellraster tragen Linienpunkt-Nummern),
   `line.py` (Format mit id, Umbeschriftung, Umweg), CLI `line`, Blender-Knopf, Belege
   Einzelrennen und Netplay. VR auf eigenem Zweig `vr`. Wartet auf OK.
