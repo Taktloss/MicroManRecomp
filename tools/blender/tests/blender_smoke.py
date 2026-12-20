@@ -301,6 +301,13 @@ def decor_smoke(tmp):
     check(ob is not None and ob.get("mm_decor") == 1 and len(ob.data.polygons) == 2, "decor re-imported")
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported decor")
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "decor json unchanged")
+    # a scene imported before part 9 (no marker, no decor objects) keeps the folder's decor
+    coll = bpy.data.collections["mmtrack"]
+    del coll["mm_decor_ok"]
+    bpy.data.objects.remove(bpy.data.objects["mm_decor_Bogen"])
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export old scene")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(len(j["decor"]) == 1, "old scene keeps decor: %s" % j["decor"])
 
 
 try:
