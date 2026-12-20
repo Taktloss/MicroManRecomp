@@ -1,17 +1,17 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 6:
+SLES-01921) und spielst sie als Mod. Stand Teil 7:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
-- die Ideallinie der KI ändern,
+- die Fahrlinie der Computerfahrer ändern, mit beliebig vielen Punkten, und per Knopf
+  um Hindernisse legen (Teil 7),
 - Strecken größer machen als das Original (Teil 3),
 - neue Wände und Hindernisse einbauen (Teil 4), sichtbar im Stil einer Originalwand
   (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6).
 
-Frei modellierte Geometrie und ganz neue Strecken sind noch nicht möglich; die
-Computerfahrer kennen neue Hindernisse noch nicht (siehe „Grenzen“).
+Frei modellierte Geometrie und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -61,7 +61,7 @@ Die Buttons findest du in der 3D-Ansicht in der Seitenleiste (N) unter dem Reite
 | `mm_list_NNN` | eine Polygonliste. Gleiche Positionen teilen sich einen Eckpunkt; verschiebst du ihn, wandern alle Polygone daran mit. |
 | Flächen mit Attribut `mm_wall = 1` | Grundriss einer Wand. Verschiebst du diese Fläche, verschiebt sich die Wandkollision (Quader und Kantenbaum folgen beim Bauen). Die sichtbaren Wandflächen verschiebst du mit. |
 | `mm_floor_sS_oO` (Empty) | Bodenebene. Die Höhe steht in der Eigenschaft `mm_floor_z` (Spieleinheiten, kleiner = höher). |
-| `mm_racing_line` | Ideallinie der KI. Punkte verschieben, keine Punkte hinzufügen oder löschen. |
+| `mm_racing_line` | Fahrlinie der Computerfahrer, in Fahrtrichtung. Punkte verschieben, hinzufügen und löschen (siehe „Fahrlinie“). |
 | Materialien `mm_tex_…` | Texturen als Bilder. Malen, dann das Bild speichern (oder einfach exportieren: geänderte Bilder werden mitgespeichert). |
 
 Maßstab: 1 Blender-Meter = 1000 Spieleinheiten, Blender-Z zeigt nach oben. Beim
@@ -71,7 +71,7 @@ Export wird auf ganze Zahlen gerundet; unveränderte Ecken bleiben exakt.
 
 - **In Streckenordner schreiben** schreibt `track.json` und geänderte Texturen zurück.
   Passt die Struktur nicht mehr (Fläche gelöscht oder hinzugefügt, Objekt umbenannt,
-  Punkt der Ideallinie gelöscht), bricht der Export mit einer Meldung ab und schreibt nichts.
+  Kurve der Fahrlinie umbenannt), bricht der Export mit einer Meldung ab und schreibt nichts.
 - **Mod bauen** schreibt den Ordner, prüft alles und baut das Mod-Paket
   `<Mod-Ausgabe>/<Mod-ID>/1.0.0/`. Fehler erscheinen oben in Blender.
 
@@ -114,8 +114,10 @@ Regeln:
 - Ein Hindernis liegt ganz auf **einer** Bodenebene (Sektion). Über eine Sektionsgrenze
   hinweg: in zwei Flächen teilen. Wo sich zwei Bodenebenen überdecken, `section` in
   `track.json` angeben.
-- **Die KI fährt hindurch.** Die Computerfahrer prüfen keine Wände. Abhilfe: die Ideallinie
-  (`mm_racing_line`) um das Hindernis herum legen.
+- **Die Computerfahrer bleiben daran hängen**, wenn ihre Fahrlinie hindurchführt: Sie fahren
+  die Linie ab und stoßen gegen den Klotz. Abhilfe: die Fahrlinie mit **Fahrlinie um
+  Hindernisse legen** herumführen (siehe „Fahrlinie“). `build` und `pack` melden jede
+  Stelle, an der die Linie durch ein Hindernis läuft.
 - Immer vom Streckenordner aus weiterarbeiten, nicht von einer gebauten `.GT`: Der Build
   fügt die Hindernisse jedes Mal neu in die Originalstrecke ein.
 - Jedes Hindernis kostet etwas Speicher (gut 150 Bytes je Stück); die Grenze aus Teil 3
@@ -160,7 +162,8 @@ Höhe und einen Deckel darauf, genau auf den Grundriss der Kollision.
 - **Speicher:** Ein sichtbares Hindernis kostet deutlich mehr als ein unsichtbares. Beispiel:
   drei Hindernisse auf Mice N Easy brauchen sichtbar 3340 Bytes, unsichtbar 608. Die
   Bildrate hat sich im Test nicht verändert, auch mit 800 Klötzen nicht.
-- Die Computerfahrer fahren weiterhin hindurch (siehe oben).
+- Die Computerfahrer bleiben an Hindernissen hängen, durch die ihre Fahrlinie führt (siehe
+  oben und „Fahrlinie“).
 
 ### Farbige Hindernisse (Teil 6)
 
@@ -188,6 +191,47 @@ für massive Klötze auf Strecken, die nur Glaswände haben, wie Mice N Easy.
 | „visible muss true oder false sein“ / „mm_visible muss 0 oder 1 sein“ | Wert korrigieren (Blender: Schalter benutzen). |
 | „style muss ein Name sein“ / „mm_style …“ | Stil über das Menü wählen. |
 | „Polygon … läge zu weit hinter der ersten Liste“ | Zu viele neue Flächen in dieser Sektion (grob 250 KB): weniger oder niedrigere sichtbare Hindernisse, oder einige unsichtbar. |
+
+## Fahrlinie (Teil 7)
+
+Die Computerfahrer fahren eine Linie aus Punkten ab (`mm_racing_line` in Blender,
+`racing_line` in `track.json`). Sie steht in Fahrtrichtung; der erste Punkt ist Punkt 0, an ihm
+zählt das Spiel die Runden.
+
+**Von Hand:** In Blender die Kurve bearbeiten (Tab): Punkte verschieben, mit Unterteilen
+oder Extrudieren hinzufügen, mit X löschen. Der erste Kurvenpunkt bleibt immer Punkt 0;
+verschieben darfst du ihn, löschen nicht. Ein neuer Punkt übernimmt die übrigen Werte
+(Breite, Richtung) von seinem Vorgänger. Zwischen 3 und 1000 Punkte.
+
+**Automatisch:** Der Knopf **Fahrlinie um Hindernisse legen** (oder
+`python3 -m tools.mmtrack line <cue> <ORDNER>`) schreibt erst die Szene in den Ordner und legt
+dann die Linie mit 300 Einheiten Abstand um jedes Hindernis: auf der kürzeren Seite, die ganz
+auf dem Boden des Hindernisses liegt und keine Originalwand und kein anderes Hindernis
+schneidet. Punkte zu nah am Hindernis fallen weg. Dicht beieinanderliegende Hindernisse
+werden gemeinsam umfahren. Ein zweiter Druck ändert nichts mehr. Die Kurve in Blender wird
+danach neu aufgebaut.
+
+Was im Hintergrund passiert: Das Spiel merkt sich in jeder Bodenzelle, auf welchen
+Linienpunkt man dort zufährt; die Computerfahrer kommen nur über diese Nummern weiter.
+Werden Punkte hinzugefügt oder gelöscht, beschriftet der Build diese Zellen mit um. Ohne
+Änderung an der Punktzahl bleibt die gebaute Strecke bytegleich zum Original.
+
+Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
+erste Export aus Blender oder `line` schreibt sie im neuen Format.
+
+| Meldung | Was hilft |
+|---|---|
+| „Hinweis: Die Fahrlinie läuft durch Hindernis N (zwischen Punkt i und j)“ | Knopf **Fahrlinie um Hindernisse legen** oder die Kurve von Hand herumführen. Nur ein Hinweis, der Build geht trotzdem. |
+| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ | Auf keiner Seite sind 300 Einheiten Platz bis zur Wand oder zum Bodenrand. Hindernis schmaler machen oder versetzen, oder die Linie von Hand legen. |
+| „Punkt 0 … liegt im Hindernis N oder näher als 300 daran“ | Hindernis oder den ersten Kurvenpunkt verschieben. |
+| „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
+| „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
+| „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben. |
+| „Die Linie braucht mindestens 3 und höchstens 1000 Punkte“ | Punkte hinzufügen oder löschen. |
+
+Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Computerfahrer am
+Klotz hängen; mit Umweg fahren sie drei Runden ins Ziel, keiner berührt den Klotz. Netplay
+mit zwei Spielern läuft gleich.
 
 ## Größere Strecken (Teil 3a)
 
@@ -247,7 +291,8 @@ Der Build prüft und meldet Folgendes verständlich:
   an, wandert der Quader mit.
 - Material oder Textur einer Fläche tauschen. UVs ändern geht; sie zeigen dann auf andere
   Texel derselben Textur, das Bild selbst bleibt unverändert.
-- Ideallinien mit Abzweigung (NURSERY, RATMAZE2) sind nicht bearbeitbar.
+- Fahrlinien mit Abzweigung (NURSERY, RATMAZE2): Punkte lassen sich nur verschieben, nicht
+  hinzufügen oder löschen; die Automatik geht dort nicht.
 - Größer als das Original wird eine Strecke im Editor nur durch Hindernisse (Teil 4);
   die Grenze prüft `pack`.
 
