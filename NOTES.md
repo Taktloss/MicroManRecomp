@@ -1287,6 +1287,29 @@ auch Chunk 0.
   1024er-Raster zerschnitten. Danach im Spiel deckend sichtbar (Klotz über einer Zellgrenze und
   2500 × 2500). Teil-5-Builds mit sichtbaren Klötzen ändern dadurch ihre Bytes.
 
+**Strecken-Editor Teil 10: Spike eigene Texturen (2026-12-20, RATMAZE1, offscreen):**
+- Werkzeuge: `.superpowers/tools/t10run.sh` (wie t9run, Spiel läuft danach weiter),
+  `vramdump.py <prefix>` (ganzes VRAM als PNG/.bin; `vram_peek` liefert höchstens 128 breit).
+- VRAM im Rennen: x 0–511 zwei Bildpuffer; Streckentexturen ab x 512, y 128. Jede Strecke legt
+  ihre Kacheln (32 × 32 Halbwörter) dorthin; beide MUNG-Einträge tragen bei allen 41 Strecken
+  dieselben Stellen. RATMAZE1 12 Kacheln (x 512–607, y 128–255), DOMESTIC 184 = die Vereinigung aller. Die Vereinigung aller 41 Strecken deckt x 512–1023, y 128–511 fast ganz.
+  Was eine kleine Strecke frei lässt, sind Menüreste (Figurenbilder der Auswahl); große Strecken
+  überschreiben es mit eigenen Texturen.
+- Freie, im Rennen unberührte Bereiche auf RATMAZE1 (Einzelrennen und Zweikampf gleich), u. a.
+  x 800–895 × y 256–511 (eine ganze 4-Bit-Seite x 832, y 256).
+- **Mehr Kacheln gehen:** `pack` verbot bisher einen größeren VRAM-Teil (ungeprüfte Vorsicht).
+  Mit Umgehung (Wegwerf-Skript): 3 verdoppelte Kacheln je Eintrag → Rennen normal; 3 neue
+  Kacheln bei (832, 256), (832, 288) (Bild 64 × 64, 4 Bit) und (864, 256) (Palette, 16 Farben)
+  → liegen im Spiel-VRAM genau so. Der VRAM-Teil kostet keinen Heap (Tail 8 Peers 325 336,
+  vorher 325 552; Differenz = Deko-Polygone).
+- **Bild im Spiel:** Deko-Platte (schwebend) und senkrechtes Schild mit Art-12-Vorlage, tpage
+  auf Seite 13 | 0x10 (4 Bit), CLUT (864, 256), UV 0..63, Farbe 128: Testbild scharf und
+  farbrichtig, beide Seiten. 8 Läufe Einzelrennen: 7 bis ins Rennen; der erste hing auf dem
+  Figurenbild nach dem Laden (Animation lief, Tasten ohne Wirkung). Sein erstes Bild zeigte
+  noch das Menü, also verrutschte Menü-Eingaben; nicht wieder aufgetreten (offen).
+- Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
+  VRAM unversehrt, desync 0, core_desync 0.
+
 **Strecken-Editor Teil 9: Belege (2026-12-20):**
 - Echter Weg: `export` RATMAZE1 → `decor` mit schrägem Krümel-Brett (Textur `0008_21a0`, UV
   ein Viertel → vergrößert), orangem Bogen (`farbe:ff8000`, 3 Flächen, über die Zellgrenze
@@ -1305,6 +1328,10 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 10 (eigene Texturen):
+  - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
+    Belegt nur für RATMAZE1 (Einzelrennen, Zweikampf 2 und 8 Peers).
+  - Einmaliger Hänger nach dem Laden im ersten Spike-Lauf (vermutlich Menü-Timing des Skripts).
 - Strecken-Editor Teil 9 (Deko):
   - Deko über der Rasterhöhe (Wandhöhe) hängt in der obersten Zelle ihrer Spalte; ob das Spiel
     sie dort beim Kameraschwenk zu früh ausblendet, ist nur für Höhen bis 700 im Bild geprüft.
