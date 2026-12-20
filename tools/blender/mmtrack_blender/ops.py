@@ -188,6 +188,11 @@ def racing_curve(coll, j):
 def start_arrow(coll, j):
     """The start anchor as an arrow empty (its z rotation is the start direction) with the four
     measured driver slots as small child markers; nothing without "start"."""
+    old = bpy.data.objects.get(convert.START)       # a stale arrow would take the name
+    if old is not None:
+        for c in list(old.children):
+            bpy.data.objects.remove(c)
+        bpy.data.objects.remove(old)
     pose = convert.start_pose(j)
     if pose is None:
         return None
