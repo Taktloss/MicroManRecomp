@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import gt, objects, png, spatial, start, trackdir, vram  # noqa: E402
+from mmtrack import decor, gt, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
@@ -477,3 +477,59 @@ class StartBuildTest(unittest.TestCase):
         with self.assertRaises(trackdir.BuildError) as c:
             trackdir.build(orig, d)
         self.assertIn("Startplatz", " ".join(c.exception.messages))
+
+
+class DecorBuildTest(unittest.TestCase):
+    TEX = "%04x_%04x" % (TPAGE, CLUT)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = original()
+        trackdir.export(gt.read(self.orig), "T", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def edit(self, fn):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        fn(j)
+        trackdir.write_json(p, j)
+
+    def board(self):
+        return [{"name": "brett", "faces": [{"v": [[300, 300, 0], [700, 300, 0], [700, 700, 0], [300, 700, 0]],
+                                             "style": self.TEX}]}]
+
+    def test_export_writes_empty_decor(self):
+        self.assertEqual(json.load(open(os.path.join(self.dir, "track.json")))["decor"], [])
+
+    def test_build_without_decor_identical(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+        self.edit(lambda j: j.pop("decor"))
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_decor_in_both_entries(self):
+        self.edit(lambda j: j.update(decor=self.board()))
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        n0 = len(gt.read(self.orig).geometry(0).polys())
+        for e in (0, 1):
+            self.assertEqual(len(t.geometry(e).polys()), n0 + 4)     # triangle template: 2 x 2 windings
+
+    def test_build_decor_twice_identical(self):
+        self.edit(lambda j: j.update(decor=self.board()))
+        self.assertEqual(trackdir.build(self.orig, self.dir), trackdir.build(self.orig, self.dir))
+
+    def test_build_decor_invalid(self):
+        good = [[0, 0, 0], [100, 0, 0], [100, 100, 0]]
+        for bad in (5, [5], [{"faces": 5}], [{"faces": [{"v": good[:2]}]}],
+                    [{"faces": [{"v": good + [[0, 100, 0], [0, 50, 0]]}]}],
+                    [{"faces": [{"v": [[True, 0, 0]] + good[1:]}]}],
+                    [{"faces": [{"v": good, "style": 3}]}],
+                    [{"faces": [{"v": good, "style": self.TEX, "uv": [[0, 0]]}]}]):
+            self.edit(lambda j: j.update(decor=bad))
+            with self.assertRaises(trackdir.BuildError) as c:
+                trackdir.build(self.orig, self.dir)
+            self.assertTrue(any(m.startswith("Deko") or m.startswith("decor") for m in c.exception.messages),
+                            (bad, c.exception.messages))
+
