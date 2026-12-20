@@ -103,6 +103,23 @@ def _ch(c):
     return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
 
 
+def _split(box, k):
+    """(lower, upper) halves of a box of (colour, count) along channel k at the weighted median;
+    the colour the median falls on goes to the side that leaves the halves closer in weight
+    (lower on a tie). Both halves keep at least one colour."""
+    b = sorted(box, key=lambda cn: (_ch(cn[0])[k], cn[0]))
+    total = sum(n for _, n in b)
+    cum = 0
+    for j, (_, n) in enumerate(b):
+        cum += n
+        if cum * 2 >= total:
+            before = cum - n
+            cut = j if j > 0 and total - 2 * before < 2 * cum - total else j + 1
+            cut = max(1, min(cut, len(b) - 1))
+            return b[:cut], b[cut:]
+    return b[:-1], b[-1:]
+
+
 def _median_cut(counts):
     """Up to COLOURS representative 15-bit colours of {colour: count} (deterministic)."""
     boxes = [sorted(counts.items())]
@@ -118,15 +135,7 @@ def _median_cut(counts):
         if best is None:
             break
         _, i, k = best
-        b = sorted(boxes[i], key=lambda cn: (_ch(cn[0])[k], cn[0]))
-        total = sum(n for _, n in b)
-        cum, cut = 0, len(b) - 1
-        for j, (_, n) in enumerate(b):
-            cum += n
-            if cum * 2 >= total:
-                cut = min(j + 1, len(b) - 1)
-                break
-        boxes[i:i + 1] = [b[:cut], b[cut:]]
+        boxes[i:i + 1] = list(_split(boxes[i], k))
     out = []
     for b in boxes:
         total = sum(n for _, n in b)
