@@ -13,6 +13,7 @@ NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
 MAX_SIDE = 256
 COLOURS = 15                 # plus colour 0 = transparent
+COLOURS8 = 255               # 8-bit images, plus colour 0
 STP = 0x8000                 # black with the STP bit: drawn, not transparent
 
 # Union of the tile positions of all 41 stock circuits (both MUNG entries of every circuit carry
@@ -120,10 +121,10 @@ def _split(box, k):
     return b[:-1], b[-1:]
 
 
-def _median_cut(counts):
+def _median_cut(counts, n=COLOURS):
     """Up to COLOURS representative 15-bit colours of {colour: count} (deterministic)."""
     boxes = [sorted(counts.items())]
-    while len(boxes) < COLOURS:
+    while len(boxes) < n:
         best = None
         for i, b in enumerate(boxes):
             if len(b) < 2:
@@ -144,26 +145,60 @@ def _median_cut(counts):
     return out
 
 
-def quantize(rows):
-    """(palette of 16 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0), the
-    rest at most COLOURS colours (median cut, nearest colour, lowest index on a tie)."""
+def _nearest(chans, q):
+    return 1 + min(range(len(chans)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
+
+
+def quantize(rows, colours=COLOURS, dither=False):
+    """(palette of colours + 1 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0),
+    the rest at most `colours` colours (median cut, nearest colour in 5 bit, lowest index on a
+    tie). dither: Floyd-Steinberg in 8 bit over the opaque pixels, integer, rows left to right."""
     counts = {}
     for row in rows:
         for px in row:
             if px[3] >= 128:
                 c = _c15(px)
                 counts[c] = counts.get(c, 0) + 1
-    cols = sorted(counts) if len(counts) <= COLOURS else _median_cut(counts)
+    cols = sorted(counts) if len(counts) <= colours else _median_cut(counts, colours)
     pal = [0] + [c or STP for c in cols]
-    pal += [STP] * (16 - len(pal))
+    pal += [STP] * (colours + 1 - len(pal))
     chans = [_ch(c) for c in cols]
     near = {}
-    for c in counts:
+
+    def index(c):
         if c not in near:
-            q = _ch(c)
-            near[c] = 1 + min(range(len(cols)),
-                              key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
-    return pal, [[near[_c15(px)] if px[3] >= 128 else 0 for px in row] for row in rows]
+            near[c] = _nearest(chans, _ch(c))
+        return near[c]
+
+    if not dither:
+        return pal, [[index(_c15(px)) if px[3] >= 128 else 0 for px in row] for row in rows]
+    pal8 = [tuple(v * 255 // 31 for v in ch) for ch in chans]
+    w = max((len(r) for r in rows), default=0)
+    out = []
+    err = [[0, 0, 0] for _ in range(w + 2)]          # current row, offset 1
+    for row in rows:
+        nxt = [[0, 0, 0] for _ in range(w + 2)]
+        line = []
+        for x, px in enumerate(row):
+            if px[3] < 128:
+                line.append(0)
+                continue
+            e = err[x + 1]
+            t = [min(255, max(0, px[k] + e[k])) for k in range(3)]
+            q = tuple((v * 31 + 127) // 255 for v in t)
+            i = index(q[0] | (q[1] << 5) | (q[2] << 10))
+            line.append(i)
+            p = pal8[i - 1]
+            for k in range(3):
+                d = t[k] - p[k]
+                if d:
+                    err[x + 2][k] += d * 7 // 16
+                    nxt[x][k] += d * 3 // 16
+                    nxt[x + 1][k] += d * 5 // 16
+                    nxt[x + 2][k] += d // 16
+        out.append(line)
+        err = nxt
+    return pal, out
 
 
 @dataclass
