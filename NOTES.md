@@ -1358,6 +1358,11 @@ auch Chunk 0.
     Belegt für RATMAZE1 mit voller Ladung (Einzelrennen, Zweikampf 8 Peers); SCALECTR nur gebaut.
   - Einmaliger Hänger nach dem Laden im ersten Spike-Lauf (vermutlich Menü-Timing des Skripts);
     in Teil 10 nicht wieder aufgetreten (4 Einzelrennen, 1 Zweikampf mit voller Ladung).
+  - Lesen oder schreiben Textur-Animationen (Datenchunk −2) einer Strecke außerhalb ihrer eigenen
+    Kacheln? Dann könnten sie eigene Bilder überschreiben. Nicht untersucht.
+  - Noch offen (Review): Import/Export in Blender bei von Hand kaputtem `images`/`decor` wirft statt
+    zu melden; große Fotos sind langsam (Python-Schleifen); `pack` lehnt doppelte Zusatzkacheln
+    einer von Hand gebauten .GT nicht ab.
 - Strecken-Editor Teil 9 (Deko):
   - Deko über der Rasterhöhe (Wandhöhe) hängt in der obersten Zelle ihrer Spalte; ob das Spiel
     sie dort beim Kameraschwenk zu früh ausblendet, ist nur für Höhen bis 700 im Bild geprüft.
