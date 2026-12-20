@@ -200,5 +200,142 @@ class RetagTest(unittest.TestCase):
         self.assertEqual(line.retag(sec, old, ns, ids), sec)
 
 
+FLOOR = [(1, 0, 0, 0, 10000, 4000)]          # (section, z, x0, y0, x1, y1)
+RING = [(1000, 1000), (9000, 1000), (9000, 3000), (1000, 3000)]
+
+
+def ring_entries(pts=RING):
+    return [{"id": i, "x": x, "y": y, "z": 0} for i, (x, y) in enumerate(pts)]
+
+
+def block(x0, y0, x1, y1):
+    return {"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}
+
+
+def clear_of(e, b, margin):
+    xs = [p[0] for p in b["polygon"]]
+    ys = [p[1] for p in b["polygon"]]
+    dx = max(min(xs) - e["x"], 0, e["x"] - max(xs))
+    dy = max(min(ys) - e["y"], 0, e["y"] - max(ys))
+    return max(dx, dy) >= margin - 1
+
+
+class CrossingsTest(unittest.TestCase):
+    def test_crossings_reports_block(self):
+        msgs = line.crossings(ring_entries(), [block(4800, 800, 5200, 1200)])
+        self.assertEqual(msgs, ["Hinweis: Die Fahrlinie läuft durch Hindernis 1 (zwischen Punkt 1 und 2)."])
+
+    def test_crossings_clear(self):
+        self.assertEqual(line.crossings(ring_entries(), [block(4800, 1500, 5200, 1900)]), [])
+
+    def test_crossings_old_format_follows_next(self):
+        old = [{"x": 1000, "y": 1000, "z": 0, "next": 2}, {"x": 1000, "y": 3000, "z": 0, "next": 0},
+               {"x": 9000, "y": 1000, "z": 0, "next": 3}, {"x": 9000, "y": 3000, "z": 0, "next": 1}]
+        self.assertEqual(len(line.crossings(old, [block(4800, 800, 5200, 1200)])), 1)
+
+
+class RouteTest(unittest.TestCase):
+    def route(self, blocks, walls=(), entries=None):
+        return line.route(entries or ring_entries(), blocks, FLOOR, list(walls))
+
+    def test_route_straight(self):
+        b = block(4800, 800, 5200, 1200)
+        out = self.route([b])
+        self.assertEqual(line.crossings(out, [b]), [])
+        new = [e for e in out if "id" not in e]
+        self.assertTrue(new)
+        self.assertTrue(all(clear_of(e, b, line.MARGIN) for e in new))
+        self.assertEqual([e["id"] for e in out if "id" in e], [0, 1, 2, 3])
+        self.assertTrue(all(e["z"] == 0 and isinstance(e["x"], int) for e in new))
+
+    def test_route_takes_short_side(self):
+        out = self.route([block(4800, 900, 5200, 1300)])          # more room below the line
+        self.assertTrue(all(e["y"] < 1000 for e in out if "id" not in e))
+
+    def test_route_wall_forces_other_side(self):
+        out = self.route([block(4800, 900, 5200, 1300)], walls=[(4000, 450, 6000, 650)])
+        self.assertTrue(all(e["y"] > 1000 for e in out if "id" not in e))
+
+    def test_route_no_room(self):
+        entries = ring_entries()
+        with self.assertRaises(line.LineError) as c:
+            self.route([block(4800, 0, 5200, 4000)], entries=entries)
+        self.assertIn("kein Platz", " ".join(c.exception.messages))
+        self.assertEqual(entries, ring_entries())
+
+    def test_route_start_inside(self):
+        with self.assertRaises(line.LineError) as c:
+            self.route([block(900, 900, 1100, 1100)])
+        self.assertIn("Punkt 0", " ".join(c.exception.messages))
+
+    def test_route_removes_point_inside(self):
+        b = block(4800, 800, 5200, 1200)
+        pts = RING[:1] + [(5000, 1000)] + RING[1:]
+        out = self.route([b], entries=ring_entries(pts))
+        self.assertNotIn(1, [e.get("id") for e in out])
+        self.assertEqual(line.crossings(out, [b]), [])
+
+    def test_route_idempotent(self):
+        blocks = [block(4800, 800, 5200, 1200), block(8800, 1800, 9300, 2200)]
+        once = self.route(blocks)
+        self.assertEqual(self.route(blocks, entries=once), once)
+
+    def test_route_deterministic(self):
+        blocks = [block(4800, 800, 5200, 1200)]
+        self.assertEqual(self.route(blocks), self.route(blocks))
+
+    def test_route_l_shape(self):
+        b = {"polygon": [[4000, 700], [6000, 700], [6000, 1300], [5000, 1300], [5000, 1800], [4000, 1800]]}
+        out = self.route([b])
+        self.assertEqual(line.crossings(out, [b]), [])
+
+    def test_route_two_blocks_close(self):
+        blocks = [block(4800, 800, 5200, 1200), block(5400, 800, 5800, 1200)]
+        try:
+            out = self.route(blocks)
+        except line.LineError:
+            return
+        self.assertEqual(line.crossings(out, blocks), [])
+
+    def test_route_clear_line_unchanged(self):
+        entries = ring_entries()
+        self.assertEqual(self.route([block(4800, 1500, 5200, 1900)], entries=entries), entries)
+
+    def test_route_block_off_floor(self):
+        with self.assertRaises(line.LineError) as c:
+            self.route([block(11000, 800, 11400, 1200)])
+        self.assertIn("Hindernis 1", " ".join(c.exception.messages))
+
+
+class ContextTest(unittest.TestCase):
+    def test_context_skips_boxes_the_line_drives_through(self):
+        plane = synth.plane(0, rect=(0, 0, 10000, 4000))
+        drive = synth.box((4000, 900, -200, 4200, 1100, 0), {0x40: synth.quad_tree(0)})
+        wall = synth.box((4000, 2000, -800, 4200, 2200, 0), {0x40: synth.quad_tree(0)})
+        geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]},
+                            objects=[plane, drive, wall])
+        data = synth.make_gt(geo=geo, nodes=[(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3),
+                                             (1000, 3000, 0, 0)])
+        floors, walls = line.context(data, {})
+        self.assertEqual(floors, [(0, 0, 0, 0, 10000, 4000)])
+        self.assertEqual(walls, [(4000, 2000, 4200, 2200)])
+
+
+class NormalizeTest(unittest.TestCase):
+    def test_old_to_new(self):
+        old = [{"x": n.x, "y": n.y, "z": n.z, "next": n.next} for n in line6()]
+        old[5]["x"] = 3100
+        self.assertEqual([(e["id"], e["x"]) for e in line.normalize(old, line6())],
+                         [(0, 0), (1, 1000), (2, 2000), (5, 3100), (3, 3000), (4, 0)])
+
+    def test_new_passes(self):
+        j = line.to_json(line6())
+        self.assertEqual(line.normalize(j, line6()), j)
+
+    def test_new_checked(self):
+        with self.assertRaises(line.LineError):
+            line.normalize(line.to_json(line6())[1:], line6())
+
+
 if __name__ == "__main__":
     unittest.main()

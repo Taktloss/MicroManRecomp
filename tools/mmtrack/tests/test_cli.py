@@ -74,6 +74,33 @@ class CliTest(unittest.TestCase):
             self.assertIn("Disc", text)
             self.assertFalse(os.path.exists(os.path.join(d, "x.GT")))
 
+    def test_line_command(self):
+        import json
+        from mmtrack import trackdir
+        plane = synth.plane(0, rect=(0, 0, 10000, 4000))
+        geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[plane])
+        nodes = [(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3), (1000, 3000, 0, 0)]
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt(geo=geo, nodes=nodes)})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            j = json.load(open(p))
+            j["blocks"] = [{"polygon": [[4800, 800], [5200, 800], [5200, 1200], [4800, 1200]], "visible": False}]
+            trackdir.write_json(p, j)
+            rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
+            self.assertEqual(rc, 0, text)
+            self.assertIn("Hinweis: Die Fahrlinie läuft durch Hindernis 1", text)
+            rc, text = self.cli("line", cue, folder)
+            self.assertEqual(rc, 0, text)
+            self.assertIn("Umweg-Punkte eingefügt", text)
+            self.assertGreater(len(json.load(open(p))["racing_line"]), 4)
+            rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
+            self.assertEqual(rc, 0, text)
+            self.assertNotIn("Hinweis", text)
+            rc, text = self.cli("line", cue, folder)
+            self.assertIn("0 Umweg-Punkte eingefügt", text)
+
 
 if __name__ == "__main__":
     unittest.main()
