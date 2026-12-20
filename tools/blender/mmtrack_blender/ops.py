@@ -157,6 +157,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
             e["mm_floor_z"] = f.z
             coll.objects.link(e)
         racing_curve(coll, j)
+        start_arrow(coll, j)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
         return {"FINISHED"}
 
@@ -182,6 +183,37 @@ def racing_curve(coll, j):
     ob["mm_line_ids"] = json.dumps(convert.racing_ids(j))
     coll.objects.link(ob)
     return ob
+
+
+def start_arrow(coll, j):
+    """The start anchor as an arrow empty (its z rotation is the start direction) with the four
+    measured driver slots as small child markers; nothing without "start"."""
+    pose = convert.start_pose(j)
+    if pose is None:
+        return None
+    ar = bpy.data.objects.new(convert.START, None)
+    ar.empty_display_type = "SINGLE_ARROW"     # points along local z; the marker below shows +x
+    ar.empty_display_size = 0.3
+    ar.location = pose[0]
+    ar.rotation_euler = (0.0, 0.0, pose[1])
+    coll.objects.link(ar)
+    tip = bpy.data.objects.new(convert.START + "_richtung", None)
+    tip.empty_display_type = "CONE"
+    tip.empty_display_size = 0.08
+    tip.location = (0.3, 0.0, 0.0)
+    tip.rotation_euler = (0.0, -1.5707963, 0.0)      # cone along +x
+    tip.parent = ar
+    tip.hide_select = True
+    coll.objects.link(tip)
+    for i, loc in enumerate(convert.slot_locals(), 1):
+        m = bpy.data.objects.new("%s_platz_%d" % (convert.START, i), None)
+        m.empty_display_type = "SPHERE"
+        m.empty_display_size = 0.05
+        m.location = loc
+        m.parent = ar
+        m.hide_select = True
+        coll.objects.link(m)
+    return ar
 
 
 # ---------------------------------------------------------------- export
@@ -220,7 +252,7 @@ def collect(context):
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
     info = poly_info(context, j)
-    meshes, floors, racing, blocks, known = [], {}, None, [], None
+    meshes, floors, racing, blocks, known, start = [], {}, None, [], None, None
     for ob in coll.all_objects:
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
@@ -229,6 +261,8 @@ def collect(context):
                            ob.get("mm_style"), ob.get("mm_visible")))
         elif ob.type == "MESH":
             meshes.append(_mesh_data(ob))
+        elif ob.type == "EMPTY" and ob.name == convert.START:
+            start = (tuple(ob.matrix_world.translation), ob.matrix_world.to_euler().z)
         elif ob.type == "EMPTY" and "mm_floor_z" in ob:
             floors[ob.name] = ob["mm_floor_z"]
         elif ob.type == "CURVE" and ob.name == CURVE:
@@ -244,7 +278,7 @@ def collect(context):
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
-                               known=known)
+                               known=known, start=start)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -282,6 +316,21 @@ def _report_crossings(op, context, new):
     from mmtrack import line
     for m in line.crossings(new.get("racing_line", []), new.get("blocks", [])):
         op.report({"WARNING"}, m)
+    for m in start_messages(context, new):
+        op.report({"WARNING"}, m)
+
+
+def start_messages(context, new):
+    """Start problems (start.problems: errors the build will refuse, then hints) for track.json new;
+    the export writes anyway, the build refuses the errors."""
+    if "start" not in new:
+        return []
+    _, disc, _, _ = core(context)
+    from mmtrack import start
+    cue = bpy.path.abspath(prefs(context).cue)
+    orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+    errors, hints = start.problems(orig, new)
+    return ["%s (der Build lehnt das ab)" % m for m in errors] + hints
 
 
 class MMTRACK_OT_route_line(bpy.types.Operator):
@@ -313,6 +362,8 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             for m in msgs:
                 self.report({"ERROR"}, m)
             return {"CANCELLED"}
+        for m in start_messages(context, new):
+            self.report({"WARNING"}, m)
         self.report({"INFO"}, "Fahrlinie: %d Umweg-Punkte eingefügt, %d entfernt."
                     % (added, len(entries) + added - len(routed)))
         return {"FINISHED"}

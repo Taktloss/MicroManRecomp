@@ -139,6 +139,7 @@ def main():
         check(r == {"CANCELLED"} and "Traceback" not in msg and "track.json" in msg,
               "broken track.json reported: %s" % msg.splitlines()[-1:])
     route_smoke(tmp)
+    start_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
 
@@ -184,6 +185,56 @@ def route_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after route")
     j2 = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(j2["racing_line"] == j["racing_line"], "export keeps the routed line and its ids")
+
+
+def start_smoke(tmp):
+    """The start arrow: imported with four slot markers, moved and turned, exported."""
+    import math
+    d = os.path.join(tmp, "s")
+    os.makedirs(d)
+    data = test_trackdir.started()
+    cue = synth.make_disc(d, {"MANIACS/TRACK/S.GT": data})
+    folder = os.path.join(d, "s")
+    trackdir.export(gt.read(data), "S", disc.image_sha256(cue), folder)
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    for ob in list(bpy.data.collections["mmtrack"].all_objects):
+        bpy.data.objects.remove(ob)
+    bpy.data.collections.remove(bpy.data.collections["mmtrack"])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import start track")
+    ar = bpy.data.objects.get("mm_start")
+    check(ar is not None and ar.type == "EMPTY", "start arrow imported")
+    kids = sorted(c.name for c in ar.children)
+    check(kids == ["mm_start_platz_1", "mm_start_platz_2", "mm_start_platz_3", "mm_start_platz_4",
+                  "mm_start_richtung"],
+          "slot markers %s" % kids)
+    before = open(os.path.join(folder, "track.json"), encoding="utf-8").read()
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export unchanged start")
+    check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "start json unchanged")
+    ar.location.x += 1.0
+    ar.rotation_euler.z += math.radians(90)          # Blender +90 = game -90
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export moved start")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["start"] == {"x": 10293, "y": 10240, "z": -4194, "angle": 270.0}, "start in the json: %s" % j["start"])
+    out = os.path.join(d, "x.GT")
+    from mmtrack import cli, start
+    check(cli.main(["build", cue, folder, "--out", out]) == 0, "build moved start")
+    check(start.read(gt.read(open(out, "rb").read()))["angle"] == 270.0, "built start turned")
+    # a block on slot 1 -> the export warns
+    x, y = start.slots(j["start"])[0]
+    me = bpy.data.meshes.new("Klotz")
+    me.from_pydata([((x - 60) / 1000, -(y - 60) / 1000, 4.194), ((x + 60) / 1000, -(y - 60) / 1000, 4.194),
+                    ((x + 60) / 1000, -(y + 60) / 1000, 4.194), ((x - 60) / 1000, -(y + 60) / 1000, 4.194)],
+                   [], [[0, 1, 2, 3]])
+    ob = bpy.data.objects.new("Klotz", me)
+    bpy.data.collections["mmtrack"].objects.link(ob)
+    ob["mm_block"] = 1
+    ob["mm_visible"] = 0
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export with a block on the start: %s" % msg)
+    from mmtrack_blender import ops
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    msgs = ops.start_messages(bpy.context, j)
+    check(any("Platz 1" in m for m in msgs), "export warns about the start slot: %s" % msgs)
 
 
 try:

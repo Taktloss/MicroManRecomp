@@ -144,6 +144,32 @@ def to_meshes(j, walls, textures):
     return out
 
 
+START = "mm_start"
+SLOT_OFFSETS = ((14, -249), (-145, -70), (-16, -67), (9, 68))  # = mmtrack/start.py OFFSETS
+
+
+def start_pose(j):
+    """(Blender location, rotation about z) of the start arrow, None without "start".
+    Blender's y is the game's -y, so the angle turns the other way."""
+    s = j.get("start")
+    if not isinstance(s, dict):
+        return None
+    return to_blender((s["x"], s["y"], s["z"])), -math.radians(s["angle"])
+
+
+def start_from_pose(loc, rot_z, errors):
+    x, y, z = from_blender(loc, START, errors)
+    if not isinstance(rot_z, (int, float)) or not math.isfinite(rot_z):
+        errors.append("%s: ungültige Drehung %r" % (START, rot_z))
+        return {"x": x, "y": y, "z": z, "angle": 0.0}
+    return {"x": x, "y": y, "z": z, "angle": round(-math.degrees(rot_z) % 360, 1) % 360}
+
+
+def slot_locals():
+    """The four measured driver slots in the arrow's local frame (shown, never exported)."""
+    return [(ox / SCALE, -oy / SCALE, 0.0) for ox, oy in SLOT_OFFSETS]
+
+
 def floor_empties(j):
     return [FloorEmpty("mm_floor_s%d_o%d" % (f["section"], f["index"]), f["z"], (0.0, 0.0, -f["z"] / SCALE))
             for f in j.get("floors", [])]
@@ -272,10 +298,11 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
-def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None):
+def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
-    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects.
+    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
+    start: (location, rotation about z) of the mm_start arrow, None = keep j["start"].
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
     errors = []
@@ -313,6 +340,8 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             out["blocks"] = blocks_from_meshes(blocks)
         except ConvertError as e:
             errors.extend(e.messages)
+    if start is not None:
+        out["start"] = start_from_pose(start[0], start[1], errors)
     if errors:
         raise ConvertError(errors)
     return out

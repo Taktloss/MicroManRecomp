@@ -233,6 +233,25 @@ Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Compu
 Klotz hängen; mit Umweg fahren sie drei Runden ins Ziel, keiner berührt den Klotz. Netplay
 mit zwei Spielern läuft gleich.
 
+## Startplatz (Teil 8)
+
+Die ganze Startaufstellung hängt an einem Punkt: dem Pfeil `mm_start` in Blender (`start` in
+`track.json`: `x`, `y`, `z` und `angle` in Grad, 0 = +x, gegen den Uhrzeigersinn). Verschiebst
+du den Pfeil, wandern alle Fahrer mit; drehst du ihn um die Hochachse, dreht sich die Aufstellung
+um ihn, und die Fahrer fahren in die neue Richtung los. Die kleinen Kugeln am Pfeil zeigen die
+vier vermessenen Plätze (der Spieler steht an Kugel 1); sie werden nicht exportiert. Einzelne
+Plätze lassen sich nicht verschieben, die Abstände stehen im Spielprogramm.
+
+- **Fehler** (der Build bricht ab): Ein Platz steht in einem eigenen Hindernis auf derselben
+  Ebene oder in einer Wand der Strecke. Blender warnt schon beim Exportieren.
+- **Hinweise** (der Build läuft): Der Start liegt mehr als 2048 Einheiten von Punkt 0 der
+  Fahrlinie entfernt (dort beginnt die Rundenzählung), oder die Startrichtung weicht mehr als 90°
+  von der Fahrlinie ab.
+- Ob die Fahrer auf Boden stehen, prüft das Werkzeug nicht: die Bodenerkennung ist dafür nicht
+  verlässlich. Die Höhe `z` kommt aus dem Pfeil; setz ihn auf den Boden.
+- Unbekannt sind der Platz des 5. Fahrers und die Aufstellung im Vs-Modus mit bis zu 8 Fahrern.
+- Bleibt der Pfeil, wo er war, ändert sich an den Startdaten nichts.
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
