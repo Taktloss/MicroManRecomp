@@ -17,6 +17,7 @@ vertex for the repeat (Blender faces need distinct vertices).
 """
 import copy
 import math
+import re
 from dataclasses import dataclass, field
 
 SCALE = 1000.0
@@ -101,6 +102,9 @@ def _ring(n):
 
 
 def _rect(j, tex):
+    if tex and tex.startswith(IMAGE_STYLE):
+        im = (j.get("images") or {}).get(tex[len(IMAGE_STYLE):])
+        return (0, 0) + tuple(im["size"]) if isinstance(im, dict) and "size" in im else WHOLE_PAGE
     t = j.get("textures", {}).get(tex) if tex else None
     return tuple(t["rect"]) if t else WHOLE_PAGE
 
@@ -179,6 +183,26 @@ def slot_locals():
     return [(ox / SCALE, -oy / SCALE, 0.0) for ox, oy in SLOT_OFFSETS]
 
 
+IMAGE_PREFIX = "mm_bild_"
+IMAGE_STYLE = "bild:"
+IMAGE_DIR = "textures/eigene"
+IMAGE_MAX_SIDE = 256
+_IMAGE_NAME = re.compile(r"[a-z0-9_]{1,32}\Z")
+
+
+def image_target_size(w, h):
+    """Size of an own image after the build shrinks it (= tools/mmtrack/images.target_size)."""
+    if max(w, h) <= IMAGE_MAX_SIDE:
+        return w, h
+    if w >= h:
+        return IMAGE_MAX_SIDE, max(1, (h * IMAGE_MAX_SIDE + w // 2) // w)
+    return max(1, (w * IMAGE_MAX_SIDE + h // 2) // h), IMAGE_MAX_SIDE
+
+
+def image_name_ok(name):
+    return bool(_IMAGE_NAME.match(name))
+
+
 DECOR_PREFIX = "mm_decor_"
 LIT = "beleuchtet"
 LIT_MATERIAL = "mm_beleuchtet"
@@ -195,6 +219,8 @@ def decor_material(style):
         return None
     if style == LIT:
         return LIT_MATERIAL
+    if style.startswith(IMAGE_STYLE):
+        return IMAGE_PREFIX + style[len(IMAGE_STYLE):]
     col = color_preview(style)
     return col[0] if col else material_name(style)
 
@@ -206,10 +232,12 @@ def _style_of(mat, errors, where):
         return LIT
     if mat.startswith("mm_farbe_") and color_preview(COLOR + mat[len("mm_farbe_"):]):
         return COLOR + mat[len("mm_farbe_"):]
+    if mat.startswith(IMAGE_PREFIX) and image_name_ok(mat[len(IMAGE_PREFIX):]):
+        return IMAGE_STYLE + mat[len(IMAGE_PREFIX):]
     if mat.startswith("mm_tex_") and len(mat) > len("mm_tex_"):
         return mat[len("mm_tex_"):]
-    errors.append("%s: Material %s ist kein Deko-Aussehen (mm_tex_…, mm_farbe_rrggbb, %s)."
-                  % (where, mat, LIT_MATERIAL))
+    errors.append("%s: Material %s ist kein Deko-Aussehen (mm_tex_…, mm_farbe_rrggbb, mm_bild_<name> "
+                  "mit a-z, 0-9, _, %s)." % (where, mat, LIT_MATERIAL))
     return None
 
 
@@ -423,13 +451,21 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
+def _used_images(j):
+    styles = [f.get("style") for d in j.get("decor") or [] for f in d.get("faces", [])]
+    styles += [b.get("style") for b in j.get("blocks") or []]
+    return sorted({s[len(IMAGE_STYLE):] for s in styles if isinstance(s, str) and s.startswith(IMAGE_STYLE)})
+
+
 def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None,
-                decor=None):
+                decor=None, images=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
     blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
     start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
-    decor: MeshData of the decor meshes, None = keep j["decor"].
+    decor: MeshData of the decor meshes, None = keep j["decor"];
+    images: {name: (width, height)} of the scene's mm_bild_ material images, None = keep
+    j["images"]; else "images" lists exactly the images decor and blocks use.
     ConvertError (all problems at once) when the structure no longer matches."""
     out = copy.deepcopy(j)
     errors = []
@@ -469,11 +505,21 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             errors.extend(e.messages)
     if start is not None:
         out["start"] = start_from_pose(start[0], start[1], errors)
+    if images is not None:
+        out["images"] = {n: {"file": "%s/%s.png" % (IMAGE_DIR, n), "size": list(image_target_size(*wh))}
+                         for n, wh in sorted(images.items())}
     if decor is not None:
         try:
-            out["decor"] = decor_from_meshes(j, decor)
+            out["decor"] = decor_from_meshes(out, decor)
         except ConvertError as e:
             errors.extend(e.messages)
+    if images is not None:
+        used = _used_images(out)
+        errors.extend("Bild %s: Material %s%s mit Bild fehlt." % (n, IMAGE_PREFIX, n)
+                      for n in used if n not in out["images"])
+        out["images"] = {n: out["images"][n] for n in used if n in out["images"]}
+        if not out["images"]:
+            del out["images"]
     if errors:
         raise ConvertError(errors)
     return out
