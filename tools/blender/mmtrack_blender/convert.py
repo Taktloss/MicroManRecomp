@@ -179,6 +179,24 @@ def racing_ids(j):
             for i in _racing_order(line) if old or "id" in line[i]]
 
 
+def racing_from_curve(j, points, known, errors=None):
+    """racing_line for the curve points. known = the curve's mm_line_ids; None = a curve from a
+    part 1-6 import, built in list (node number) order: point i is node i, the count must stay."""
+    errors = [] if errors is None else errors
+    line = j["racing_line"]
+    old = any("next" in e for e in line) and not any("id" in e for e in line)
+    if known is None and old:
+        if len(points) != len(line):
+            raise ConvertError(["Ideallinie: Diese Blender-Datei stammt von vor Teil 7. Zum Hinzufügen "
+                                "oder Löschen von Punkten den Streckenordner neu importieren."])
+        out = copy.deepcopy(line)
+        for i, (e, p) in enumerate(zip(out, points)):
+            x, y, z = from_blender(p, "Ideallinie Punkt %d" % i, errors)
+            e.update({"x": x, "y": y, "z": z})
+        return out
+    return racing_entries(points, racing_ids(j) if known is None else known, errors)
+
+
 def racing_entries(points, known, errors=None):
     """Curve points (Blender coordinates) -> racing_line in the new format. The first point is
     node 0; another point keeps its id when it sits exactly where one remembered point (not 0)
@@ -286,7 +304,10 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             else:
                 out["floors"][empties[name]]["z"] = z
     if racing is not None:
-        out["racing_line"] = racing_entries(racing, racing_ids(j) if known is None else known, errors)
+        try:
+            out["racing_line"] = racing_from_curve(j, racing, known, errors)
+        except ConvertError as e:
+            errors.extend(e.messages)
     if blocks is not None:
         try:
             out["blocks"] = blocks_from_meshes(blocks)

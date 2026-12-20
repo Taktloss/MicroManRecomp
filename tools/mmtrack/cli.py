@@ -105,9 +105,14 @@ def _hints(folder):
 
 def cmd_line(a):
     """Lay the racing line of a folder around its obstacles (writes track.json)."""
-    j = trackdir.read_json(a.dir)
     sha = disc.image_sha256(a.cue)
     try:
+        try:
+            j = trackdir.read_json(a.dir)
+        except trackdir.BuildError as e:
+            raise line.LineError(e.messages)
+        if not isinstance(j, dict):
+            raise line.LineError(["track.json muss ein Objekt sein."])
         if j.get("disc_sha256") != sha:
             raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))

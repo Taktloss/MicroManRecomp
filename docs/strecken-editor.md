@@ -201,7 +201,7 @@ zählt das Spiel die Runden.
 **Von Hand:** In Blender die Kurve bearbeiten (Tab): Punkte verschieben, mit Unterteilen
 oder Extrudieren hinzufügen, mit X löschen. Der erste Kurvenpunkt bleibt immer Punkt 0;
 verschieben darfst du ihn, löschen nicht. Ein neuer Punkt übernimmt die übrigen Werte
-(Breite, Richtung) von seinem Vorgänger. Zwischen 3 und 1000 Punkte.
+(Breite, Richtung) von seinem Vorgänger. Zwischen 3 und 255 Punkte (das Spiel speichert die Punktnummer in einem Byte).
 
 **Automatisch:** Der Knopf **Fahrlinie um Hindernisse legen** (oder
 `python3 -m tools.mmtrack line <cue> <ORDNER>`) schreibt erst die Szene in den Ordner und legt
@@ -227,7 +227,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
 | „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
 | „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben. |
-| „Die Linie braucht mindestens 3 und höchstens 1000 Punkte“ | Punkte hinzufügen oder löschen. |
+| „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 
 Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Computerfahrer am
 Klotz hängen; mit Umweg fahren sie drei Runden ins Ziel, keiner berührt den Klotz. Netplay

@@ -142,12 +142,15 @@ class ConvertTest(unittest.TestCase):
     def test_racing_line(self):
         pts = convert.racing_points(self.j)
         self.assertEqual(pts, [(0.0, 0.0, 0.01), (0.5, 0.0, 0.01)])
-        j = self.back(racing=[(0.0, -0.25, 0.01), (0.5, 0.0, 0.01)])
+        j = self.back(racing=[(0.0, -0.25, 0.01), (0.5, 0.0, 0.01)])       # old .blend: index order
+        self.assertEqual(j["racing_line"][0], {"x": 0, "y": 250, "z": -10, "next": 1})
+        j = self.back(racing=[(0.0, -0.25, 0.01), (0.5, 0.0, 0.01)], known=[[0, 0, 0, -10], [1, 500, 0, -10]])
         self.assertEqual(j["racing_line"], [{"id": 0, "x": 0, "y": 250, "z": -10},
                                             {"id": 1, "x": 500, "y": 0, "z": -10}])
 
     def test_from_meshes_other_count(self):
-        j = self.back(racing=[(0.0, 0.0, 0.01), (0.25, 0.0, 0.01), (0.5, 0.0, 0.01)])
+        j = self.back(racing=[(0.0, 0.0, 0.01), (0.25, 0.0, 0.01), (0.5, 0.0, 0.01)],
+                      known=[[0, 0, 0, -10], [1, 500, 0, -10]])
         self.assertEqual(j["racing_line"], [{"id": 0, "x": 0, "y": 0, "z": -10}, {"x": 250, "y": 0, "z": -10},
                                             {"id": 1, "x": 500, "y": 0, "z": -10}])
 
@@ -193,6 +196,18 @@ class RacingTest(unittest.TestCase):
         self.assertEqual(convert.racing_ids(OLD6)[:4], [[0, 0, 0, 0], [1, 1000, 0, 0], [2, 2000, 0, 0], [5, 3000, 0, 0]])
         j = {"racing_line": [{"id": 0, "x": 0, "y": 0, "z": 0}, {"x": 5, "y": 0, "z": 0}, {"id": 3, "x": 9, "y": 0, "z": 0}]}
         self.assertEqual(convert.racing_ids(j), [[0, 0, 0, 0], [3, 9, 0, 0]])
+
+    def test_old_blend_without_ids_keeps_numbers(self):
+        # part 1-6 import: curve in list order, no mm_line_ids
+        pts = [convert.to_blender((e["x"], e["y"], e["z"])) for e in OLD6["racing_line"]]
+        out = convert.racing_from_curve(OLD6, pts, None)
+        self.assertEqual([e["next"] for e in out], [1, 2, 5, 4, 0, 3])
+
+    def test_old_blend_other_count_refused(self):
+        pts = [convert.to_blender((e["x"], e["y"], e["z"])) for e in OLD6["racing_line"]][:5]
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.racing_from_curve(OLD6, pts, None)
+        self.assertIn("neu importieren", " ".join(c.exception.messages))
 
     def test_racing_entries_insert(self):
         pts = [bl(0, 0), bl(1000, 0), bl(1500, 0), bl(2000, 0), bl(3000, 0)]
