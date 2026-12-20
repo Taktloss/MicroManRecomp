@@ -345,9 +345,8 @@ Der Build prüft und meldet Folgendes verständlich:
 
 Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
-- frei geformte sichtbare Objekte (Hindernisse sind senkrechte Klötze, Teil 5);
+- befahrbare neue Böden und Rampen (Deko aus Teil 9 ist nur sichtbar);
 - Oberflächentypen (Grip, Geräusch);
-- Startplätze;
-- neue Texturseiten.
+- neue Texturseiten (eigene Bilder).
 
 Belege und offene Fragen: `NOTES.md`, Abschnitt „Strecken-Editor – Belege“.
