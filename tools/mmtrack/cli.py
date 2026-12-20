@@ -20,16 +20,21 @@ import sys
 
 import os
 
-from . import disc, gt, line, pack, start, trackdir, vram
+from . import disc, gt, images, line, pack, start, trackdir, vram
+
+
+STOCK_CIRCUITS = 41
 
 
 def cmd_check(a):
     files = [f for f in disc.list_files(a.cue) if f.name.upper().endswith(".GT")]
     bad = []
+    containers = []
     for f in files:
         data = disc.read_file(a.cue, f)
         try:
             t = gt.read(data, f.name)
+            containers.append(t.container)
             for e in range(len(t.entries)):
                 t.set_geometry(e, t.geometry(e))
             ok = gt.write(t) == data
@@ -40,7 +45,20 @@ def cmd_check(a):
             bad.append(f.name)
             print("MISMATCH %s: %s" % (f.name, why))
     print("GT ok %d/%d" % (len(files) - len(bad), len(files)))
-    return 1 if bad else 0
+    tiles_bad = False
+    if len(files) == STOCK_CIRCUITS and not bad:
+        union = images.tile_union(containers)
+        if union == images.ORIGINAL_TILES:
+            print("tiles ok %d" % len(union))
+        else:
+            tiles_bad = True
+            print("TILES MISMATCH: Disc %d Kacheln, Tabelle %d (nur Disc %s, nur Tabelle %s)"
+                  % (len(union), len(images.ORIGINAL_TILES),
+                     sorted("%04x" % t for t in union - images.ORIGINAL_TILES),
+                     sorted("%04x" % t for t in images.ORIGINAL_TILES - union)))
+    else:
+        print("tiles: nicht geprüft (Vergleich nur mit allen %d Strecken der Disc)" % STOCK_CIRCUITS)
+    return 1 if bad or tiles_bad else 0
 
 
 def _track(cue, name):

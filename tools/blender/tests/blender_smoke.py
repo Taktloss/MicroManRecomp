@@ -141,6 +141,7 @@ def main():
     route_smoke(tmp)
     start_smoke(tmp)
     decor_smoke(tmp)
+    image_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
 
@@ -308,6 +309,100 @@ def decor_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export old scene")
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(len(j["decor"]) == 1, "old scene keeps decor: %s" % j["decor"])
+
+
+def _reset_scene():
+    for o in list(bpy.data.collections["mmtrack"].all_objects):
+        bpy.data.objects.remove(o)
+    bpy.data.collections.remove(bpy.data.collections["mmtrack"])
+
+
+def image_smoke(tmp):
+    """An own image (JPG, 300 x 200) on a decor mesh and as an obstacle style: exported as PNG,
+    built, re-imported with its material, offered in the style menu, exported again unchanged."""
+    from mmtrack import cli, png
+    from mmtrack_blender import ops
+    d = os.path.join(tmp, "i")
+    os.makedirs(d)
+    data = test_trackdir.original()
+    cue = synth.make_disc(d, {"MANIACS/TRACK/I.GT": data})
+    folder = os.path.join(d, "i")
+    trackdir.export(gt.read(data), "I", disc.image_sha256(cue), folder)
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import image track")
+    img = bpy.data.images.new("holz", 300, 200)
+    img.pixels[:] = [v for i in range(300 * 200) for v in ((0.8, 0.4, 0.1, 1.0) if (i % 300) < 150 else (0.1, 0.2, 0.9, 1.0))]
+    jpg = os.path.join(d, "holz.jpg")
+    img.filepath_raw = jpg
+    img.file_format = "JPEG"
+    img.save()
+    bpy.data.images.remove(img)
+    img = bpy.data.images.load(jpg)
+    mat = bpy.data.materials.new("mm_bild_holz")
+    mat.use_nodes = True
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = img
+    me = bpy.data.meshes.new("Brett")
+    me.from_pydata([(0.3, -0.3, 0.0), (0.7, -0.3, 0.0), (0.7, -0.7, 0.0), (0.3, -0.7, 0.0)], [], [[0, 3, 2, 1]])
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("Brett", me)
+    bpy.context.scene.collection.objects.link(ob)
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    check(bpy.ops.mmtrack.mark_decor() == {"FINISHED"}, "mark image decor")
+    check(("bild:holz", "bild:holz") in [i[:2] for i in ops._style_items(None, bpy.context)], "style menu offers bild:holz")
+    # an obstacle with the image style alone keeps the image in the json
+    bm = bpy.data.meshes.new("Klotz")
+    bm.from_pydata([(0.1, -0.1, 0.0), (0.2, -0.1, 0.0), (0.2, -0.2, 0.0)], [], [[0, 1, 2]])
+    blk = bpy.data.objects.new("mm_block_900", bm)
+    blk["mm_block"] = 1
+    blk["mm_style"] = "bild:holz"
+    bpy.data.collections["mmtrack"].objects.link(blk)
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export image decor and block: %s" % msg)
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j.get("images") == {"holz": {"file": "textures/eigene/holz.png", "size": [256, 171]}},
+          "images in the json: %s" % j.get("images"))
+    check(j["blocks"][-1].get("style") == "bild:holz", "block style %s" % j["blocks"][-1])
+    w, h, _ = png.read(os.path.join(folder, "textures", "eigene", "holz.png"))
+    check((w, h) == (300, 200), "PNG written at the image size: %dx%d" % (w, h))
+    bpy.data.objects.remove(blk)
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export image decor: %s" % msg)
+    check(cli.main(["build", cue, folder, "--out", os.path.join(d, "x.GT")]) == 0, "build with an image")
+    before = open(os.path.join(folder, "track.json"), encoding="utf-8").read()
+    pbefore = open(os.path.join(folder, "textures", "eigene", "holz.png"), "rb").read()
+    _reset_scene()
+    bpy.data.materials.remove(mat)
+    bpy.data.images.remove(img)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with an image")
+    m2 = bpy.data.materials.get("mm_bild_holz")
+    check(m2 is not None and ops._material_image(m2) is not None, "image material re-created")
+    check(("bild:holz", "bild:holz") in [i[:2] for i in ops._style_items(None, bpy.context)], "menu after re-import")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported image")
+    check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "image json unchanged")
+    check(open(os.path.join(folder, "textures", "eigene", "holz.png"), "rb").read() == pbefore, "PNG unchanged")
+    # a 16-bit PNG loads as a float (scene-linear) buffer: the export must still write sRGB values
+    grey = bpy.data.images.new("grau", 8, 8)
+    grey.pixels[:] = [0.5, 0.5, 0.5, 1.0] * 64
+    p16 = os.path.join(d, "grau16.png")
+    grey.filepath_raw = p16
+    grey.file_format = "PNG"
+    scene = bpy.context.scene
+    scene.render.image_settings.color_depth = "16"
+    grey.save_render(p16, scene=scene)
+    bpy.data.images.remove(grey)
+    g16 = bpy.data.images.load(p16)
+    check(g16.is_float, "16-bit PNG loads as float")
+    m16 = bpy.data.materials.get("mm_bild_holz")
+    next(n for n in m16.node_tree.nodes if n.type == "TEX_IMAGE").image = g16
+    out16 = os.path.join(d, "g16.png")
+    ops.write_image_png(bpy.context, g16, out16)
+    _, _, rows = png.read(out16)
+    check(abs(rows[0][0][0] - 128) <= 2 and rows[0][0][3] == 255, "16-bit PNG exported as sRGB: %s" % (rows[0][0],))
 
 
 try:

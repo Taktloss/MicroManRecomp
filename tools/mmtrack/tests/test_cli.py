@@ -25,6 +25,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("GT ok 2/2", out.getvalue())
 
+    def test_check_tiles_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = {"MANIACS/TRACK/T%02d.GT" % i: synth.make_gt(vram=b"\0" * 2048, tiles=[0x0410])
+                     for i in range(41)}
+            cue = synth.make_disc(d, files)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = cli.main(["check", cue])
+        self.assertEqual(rc, 1)
+        self.assertIn("TILES MISMATCH", out.getvalue())
+
+    def test_check_tiles_skipped_on_partial_disc(self):
+        with tempfile.TemporaryDirectory() as d:
+            cue = synth.make_disc(d, {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = cli.main(["check", cue])
+        self.assertEqual(rc, 0)
+        self.assertIn("tiles: nicht geprüft", out.getvalue())
+
     def test_check_bad_file(self):
         with tempfile.TemporaryDirectory() as d:
             cue = synth.make_disc(d, {"MANIACS/TRACK/A.GT": b"NOPE" * 600})

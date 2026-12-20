@@ -18,9 +18,16 @@ def _paeth(a, b, c):
 
 
 def read(path):
-    """(width, height, rows of (r, g, b, a))."""
+    """(width, height, rows of (r, g, b, a)); PngError for a broken file."""
     with open(path, "rb") as fh:
         data = fh.read()
+    try:
+        return _decode(path, data)
+    except (zlib.error, struct.error) as e:
+        raise PngError("%s: broken PNG data (%s)" % (path, e))
+
+
+def _decode(path, data):
     if data[:8] != SIG:
         raise PngError("%s: not a PNG file" % path)
     q, idat, head = 8, [], None

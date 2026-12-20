@@ -106,7 +106,79 @@ def _build_mesh(md, folder, j, coll):
     return ob
 
 
+def _image_material(name, folder, j):
+    """Material mm_bild_<name> with its exported PNG (an existing material is kept as it is)."""
+    mat = bpy.data.materials.get(name)
+    if mat is not None:
+        return mat
+    mat = bpy.data.materials.new(name)
+    im = (j.get("images") or {}).get(name[len(convert.IMAGE_PREFIX):])
+    if not isinstance(im, dict) or not isinstance(im.get("file"), str):
+        return mat
+    path = os.path.join(folder, im["file"])
+    if not os.path.isfile(path):
+        return mat
+    img = bpy.data.images.load(path, check_existing=True)
+    if hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    node = nt.nodes.new("ShaderNodeTexImage")
+    node.image = img
+    node.interpolation = "Closest"
+    if bsdf:
+        nt.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+        nt.links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
+    return mat
+
+
+def _material_image(mat):
+    """The image of the first image-texture node of a material, None without one."""
+    if mat is None or not getattr(mat, "node_tree", None):
+        return None
+    node = next((n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+    return node.image if node else None
+
+
+def scene_images():
+    """{name: bpy image} of every mm_bild_<name> material with an image."""
+    out = {}
+    for mat in bpy.data.materials:
+        if mat.name.startswith(convert.IMAGE_PREFIX) and convert.image_name_ok(mat.name[len(convert.IMAGE_PREFIX):]):
+            img = _material_image(mat)
+            if img is not None and img.size[0] > 0 and img.size[1] > 0:
+                out[mat.name[len(convert.IMAGE_PREFIX):]] = img
+    return out
+
+
+def _srgb(v):
+    """Scene-linear 0..1 -> sRGB 0..1."""
+    v = max(0.0, min(1.0, v))
+    return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+def write_image_png(context, img, path):
+    """The image as an 8-bit RGBA PNG at its own size (rows top-down), whatever its source format.
+    Float buffers (16-bit PNG, EXR, HDR) hold scene-linear colour: written as sRGB, as Blender
+    shows them."""
+    core(context)                    # puts tools/ on sys.path
+    from mmtrack import png
+    w, h = img.size
+    px = list(img.pixels[:])
+    if img.is_float and not img.colorspace_settings.is_data:
+        px = [v if i % 4 == 3 else _srgb(v) for i, v in enumerate(px)]
+    rows = []
+    for y in range(h - 1, -1, -1):
+        o = y * w * 4
+        rows.append([tuple(max(0, min(255, int(round(px[o + 4 * x + c] * 255)))) for c in range(4))
+                     for x in range(w)])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    png.write(path, w, h, rows)
+
+
 def _decor_material(name, folder, j):
+    if name.startswith(convert.IMAGE_PREFIX):
+        return _image_material(name, folder, j)
     if name == convert.LIT_MATERIAL:
         mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
         mat.diffuse_color = (0.65, 0.77, 1.0, 0.5)
@@ -193,6 +265,9 @@ class MMTRACK_OT_import(bpy.types.Operator):
         coll["mm_styles"] = ",".join(info.get("styles", []))
         coll["mm_color_ok"] = 1 if info.get("color") else 0
         coll["mm_decor_ok"] = 1          # imported with decor support: the scene owns the decor
+        coll["mm_images"] = ",".join(sorted(j.get("images") or {}))
+        for n in sorted(j.get("images") or {}):
+            _image_material(convert.IMAGE_PREFIX + n, folder, j)
         for md in convert.to_meshes(j, info["walls"], info["textures"]):
             _build_mesh(md, folder, j, coll)
         for md in convert.blocks_to_meshes(j):
@@ -345,7 +420,8 @@ def collect(context):
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
                                known=known, start=start,
-                               decor=decor if decor or coll.get("mm_decor_ok") else None)
+                               decor=decor if decor or coll.get("mm_decor_ok") else None,
+                               images={n: tuple(im.size) for n, im in scene_images().items()})
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -354,6 +430,9 @@ def write_folder(context, folder, new, dirty):
     _, _, _, trackdir = core(context)
     for im in dirty:
         im.save()
+    have = scene_images()
+    for n, e in sorted((new.get("images") or {}).items()):
+        write_image_png(context, have[n], os.path.join(folder, e["file"]))
     trackdir.write_json(os.path.join(folder, "track.json"), new)
 
 
@@ -484,6 +563,8 @@ def _block_look(ob):
     if col:
         mat = bpy.data.materials.get(col[0]) or bpy.data.materials.new(col[0])
         mat.diffuse_color = col[1]
+    elif isinstance(style, str) and style.startswith(convert.IMAGE_STYLE):
+        mat = bpy.data.materials.get(convert.IMAGE_PREFIX + style[len(convert.IMAGE_STYLE):])
     else:
         mat = bpy.data.materials.get(convert.material_name(style)) if style and style != "beleuchtet" else None
     if mat is None:
@@ -499,7 +580,12 @@ _STYLE_ITEMS = []        # Blender keeps pointers into these strings: hold them 
 def _style_items(self, context):
     coll = bpy.data.collections.get(COLLECTION)
     names = [n for n in (coll.get("mm_styles", "") if coll else "").split(",") if n]
+    imgs = {n for n in (coll.get("mm_images", "") if coll else "").split(",") if n}
+    imgs |= {m.name[len(convert.IMAGE_PREFIX):] for m in bpy.data.materials
+             if m.name.startswith(convert.IMAGE_PREFIX) and convert.image_name_ok(m.name[len(convert.IMAGE_PREFIX):])}
     items = [("AUTO", "Automatisch (nächste Originalwand)", "")] + [(n, n, "Wandstil der Strecke") for n in names]
+    items += [(convert.IMAGE_STYLE + n, convert.IMAGE_STYLE + n, "Eigenes Bild (Material %s%s)"
+               % (convert.IMAGE_PREFIX, n)) for n in sorted(imgs)]
     if items != _STYLE_ITEMS:
         _STYLE_ITEMS[:] = items
     return _STYLE_ITEMS

@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 7:
+SLES-01921) und spielst sie als Mod. Stand Teil 10:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -9,9 +9,12 @@ SLES-01921) und spielst sie als Mod. Stand Teil 7:
   um Hindernisse legen (Teil 7),
 - Strecken größer machen als das Original (Teil 3),
 - neue Wände und Hindernisse einbauen (Teil 4), sichtbar im Stil einer Originalwand
-  (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6).
+  (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6),
+- den Startplatz verschieben (Teil 8),
+- frei modellierte Deko einbauen, nur sichtbar (Teil 9),
+- eigene Bilder auf Deko und Hindernisse legen (Teil 10).
 
-Frei modellierte Geometrie und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
+Befahrbare neue Böden und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -280,6 +283,48 @@ fährt hindurch, es gibt keine Kollision (dafür sind die Hindernisse da).
   Sektion (einige Tausend).
 - Ohne Deko bleibt die Strecke bytegleich.
 
+## Eigene Bilder (Teil 10)
+
+Deko und sichtbare Hindernisse können eigene Bilder tragen: Holz, Schilder, Muster.
+
+1. In Blender ein Material `mm_bild_<name>` anlegen (Name nur aus a-z, 0-9 und _, bis 32
+   Zeichen) und darin einen Image-Texture-Knoten mit dem Bild (PNG, JPG, was Blender öffnet).
+2. **Deko:** das Material auf Flächen der Deko legen. UV 0..1 ist das ganze Bild; ohne UVs liegt
+   es einmal auf der Fläche. Kacheln (UV außerhalb 0..1) geht nicht: die Fläche unterteilen.
+3. **Hindernisse:** im Panel „Wandstil“ `bild:<name>` wählen. Die Wände zeigen das Bild in Stücken
+   von 1024 Einheiten Breite, in der Höhe einmal ganz (Wände über 1024 Einheiten in gleichen
+   Teilen); der Deckel in 1024er-Stücken.
+4. Exportieren: das Bild landet als PNG unter `textures/eigene/<name>.png`, der Eintrag in
+   `track.json` unter `images` (mit der Größe nach dem Verkleinern). Nur Bilder, die Deko oder
+   Hindernisse nutzen, werden geschrieben.
+
+Was der Build daraus macht:
+
+- **Größe:** höchstens 256 × 256 Bildpunkte. Größere Bilder werden verkleinert (die längere Seite
+  wird 256, Seitenverhältnis bleibt), kleinere bleiben, wie sie sind.
+- **Farben:** 15 Farben plus durchsichtig je Bild. Durchsichtig ist, was Alpha unter 128 hat;
+  alles andere wird auf die 15 häufigsten Farbgruppen gebracht (ohne Rastern). Flächige Bilder
+  mit klaren Farben sehen am besten aus; Fotos werden fleckig. 256 Farben kommen später.
+- **Platz:** Die Bilder kommen in VRAM-Stellen, die andere Originalstrecken nutzen und diese frei
+  lässt. RATMAZE1 hat 172 freie Kacheln: 8 Bilder 256 × 256, 5 Bilder 256 × 128 und ein kleines
+  (128 × 96) passen zusammen hinein. Ein Bild braucht je 128 Bildpunkte Breite und 32 Zeilen eine
+  Kachel, die Paletten zusammen eine. SCALECTR hat 8 freie Kacheln in einer Spalte (ein Bild bis
+  128 Breite), DOMESTIC keine.
+- **Vorlage:** Die Strecke braucht ein deckendes texturiertes Originalpolygon (für Hindernisse ein
+  Viereck); fast alle Strecken haben eins.
+
+Fehler (der Build bricht ab), jeweils mit „Bild <name>: …“:
+
+- Bild fehlt oder ist kein lesbares PNG → neu exportieren.
+- „hat jetzt … , exportiert war …; neu exportieren“: das PNG wurde nach dem Export ausgetauscht.
+- „Bild … gibt es nicht“: ein Stil `bild:<name>` ohne Eintrag in `images` (Material fehlt).
+- „UV liegt außerhalb des Bildes“: die Fläche unterteilen statt kacheln.
+- „Bilder: n Kacheln fehlen“: kleinere oder weniger Bilder nehmen.
+- „keine deckende texturierte Vorlage“: anderen Stil wählen.
+
+Ohne eigene Bilder bleibt die Strecke bytegleich. `pack` lässt zusätzliche VRAM-Kacheln nur an
+den freien Stellen zu.
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
@@ -347,6 +392,6 @@ Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
 - befahrbare neue Böden und Rampen (Deko aus Teil 9 ist nur sichtbar);
 - Oberflächentypen (Grip, Geräusch);
-- neue Texturseiten (eigene Bilder).
+- eigene Bilder mit 256 Farben (bisher 16 je Bild).
 
 Belege und offene Fragen: `NOTES.md`, Abschnitt „Strecken-Editor – Belege“.

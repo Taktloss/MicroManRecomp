@@ -8,7 +8,7 @@ triangles) fanned from the piece's first corner. Pieces turn like the game's wal
 """
 import struct
 
-from . import gt, insert, objects, spatial, visual
+from . import gt, images as imgs, insert, objects, spatial, visual
 from .gt import FormatError, Poly
 
 
@@ -212,9 +212,11 @@ def _box_rect(o):
     return (b[0] - MARGIN, b[1] - MARGIN, b[3] + MARGIN, b[4] + MARGIN, 2 if o.type == 7 else 1)
 
 
-def apply(payload, blocks, errors):
+def apply(payload, blocks, errors, images=None):
     """payload with every block of track.json built in as wall boxes; problems go to errors
-    ("Hindernis N: ..."), and the payload is returned unchanged for blocks that fail."""
+    ("Hindernis N: ..."), and the payload is returned unchanged for blocks that fail.
+    images: {name: images.Slot} for the wall style bild:<name>."""
+    images = images or {}
     if not isinstance(blocks, list):
         errors.append("blocks muss eine Liste sein.")
         return payload
@@ -303,23 +305,35 @@ def apply(payload, blocks, errors):
                 errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
                               "visible: false setzen." % name)
                 continue
-            try:
-                rgb = visual.parse_color(key)
-            except ValueError as e:
-                errors.append("%s: %s" % (name, e))
-                continue
-            if rgb is not None:
-                if colour is None:
-                    errors.append("%s: Die Strecke hat keine Vorlage für farbige Wände; anderen Stil "
-                                  "wählen oder visible: false setzen." % name)
+            if key.startswith(imgs.STYLE):
+                slot = images.get(key[len(imgs.STYLE):])
+                if slot is None:
+                    errors.append("%s: Bild %s gibt es nicht (vorhanden: %s)."
+                                  % (name, key[len(imgs.STYLE):], ", ".join(sorted(images)) or "keine"))
                     continue
-                tmpl = colour
-            elif key not in styles:
-                errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
-                              % (name, key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour))))
-                continue
+                tmpl = imgs.wall_template(orig, slot, h)
+                if tmpl is None:
+                    errors.append("%s: Die Strecke hat keine deckende texturierte Vorlage (Viereck) für "
+                                  "Bilder; anderen Stil wählen." % name)
+                    continue
             else:
-                tmpl = styles[key]
+                try:
+                    rgb = visual.parse_color(key)
+                except ValueError as e:
+                    errors.append("%s: %s" % (name, e))
+                    continue
+                if rgb is not None:
+                    if colour is None:
+                        errors.append("%s: Die Strecke hat keine Vorlage für farbige Wände; anderen Stil "
+                                      "wählen oder visible: false setzen." % name)
+                        continue
+                    tmpl = colour
+                elif key not in styles:
+                    errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
+                                  % (name, key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour))))
+                    continue
+                else:
+                    tmpl = styles[key]
         try:
             out = payload
             for piece in pieces:
