@@ -67,14 +67,17 @@ def _same_angle(a, b):
     return min(d, 360 - d) <= TOL
 
 
+def unchanged(t, s):
+    x, y, z, dx, dy, _ = _node0(t)
+    return (s["x"], s["y"], s["z"]) == (x, y, z) and _same_angle(s["angle"], _angle(dx, dy))
+
+
 def apply(t, s):
     """Writes the start into node 0 of every entry; False (nothing touched) when s is None or
     equals the original."""
-    if s is None:
+    if s is None or unchanged(t, s):
         return False
-    x, y, z, dx, dy, dz = _node0(t)
-    if (s["x"], s["y"], s["z"]) == (x, y, z) and _same_angle(s["angle"], _angle(dx, dy)):
-        return False
+    dz = _node0(t)[5]
     h = math.sqrt(max(0, 4096 * 4096 - dz * dz))
     r = math.radians(s["angle"])
     new = NODE0.pack(s["x"], s["y"], s["z"], int(round(h * math.cos(r))), int(round(h * math.sin(r))), dz)
@@ -88,15 +91,15 @@ def _in_rect(p, r):
     return r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
 
 
-def check(s, orig, orig_payload, floors, blocks, entries):
+def check(s, orig, orig_payload, floors, blocks, entries, full=True):
     """(errors, hints) for the start s; orig = the original start (its slots excuse wall boxes
-    the original grid already stands in: steps and ramps)."""
+    the original grid already stands in: steps and ramps). full=False: obstacles only."""
     errors, hints = [], []
     pts = slots(s)
     z = s["z"]
     old = slots(orig)
     walls = []
-    for o in objects.read(orig_payload):
+    for o in objects.read(orig_payload) if full else []:
         if o.type in objects.BOX_TYPES and o.bbox:
             r = (o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4])
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
@@ -119,10 +122,10 @@ def check(s, orig, orig_payload, floors, blocks, entries):
                 errors.append("Startplatz: Platz %d (%d, %d) steht in Hindernis %d." % (i, p[0], p[1], n))
         if any(_in_rect(p, r) for r in walls):
             errors.append("Startplatz: Platz %d (%d, %d) steht in einer Wand der Strecke." % (i, p[0], p[1]))
-        if not any(_in_rect(p, f[2:]) and abs(f[1] - z) <= HEIGHT for f in floors):
+        if full and not any(_in_rect(p, f[2:]) and abs(f[1] - z) <= HEIGHT for f in floors):
             hints.append("Hinweis: Startplatz %d (%d, %d) steht über keinem erkannten waagrechten Boden "
                          "(Schrägen werden nicht erkannt)." % (i, p[0], p[1]))
-    if entries:
+    if full and entries:
         p0 = entries[0]
         d = math.hypot(p0["x"] - s["x"], p0["y"] - s["y"])
         if d > NEAR:
@@ -139,13 +142,17 @@ def check(s, orig, orig_payload, floors, blocks, entries):
 
 
 def problems(orig_bytes, j):
-    """(errors, hints) for track.json j against the original .GT bytes."""
+    """(errors, hints) for track.json j against the original .GT bytes; for an unchanged start
+    only the user's obstacles count (the original grid on its own floors and walls is not the
+    user's to fix)."""
     if not isinstance(j, dict) or "start" not in j:
         return [], []
     try:
         s = parse(j["start"])
         t = gt.read(orig_bytes)
         floors, _ = line.context(orig_bytes, j)
+        if unchanged(t, s):          # only the user's own obstacles can be in the way
+            return check(s, read(t), b"", floors, j.get("blocks", []), [], full=False)[0], []
         try:
             entries = line.normalize(j.get("racing_line"), t.racing_line(0))
         except line.LineError:

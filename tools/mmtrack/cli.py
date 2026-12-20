@@ -20,7 +20,7 @@ import sys
 
 import os
 
-from . import disc, gt, line, pack, trackdir, vram
+from . import disc, gt, line, pack, start, trackdir, vram
 
 
 def cmd_check(a):
@@ -85,7 +85,7 @@ def _build(cue, folder):
 
 def cmd_build(a):
     try:
-        _, _, new = _build(a.cue, a.dir)
+        _, orig, new = _build(a.cue, a.dir)
     except trackdir.BuildError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)
@@ -93,13 +93,15 @@ def cmd_build(a):
     with open(a.out, "wb") as fh:
         fh.write(new)
     print("%s -> %s" % (a.dir, a.out))
-    _hints(a.dir)
+    _hints(a.dir, orig)
     return 0
 
 
-def _hints(folder):
+def _hints(folder, orig):
     j = trackdir.read_json(folder)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
+        print(m)
+    for m in start.problems(orig, j)[1]:
         print(m)
 
 
@@ -140,14 +142,14 @@ def cmd_pack(a):
     f = _track(a.cue, a.track)
     if os.path.isdir(a.file):
         try:
-            built, _, new = _build(a.cue, a.file)
+            built, orig, new = _build(a.cue, a.file)
         except trackdir.BuildError as e:
             for m in e.messages:
                 print("Fehler: %s" % m, file=sys.stderr)
             return 2
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
-        _hints(a.file)
+        _hints(a.file, orig)
     else:
         try:
             with open(a.file, "rb") as fh:

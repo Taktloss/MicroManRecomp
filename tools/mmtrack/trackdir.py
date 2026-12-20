@@ -10,7 +10,7 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 
-from . import blocks, derive, gt, line, objects, png, spatial, visual, vram
+from . import blocks, derive, gt, line, objects, png, spatial, start, visual, vram
 
 FORMAT = 1
 
@@ -96,6 +96,8 @@ def export(track, name, disc_sha256, out_dir):
          "racing_line": line.to_json(track.racing_line(0)),
          "textures": textures,
          "blocks": []}
+    if [c for c in track.entries[0] if c.type == 11]:
+        j["start"] = start.read(track)
     write_json(os.path.join(out_dir, "track.json"), j)
 
 
@@ -217,6 +219,21 @@ def _apply_racing_line(t, j, errors):
     t.set_racing_line(nodes)
 
 
+def _apply_start(t, j, original_bytes, errors):
+    """Chunk 11 node 0 from track.json "start"; problems that would put a driver into a wall or
+    obstacle are errors (start.problems)."""
+    if "start" not in j:
+        return
+    if len([c for c in t.entries[0] if c.type == 11]) != 1:
+        errors.append("Startplatz: Diese Strecke hat keine Startdaten (Chunk 11).")
+        return
+    errs, _ = start.problems(original_bytes, j)
+    if errs:
+        errors.extend(errs)
+        return
+    start.apply(t, start.parse(j["start"]))
+
+
 def _apply_textures(t, j, track_dir, errors, exported):
     """A texel counts as painted where the PNG differs from what export wrote: the texel's
     colour where the original polygons cover it, transparent elsewhere (exported = _textures
@@ -312,6 +329,8 @@ def build(original_bytes, track_dir):
         t.chunk(e, 0).payload = new
     if not errors:
         _apply_racing_line(t, j, errors)
+    if not errors:
+        _apply_start(t, j, original_bytes, errors)
     if not errors:
         _apply_textures(t, j, track_dir, errors, exported)
     if errors:

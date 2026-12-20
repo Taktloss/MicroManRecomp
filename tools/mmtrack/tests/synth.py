@@ -75,6 +75,13 @@ def chunk(ctype, count, payload):
     return struct.pack("<iII", ctype, count, 12 + len(payload)) + payload
 
 
+def start_chunk(x=9293, y=10240, z=-4194, dx=4096, dy=0, dz=0):
+    """Chunk 11 with two nodes; node 0 is the start-grid anchor (start.py)."""
+    n0 = struct.pack("<6hIHHh", x, y, z, dx, dy, dz, 0x03001234, 7, 8, 9)
+    n1 = struct.pack("<6hIHHh", x + 2000, y, z, 4096, 0, 0, 0x03005678, 1, 2, 3)
+    return chunk(11, 2, n0 + n1)
+
+
 def poly8(verts, flags=0xC0C0, code=0x24, uv=((1, 2), (3, 4), (0, 0)), clut=0x7FC0, tpage=0x0015):
     """One kind-8 record (textured triangle, 44 bytes). The third UV sits in vertex 0's pad."""
     r = b"".join(struct.pack("<hhhH", x, y, z, 0) for x, y, z in verts)

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import gt, objects, png, spatial, trackdir, vram  # noqa: E402
+from mmtrack import gt, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
@@ -404,3 +404,71 @@ class BlocksBuildTest(unittest.TestCase):
         self.set_blocks([BLOCK, BLOCK])
         text = open(os.path.join(self.dir, "track.json")).read()
         self.assertIn('"blocks":[\n', text)
+
+class StartBuildTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        plane = synth.plane(-4194, rect=(8000, 9000, 4000, 3000))
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]}, objects=[plane])
+        nodes = [(9478, 10252, -4194, 1), (11534, 10248, -4194, 0)]
+        self.orig = synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk()])
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def edit(self, fn):
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        fn(j)
+        trackdir.write_json(p, j)
+
+    def test_export_writes_start(self):
+        j = json.load(open(os.path.join(self.dir, "track.json")))
+        self.assertEqual(j["start"], {"x": 9293, "y": 10240, "z": -4194, "angle": 0.0})
+
+    def test_export_without_chunk11_has_no_start(self):
+        d = os.path.join(self.tmp.name, "u")
+        trackdir.export(gt.read(original()), "A", SHA, d)
+        self.assertNotIn("start", json.load(open(os.path.join(d, "track.json"))))
+
+    def test_build_unchanged(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_without_start_unchanged(self):
+        self.edit(lambda j: j.pop("start"))
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+
+    def test_build_start_moved(self):
+        self.edit(lambda j: j["start"].update(x=9800, angle=90))
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        for e in (0, 1):
+            self.assertEqual(struct.unpack_from("<6h", t.chunk(e, 11).payload, 0), (9800, 10240, -4194, 0, 4096, 0))
+
+    def test_build_start_in_block_fails(self):
+        x, y = start.slots({"x": 9293, "y": 10240, "z": -4194, "angle": 0})[0]
+        self.edit(lambda j: j["blocks"].append(
+            {"polygon": [[x - 60, y - 60], [x + 60, y - 60], [x + 60, y + 60], [x - 60, y + 60]], "visible": False}))
+        with self.assertRaises(trackdir.BuildError) as c:
+            trackdir.build(self.orig, self.dir)
+        self.assertIn("Startplatz", " ".join(c.exception.messages))
+
+    def test_build_start_invalid(self):
+        for bad in (5, {"x": 1}, {"x": True, "y": 0, "z": 0, "angle": 0}):
+            self.edit(lambda j: j.update(start=bad))
+            with self.assertRaises(trackdir.BuildError) as c:
+                trackdir.build(self.orig, self.dir)
+            self.assertTrue(c.exception.messages[0].startswith("Startplatz: "), c.exception.messages)
+
+    def test_build_start_without_chunk11(self):
+        d = os.path.join(self.tmp.name, "u")
+        orig = original()
+        trackdir.export(gt.read(orig), "A", SHA, d)
+        p = os.path.join(d, "track.json")
+        j = json.load(open(p))
+        j["start"] = {"x": 0, "y": 0, "z": 0, "angle": 0}
+        trackdir.write_json(p, j)
+        with self.assertRaises(trackdir.BuildError) as c:
+            trackdir.build(orig, d)
+        self.assertIn("Startplatz", " ".join(c.exception.messages))
