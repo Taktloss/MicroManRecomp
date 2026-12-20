@@ -385,6 +385,27 @@ def image_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported image")
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "image json unchanged")
     check(open(os.path.join(folder, "textures", "eigene", "holz.png"), "rb").read() == pbefore, "PNG unchanged")
+    # colour level: material field -> track.json -> back on import (also onto a kept material)
+    check(m2.mm_farben == "16", "level default 16")
+    m2.mm_farben = "256"
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export level 256")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["images"]["holz"].get("farben") == 256 and "raster" not in j["images"]["holz"], "json farben 256: %s" % j["images"])
+    check(cli.main(["build", cue, folder, "--out", os.path.join(d, "x256.GT")]) == 0, "build with a 256-colour image")
+    _reset_scene()
+    bpy.data.materials.remove(m2)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import level 256")
+    m2 = bpy.data.materials.get("mm_bild_holz")
+    check(m2 is not None and m2.mm_farben == "256", "level 256 back after import")
+    del j["images"]["holz"]["farben"]
+    j["images"]["holz"]["raster"] = True
+    trackdir.write_json(os.path.join(folder, "track.json"), j)
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with kept material")
+    check(bpy.data.materials["mm_bild_holz"].mm_farben == "16R", "kept material takes the level from track.json")
+    bpy.data.materials["mm_bild_holz"].mm_farben = "16"
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export level 16 again")
+    check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "level 16: json as before")
     # a 16-bit PNG loads as a float (scene-linear) buffer: the export must still write sRGB values
     grey = bpy.data.images.new("grau", 8, 8)
     grey.pixels[:] = [0.5, 0.5, 0.5, 1.0] * 64

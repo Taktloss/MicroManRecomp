@@ -475,6 +475,26 @@ def _core_images():
 IMG = {"a": {"file": "textures/eigene/a.png", "size": [256, 128]}}
 
 
+class ImageLevelTest(unittest.TestCase):
+    def test_image_level(self):
+        base = {"file": "x.png", "size": [8, 8]}
+        self.assertEqual(convert.IMAGE_LEVELS, ("16", "16R", "256"))
+        self.assertEqual(convert.image_level(base), "16")
+        self.assertEqual(convert.image_level(dict(base, raster=True)), "16R")
+        self.assertEqual(convert.image_level(dict(base, farben=256)), "256")
+        self.assertEqual(convert.image_level(dict(base, farben=256, raster=True)), "256")
+        self.assertEqual(convert.image_level(None), "16")
+
+    def test_export_levels(self):
+        j = dict(track(), images=copy.deepcopy(IMG), decor=[
+            {"name": "s", "faces": [{"v": [[0, 0, 0], [1000, 0, 0], [1000, 0, -500]], "style": "bild:a"}]}])
+        want = {"16": {}, "16R": {"raster": True}, "256": {"farben": 256}}
+        for level, extra in want.items():
+            out = convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})),
+                                      decor=blenderize(convert.decor_to_meshes(j)), images={"a": (256, 128, level)})
+            self.assertEqual(out["images"]["a"], dict(IMG["a"], **extra), level)
+
+
 class ImagesTest(unittest.TestCase):
     def setUp(self):
         self.j = dict(track(), images=copy.deepcopy(IMG), decor=[
@@ -501,12 +521,12 @@ class ImagesTest(unittest.TestCase):
 
     def test_images_only_used(self):
         out = convert.from_meshes(self.j, self.meshes(), decor=blenderize(convert.decor_to_meshes(self.j)),
-                                  images={"a": (512, 256), "b": (64, 64)})
+                                  images={"a": (512, 256, "16"), "b": (64, 64, "16")})
         self.assertEqual(out["images"], IMG)
 
     def test_images_size_from_material_image(self):
         out = convert.from_meshes(self.j, self.meshes(), decor=blenderize(convert.decor_to_meshes(self.j)),
-                                  images={"a": (300, 200)})
+                                  images={"a": (300, 200, "16")})
         self.assertEqual(out["images"]["a"]["size"], [256, 171])
 
     def test_no_images_no_key(self):
@@ -526,7 +546,7 @@ class ImagesTest(unittest.TestCase):
 
     def test_block_image_style_counts_as_used(self):
         blocks = [("mm_block_000", [(0, 0, 0), (1, 0, 0), (1, -1, 0)], [[0, 1, 2]], None, "bild:a", None)]
-        out = convert.from_meshes(self.j, self.meshes(), blocks=blocks, decor=[], images={"a": (256, 128)})
+        out = convert.from_meshes(self.j, self.meshes(), blocks=blocks, decor=[], images={"a": (256, 128, "16")})
         self.assertEqual(out["images"], IMG)
 
     def test_image_material_name_rules(self):
