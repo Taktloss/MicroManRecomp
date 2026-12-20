@@ -405,14 +405,19 @@ class BlocksBuildTest(unittest.TestCase):
         text = open(os.path.join(self.dir, "track.json")).read()
         self.assertIn('"blocks":[\n', text)
 
+def started():
+    """A circuit with a floor plane, a two-point line and chunk 11 (start anchor 9293, 10240)."""
+    plane = synth.plane(-4194, rect=(8000, 9000, 4000, 3000))
+    geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]}, objects=[plane])
+    nodes = [(9478, 10252, -4194, 1), (11534, 10248, -4194, 0)]
+    return synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk()])
+
+
 class StartBuildTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = os.path.join(self.tmp.name, "t")
-        plane = synth.plane(-4194, rect=(8000, 9000, 4000, 3000))
-        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]}, objects=[plane])
-        nodes = [(9478, 10252, -4194, 1), (11534, 10248, -4194, 0)]
-        self.orig = synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk()])
+        self.orig = started()
         trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
 
     def tearDown(self):

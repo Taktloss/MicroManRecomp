@@ -1,5 +1,6 @@
 """convert.py without Blender: python3 -m unittest discover -s tools/blender/tests"""
 import copy
+import math
 import os
 import struct
 import sys
@@ -229,6 +230,44 @@ class RacingTest(unittest.TestCase):
     def test_racing_entries_duplicate_position_once(self):
         pts = [bl(0, 0), bl(1000, 0), bl(1000, 0)]
         self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 1, None])
+
+
+class StartTest(unittest.TestCase):
+    def test_start_roundtrip(self):
+        for s in ({"x": 9293, "y": 10240, "z": -4194, "angle": 0.0},
+                  {"x": -500, "y": 7, "z": 12, "angle": 174.4},
+                  {"x": 1, "y": 2, "z": 3, "angle": 270.0}):
+            loc, rot = convert.start_pose({"start": s})
+            loc = tuple(f32(c) for c in loc)
+            errors = []
+            self.assertEqual(convert.start_from_pose(loc, f32(rot), errors), s)
+            self.assertEqual(errors, [])
+
+    def test_start_pose_flips_y(self):
+        loc, rot = convert.start_pose({"start": {"x": 1000, "y": 2000, "z": -3000, "angle": 90}})
+        self.assertEqual(loc, (1.0, -2.0, 3.0))
+        self.assertAlmostEqual(rot, -math.pi / 2)
+
+    def test_start_pose_none_without_start(self):
+        self.assertIsNone(convert.start_pose({}))
+
+    def test_offsets_match_mmtrack(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+        from mmtrack import start
+        self.assertEqual(convert.SLOT_OFFSETS, start.OFFSETS)
+
+    def test_slot_locals(self):
+        self.assertEqual(convert.slot_locals()[0], (0.014, 0.249, 0.0))
+
+    def test_from_meshes_start_none_keeps(self):
+        j = dict(track(), start={"x": 1, "y": 2, "z": 3, "angle": 4.0})
+        self.assertEqual(convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})))["start"], j["start"])
+
+    def test_from_meshes_start_set(self):
+        j = dict(track(), start={"x": 1, "y": 2, "z": 3, "angle": 4.0})
+        out = convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})),
+                                  start=((2.0, -2.0, -3.0), -math.radians(90)))
+        self.assertEqual(out["start"], {"x": 2000, "y": 2000, "z": 3000, "angle": 90.0})
 
 
 def block_tuples(meshes, height=None):
