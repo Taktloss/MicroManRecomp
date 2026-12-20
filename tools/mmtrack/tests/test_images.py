@@ -81,6 +81,35 @@ class Prepare(unittest.TestCase):
         self.assertTrue(all(1 <= i <= 15 for i in idx[0]))
         self.assertEqual(sorted(set(idx[0])), list(range(1, 16)))
 
+    def test_quantize_large_areas_keep_their_colour(self):
+        """Big flat areas keep their own palette colour although JPEG edges add many rare mixed
+        colours (seen on a black-bordered sign: border and green field shared one colour)."""
+        black, green, red, yellow, blue = (0, 0, 0), (24, 180, 48), (230, 24, 24), (250, 220, 24), (24, 72, 230)
+        rows = [[black + (255,)] * 6000, [green + (255,)] * 10000, [red + (255,)] * 10000,
+                [yellow + (255,)] * 9000, [blue + (255,)] * 9000]
+        rare = []
+        for i in range(60):                          # 1..3 pixels each, spread over the cube
+            c = ((i * 37) % 256, (i * 91) % 256, (i * 53) % 256)
+            rare += [c + (255,)] * (1 + i % 3)
+        rows.append(rare)
+        pal, idx = images.quantize(rows)
+        for row, c in zip(idx, (black, green, red, yellow, blue)):
+            got = images._ch(pal[row[0]] & 0x7FFF)
+            want = images._ch(images._c15(c + (255,)))
+            self.assertLessEqual(max(abs(x - y) for x, y in zip(want, got)), 1, (c, got))
+
+    def test_split_keeps_heavy_colours_apart(self):
+        """The weighted median falls on a heavy colour: it goes to the side that balances better
+        (sign: black border 6138 px and green field 10219 px ended in one box)."""
+        def c(r, g, b):
+            return r | (g << 5) | (b << 10)
+        box = [(c(0, 0, 0), 6138), (c(3, 11, 4), 203), (c(3, 22, 6), 10219), (c(2, 23, 5), 2), (c(2, 23, 4), 1)]
+        lo, hi = images._split(box, 1)
+        self.assertIn((c(0, 0, 0), 6138), lo)
+        self.assertIn((c(3, 22, 6), 10219), hi)
+        self.assertTrue(lo and hi)
+        self.assertEqual(images._split([(c(0, 0, 0), 5), (c(0, 9, 0), 1)], 1), ([(c(0, 0, 0), 5)], [(c(0, 9, 0), 1)]))
+
     def test_quantize_degenerate(self):
         pal, idx = images.quantize([[(5, 5, 5, 0)] * 3])
         self.assertEqual(idx, [[0, 0, 0]])
