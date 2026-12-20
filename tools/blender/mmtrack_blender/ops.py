@@ -107,12 +107,15 @@ def _build_mesh(md, folder, j, coll):
 
 
 def _image_material(name, folder, j):
-    """Material mm_bild_<name> with its exported PNG (an existing material is kept as it is)."""
+    """Material mm_bild_<name> with its exported PNG (an existing material keeps its image); its
+    colour level always follows track.json."""
+    im = (j.get("images") or {}).get(name[len(convert.IMAGE_PREFIX):])
     mat = bpy.data.materials.get(name)
     if mat is not None:
+        mat.mm_farben = convert.image_level(im)
         return mat
     mat = bpy.data.materials.new(name)
-    im = (j.get("images") or {}).get(name[len(convert.IMAGE_PREFIX):])
+    mat.mm_farben = convert.image_level(im)
     if not isinstance(im, dict) or not isinstance(im.get("file"), str):
         return mat
     path = os.path.join(folder, im["file"])
@@ -421,7 +424,9 @@ def collect(context):
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
                                known=known, start=start,
                                decor=decor if decor or coll.get("mm_decor_ok") else None,
-                               images={n: tuple(im.size) for n, im in scene_images().items()})
+                               images={n: (im.size[0], im.size[1],
+                                           bpy.data.materials[convert.IMAGE_PREFIX + n].mm_farben)
+                                       for n, im in scene_images().items()})
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     return folder, j, new, dirty
 
@@ -727,6 +732,9 @@ class MMTRACK_PT_panel(bpy.types.Panel):
                 coll = bpy.data.collections.get(COLLECTION)
                 if coll is None or coll.get("mm_color_ok", 1):
                     col.operator(MMTRACK_OT_set_color.bl_idname, text="Farbe wählen …", icon="COLOR")
+        mat = ob.active_material if ob and ob.type == "MESH" else None
+        if mat is not None and mat.name.startswith(convert.IMAGE_PREFIX):
+            col.prop(mat, "mm_farben", text="Farben")
         if ob and ob.type == "EMPTY" and "mm_floor_z" in ob:
             col.prop(ob, '["mm_floor_z"]', text="Bodenhöhe z (Spiel)")
 
@@ -738,8 +746,14 @@ CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
+    bpy.types.Material.mm_farben = EnumProperty(
+        name="Farben", default="16",
+        items=[("16", "16 Farben", "4 Bit: wenig Platz, für Schilder und Flächiges"),
+               ("16R", "16 Farben gerastert", "4 Bit mit Rastern: für Verläufe"),
+               ("256", "256 Farben", "8 Bit: doppelter Platz, für Fotos")])
 
 
 def unregister():
+    del bpy.types.Material.mm_farben
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
