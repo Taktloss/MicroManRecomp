@@ -9,7 +9,9 @@ import struct
 from . import gt, line, objects
 
 OFFSETS = ((14, -249), (-145, -70), (-16, -67), (9, 68))  # at direction +x, player first
-HEIGHT = 500            # a floor, block or wall farther above/below the start is another level
+HEIGHT = 500            # a block or wall farther above/below the start is another level
+# No floor check: neither the floor planes nor the track polygons find the floor under the
+# original grids reliably (29 resp. 14 of 41 tracks without a floor; NOTES.md, part 8).
 NEAR = 2048             # start farther from racing line point 0 -> hint
 TOL = 0.05              # degrees: an angle this close to the original counts as unchanged
 NODE0 = struct.Struct("<6h")
@@ -122,9 +124,6 @@ def check(s, orig, orig_payload, floors, blocks, entries, full=True):
                 errors.append("Startplatz: Platz %d (%d, %d) steht in Hindernis %d." % (i, p[0], p[1], n))
         if any(_in_rect(p, r) for r in walls):
             errors.append("Startplatz: Platz %d (%d, %d) steht in einer Wand der Strecke." % (i, p[0], p[1]))
-        if full and not any(_in_rect(p, f[2:]) and abs(f[1] - z) <= HEIGHT for f in floors):
-            hints.append("Hinweis: Startplatz %d (%d, %d) steht über keinem erkannten waagrechten Boden "
-                         "(Schrägen werden nicht erkannt)." % (i, p[0], p[1]))
     if full and entries:
         p0 = entries[0]
         d = math.hypot(p0["x"] - s["x"], p0["y"] - s["y"])
@@ -154,7 +153,8 @@ def problems(orig_bytes, j):
         if unchanged(t, s):          # only the user's own obstacles can be in the way
             return check(s, read(t), b"", floors, j.get("blocks", []), [], full=False)[0], []
         try:
-            entries = line.normalize(j.get("racing_line"), t.racing_line(0))
+            orig_line = t.racing_line(0)
+            entries = line.normalize(j.get("racing_line", line.to_json(orig_line)), orig_line)
         except line.LineError:
             entries = []                   # the build reports the line itself
         return check(s, read(t), t.chunk(0, 0).payload, floors, j.get("blocks", []), entries)
