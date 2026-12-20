@@ -11,9 +11,7 @@ import synth  # noqa: E402
 
 
 def c11(dx=4096, dy=0, dz=0, x=9293, y=10240, z=-4194):
-    n0 = struct.pack("<6hIHHh", x, y, z, dx, dy, dz, 0x03001234, 7, 8, 9)
-    n1 = struct.pack("<6hIHHh", 11534, 10248, z, 4096, 0, 0, 0x03005678, 1, 2, 3)
-    return synth.chunk(11, 2, n0 + n1)
+    return synth.start_chunk(x, y, z, dx, dy, dz)
 
 
 def track(**kw):
@@ -151,6 +149,12 @@ class CheckTest(unittest.TestCase):
 class ProblemsTest(unittest.TestCase):
     def test_without_start(self):
         self.assertEqual(start.problems(synth.make_gt(extra_chunks=[c11()]), {}), ([], []))
+
+    def test_unchanged_start_not_checked(self):
+        data = synth.make_gt(extra_chunks=[c11()])         # no floors at all: a moved start gets hints
+        s = start.read(gt.read(data))
+        self.assertEqual(start.problems(data, {"start": dict(s, angle=359.98)}), ([], []))
+        self.assertTrue(start.problems(data, {"start": dict(s, x=s["x"] + 10)})[1])
 
     def test_invalid_start(self):
         e, h = start.problems(synth.make_gt(extra_chunks=[c11()]), {"start": 5})

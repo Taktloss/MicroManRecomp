@@ -101,6 +101,28 @@ class CliTest(unittest.TestCase):
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
 
+    def test_build_prints_start_hint(self):
+        import json
+        from mmtrack import trackdir
+        plane = synth.plane(0, rect=(0, 0, 10000, 4000))
+        geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[plane])
+        nodes = [(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3), (1000, 3000, 0, 0)]
+        gtb = synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk(900, 1000, 0)])
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": gtb})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
+            self.assertEqual(rc, 0, text)
+            self.assertNotIn("Hinweis", text)
+            p = os.path.join(folder, "track.json")
+            j = json.load(open(p))
+            j["start"]["x"] = 5000
+            trackdir.write_json(p, j)
+            rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
+            self.assertEqual(rc, 0, text)
+            self.assertIn("Punkt 0", text)
+
     def test_line_command_bad_folder(self):
         with tempfile.TemporaryDirectory() as d:
             cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
