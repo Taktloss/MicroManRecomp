@@ -1329,6 +1329,20 @@ auch Chunk 0.
 - Ergebnis: keine Einschränkung nötig – 8-Bit-Bilder dürfen zwei 64er-Spalten überspannen und
   innerhalb der Seite beginnen.
 
+**Strecken-Editor Teil 11: Belege (2026-12-20, offscreen):**
+- Echter Weg in Blender (headless, echte Disc, Scratchpad `t11/st.py`): `export` RATMAZE1 →
+  Import → drei Schilder bei x 11300: „foto“ (JPG 512 × 256, Farbkreis-Verlauf mit zwei
+  Lichtkreisen) auf 256, „verlauf“ (dasselbe Bild) auf 16 gerastert, „flach“ (PNG, Streifen mit
+  schwarzem Rand) auf 16 → Export schreibt `farben: 256` bzw. `raster: true` → `build` 3,1 s →
+  `pack` `t11.st`. 53 Kacheln je Eintrag (12 eigene + 16 Foto + 8 Streifen + 8 Verlauf + 8 flach +
+  1 Paletten-Kachel).
+- Einzelrennen (`t11run.sh`): 256 glatt mit weichen Kreisen, gerastert als Punktmuster ohne
+  Stufen (bei vollem Regenbogen auf 16 Farben körnig), 16 wie Teil 10. VRAM-Abzug: alle 53
+  Kacheln bytegleich zum Build.
+- Zweikampf 8 Peers (`np8vs.sh`, EXTRA_STATE mit `t11.st`): Foto-Schild sichtbar, die 41 neuen
+  Kacheln bei Peer 0 und 7 bytegleich zum Build, desync 0, core_desync 0 (auch nach Gas);
+  Heap-Tail im Rennen 325 224.
+
 **Strecken-Editor Teil 10: Belege (2026-12-20, offscreen):**
 - Volle Ladung RATMAZE1 (`export` → 14 Bilder: 8 × 256², 5 × 256 × 128, 1 × 128 × 96 als
   senkrechte Deko-Schilder bei x 12500, dazu ein Hindernis 1024 × 300 mit `bild:b00` → `build`,
