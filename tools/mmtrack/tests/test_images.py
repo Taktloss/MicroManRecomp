@@ -130,6 +130,20 @@ class Prepare(unittest.TestCase):
         self.assertEqual(images.prepare(d, None, errors), [])
         self.assertEqual(images.prepare(d, {}, errors), [])
 
+    def test_prepare_corrupt_png_is_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            png.write(os.path.join(d, "x.png"), 20, 20, [[(i, 2 * i, 3, 255) for i in range(20)]] * 20)
+            data = bytearray(open(os.path.join(d, "x.png"), "rb").read())
+            at = data.index(b"IDAT") + 12
+            data[at:at + 6] = b"\xff" * 6
+            open(os.path.join(d, "x.png"), "wb").write(bytes(data))
+            open(os.path.join(d, "t.png"), "wb").write(png.SIG + b"\0\0\0\x0dIHDR\0\0")
+            for f in ("x.png", "t.png", "a\0b.png"):
+                errors = []
+                self.assertEqual(images.prepare(d, {"x": {"file": f, "size": [20, 20]}}, errors), [])
+                self.assertEqual(len(errors), 1, f)
+                self.assertTrue(errors[0].startswith("Bild x: "), errors[0])
+
     def test_prepare_errors(self):
         with tempfile.TemporaryDirectory() as d:
             png.write(os.path.join(d, "x.png"), 300, 200, [[(1, 2, 3, 255)] * 300] * 200)
@@ -218,6 +232,14 @@ class Layout(unittest.TestCase):
         self.assertEqual(images.layout(imgs + [prep("z", 16, 16)], rat_free(), errors), ({}, {}))
         self.assertEqual(len(errors), 1)
         self.assertIn("Kacheln fehlen", errors[0])
+
+    def test_layout_no_piece_names_image(self):
+        column = [((y // 32) << 8) | 0x1e for y in range(256, 512, 32)]    # one free column (SCALECTR)
+        errors = []
+        self.assertEqual(images.layout([prep("w", 256, 64)], column, errors), ({}, {}))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Bild w (256 × 64)", errors[0])
+        self.assertNotIn("Kacheln fehlen", errors[0])
 
     def test_layout_no_free(self):
         errors = []
