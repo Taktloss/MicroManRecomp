@@ -47,6 +47,8 @@ def _decode(path, data):
     if depth != 8 or ctype not in (2, 6) or interlace:
         raise PngError("%s: only 8-bit RGB/RGBA, non-interlaced PNGs are supported "
                        "(depth %d, colour type %d, interlace %d)" % (path, depth, ctype, interlace))
+    if not (1 <= w <= 0x7FFFFFFF and 1 <= h <= 0x7FFFFFFF):
+        raise PngError("%s: image size %d x %d is not allowed" % (path, w, h))
     bpp = 3 if ctype == 2 else 4
     raw = zlib.decompress(b"".join(idat))
     stride = w * bpp
