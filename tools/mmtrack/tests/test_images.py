@@ -246,6 +246,77 @@ class Quantize8(unittest.TestCase):
         self.assertLess(time.time() - t0, 15)
 
 
+def colour_of(pal, i):
+    return pal[i] & 0x7FFF
+
+
+class QuantizeBlocks(unittest.TestCase):
+    def test_single_block_equals_quantize(self):
+        rows = [[(x * 4, y * 4, ((x ^ y) * 4) & 255, 255) for x in range(64)] for y in range(64)]
+        for dither in (False, True):
+            pal, idx = images.quantize(rows, dither=dither)
+            self.assertEqual(images.quantize_blocks(rows, dither=dither), ([pal], idx))
+
+    def test_blocks_exact(self):
+        reds = [(40 + 24 * i, 8, 8, 255) for i in range(8)]
+        blues = [(8, 8, 40 + 24 * i, 255) for i in range(7)]
+        rows = [[reds[(x + y) % 8] if x < 64 else blues[(x + y) % 7] for x in range(128)] for y in range(64)]
+        pals, idx = images.quantize_blocks(rows)
+        self.assertEqual(len(pals), 2)
+        self.assertTrue(all(len(p) == 16 for p in pals))
+        for y in range(64):
+            for x in range(128):
+                self.assertEqual(colour_of(pals[x // 64], idx[y][x]), images._c15(rows[y][x]), (x, y))
+
+    def test_blocks_odd_size(self):
+        a, b, g = (200, 200, 200, 255), (16, 16, 16, 255), (0, 248, 0, 255)
+        rows = [[a if (x // 5 + y // 5) % 2 else b for x in range(100)] for y in range(70)]
+        rows[69][99] = g
+        pals, idx = images.quantize_blocks(rows)
+        self.assertEqual(len(pals), 4)
+        self.assertEqual((len(idx), len(idx[0])), (70, 100))
+        self.assertEqual(colour_of(pals[3], idx[69][99]), images._c15(g))
+
+    def test_blocks_transparent(self):
+        t = (0, 0, 0, 0)
+        rows = [[t if (x + y) % 3 == 0 else (x * 2, y * 4, 99, 255) for x in range(128)] for y in range(64)]
+        for dither in (False, True):
+            pals, idx = images.quantize_blocks(rows, dither=dither)
+            for y in range(64):
+                for x in range(128):
+                    self.assertEqual(idx[y][x] == 0, rows[y][x][3] < 128, (x, y, dither))
+
+    def test_blocks_dither_crosses(self):
+        rows = [[(2 * x, 2 * x, 2 * x, 255) for x in range(128)] for _ in range(16)]
+        pals, idx = images.quantize_blocks(rows, dither=True)
+        for b in range(8, 120, 8):
+            got = sum(grey8(pals[x // 64], idx[y][x]) for y in range(16) for x in range(b, b + 8)) / 128
+            want = sum(2 * x for x in range(b, b + 8)) / 8
+            self.assertLessEqual(abs(got - want), 4, (b, got, want))
+
+    def test_prepare_blocks(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows = [[(x, y, (x * y) & 255, 255) for x in range(256)] for y in range(256)]
+            png.write(os.path.join(d, "a.png"), 256, 256, rows)
+            base = {"file": "a.png", "size": [256, 256]}
+            errors = []
+            pb = images.prepare(d, {"a": dict(base, bloecke=True)}, errors)[0]
+            pr = images.prepare(d, {"a": dict(base, bloecke=True, raster=True)}, errors)[0]
+            p0 = images.prepare(d, {"a": dict(base, bloecke=False)}, errors)[0]
+            self.assertEqual(errors, [])
+            self.assertEqual((pb.block, pb.bits, len(pb.palettes)), (64, 4, 16))
+            self.assertEqual(pb.palette, pb.palettes[0])
+            self.assertEqual((pb.palettes, pb.index), images.quantize_blocks(rows))
+            self.assertEqual((pr.palettes, pr.index), images.quantize_blocks(rows, dither=True))
+            self.assertEqual((p0.block, p0.palettes), (0, None))
+            for extra, text in ((dict(bloecke=1), "bloecke muss true oder false sein."),
+                                (dict(bloecke="ja"), "bloecke muss true oder false sein."),
+                                (dict(farben=256, bloecke=True), "bloecke geht nur mit 16 Farben.")):
+                errors = []
+                self.assertEqual(images.prepare(d, {"a": dict(base, **extra)}, errors), [])
+                self.assertEqual(errors, ["Bild a: " + text])
+
+
 def prep(name, w, h, fill=1, bits=4):
     n = 16 if bits == 4 else 256
     return images.Prepared(name, w, h, [0] + [0x1234] * (n - 1), [[fill] * w for _ in range(h)], bits)
