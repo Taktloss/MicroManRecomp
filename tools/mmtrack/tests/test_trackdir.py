@@ -576,6 +576,15 @@ class ImagesTest(unittest.TestCase):
         new = [p for p in t.geometry(0).polys() if p.clut is not None and p.clut != CLUT]
         self.assertTrue(new and all(p.tpage & 0x180 == 0x080 for p in new))
 
+    def test_images_build_blocks(self):
+        def fn(j):
+            self.use(j)
+            j["images"]["a"]["bloecke"] = True
+        self.edit(fn)
+        t = gt.read(trackdir.build(self.orig, self.dir))
+        per = vram._entry_tiles(t.container)
+        self.assertEqual(len(per[0]), 1 + 4 + 1)                 # own + 256 x 34 (2 x 2) + palettes (4 blocks)
+
     def test_images_build(self):
         self.edit(lambda j: self.use(j, faces=2))
         t = gt.read(trackdir.build(self.orig, self.dir))
