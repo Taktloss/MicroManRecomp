@@ -317,6 +317,8 @@ class Slot:
     u0: int
     v0: int
     mode: int = 0            # tpage bits 7-8: 0 = 4 bit, 1 = 8 bit
+    cluts: tuple = ()        # block palettes: CLUT per block, row by row (clut == cluts[0])
+    block: int = 0           # block size with block palettes, else 0
 
 
 def _tid(x, y):
@@ -392,16 +394,17 @@ def layout(prepared, free, errors):
             return {}, {}
     avail = len(left)
     rest = [t for t in free if t in left]
-    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
+    npal = sum(len(p.palettes) if p.block else 1 for p in order)
+    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-npal // PALETTES_PER_TILE)
     placed, stuck = _place(order, rest, left)
-    pal_tiles = [t for t in rest if t in left][:-(-len(order) // PALETTES_PER_TILE)]
+    pal_tiles = [t for t in rest if t in left][:-(-npal // PALETTES_PER_TILE)]
     if stuck is not None and need <= avail:
         errors.append("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
                       "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
                       "breit belegt nur eine Kachelspalte)."
                       % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, avail))
         return {}, {}
-    if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < len(order):
+    if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < npal:
         errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
                       "verwenden." % (max(1, need - avail), avail, need))
         return {}, {}
@@ -420,7 +423,8 @@ def layout(prepared, free, errors):
             _put(tiles, cx + i, cy, c)
         slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
                              (x % 64) * 2, y % 256, 1)
-    for k, (p, x, y, span) in enumerate(placed):
+    k = 0                                            # running palette number
+    for p, x, y, span in placed:
         for q in span:
             tiles.setdefault(q, bytearray(vram.TILE))
         for py, row in enumerate(p.index):
@@ -430,12 +434,16 @@ def layout(prepared, free, errors):
                     if hx * 4 + n < p.w:
                         v |= row[hx * 4 + n] << (4 * n)
                 _put(tiles, x + hx, y + py, v)
-        tx, ty = vram._tile_xy(pal_tiles[k // PALETTES_PER_TILE])
-        cx, cy = tx + 16 * (k % 2), ty + (k % PALETTES_PER_TILE) // 2
-        for i, c in enumerate(p.palette):
-            _put(tiles, cx + i, cy, c)
-        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
-                             (x % 64) * 4, y % 256)
+        cluts = []
+        for pal in (p.palettes if p.block else [p.palette]):
+            tx, ty = vram._tile_xy(pal_tiles[k // PALETTES_PER_TILE])
+            cx, cy = tx + 16 * (k % 2), ty + (k % PALETTES_PER_TILE) // 2
+            for i, c in enumerate(pal):
+                _put(tiles, cx + i, cy, c)
+            cluts.append((cx // 16) | (cy << 6))
+            k += 1
+        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), cluts[0],
+                             (x % 64) * 4, y % 256, 0, tuple(cluts) if p.block else (), p.block)
     return slots, {t: bytes(b) for t, b in sorted(tiles.items())}
 
 

@@ -322,6 +322,17 @@ def prep(name, w, h, fill=1, bits=4):
     return images.Prepared(name, w, h, [0] + [0x1234] * (n - 1), [[fill] * w for _ in range(h)], bits)
 
 
+
+def prepb(name, w, h, base=0x100):
+    n = -(-w // 64) * -(-h // 64)
+    pals = [[0] + [base + 16 * i + j for j in range(15)] for i in range(n)]
+    return images.Prepared(name, w, h, pals[0], [[1] * w for _ in range(h)], 4, pals, 64)
+
+
+def read_palette(tiles, clut):
+    cx, cy = (clut & 63) * 16, clut >> 6
+    return list(struct.unpack_from("<16H", tiles[tid(cx, cy)], ((cy % 32) * 32 + cx % 32) * 2))
+
 def rat_free():
     return sorted(images.ORIGINAL_TILES - set(RAT_OWN), key=images._order)
 
@@ -378,6 +389,38 @@ class Layout(unittest.TestCase):
         self.assertEqual(images.layout(imgs + [prep("z", 16, 16)], rat_free(), errors), ({}, {}))
         self.assertEqual(len(errors), 1)
         self.assertIn("Kacheln fehlen", errors[0])
+
+    def test_layout_block_palettes(self):
+        b = prepb("b", 256, 256)
+        errors = []
+        slots, tiles = images.layout([b, prep("n1", 128, 32), prep("n2", 128, 32)], rat_free(), errors)
+        self.assertEqual(errors, [])
+        s = slots["b"]
+        self.assertEqual((s.block, len(s.cluts), len(set(s.cluts))), (64, 16, 16))
+        self.assertEqual(s.clut, s.cluts[0])
+        for i, c in enumerate(s.cluts):
+            self.assertEqual(read_palette(tiles, c), b.palettes[i])
+        for n in ("n1", "n2"):
+            self.assertEqual((slots[n].block, slots[n].cluts), (0, ()))
+            self.assertEqual(read_palette(tiles, slots[n].clut), [0] + [0x1234] * 15)
+            self.assertNotIn(slots[n].clut, s.cluts)
+        self.assertEqual(len(tiles), 16 + 1 + 1 + 1)
+
+    def test_layout_block_palettes_span_tiles(self):
+        bs = [prepb("b%d" % i, 256, 256, 0x100 + 0x400 * i) for i in range(5)]
+        errors = []
+        slots, tiles = images.layout(bs, rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 5 * 16 + 2)
+        for b in bs:
+            for i, c in enumerate(slots[b.name].cluts):
+                self.assertEqual(read_palette(tiles, c), b.palettes[i])
+        imgs = ([prepb("q%d" % i, 256, 256) for i in range(8)]
+                + [prep("h%d" % i, 256, 128) for i in range(5)] + [prep("k", 128, 96)])
+        errors = []
+        self.assertEqual(images.layout(imgs, rat_free(), errors), ({}, {}))           # 134 palettes: 3 tiles
+        self.assertEqual(errors, ["Bilder: 2 Kacheln fehlen (frei 172, gebraucht 174); kleinere oder weniger "
+                                  "Bilder verwenden."])
 
     def test_layout_no_piece_names_image(self):
         column = [((y // 32) << 8) | 0x1e for y in range(256, 512, 32)]    # one free column (SCALECTR)
