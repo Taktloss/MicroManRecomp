@@ -132,6 +132,21 @@ class Split(unittest.TestCase):
         self.assertAlmostEqual(sum(area3(ring(p)) for p in pieces), 1024 * 1024 / 2, delta=1024 * 1024 * 0.005)
         self.check_blocks(pieces, s)
 
+    def test_split_cap_triangle(self):
+        # obstacle caps store a triangle as quad [q0, q1, q2, q2] with four different UVs: the GPU's
+        # second triangle (1-3-2) has no area in space and must not leave sliver pieces
+        s = slot()
+        v = [(0, 0, -500), (900, 130, -500), (310, 770, -500), (310, 770, -500)]
+        uv = [(0, 0), (255, 0), (0, 255), (255, 255)]
+        pieces = blockcut.split([quad(v, uv)], s)
+        self.assertTrue(pieces)
+        self.check_blocks(pieces, s)
+        for p in pieces:
+            for u, w in p.uv:
+                self.assertLessEqual(u + w, 255 + 2, p.uv)                       # inside triangle 0-1-2
+        full = area3([v[0], v[1], v[2]])
+        self.assertAlmostEqual(sum(area3(ring(p)) for p in pieces), full, delta=full * 0.01)
+
     def test_split_odd_size(self):
         s = slot(100, 70, u0=8, v0=32)
         uv = [(8, 101), (8, 32), (107, 101), (107, 32)]

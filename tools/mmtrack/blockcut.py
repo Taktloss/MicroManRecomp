@@ -134,6 +134,8 @@ def split(polys, slot):
             out.append(n)
             continue
         for part in _parts(p):
+            if _area2([q[:3] for q in part]) == 0:          # drawn as nothing (e.g. cap triangle 1-3-2)
+                continue
             pu = [q[3] for q in part]
             pv = [q[4] for q in part]
             rings = _slabs([part], 3, _lines(min(pu), max(pu), slot.u0, slot.w, b))
