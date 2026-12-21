@@ -8,7 +8,7 @@ triangles) fanned from the piece's first corner. Pieces turn like the game's wal
 """
 import struct
 
-from . import gt, images as imgs, insert, objects, spatial, visual
+from . import blockcut, gt, images as imgs, insert, objects, spatial, visual
 from .gt import FormatError, Poly
 
 
@@ -298,6 +298,7 @@ def apply(payload, blocks, errors, images=None):
                 styles = visual.wall_styles(orig)
                 colour = visual.color_template(orig)
             key = style
+            slot = None
             if key is None:
                 key = (visual.nearest_wall_style(orig, pts) if styles
                        else visual.DEFAULT_COLOR if colour else None)
@@ -343,7 +344,10 @@ def apply(payload, blocks, errors, images=None):
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
                 out = objects.add_box(out, sec, chain, (min(xs), min(ys), z - h, max(xs), max(ys), z))
             if tmpl is not None:
-                out, _ = insert.add_to_cell(out, sec, visual.faces(pts, z, h, tmpl, rgb))
+                polys = visual.faces(pts, z, h, tmpl, rgb)
+                if slot is not None:
+                    polys = blockcut.split(polys, slot)
+                out, _ = insert.add_to_cell(out, sec, polys)
         except FormatError as e:
             errors.append("%s: %s" % (name, e))
             continue

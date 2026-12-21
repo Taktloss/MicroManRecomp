@@ -494,6 +494,22 @@ class ImageBlockTest(unittest.TestCase):
         for q in caps:
             self.assertEqual(set(q.uv), full)
 
+    def test_image_wall_blocks(self):
+        sb = images.Slot("a", 128, 64, page=0x19, clut=0x4036, u0=0, v0=0, cluts=(0x4036, 0x4037), block=64)
+        errors = []
+        out = blocks.apply(two_styles(), [LONG], errors, images={"a": sb})
+        self.assertEqual(errors, [])
+        new = [q for q in gt.Geometry(out).polys() if q.clut in sb.cluts]
+        for q in new:
+            bx = min(u for u, _ in q.uv) // 64
+            self.assertEqual(q.clut, sb.cluts[bx])
+            self.assertTrue(all(64 * bx <= u <= 64 * bx + 63 for u, _ in q.uv), q.uv)
+        long_walls = [q for q in new if q.normal[2] == 0 and q.normal[0] == 0]
+        self.assertEqual(len(long_walls), 2 * 2 * 2)                     # 2 walls x 2 tiles x 2 blocks
+        self.assertEqual({q.clut for q in long_walls}, set(sb.cluts))
+        caps = [q for q in new if q.normal == (0, 0, -4096)]
+        self.assertEqual(len(caps), 2 * 2)                               # 2 cap tiles x 2 blocks
+
     def test_image_wall_quad_only(self):
         objs = [synth.plane(FLOOR_Z, (0, 0, 4000, 4000))]
         p = synth.section((2, 1, 1), {0: [synth.poly4(WALL4)],
