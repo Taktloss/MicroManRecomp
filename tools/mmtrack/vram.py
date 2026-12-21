@@ -35,27 +35,75 @@ def rect_for(uv_sets):
     return min(us), min(vs), max(us) - min(us) + 1, max(vs) - min(vs) + 1
 
 
+def _ge0(c, s, lo, hi):
+    """[a, b] of the integers u in [lo, hi] with c - s * u >= 0 (empty: a > b)."""
+    if s > 0:
+        return lo, min(hi, c // s)
+    if s < 0:
+        return max(lo, -(c // -s)), hi
+    return (lo, hi) if c >= 0 else (lo, lo - 1)
+
+
+def _row(fs, lo, hi):
+    """Ranges of u in [lo, hi] where all the linear functions c - s * u of fs are >= 0, or all
+    are <= 0 (a point inside the triangle or on its edge)."""
+    out = []
+    for sign in (1, -1):
+        a, b = lo, hi
+        for c, s in fs:
+            a2, b2 = _ge0(sign * c, sign * s, lo, hi)
+            a, b = max(a, a2), min(b, b2)
+        if a <= b:
+            out.append((a, b))
+    return out
+
+
 def coverage(uv_sets):
     """Texels (u, v) the UV triangles reach (quads: triangles 0-1-2 and 1-2-3, as the GPU
-    draws them). Conservative: a texel counts when its centre or a corner is inside."""
-    out = set()
-    for uvs in uv_sets:
-        tris = [uvs[:3]] + ([uvs[1:4]] if len(uvs) == 4 else [])
-        for a, b, c in tris:
-            out.update({tuple(a), tuple(b), tuple(c)})
-            area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-            if not area:
-                continue
+    draws them). Conservative: a texel counts when its centre or a corner is inside.
 
-            def inside(px, py):
-                w0 = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])
-                w1 = (c[0] - b[0]) * (py - b[1]) - (c[1] - b[1]) * (px - b[0])
-                w2 = (a[0] - c[0]) * (py - c[1]) - (a[1] - c[1]) * (px - c[0])
-                return (w0 >= 0 and w1 >= 0 and w2 >= 0) or (w0 <= 0 and w1 <= 0 and w2 <= 0)
-            for v in range(min(a[1], b[1], c[1]), max(a[1], b[1], c[1]) + 1):
-                for u in range(min(a[0], b[0], c[0]), max(a[0], b[0], c[0]) + 1):
-                    if any(inside(u + dx, v + dy) for dx, dy in ((0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1))):
-                        out.add((u, v))
+    Exact integer form of the per-texel test: an edge function is linear, so along a texel row
+    the corners (and, doubled, the centres) that pass it form ranges; the texel row is the
+    union of those ranges. Same triangles count once."""
+    out = set()
+    tris = set()
+    for uvs in uv_sets:
+        pts = [tuple(p) for p in uvs]
+        tris.add(tuple(pts[:3]))
+        if len(pts) == 4:
+            tris.add(tuple(pts[1:4]))
+    for a, b, c in tris:
+        out.update((a, b, c))
+        area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if not area:
+            continue
+        # w(px, py) = ey * py - ex * px + k for the edges a-b, b-c, c-a
+        edges = []
+        for p, q in ((a, b), (b, c), (c, a)):
+            ey, ex = q[0] - p[0], q[1] - p[1]
+            edges.append((ey, ex, -ey * p[1] + ex * p[0]))
+        u0, u1 = min(a[0], b[0], c[0]), max(a[0], b[0], c[0])
+        for v in range(min(a[1], b[1], c[1]), max(a[1], b[1], c[1]) + 1):
+            # corners on the lines v and v + 1 (u in [u0, u1 + 1]); centres doubled:
+            # w(u, v) + w(u + 1, v + 1) = 2 * (ey * v + k) + ey - ex - 2 * ex * u
+            lo = _row([(ey * v + k, ex) for ey, ex, k in edges], u0, u1 + 1)
+            hi = _row([(ey * (v + 1) + k, ex) for ey, ex, k in edges], u0, u1 + 1)
+            mid = _row([(2 * (ey * v + k) + ey - ex, 2 * ex) for ey, ex, k in edges], u0, u1)
+            rs = mid + [(x, y) for x, y in lo + hi] + [(x - 1, y - 1) for x, y in lo + hi]
+            rs.sort()
+            ca, cb = None, None
+            for x, y in rs:
+                x, y = max(x, u0), min(y, u1)
+                if x > y:
+                    continue
+                if ca is not None and x <= cb + 1:
+                    cb = max(cb, y)
+                    continue
+                if ca is not None:
+                    out.update((u, v) for u in range(ca, cb + 1))
+                ca, cb = x, y
+            if ca is not None:
+                out.update((u, v) for u in range(ca, cb + 1))
     return out
 
 

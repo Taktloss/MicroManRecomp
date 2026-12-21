@@ -4,6 +4,7 @@ in VRAM tiles other stock circuits use and this one leaves free, retarget a poly
 Tile id t: x = (t & 0xFF) * 32, y = (t >> 8) * 32 halfwords (see vram.py)."""
 import os
 import re
+from operator import add
 import struct
 from dataclasses import dataclass
 
@@ -123,32 +124,41 @@ def _split(box, k):
     return b[:-1], b[-1:]
 
 
+def _spans(b):
+    """Channel spans (r, g, b) of a box of (colour, count)."""
+    cs = [c for c, _ in b]
+    out = []
+    for sh in (0, 5, 10):
+        vs = [(c >> sh) & 31 for c in cs]
+        out.append(max(vs) - min(vs))
+    return out
+
+
 def _median_cut(counts, n=COLOURS):
     """Up to COLOURS representative 15-bit colours of {colour: count} (deterministic)."""
     boxes = [sorted(counts.items())]
+    info = [(_spans(boxes[0]), sum(n for _, n in boxes[0]))]      # (spans, total) per box
     while len(boxes) < n:
         best = None
         for i, b in enumerate(boxes):
             if len(b) < 2:
                 continue
-            spans = [max(_ch(c)[k] for c, _ in b) - min(_ch(c)[k] for c, _ in b) for k in range(3)]
-            key = (max(spans), sum(n for _, n in b), -i)
-            if best is None or key > best[0]:
+            spans, total = info[i]
+            key = (max(spans), total)
+            if best is None or key > best[0]:          # first box wins a tie (key -i)
                 best = (key, i, spans.index(max(spans)))
         if best is None:
             break
         _, i, k = best
-        boxes[i:i + 1] = list(_split(boxes[i], k))
+        halves = list(_split(boxes[i], k))
+        boxes[i:i + 1] = halves
+        info[i:i + 1] = [(_spans(h), sum(n for _, n in h)) for h in halves]
     out = []
     for b in boxes:
         total = sum(n for _, n in b)
         m = [sum(_ch(c)[k] * n for c, n in b) // total for k in range(3)]
         out.append(m[0] | (m[1] << 5) | (m[2] << 10))
     return out
-
-
-def _nearest(chans, q):
-    return 1 + min(range(len(chans)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
 
 
 class _Pal:
@@ -161,11 +171,17 @@ class _Pal:
         self.chans = [_ch(c) for c in cols]
         self.pal8 = [tuple(v * 255 // 31 for v in ch) for ch in self.chans]
         self.near = {}
+        # squared distance per channel value, one list over the palette per value (see index)
+        self._sq = [[[(v - ch[k]) ** 2 for ch in self.chans] for v in range(32)] for k in range(3)]
 
     def index(self, c):
-        if c not in self.near:
-            self.near[c] = _nearest(self.chans, _ch(c))
-        return self.near[c]
+        """1 + the palette colour nearest to 15-bit c (squared distance in 5 bit, lowest index on a tie)."""
+        i = self.near.get(c)
+        if i is None:
+            r, g, b = self._sq
+            d = list(map(add, map(add, r[c & 31], g[(c >> 5) & 31]), b[(c >> 10) & 31]))
+            i = self.near[c] = 1 + d.index(min(d))
+        return i
 
 
 def _counts(rows, x0=0, y0=0, x1=None, y1=None):
