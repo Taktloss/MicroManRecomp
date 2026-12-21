@@ -77,6 +77,18 @@ class PngTest(unittest.TestCase):
                 png.read(p)
 
 
+    def test_png_rejects_zero_size(self):
+        """Height 0 with a huge width must not allocate a row of 4 * width bytes (PngError)."""
+        idat = zlib.compress(b"")
+        blob = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR"
+                + struct.pack(">IIBBBBB", 0xFFFFFFFF, 0, 8, 6, 0, 0, 0) + b"\0" * 4
+                + struct.pack(">I", len(idat)) + b"IDAT" + idat + b"\0" * 4)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.png")
+            open(p, "wb").write(blob)
+            with self.assertRaises(png.PngError):
+                png.read(p)
+
 class VramTest(unittest.TestCase):
     def test_vram_roundtrip(self):
         c = container()
