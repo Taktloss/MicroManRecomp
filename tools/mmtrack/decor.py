@@ -16,7 +16,7 @@ centre (insert.add_to_cell). Decor is only drawn; it has no collision.
 """
 import math
 
-from . import gt, images as imgs, insert, spatial, visual, vram
+from . import blockcut, gt, images as imgs, insert, spatial, visual, vram
 from .gt import FormatError
 
 MAX_EDGE = 1024
@@ -219,6 +219,7 @@ def apply(payload, decor, textures, errors, images=None):
                 errors.append("%s: %s" % (where, e))
                 continue
             rect = None
+            slot = None
             if key.startswith(imgs.STYLE):
                 slot = images.get(key[len(imgs.STYLE):])
                 if slot is None:
@@ -265,7 +266,8 @@ def apply(payload, decor, textures, errors, images=None):
             if sec is None:
                 errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
                 continue
-            for p in faces(f, tmpl, rgb, rect):
+            polys = faces(f, tmpl, rgb, rect)
+            for p in (blockcut.split(polys, slot) if slot is not None else polys):
                 c = tuple(sum(v[k] for v in p.vertices) / len(p.vertices) for k in range(3))
                 groups.setdefault((sec, secs[sec].cell_of(c)), []).append(p)
     if len(errors) > first:

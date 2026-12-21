@@ -92,7 +92,11 @@ andere Originalstrecken nutzen (`ORIGINAL_TILES`, 184; `check` vergleicht mit de
 Einträgen; `pack` erlaubt zusätzliche Kacheln nur dort. Ohne `images` bytegleich. Belege unter
 „Teil 10: Spike eigene Texturen“ und „Teil 10: Belege“. Gemergt und gepusht (2026-12-20).
 Strecken-Editor Teil 11 (Branch strecken-editor-teil11, 2026-12-20): Farbstufen je Bild (16, 16
-gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“. Noch nicht gemergt.
+gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“ und „Teil 11: Belege“. Gemergt und
+gepusht (2026-12-21).
+Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Paletten (je Block
+64 × 64 eine 16-Farben-Palette, Flächen werden an Blockgrenzen geschnitten). Belege unter „Teil 12:
+Spike Block-Paletten“ und „Teil 12: Belege“. Noch nicht gemergt.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1318,6 +1322,35 @@ auch Chunk 0.
   noch das Menü, also verrutschte Menü-Eingaben; nicht wieder aufgetreten (offen).
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
+
+**Strecken-Editor Teil 12: Belege (2026-12-22, offscreen):**
+- Testordner per Skript (`.superpowers/sdd/2026-12-21-strecken-editor-teil12-block-paletten/gen.py`,
+  git-ignoriert): RATMAZE1 mit Schildern `blk` (16B, Testbild 256 × 256), `blkr` (16BR), `flach` (16)
+  und einem Hindernis 1024 × 300 × 1024 mit `bild:blk`. Build 3,1 s; 41 neue Kacheln (2 × 16 Bild,
+  8 flach, 1 Palettenkachel mit 33 Paletten). Blender-Weg (16B → `bloecke`, Build, Import) im
+  Smoke-Test.
+- Rennen 4x, Nearest und Bilinear: Schilder, Hinderniswände und Deckel glatt, keine Risse zwischen
+  den Stücken, keine farbigen Säume an Blockgrenzen, Bild auf Wand und Deckel richtig ausgerichtet;
+  16BR mit feinem Raster. VRAM: 41 neue Kacheln im Spiel bytegleich zum Build.
+- Teil-11-Ordner (foto 256, verlauf 16R, flach 16) baut vor und nach Teil 12 bytegleich (`cmp`).
+- SCALECTR: Blockbild 128 × 128 auf Deko gebaut und gepackt; `pack` verlangt 8 MB und zeigt den
+  Block-Hinweis. Nicht gefahren (Menüweg zu SCALECTR fehlt im Test-Werkzeug, wie Teil 10).
+- Zweikampf 8 Peers (`np8vs.sh`, EXTRA_STATE `t12.st`): Hindernis sichtbar, desync 0,
+  core_desync 0, 41 neue Kacheln auf Peer 0 und 7 bytegleich; Heap-Ende im Rennen 318 612 frei.
+
+**Strecken-Editor Teil 12: Spike Block-Paletten (2026-12-21, RATMAZE1, offscreen):**
+- Wegwerf-Skript (Scratchpad `t12/spike.py`): Testbild 256 × 256 (Farbkreis über x, Helligkeit
+  über y, zwei weiße Flecken) einmal als 16 eigene Bilder 64 × 64 (je 15 Farben, eigene Palette)
+  lückenlos bei VRAM (512..575, 256..511) und 16 Teilflächen à 250 × 250 (UV je 0..63), daneben
+  dasselbe Bild als ein Bild mit einer Palette (576, 256). 17 Paletten in einer Kachel (640, 256).
+- Rennen Nearest und Bilinear (`PSX_TEXTURE_FILTER=1`), je 4x: Blockversion deutlich glatter,
+  Einzelpalette breite Farbflächen. Keine Filternähte an den Blockgrenzen; Grund im Renderer:
+  `fetch_texel`/`stable_texel` (`gpu_gl_renderer.c`) klemmen jeden Abruf auf die UV-Grenzen der
+  Fläche (`v_limits`, `gpu_uv.h`). Nur GL im Code geprüft; Vulkan/Software teilen `gpu_uv.h`.
+- Sichtbar: leichte Farbstufen an manchen Blockgrenzen (Paletten der Nachbarblöcke unabhängig).
+- Kosten: Viereck 52 Byte, Deko doppelseitig; 16 Teilflächen ≈ 1,6 KB statt 0,1 KB. Reserve
+  (`limits.max_data_growth`, 2 MB): RATMAZE1 278 860, DOMESTIC 15 480, SCALECTR 0 (8 MB: > 6 MB).
+- Ergebnis: Block-Paletten 64 × 64 tragen; Nachbarblöcke beim Bau angleichen.
 
 **Strecken-Editor Teil 11: Spike 8-Bit-Bilder (2026-12-20, RATMAZE1, offscreen):**
 - Wegwerf-Skript (Scratchpad `t11/spike.py`): `images.layout` von Hand ersetzt. Bild a 256 × 64
