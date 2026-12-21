@@ -60,6 +60,12 @@ class PackTest(unittest.TestCase):
         images.install(t.container, {x: bytes(2048) for x in tiles})
         return gt.write(t)
 
+    def test_manifest_name_with_control_characters_is_valid_toml(self):
+        name = 'Meine\tStrecke\nNeu "x" \\ \x7f\x01'
+        m = tomllib.loads(pack.manifest("my.track", "1.0.0", name, "ab" * 32, "RATMAZE1", "a.GT", 0, "cd" * 32,
+                                        "ef" * 32))
+        self.assertEqual(m["name"], name)
+
     def test_vram_extra_free_ok(self):
         self.run_pack("a", self.with_tiles([0x411, 0x412]))
 
