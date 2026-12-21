@@ -199,20 +199,24 @@ def image_target_size(w, h):
     return max(1, (w * IMAGE_MAX_SIDE + h // 2) // h), IMAGE_MAX_SIDE
 
 
-IMAGE_LEVELS = ("16", "16R", "256")    # 16 colours, 16 dithered, 256 colours
+IMAGE_LEVELS = ("16", "16R", "16B", "16BR", "256")   # 16, 16 dithered, block palettes (dithered), 256
 
 
 def image_level(entry):
-    """Colour level of a track.json images entry: farben 256 -> "256", raster -> "16R", else "16"."""
+    """Colour level of a track.json images entry: farben 256 -> "256", bloecke -> "16B" / "16BR" (raster),
+    raster -> "16R", else "16"."""
     if not isinstance(entry, dict):
         return "16"
     if entry.get("farben") == 256 and not isinstance(entry.get("farben"), bool):
         return "256"
+    if entry.get("bloecke") is True:
+        return "16BR" if entry.get("raster") is True else "16B"
     return "16R" if entry.get("raster") is True else "16"
 
 
 def _level_fields(level):
-    return {"256": {"farben": 256}, "16R": {"raster": True}}.get(level, {})
+    return {"256": {"farben": 256}, "16R": {"raster": True}, "16B": {"bloecke": True},
+            "16BR": {"bloecke": True, "raster": True}}.get(level, {})
 
 
 def image_name_ok(name):

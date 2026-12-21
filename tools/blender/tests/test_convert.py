@@ -478,17 +478,22 @@ IMG = {"a": {"file": "textures/eigene/a.png", "size": [256, 128]}}
 class ImageLevelTest(unittest.TestCase):
     def test_image_level(self):
         base = {"file": "x.png", "size": [8, 8]}
-        self.assertEqual(convert.IMAGE_LEVELS, ("16", "16R", "256"))
+        self.assertEqual(convert.IMAGE_LEVELS, ("16", "16R", "16B", "16BR", "256"))
         self.assertEqual(convert.image_level(base), "16")
         self.assertEqual(convert.image_level(dict(base, raster=True)), "16R")
         self.assertEqual(convert.image_level(dict(base, farben=256)), "256")
         self.assertEqual(convert.image_level(dict(base, farben=256, raster=True)), "256")
         self.assertEqual(convert.image_level(None), "16")
+        self.assertEqual(convert.image_level(dict(base, bloecke=True)), "16B")
+        self.assertEqual(convert.image_level(dict(base, bloecke=True, raster=True)), "16BR")
+        self.assertEqual(convert.image_level(dict(base, bloecke=False, raster=True)), "16R")
+        self.assertEqual(convert.image_level(dict(base, farben=256, bloecke=True)), "256")
 
     def test_export_levels(self):
         j = dict(track(), images=copy.deepcopy(IMG), decor=[
             {"name": "s", "faces": [{"v": [[0, 0, 0], [1000, 0, 0], [1000, 0, -500]], "style": "bild:a"}]}])
-        want = {"16": {}, "16R": {"raster": True}, "256": {"farben": 256}}
+        want = {"16": {}, "16R": {"raster": True}, "256": {"farben": 256}, "16B": {"bloecke": True},
+                "16BR": {"bloecke": True, "raster": True}}
         for level, extra in want.items():
             out = convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})),
                                       decor=blenderize(convert.decor_to_meshes(j)), images={"a": (256, 128, level)})
