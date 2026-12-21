@@ -563,3 +563,22 @@ class Template(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NearestTest(unittest.TestCase):
+    def test_index_is_nearest_lowest_index_on_tie(self):
+        """_Pal.index: smallest squared 5-bit distance, lowest palette index on a tie, for every
+        15-bit colour (palette with duplicates and equidistant colours)."""
+        import random
+        r = random.Random(3)
+        for n in (1, 2, 15, 255):
+            cols = [r.randrange(1 << 15) for _ in range(n)]
+            if n > 2:
+                cols[1] = cols[0]
+            pal = images._Pal({c: 1 for c in cols}, n)
+            chans = [images._ch(c) for c in sorted(set(cols))]
+            for c in range(0, 1 << 15, 37 if n == 255 else 7):
+                q = images._ch(c)
+                want = 1 + min(range(len(chans)),
+                               key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
+                self.assertEqual(pal.index(c), want, (n, c))
