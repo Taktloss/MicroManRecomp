@@ -3,10 +3,13 @@ import io
 import os
 import sys
 import tempfile
+import json
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import cli  # noqa: E402
+from mmtrack import cli, pack  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -153,3 +156,56 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def folder_with(d, images):
+    with open(os.path.join(d, "track.json"), "w") as f:
+        json.dump({"images": images} if images is not None else {}, f)
+    return d
+
+
+class PackHintTest(unittest.TestCase):
+    def test_has_block_images(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(cli._has_block_images(folder_with(d, {"a": {"bloecke": True}, "b": {}})))
+            self.assertFalse(cli._has_block_images(folder_with(d, {"a": {"bloecke": False}})))
+            self.assertFalse(cli._has_block_images(folder_with(d, None)))
+            self.assertFalse(cli._has_block_images(folder_with(d, ["kaputt"])))
+            self.assertFalse(cli._has_block_images(folder_with(d, {"a": "kaputt"})))
+            with open(os.path.join(d, "track.json"), "w") as f:
+                f.write("{kaputt")
+            self.assertFalse(cli._has_block_images(d))
+
+    def run_pack(self, d, fake_pack):
+        built = types.SimpleNamespace(lba=7)
+        args = types.SimpleNamespace(cue="x.cue", track="RATMAZE1", file=d, out=os.path.join(d, "out"),
+                                     id="t.x", version="1.0.0", name=None)
+        err, out = io.StringIO(), io.StringIO()
+        with mock.patch.object(cli.disc, "image_sha256", return_value=pack.PAL_DISC_SHA256), \
+                mock.patch.object(cli, "_track", return_value=types.SimpleNamespace(lba=7, name="RATMAZE1.GT")), \
+                mock.patch.object(cli, "_build", return_value=(built, None, b"new")), \
+                mock.patch.object(cli, "_hints"), \
+                mock.patch.object(cli.disc, "read_file", return_value=b""), \
+                mock.patch.object(cli.pack, "pack", side_effect=fake_pack), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            rc = cli.cmd_pack(args)
+        return rc, out.getvalue() + err.getvalue()
+
+    def test_pack_block_hint(self):
+        def too_big(*a):
+            raise pack.PackError("RATMAZE1: die Strecke ist zu groß")
+
+        def needs_8mb(new, f, orig, sha, out, pid, version, name):
+            os.makedirs(out, exist_ok=True)
+            with open(os.path.join(out, "manifest.toml"), "w") as fh:
+                fh.write("[[requirement]]\n")
+            return out
+
+        for fake in (too_big, needs_8mb):
+            with tempfile.TemporaryDirectory() as d:
+                rc, text = self.run_pack(folder_with(d, {"a": {"bloecke": True}}), fake)
+                self.assertIn(cli.BLOCK_HINT, text, fake.__name__)
+                self.assertIn("zu groß" if fake is too_big else "8 MB RAM", text)
+            with tempfile.TemporaryDirectory() as d:
+                rc, text = self.run_pack(folder_with(d, {"a": {}}), fake)
+                self.assertNotIn(cli.BLOCK_HINT, text)

@@ -16,6 +16,7 @@
 
 Exit codes: 0 ok, 1 mismatch, 2 bad input."""
 import argparse
+import json
 import sys
 
 import os
@@ -115,6 +116,21 @@ def cmd_build(a):
     return 0
 
 
+BLOCK_HINT = ("Bilder mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben "
+              "ohne Blöcke verwenden.")
+
+
+def _has_block_images(folder):
+    """True if the folder's track.json has an image with "bloecke": true (anything unreadable: False)."""
+    try:
+        with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
+            imgs = json.load(fh).get("images")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(imgs, dict) and any(isinstance(im, dict) and im.get("bloecke") is True
+                                          for im in imgs.values())
+
+
 def _hints(folder, orig):
     j = trackdir.read_json(folder)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
@@ -158,7 +174,9 @@ def cmd_pack(a):
         raise disc.DiscError("%s is not the supported disc (%s PAL); data track sha256 %s"
                              % (a.cue, pack.GAME_ID, sha))
     f = _track(a.cue, a.track)
+    blocky = False
     if os.path.isdir(a.file):
+        blocky = _has_block_images(a.file)
         try:
             built, orig, new = _build(a.cue, a.file)
         except trackdir.BuildError as e:
@@ -179,12 +197,16 @@ def cmd_pack(a):
                            a.name or "Circuit %s" % os.path.basename(f.name))
     except pack.PackError as e:
         print("error: %s" % e, file=sys.stderr)
+        if blocky:
+            print(BLOCK_HINT, file=sys.stderr)
         return 2
     print("%s -> %s" % (a.file, folder))
     with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
         if "[[requirement]]" in fh.read():
             print("Hinweis: die Strecke ist größer als mit 2 MB RAM möglich; das Paket verlangt 8 MB RAM "
                   "(%s). Im Netplay brauchen es alle Spieler." % pack.RAM8_PACKAGE)
+            if blocky:
+                print(BLOCK_HINT)
     return 0
 
 
