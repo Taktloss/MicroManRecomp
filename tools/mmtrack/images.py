@@ -13,6 +13,8 @@ NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
 MAX_SIDE = 256
 COLOURS = 15                 # plus colour 0 = transparent
+BLOCK = 64                   # block palettes: one palette per BLOCK x BLOCK pixels
+BLOCK_MARGIN = 8             # a block's palette also counts this many pixels of its neighbours
 COLOURS8 = 255               # 8-bit images, plus colour 0
 STP = 0x8000                 # black with the STP bit: drawn, not transparent
 
@@ -149,46 +151,55 @@ def _nearest(chans, q):
     return 1 + min(range(len(chans)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(q, chans[i])), i))
 
 
-def quantize(rows, colours=COLOURS, dither=False):
-    """(palette of colours + 1 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0),
-    the rest at most `colours` colours (median cut, nearest colour in 5 bit, lowest index on a
-    tie). dither: Floyd-Steinberg in 8 bit over the opaque pixels, integer, rows left to right."""
+class _Pal:
+    """One palette: median cut over {colour: count}, nearest-colour cache, 8-bit channels."""
+
+    def __init__(self, counts, colours):
+        cols = sorted(counts) if len(counts) <= colours else _median_cut(counts, colours)
+        self.pal = [0] + [c or STP for c in cols]
+        self.pal += [STP] * (colours + 1 - len(self.pal))
+        self.chans = [_ch(c) for c in cols]
+        self.pal8 = [tuple(v * 255 // 31 for v in ch) for ch in self.chans]
+        self.near = {}
+
+    def index(self, c):
+        if c not in self.near:
+            self.near[c] = _nearest(self.chans, _ch(c))
+        return self.near[c]
+
+
+def _counts(rows, x0=0, y0=0, x1=None, y1=None):
     counts = {}
-    for row in rows:
-        for px in row:
+    for row in rows[y0:y1]:
+        for px in row[x0:x1]:
             if px[3] >= 128:
                 c = _c15(px)
                 counts[c] = counts.get(c, 0) + 1
-    cols = sorted(counts) if len(counts) <= colours else _median_cut(counts, colours)
-    pal = [0] + [c or STP for c in cols]
-    pal += [STP] * (colours + 1 - len(pal))
-    chans = [_ch(c) for c in cols]
-    near = {}
+    return counts
 
-    def index(c):
-        if c not in near:
-            near[c] = _nearest(chans, _ch(c))
-        return near[c]
 
+def _map(rows, which, dither):
+    """Index rows: every opaque pixel against the palette which(x, y) gives (see quantize)."""
     if not dither:
-        return pal, [[index(_c15(px)) if px[3] >= 128 else 0 for px in row] for row in rows]
-    pal8 = [tuple(v * 255 // 31 for v in ch) for ch in chans]
+        return [[which(x, y).index(_c15(px)) if px[3] >= 128 else 0 for x, px in enumerate(row)]
+                for y, row in enumerate(rows)]
     w = max((len(r) for r in rows), default=0)
     out = []
     err = [[0, 0, 0] for _ in range(w + 2)]          # current row, offset 1
-    for row in rows:
+    for y, row in enumerate(rows):
         nxt = [[0, 0, 0] for _ in range(w + 2)]
         line = []
         for x, px in enumerate(row):
             if px[3] < 128:
                 line.append(0)
                 continue
+            pal = which(x, y)
             e = err[x + 1]
             t = [min(255, max(0, px[k] + e[k])) for k in range(3)]
             q = tuple((v * 31 + 127) // 255 for v in t)
-            i = index(q[0] | (q[1] << 5) | (q[2] << 10))
+            i = pal.index(q[0] | (q[1] << 5) | (q[2] << 10))
             line.append(i)
-            p = pal8[i - 1]
+            p = pal.pal8[i - 1]
             for k in range(3):
                 d = t[k] - p[k]
                 if d:
@@ -198,7 +209,32 @@ def quantize(rows, colours=COLOURS, dither=False):
                     nxt[x + 2][k] += d // 16
         out.append(line)
         err = nxt
-    return pal, out
+    return out
+
+
+def quantize(rows, colours=COLOURS, dither=False):
+    """(palette of colours + 1 halfwords, rows of indices): alpha < 128 -> index 0 (palette[0] = 0),
+    the rest at most `colours` colours (median cut, nearest colour in 5 bit, lowest index on a
+    tie). dither: Floyd-Steinberg in 8 bit over the opaque pixels, integer, rows left to right."""
+    pal = _Pal(_counts(rows), colours)
+    return pal.pal, _map(rows, lambda x, y: pal, dither)
+
+
+def quantize_blocks(rows, block=BLOCK, margin=BLOCK_MARGIN, dither=False):
+    """(palettes, rows of indices) with one 16-entry palette per block x block block, row by row
+    from the top left (edge blocks smaller). A block's palette comes from its pixels plus `margin`
+    pixels into its neighbours; each pixel takes the palette of its block. dither runs once over
+    the whole image, the error crossing block borders."""
+    h = len(rows)
+    w = max((len(r) for r in rows), default=0)
+    cols = -(-w // block)
+    pals = []
+    for by in range(-(-h // block)):
+        for bx in range(cols):
+            pals.append(_Pal(_counts(rows, max(0, bx * block - margin), max(0, by * block - margin),
+                                     (bx + 1) * block + margin, (by + 1) * block + margin), COLOURS))
+    idx = _map(rows, lambda x, y: pals[(y // block) * cols + x // block], dither)
+    return [p.pal for p in pals], idx
 
 
 @dataclass
@@ -209,6 +245,8 @@ class Prepared:
     palette: list
     index: list
     bits: int = 4                # 4 (16 colours) or 8 (256 colours)
+    palettes: list = None        # block palettes (block > 0), palette == palettes[0]
+    block: int = 0               # BLOCK with block palettes, else 0
 
 
 def _size_ok(s):
@@ -249,7 +287,18 @@ def prepare(track_dir, images_json, errors):
         if not isinstance(raster, bool):
             errors.append(where + "raster muss true oder false sein.")
             continue
+        bloecke = im.get("bloecke", False)
+        if not isinstance(bloecke, bool):
+            errors.append(where + "bloecke muss true oder false sein.")
+            continue
+        if bloecke and farben == 256:
+            errors.append(where + "bloecke geht nur mit 16 Farben.")
+            continue
         w, h, rows = shrink(w, h, rows)
+        if bloecke:
+            pals, idx = quantize_blocks(rows, dither=raster)
+            out.append(Prepared(name, w, h, pals[0], idx, 4, pals, BLOCK))
+            continue
         pal, idx = quantize(rows, COLOURS8 if farben == 256 else COLOURS, raster)
         out.append(Prepared(name, w, h, pal, idx, 8 if farben == 256 else 4))
     return out
@@ -268,6 +317,8 @@ class Slot:
     u0: int
     v0: int
     mode: int = 0            # tpage bits 7-8: 0 = 4 bit, 1 = 8 bit
+    cluts: tuple = ()        # block palettes: CLUT per block, row by row (clut == cluts[0])
+    block: int = 0           # block size with block palettes, else 0
 
 
 def _tid(x, y):
@@ -343,16 +394,17 @@ def layout(prepared, free, errors):
             return {}, {}
     avail = len(left)
     rest = [t for t in free if t in left]
-    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-len(order) // PALETTES_PER_TILE)
+    npal = sum(len(p.palettes) if p.block else 1 for p in order)
+    need = sum(len(_tiles_of(0, 0, p.w, p.h)) for p in order) + -(-npal // PALETTES_PER_TILE)
     placed, stuck = _place(order, rest, left)
-    pal_tiles = [t for t in rest if t in left][:-(-len(order) // PALETTES_PER_TILE)]
+    pal_tiles = [t for t in rest if t in left][:-(-npal // PALETTES_PER_TILE)]
     if stuck is not None and need <= avail:
         errors.append("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
                       "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
                       "breit belegt nur eine Kachelspalte)."
                       % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, avail))
         return {}, {}
-    if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < len(order):
+    if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < npal:
         errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
                       "verwenden." % (max(1, need - avail), avail, need))
         return {}, {}
@@ -371,7 +423,8 @@ def layout(prepared, free, errors):
             _put(tiles, cx + i, cy, c)
         slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
                              (x % 64) * 2, y % 256, 1)
-    for k, (p, x, y, span) in enumerate(placed):
+    k = 0                                            # running palette number
+    for p, x, y, span in placed:
         for q in span:
             tiles.setdefault(q, bytearray(vram.TILE))
         for py, row in enumerate(p.index):
@@ -381,12 +434,16 @@ def layout(prepared, free, errors):
                     if hx * 4 + n < p.w:
                         v |= row[hx * 4 + n] << (4 * n)
                 _put(tiles, x + hx, y + py, v)
-        tx, ty = vram._tile_xy(pal_tiles[k // PALETTES_PER_TILE])
-        cx, cy = tx + 16 * (k % 2), ty + (k % PALETTES_PER_TILE) // 2
-        for i, c in enumerate(p.palette):
-            _put(tiles, cx + i, cy, c)
-        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), (cx // 16) | (cy << 6),
-                             (x % 64) * 4, y % 256)
+        cluts = []
+        for pal in (p.palettes if p.block else [p.palette]):
+            tx, ty = vram._tile_xy(pal_tiles[k // PALETTES_PER_TILE])
+            cx, cy = tx + 16 * (k % 2), ty + (k % PALETTES_PER_TILE) // 2
+            for i, c in enumerate(pal):
+                _put(tiles, cx + i, cy, c)
+            cluts.append((cx // 16) | (cy << 6))
+            k += 1
+        slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), cluts[0],
+                             (x % 64) * 4, y % 256, 0, tuple(cluts) if p.block else (), p.block)
     return slots, {t: bytes(b) for t, b in sorted(tiles.items())}
 
 

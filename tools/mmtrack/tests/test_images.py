@@ -246,10 +246,92 @@ class Quantize8(unittest.TestCase):
         self.assertLess(time.time() - t0, 15)
 
 
+def colour_of(pal, i):
+    return pal[i] & 0x7FFF
+
+
+class QuantizeBlocks(unittest.TestCase):
+    def test_single_block_equals_quantize(self):
+        rows = [[(x * 4, y * 4, ((x ^ y) * 4) & 255, 255) for x in range(64)] for y in range(64)]
+        for dither in (False, True):
+            pal, idx = images.quantize(rows, dither=dither)
+            self.assertEqual(images.quantize_blocks(rows, dither=dither), ([pal], idx))
+
+    def test_blocks_exact(self):
+        reds = [(40 + 24 * i, 8, 8, 255) for i in range(8)]
+        blues = [(8, 8, 40 + 24 * i, 255) for i in range(7)]
+        rows = [[reds[(x + y) % 8] if x < 64 else blues[(x + y) % 7] for x in range(128)] for y in range(64)]
+        pals, idx = images.quantize_blocks(rows)
+        self.assertEqual(len(pals), 2)
+        self.assertTrue(all(len(p) == 16 for p in pals))
+        for y in range(64):
+            for x in range(128):
+                self.assertEqual(colour_of(pals[x // 64], idx[y][x]), images._c15(rows[y][x]), (x, y))
+
+    def test_blocks_odd_size(self):
+        a, b, g = (200, 200, 200, 255), (16, 16, 16, 255), (0, 248, 0, 255)
+        rows = [[a if (x // 5 + y // 5) % 2 else b for x in range(100)] for y in range(70)]
+        rows[69][99] = g
+        pals, idx = images.quantize_blocks(rows)
+        self.assertEqual(len(pals), 4)
+        self.assertEqual((len(idx), len(idx[0])), (70, 100))
+        self.assertEqual(colour_of(pals[3], idx[69][99]), images._c15(g))
+
+    def test_blocks_transparent(self):
+        t = (0, 0, 0, 0)
+        rows = [[t if (x + y) % 3 == 0 else (x * 2, y * 4, 99, 255) for x in range(128)] for y in range(64)]
+        for dither in (False, True):
+            pals, idx = images.quantize_blocks(rows, dither=dither)
+            for y in range(64):
+                for x in range(128):
+                    self.assertEqual(idx[y][x] == 0, rows[y][x][3] < 128, (x, y, dither))
+
+    def test_blocks_dither_crosses(self):
+        rows = [[(2 * x, 2 * x, 2 * x, 255) for x in range(128)] for _ in range(16)]
+        pals, idx = images.quantize_blocks(rows, dither=True)
+        for b in range(8, 120, 8):
+            got = sum(grey8(pals[x // 64], idx[y][x]) for y in range(16) for x in range(b, b + 8)) / 128
+            want = sum(2 * x for x in range(b, b + 8)) / 8
+            self.assertLessEqual(abs(got - want), 4, (b, got, want))
+
+    def test_prepare_blocks(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows = [[(x, y, (x * y) & 255, 255) for x in range(256)] for y in range(256)]
+            png.write(os.path.join(d, "a.png"), 256, 256, rows)
+            base = {"file": "a.png", "size": [256, 256]}
+            errors = []
+            pb = images.prepare(d, {"a": dict(base, bloecke=True)}, errors)[0]
+            pr = images.prepare(d, {"a": dict(base, bloecke=True, raster=True)}, errors)[0]
+            p0 = images.prepare(d, {"a": dict(base, bloecke=False)}, errors)[0]
+            self.assertEqual(errors, [])
+            self.assertEqual((pb.block, pb.bits, len(pb.palettes)), (64, 4, 16))
+            self.assertEqual(pb.palette, pb.palettes[0])
+            self.assertEqual((pb.palettes, pb.index), images.quantize_blocks(rows))
+            self.assertEqual((pr.palettes, pr.index), images.quantize_blocks(rows, dither=True))
+            self.assertEqual((p0.block, p0.palettes), (0, None))
+            for extra, text in ((dict(bloecke=1), "bloecke muss true oder false sein."),
+                                (dict(bloecke="ja"), "bloecke muss true oder false sein."),
+                                (dict(farben=256, bloecke=True), "bloecke geht nur mit 16 Farben.")):
+                errors = []
+                self.assertEqual(images.prepare(d, {"a": dict(base, **extra)}, errors), [])
+                self.assertEqual(errors, ["Bild a: " + text])
+
+
 def prep(name, w, h, fill=1, bits=4):
     n = 16 if bits == 4 else 256
     return images.Prepared(name, w, h, [0] + [0x1234] * (n - 1), [[fill] * w for _ in range(h)], bits)
 
+
+
+def prepb(name, w, h, base=0x100):
+    n = -(-w // 64) * -(-h // 64)
+    pals = [[0] + [base + 16 * i + j for j in range(15)] for i in range(n)]
+    return images.Prepared(name, w, h, pals[0], [[1] * w for _ in range(h)], 4, pals, 64)
+
+
+def read_palette(tiles, clut):
+    cx, cy = (clut & 63) * 16, clut >> 6
+    return list(struct.unpack_from("<16H", tiles[tid(cx, cy)], ((cy % 32) * 32 + cx % 32) * 2))
 
 def rat_free():
     return sorted(images.ORIGINAL_TILES - set(RAT_OWN), key=images._order)
@@ -307,6 +389,38 @@ class Layout(unittest.TestCase):
         self.assertEqual(images.layout(imgs + [prep("z", 16, 16)], rat_free(), errors), ({}, {}))
         self.assertEqual(len(errors), 1)
         self.assertIn("Kacheln fehlen", errors[0])
+
+    def test_layout_block_palettes(self):
+        b = prepb("b", 256, 256)
+        errors = []
+        slots, tiles = images.layout([b, prep("n1", 128, 32), prep("n2", 128, 32)], rat_free(), errors)
+        self.assertEqual(errors, [])
+        s = slots["b"]
+        self.assertEqual((s.block, len(s.cluts), len(set(s.cluts))), (64, 16, 16))
+        self.assertEqual(s.clut, s.cluts[0])
+        for i, c in enumerate(s.cluts):
+            self.assertEqual(read_palette(tiles, c), b.palettes[i])
+        for n in ("n1", "n2"):
+            self.assertEqual((slots[n].block, slots[n].cluts), (0, ()))
+            self.assertEqual(read_palette(tiles, slots[n].clut), [0] + [0x1234] * 15)
+            self.assertNotIn(slots[n].clut, s.cluts)
+        self.assertEqual(len(tiles), 16 + 1 + 1 + 1)
+
+    def test_layout_block_palettes_span_tiles(self):
+        bs = [prepb("b%d" % i, 256, 256, 0x100 + 0x400 * i) for i in range(5)]
+        errors = []
+        slots, tiles = images.layout(bs, rat_free(), errors)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(tiles), 5 * 16 + 2)
+        for b in bs:
+            for i, c in enumerate(slots[b.name].cluts):
+                self.assertEqual(read_palette(tiles, c), b.palettes[i])
+        imgs = ([prepb("q%d" % i, 256, 256) for i in range(8)]
+                + [prep("h%d" % i, 256, 128) for i in range(5)] + [prep("k", 128, 96)])
+        errors = []
+        self.assertEqual(images.layout(imgs, rat_free(), errors), ({}, {}))           # 134 palettes: 3 tiles
+        self.assertEqual(errors, ["Bilder: 2 Kacheln fehlen (frei 172, gebraucht 174); kleinere oder weniger "
+                                  "Bilder verwenden."])
 
     def test_layout_no_piece_names_image(self):
         column = [((y // 32) << 8) | 0x1e for y in range(256, 512, 32)]    # one free column (SCALECTR)

@@ -750,6 +750,8 @@ def register():
         name="Farben", default="16",
         items=[("16", "16 Farben", "4 Bit: wenig Platz, für Schilder und Flächiges"),
                ("16R", "16 Farben gerastert", "4 Bit mit Rastern: für Verläufe"),
+               ("16B", "16 Farben Blöcke", "4 Bit, eigene Palette je 64 × 64 Block: Fotos auf wenig Platz"),
+               ("16BR", "16 Farben Blöcke gerastert", "Blöcke mit Rastern: noch weichere Übergänge"),
                ("256", "256 Farben", "8 Bit: doppelter Platz, für Fotos")])
 
 
