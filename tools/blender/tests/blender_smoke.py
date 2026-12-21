@@ -403,6 +403,21 @@ def image_smoke(tmp):
     _reset_scene()
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with kept material")
     check(bpy.data.materials["mm_bild_holz"].mm_farben == "16R", "kept material takes the level from track.json")
+    # block palettes: 16B -> "bloecke": true, builds; back on import; kept material takes 16BR
+    bpy.data.materials["mm_bild_holz"].mm_farben = "16B"
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export level 16B")
+    j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+    check(j["images"]["holz"].get("bloecke") is True and "raster" not in j["images"]["holz"], "json bloecke: %s" % j["images"])
+    check(cli.main(["build", cue, folder, "--out", os.path.join(d, "xblk.GT")]) == 0, "build with a block image")
+    _reset_scene()
+    bpy.data.materials.remove(bpy.data.materials["mm_bild_holz"])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import level 16B")
+    check(bpy.data.materials["mm_bild_holz"].mm_farben == "16B", "level 16B back after import")
+    j["images"]["holz"]["raster"] = True
+    trackdir.write_json(os.path.join(folder, "track.json"), j)
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import 16BR with kept material")
+    check(bpy.data.materials["mm_bild_holz"].mm_farben == "16BR", "kept material takes 16BR")
     bpy.data.materials["mm_bild_holz"].mm_farben = "16"
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export level 16 again")
     check(open(os.path.join(folder, "track.json"), encoding="utf-8").read() == before, "level 16: json as before")
