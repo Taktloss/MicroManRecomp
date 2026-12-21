@@ -112,6 +112,10 @@ Für jede fertige Fläche (Deko-Fläche, Wandstück, Deckelstück), die ein Bloc
   Stück dahinter 64·k. (Der Renderer klemmt die Abtastung auf die UV-Grenzen der Fläche, siehe
   NOTES; so liest kein Stück in den Nachbarblock.) Das staucht jeden Block um höchstens einen
   Bildpunkt; im Versuch war das nicht zu sehen.
+- *Entscheidung des Entwurfs (Rundung):* Schnittpunkte im Raum sind ganzzahlig. Ist eine Fläche so
+  klein, dass das Runden um bis zu 0,5 Einheiten mehr als einen Bildpunkt ausmacht (Deko unter
+  etwa 128 Einheiten für 256 Bildpunkte), wird das hingenommen: kein Fehler, keine Warnung. Die UV
+  am Schnitt bleibt 64·k − 1 / 64·k.
 - **Palette:** Jedes Stück bekommt die CLUT seines Blocks, sonst dieselben Bytes wie die
   ungeschnittene Fläche (tpage, Farbe 128, Art).
 - **Form:** Stücke mit 3 Ecken werden Dreiecke, mit 4 Ecken Vierecke, größere Fächer aus
@@ -120,13 +124,21 @@ Für jede fertige Fläche (Deko-Fläche, Wandstück, Deckelstück), die ein Bloc
   der ursprünglichen Fläche (Deko: beide Seiten wie bisher).
 - **Reihenfolge der Stücke:** fest und nur von der Fläche abhängig (Netplay).
 - Eine Fläche, die ganz in einem Block liegt, bleibt ein Stück.
+- *Entscheidung des Entwurfs (Nachbarflächen):* Rissfrei müssen nur die Stücke einer Fläche
+  untereinander sein. Neue Ecken auf Kanten zu anderen Flächen (Deckel gegen Wandoberkante, Deko
+  mit UV-Naht) bekommen keine passenden Ecken im Nachbarn; Deckel und Wände treffen sich heute
+  schon an solchen Stellen. Nachbarn mit stetiger UV-Zuordnung treffen dieselben Punkte, weil
+  überall die Rundung von `visual._cut` gilt.
 
 ### Speicher der Strecke
 
-- Mehr Flächen machen den Datenblock größer. Die bestehende Grenzprüfung (`limits`) gilt
-  unverändert. Schlägt sie fehl und die Strecke hat Blockbilder, nennt die Meldung zusätzlich:
-  „Bilder mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben
-  ohne Blöcke verwenden“.
+- Mehr Flächen machen den Datenblock größer. Geprüft wird wie bisher nur beim Packen
+  (`pack._check_blocks` mit `limits`): über der 2-MB-Reserve verlangt das Paket 8 MB RAM, über der
+  8-MB-Reserve bricht `pack` ab. *Entscheidung des Entwurfs:* `build` prüft weiterhin nicht selbst
+  (keine neue Grenze für bisher gültige Builds). Bekommt `pack` einen Streckenordner, dessen
+  `track.json` Blockbilder hat, hängt es an beide Fälle (8 MB nötig, Abbruch) den Hinweis „Bilder
+  mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben ohne
+  Blöcke verwenden“. Mit einer bloßen .GT-Datei bleibt die Meldung wie bisher.
 - Reserve laut Versuch mit 2 MB: RATMAZE1 ≈ 279 KB, SCALECTR 0 (Bilder dort ohnehin nur mit
   8 MB, > 6 MB Reserve).
 
@@ -144,7 +156,7 @@ Für jede fertige Fläche (Deko-Fläche, Wandstück, Deckelstück), die ein Bloc
 
 - „Bild x: bloecke muss true oder false sein.“
 - „Bild x: bloecke geht nur mit 16 Farben.“ (`farben: 256` mit `bloecke: true`)
-- Die Platz- und Speicherfehler oben.
+- Die Platzfehler oben; der Speicher-Hinweis kommt beim Packen.
 
 ## Offen für den Bauenden
 
