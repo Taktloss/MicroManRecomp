@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 11:
+SLES-01921) und spielst sie als Mod. Stand Teil 12:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -12,7 +12,8 @@ SLES-01921) und spielst sie als Mod. Stand Teil 11:
   (Teil 5) oder deckend in einer frei gewählten Farbe (Teil 6),
 - den Startplatz verschieben (Teil 8),
 - frei modellierte Deko einbauen, nur sichtbar (Teil 9),
-- eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11).
+- eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11) oder
+  einer Palette je Bildblock (Teil 12).
 
 Befahrbare neue Böden und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
@@ -333,6 +334,8 @@ Im Panel steht beim aktiven Objekt mit `mm_bild_`-Material das Feld **Farben**:
 |---|---|---|---|
 | 16 Farben (Vorgabe) | 16 Kacheln | Schilder, Muster, Flächiges | – |
 | 16 Farben gerastert | 16 Kacheln | Verläufe, weiche Übergänge | `"raster": true` |
+| 16 Farben Blöcke | 16 Kacheln + 16 Paletten | Fotos auf wenig Platz | `"bloecke": true` |
+| 16 Farben Blöcke gerastert | 16 Kacheln + 16 Paletten | dasselbe, noch weicher | `"bloecke": true, "raster": true` |
 | 256 Farben | 32 Kacheln + Palettenstreifen | Fotos | `"farben": 256` |
 
 - **Gerastert:** Zwischentöne werden beim Build als feines Punktmuster gemischt (Floyd-Steinberg).
@@ -354,6 +357,30 @@ Zusätzliche Meldungen:
   bearbeiteter `track.json`).
 
 Ohne `farben` und `raster` baut eine Strecke aus Teil 10 bytegleich.
+
+### Block-Paletten (Teil 12)
+
+Mit **16 Farben Blöcke** wird das Bild in Blöcke von 64 × 64 Bildpunkten geteilt (am rechten und
+unteren Rand kleiner); jeder Block bekommt seine eigene Palette mit 15 Farben. Ein Block braucht
+nur die Farben seiner Gegend, darum sehen Fotos und bunte Verläufe fast wie 256 Farben aus, belegen
+aber nur den Platz eines 16-Farben-Bildes plus eine Palette je Block (64 Paletten passen in eine
+Kachel). Das geht auch dort, wo 256 Farben nicht gehen (SCALECTR); DOMESTIC hat weiterhin keinen
+Platz für eigene Bilder.
+
+- Benachbarte Blöcke wählen ihre Farben mit einem Rand von 8 Bildpunkten in den Nachbarn, damit an
+  den Grenzen keine harten Stufen entstehen; gerastert verwischen die Grenzen zusätzlich.
+- Eine Fläche hat auf der PS1 nur eine Palette. Der Build schneidet darum jede Fläche mit einem
+  Blockbild (Deko, Wände, Deckel) an den Blockgrenzen in Stücke; in Blender ist nichts zu tun. Ein
+  Wandstück mit einem ganzen 256 × 256-Bild wird zu 16 Flächen, Deko zählt doppelt (beide Seiten).
+- Mehr Flächen brauchen mehr Speicher der Strecke. Reicht er mit 2 MB nicht, verlangt das Paket
+  8 MB RAM; reicht auch das nicht, bricht `pack` ab. In beiden Fällen nennt es zusätzlich: „Bilder
+  mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben ohne
+  Blöcke verwenden.“
+
+Zusätzliche Meldungen (nur bei von Hand bearbeiteter `track.json`): „bloecke muss true oder false
+sein.“ / „bloecke geht nur mit 16 Farben.“
+
+Ohne `bloecke` baut eine Strecke aus Teil 10 oder 11 bytegleich.
 
 ## Größere Strecken (Teil 3a)
 
@@ -422,8 +449,5 @@ Noch nicht möglich, weil die Bedeutung nicht belegt ist:
 
 - befahrbare neue Böden und Rampen (Deko aus Teil 9 ist nur sichtbar);
 - Oberflächentypen (Grip, Geräusch).
-
-Noch nicht eingebaut: mehrere 16-Farben-Paletten in einem Bild (Block-Paletten, fast
-256-Farben-Qualität bei halbem Platz).
 
 Belege und offene Fragen: `NOTES.md`, Abschnitt „Strecken-Editor – Belege“.

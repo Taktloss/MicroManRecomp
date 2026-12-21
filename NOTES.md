@@ -95,7 +95,8 @@ Strecken-Editor Teil 11 (Branch strecken-editor-teil11, 2026-12-20): Farbstufen 
 gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“ und „Teil 11: Belege“. Gemergt und
 gepusht (2026-12-21).
 Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Paletten (je Block
-64 × 64 eine 16-Farben-Palette). Entwurf; Belege unter „Teil 12: Spike Block-Paletten“.
+64 × 64 eine 16-Farben-Palette, Flächen werden an Blockgrenzen geschnitten). Belege unter „Teil 12:
+Spike Block-Paletten“ und „Teil 12: Belege“. Noch nicht gemergt.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
