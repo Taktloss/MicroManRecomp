@@ -9,6 +9,7 @@ Messages are German: they are shown to the person editing the circuit.
 """
 import json
 import os
+import re
 
 from . import blocks, decor, derive, gt, images, line, objects, png, spatial, start, visual, vram
 
@@ -131,15 +132,18 @@ def read_json(track_dir):
     path = os.path.join(track_dir, "track.json")
     try:
         with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
+            j = json.load(fh)
     except (OSError, ValueError) as e:
         raise BuildError(["%s lässt sich nicht lesen: %s" % (path, e)])
+    if not isinstance(j, dict):
+        raise BuildError(["%s: erwartet ein JSON-Objekt { … }, nicht %s." % (path, type(j).__name__)])
+    return j
 
 
 def _ints(x, lo, hi, what, errors, n=None):
     try:
         vals = [int(a) for a in x]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errors.append("%s: keine ganzen Zahlen (%r)" % (what, x))
         return None
     if n is not None and len(vals) != n:
@@ -157,19 +161,29 @@ def _ints(x, lo, hi, what, errors, n=None):
 
 def _apply_polys(geo, j, errors):
     lists = geo.lists()
+    if not isinstance(j.get("lists", []), list):
+        errors.append("lists muss eine Liste sein.")
+        return
     if len(j.get("lists", [])) != len(lists):
         errors.append("Die Strecke hat %d Polygonlisten, der Ordner %d. Listen hinzufügen oder "
                       "entfernen geht noch nicht." % (len(lists), len(j.get("lists", []))))
         return
     for li, (pl, jl) in enumerate(zip(lists, j["lists"]), 1):
         polys = [p for _, g in pl.groups for p in g]
-        jp = jl.get("polys", [])
+        jp = jl.get("polys", []) if isinstance(jl, dict) else None
+        if not isinstance(jp, list):
+            errors.append("Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}." % li)
+            continue
         if jl.get("start") != pl.start or len(jp) != len(polys):
             errors.append("Liste %d: %d Polygone im Ordner, %d in der Strecke. Polygone hinzufügen "
                           "oder entfernen geht noch nicht." % (li, len(jp), len(polys)))
             continue
         for pi, (p, q) in enumerate(zip(polys, jp), 1):
             where = "Liste %d, Polygon %d" % (li, pi)
+            if not isinstance(q, dict) or any(q.get(k) is not None and not isinstance(q[k], list)
+                                              for k in ("v", "uv", "rgb")):
+                errors.append("%s: erwartet {\"kind\": …, \"v\": [ … ], \"uv\": [ … ], \"rgb\": [ … ]}." % where)
+                continue
             if q.get("kind") != p.kind:
                 errors.append("%s: Art %r statt %d" % (where, q.get("kind"), p.kind))
                 continue
@@ -233,6 +247,27 @@ def _apply_start(t, j, original_bytes, errors):
         errors.extend(errs)
         return
     start.apply(t, start.parse(j["start"]))
+
+
+TEX_NAME = re.compile(r"[0-9a-f]{4}_[0-9a-f]{4}\Z")
+
+
+def _check_textures(j, errors):
+    """track.json "textures" as export writes it: {"tttt_cccc": {"file": str, "rect": [u, v, w, h]}}."""
+    tex = j.get("textures", {})
+    if not isinstance(tex, dict):
+        errors.append("textures muss eine Zuordnung Name → {file, rect} sein.")
+        return
+    for name, e in sorted(tex.items()):
+        if not TEX_NAME.match(name):
+            errors.append("Textur %s: Name muss wie beim Export tttt_cccc sein (4 + 4 Hex-Ziffern, klein)." % name)
+        elif not isinstance(e, dict) or not isinstance(e.get("file"), str):
+            errors.append("Textur %s: braucht file (Pfad zum PNG) und rect." % name)
+        elif not (isinstance(e.get("rect"), list) and len(e["rect"]) == 4
+                  and all(isinstance(x, int) and not isinstance(x, bool) for x in e["rect"])
+                  and min(e["rect"][2:]) >= 1):
+            errors.append("Textur %s: rect muss [u, v, Breite, Höhe] aus ganzen Zahlen sein; neu exportieren."
+                          % name)
 
 
 def _apply_textures(t, j, track_dir, errors, exported):
@@ -323,6 +358,9 @@ def build(original_bytes, track_dir):
                           % (j.get("format"), FORMAT)])
     t = gt.read(original_bytes)
     errors = []
+    _check_textures(j, errors)
+    if errors:
+        raise BuildError(errors)
     slots, tiles = _prepare_images(t, j, track_dir, errors)
     if errors:
         raise BuildError(errors)

@@ -30,7 +30,9 @@ class PackError(Exception):
 
 
 def _q(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    """TOML basic string: backslash, quote and control characters escaped."""
+    return '"' + "".join("\\u%04x" % ord(ch) if ord(ch) < 0x20 or ord(ch) == 0x7F
+                         else "\\" + ch if ch in '\\"' else ch for ch in s) + '"'
 
 
 def plugin_id(track):
