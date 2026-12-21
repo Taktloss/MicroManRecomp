@@ -1322,6 +1322,21 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 12: Belege (2026-12-22, offscreen):**
+- Testordner per Skript (`.superpowers/sdd/2026-12-21-strecken-editor-teil12-block-paletten/gen.py`,
+  git-ignoriert): RATMAZE1 mit Schildern `blk` (16B, Testbild 256 × 256), `blkr` (16BR), `flach` (16)
+  und einem Hindernis 1024 × 300 × 1024 mit `bild:blk`. Build 3,1 s; 41 neue Kacheln (2 × 16 Bild,
+  8 flach, 1 Palettenkachel mit 33 Paletten). Blender-Weg (16B → `bloecke`, Build, Import) im
+  Smoke-Test.
+- Rennen 4x, Nearest und Bilinear: Schilder, Hinderniswände und Deckel glatt, keine Risse zwischen
+  den Stücken, keine farbigen Säume an Blockgrenzen, Bild auf Wand und Deckel richtig ausgerichtet;
+  16BR mit feinem Raster. VRAM: 41 neue Kacheln im Spiel bytegleich zum Build.
+- Teil-11-Ordner (foto 256, verlauf 16R, flach 16) baut vor und nach Teil 12 bytegleich (`cmp`).
+- SCALECTR: Blockbild 128 × 128 auf Deko gebaut und gepackt; `pack` verlangt 8 MB und zeigt den
+  Block-Hinweis. Nicht gefahren (Menüweg zu SCALECTR fehlt im Test-Werkzeug, wie Teil 10).
+- Zweikampf 8 Peers (`np8vs.sh`, EXTRA_STATE `t12.st`): Hindernis sichtbar, desync 0,
+  core_desync 0, 41 neue Kacheln auf Peer 0 und 7 bytegleich; Heap-Ende im Rennen 318 612 frei.
+
 **Strecken-Editor Teil 12: Spike Block-Paletten (2026-12-21, RATMAZE1, offscreen):**
 - Wegwerf-Skript (Scratchpad `t12/spike.py`): Testbild 256 × 256 (Farbkreis über x, Helligkeit
   über y, zwei weiße Flecken) einmal als 16 eigene Bilder 64 × 64 (je 15 Farben, eigene Palette)
