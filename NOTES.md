@@ -92,7 +92,10 @@ andere Originalstrecken nutzen (`ORIGINAL_TILES`, 184; `check` vergleicht mit de
 Einträgen; `pack` erlaubt zusätzliche Kacheln nur dort. Ohne `images` bytegleich. Belege unter
 „Teil 10: Spike eigene Texturen“ und „Teil 10: Belege“. Gemergt und gepusht (2026-12-20).
 Strecken-Editor Teil 11 (Branch strecken-editor-teil11, 2026-12-20): Farbstufen je Bild (16, 16
-gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“. Noch nicht gemergt.
+gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“ und „Teil 11: Belege“. Gemergt und
+gepusht (2026-12-21).
+Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Paletten (je Block
+64 × 64 eine 16-Farben-Palette). Entwurf; Belege unter „Teil 12: Spike Block-Paletten“.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1318,6 +1321,20 @@ auch Chunk 0.
   noch das Menü, also verrutschte Menü-Eingaben; nicht wieder aufgetreten (offen).
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
+
+**Strecken-Editor Teil 12: Spike Block-Paletten (2026-12-21, RATMAZE1, offscreen):**
+- Wegwerf-Skript (Scratchpad `t12/spike.py`): Testbild 256 × 256 (Farbkreis über x, Helligkeit
+  über y, zwei weiße Flecken) einmal als 16 eigene Bilder 64 × 64 (je 15 Farben, eigene Palette)
+  lückenlos bei VRAM (512..575, 256..511) und 16 Teilflächen à 250 × 250 (UV je 0..63), daneben
+  dasselbe Bild als ein Bild mit einer Palette (576, 256). 17 Paletten in einer Kachel (640, 256).
+- Rennen Nearest und Bilinear (`PSX_TEXTURE_FILTER=1`), je 4x: Blockversion deutlich glatter,
+  Einzelpalette breite Farbflächen. Keine Filternähte an den Blockgrenzen; Grund im Renderer:
+  `fetch_texel`/`stable_texel` (`gpu_gl_renderer.c`) klemmen jeden Abruf auf die UV-Grenzen der
+  Fläche (`v_limits`, `gpu_uv.h`). Nur GL im Code geprüft; Vulkan/Software teilen `gpu_uv.h`.
+- Sichtbar: leichte Farbstufen an manchen Blockgrenzen (Paletten der Nachbarblöcke unabhängig).
+- Kosten: Viereck 52 Byte, Deko doppelseitig; 16 Teilflächen ≈ 1,6 KB statt 0,1 KB. Reserve
+  (`limits.max_data_growth`, 2 MB): RATMAZE1 278 860, DOMESTIC 15 480, SCALECTR 0 (8 MB: > 6 MB).
+- Ergebnis: Block-Paletten 64 × 64 tragen; Nachbarblöcke beim Bau angleichen.
 
 **Strecken-Editor Teil 11: Spike 8-Bit-Bilder (2026-12-20, RATMAZE1, offscreen):**
 - Wegwerf-Skript (Scratchpad `t11/spike.py`): `images.layout` von Hand ersetzt. Bild a 256 × 64
