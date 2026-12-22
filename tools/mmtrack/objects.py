@@ -233,12 +233,15 @@ def set_floors(payload, wanted, errors):
     allobjs = read(payload)
     objs = {(o.section, o.index): o for o in allobjs if o.type == FLOOR_TYPE}
     boxes = [o for o in allobjs if o.trees]
+    if not isinstance(wanted, list):
+        errors.append("floors muss eine Liste sein.")
+        return payload
     for f in wanted:
-        try:
-            key, z = (int(f["section"]), int(f["index"])), int(f["z"])
-        except (KeyError, TypeError, ValueError):
+        vals = [f.get(k) for k in ("section", "index", "z")] if isinstance(f, dict) else [None]
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in vals):
             errors.append("Boden %r: Felder section, index, z (ganze Zahlen) nötig." % (f,))
             continue
+        key, z = tuple(vals[:2]), vals[2]
         o = objs.get(key)
         if o is None:
             errors.append("Boden Sektion %d, Objekt %d: dort liegt keine Bodenebene." % key)
