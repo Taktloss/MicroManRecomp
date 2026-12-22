@@ -141,6 +141,7 @@ def main():
     route_smoke(tmp)
     start_smoke(tmp)
     decor_smoke(tmp)
+    drive_smoke(tmp)
     image_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
@@ -309,6 +310,48 @@ def decor_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export old scene")
     j = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(len(j["decor"]) == 1, "old scene keeps decor: %s" % j["decor"])
+
+
+def drive_smoke(tmp):
+    """A box marked as drivable (ramp style, material 1): exported to "befahrbar", re-imported."""
+    d = os.path.join(tmp, "dr")
+    os.makedirs(d)
+    data = test_trackdir.original()
+    cue = synth.make_disc(d, {"MANIACS/TRACK/D.GT": data})
+    folder = os.path.join(d, "d")
+    trackdir.export(gt.read(data), "D", disc.image_sha256(cue), folder)
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import drive track")
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.5, -0.5, 0.2))
+    ob = bpy.context.active_object
+    ob.name = "Quader"
+    check(bpy.ops.mmtrack.mark_drive() == {"FINISHED"}, "mark drive")
+    check(ob.name == "mm_drive_Quader" and ob.get("mm_drive") == 1 and "mm_decor" not in ob,
+          "drive named %s" % ob.name)
+    ob.mm_spezial = "SCHANZE"
+    ob.mm_material = 1
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export drive: %s" % msg)
+    path = os.path.join(folder, "track.json")
+    j = json.load(open(path, encoding="utf-8"))
+    e = (j.get("befahrbar") or [{}])[0]
+    check(len(j.get("befahrbar", [])) == 1 and e["name"] == "Quader" and e["spezial"] == "schanze"
+          and e["material"] == 1 and e["visible"] is True and len(e["faces"]) == 6,
+          "befahrbar in the json: %s" % j.get("befahrbar"))
+    check(not j.get("decor"), "a drivable mesh is not decor: %s" % j.get("decor"))
+    # an unknown key must not break the existing build (the build learns "befahrbar" later)
+    from mmtrack import cli
+    check(cli.main(["build", cue, folder, "--out", os.path.join(d, "x.GT")]) == 0, "build with befahrbar")
+    before = open(path, encoding="utf-8").read()
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with befahrbar")
+    ob = bpy.data.objects.get("mm_drive_Quader")
+    check(ob is not None and ob.get("mm_drive") == 1 and len(ob.data.polygons) == 6
+          and ob.mm_spezial == "SCHANZE" and ob.mm_material == 1 and ob.get("mm_visible") == 1,
+          "drive re-imported")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported drive")
+    check(open(path, encoding="utf-8").read() == before, "drive json unchanged")
 
 
 def _reset_scene():
