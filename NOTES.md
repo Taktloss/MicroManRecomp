@@ -1323,6 +1323,48 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 13: Spike Nähte (2026-12-22, RATMAZE1 Sektion 1 und BARBEQUE Sektion 0, offscreen):**
+- Werkzeuge (git-ignoriert, `.superpowers/research/teil13-versuche/`): `cap_chain`/`add_face` in
+  `common.py`, `gen13.py` (n1, n1y, n2, n3), `genb.py` (n4), `runb.sh` (BARBEQUE über Herausforderung
+  plus `allto.py 31`, nur Messung), `m13b.py`, `ana13.py`, `scan3c.py`/`scanwind.py` (Originale).
+  Bericht: `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-1-report.md`.
+- **Kettenregel (belegt aus allen 41 Strecken):** 1806 `+0x3C`-Bäume, davon 74 Viereck- und 14
+  Dreieck-Deckel mit genau einem Polygon. Knoten k prüft Kante e (Dreieck e = k, Viereck e = 4 + k),
+  Flags `(e & 3) | ((e & 4) << 4) | 0x04`, a = −1, b = k + 1; letzter Knoten `| 0x08`, b = Polygonindex.
+  Zierbits wie Original: erster Knoten `0x100` (Original teils ohne), letzter `0x20`, beim Viereck
+  zusätzlich `0x100`. Alle Originale gegen den Uhrzeigersinn in x/y, Normale z < 0.
+
+  | Knoten | Viereck (Polygon, Flag, a, b) | Dreieck (Polygon, Flag, a, b) |
+  |---|---|---|
+  | 0 | (i, `0x144`, −1, 1) | (i, `0x104`, −1, 1) |
+  | 1 | (i, `0x45`, −1, 2) | (i, `0x05`, −1, 2) |
+  | 2 | (i, `0x46`, −1, 3) | (i, `0x2E`, −1, i) |
+  | 3 | (i, `0x16F`, −1, i) | – |
+- **n1** Rampe 0→300 über 2000 (8,5°) aus 4 Dreiecks-Objekten (Streifen y 9000–10500/10500–11500),
+  Plateau 300 aus 2 Viereck-Objekten (Naht x 14000): z monoton; Wechsel über die Diagonale zwischen
+  zwei Objekten bei x ≈ 11700 (`+0x1F4` wechselt), danach bis 19,6 über der Ebene, sonst ≤ 10,8
+  darunter; Tempo 1810 → 1816 an der Naht. Naht x 14000: z −4494 gleich, nur `+0x1F4` wechselt, Tempo
+  steigt (1676 → 1692). Oberkante x 13000 (Dreieck → Viereck = Knick): Hüpfer 13 über das Plateau,
+  2 Proben ohne Boden. **belegt** (`logs/n1.json`). Vergleich E2 (Original-Vorlage, ein Objekt mit
+  BSP): bis 12,2 über und 14,2 unter der Ebene, gleicher Sprung an der Diagonale → Nähte zwischen
+  Objekten verhalten sich wie die Original-Diagonale. **belegt**.
+- **n1y** wie n1, Streifengrenze y 10000, Figur fährt 9 daneben (y 9991): kein Wechsel, kein Ruck,
+  z ≤ 13,2 über der Ebene. **belegt**. Einzelbild-Flackern zwischen den Proben (≈ 2,5 Bilder) nicht
+  ausgeschlossen.
+- Tempoabfall −11 % bei x ≈ 13500 mit y-Versatz 9991 → 9846 in n1 und E2: tritt auch ohne Boden auf
+  dem Grund auf (E1a, x 13600) → Strecke/Eingabe, nicht die Naht. **belegt**.
+- **n2** ein Dreieck-Objekt 60 hoch: z −4254 von x 11548 bis zur Kante (Soll 12844, Probe 12883).
+  **belegt**: Dreieckskette befahrbar.
+- **n3** Plateau 60 mit A = 46: `+0x35C` = −1299 bei Tempo 1732 (= −0,75 v), Scheitel 230 über
+  Grund, Landung ≈ 900 weiter. A = 47: −1858 bei 1858 (= −v), Scheitel 388, Landung ≈ 1300 weiter.
+  Mit A = 45 (−v/2) gilt: 45/46/47 = 0,5/0,75/1,0 × Tempo. **belegt**.
+- **n4** BARBEQUE Sektion 0 (keine Typ-3-Ebene, Grund z 0 aus Typ-2-Ebene): Rampe 0→200 über 1200
+  aus 2 Dreiecks-Objekten, Rechteck z-max = 35 = größtes z der unteren Sektionsecken (`+0x80…+0x98`).
+  Figur fährt hoch, z monoton, bis 14,7 unter der Ebene, Diagonalwechsel ohne Ruck, Tempo steigt.
+  **belegt**. Dass ein anderes z-max scheitern würde: nicht geprüft.
+- Vermutung: Die Abweichung unter der Ebene (10–15) ist Nachlauf um etwa ein Bild, kein Nahtfehler.
+- Tor: Nähte ok, Dreieckskette ok, A 46 ok, A 47 ok.
+
 **Strecken-Editor Teil 12: Belege (2026-12-22, offscreen):**
 - Testordner per Skript (`.superpowers/sdd/2026-12-21-strecken-editor-teil12-block-paletten/gen.py`,
   git-ignoriert): RATMAZE1 mit Schildern `blk` (16B, Testbild 256 × 256), `blkr` (16BR), `flach` (16)
