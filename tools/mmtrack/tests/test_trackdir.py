@@ -72,6 +72,33 @@ class WallsTest(unittest.TestCase):
         self.edit(lambda j: j["floors"][0].__setitem__("z", -450))
         self.assertEqual(objects.floors(gt.read(trackdir.build(self.orig, self.dir)).geometry(1).encode())[0]["z"], -450)
 
+    def test_build_floor_z_must_be_whole_number(self):
+        """Floats, strings and booleans in floors are errors, not silently truncated or parsed."""
+        for bad in (-450.9, "-450", True):
+            with self.subTest(z=bad):
+                self.edit(lambda j: j["floors"][0].__setitem__("z", bad))
+                with self.assertRaises(trackdir.BuildError) as cm:
+                    trackdir.build(self.orig, self.dir)
+                self.assertIn("ganze Zahlen", str(cm.exception.messages))
+
+    def test_build_floors_not_a_list_or_infinite(self):
+        for bad in (None, 5, [{"section": 0, "index": 0, "z": float("inf")}]):
+            with self.subTest(floors=bad):
+                self.edit(lambda j: j.__setitem__("floors", bad))
+                with self.assertRaises(trackdir.BuildError):
+                    trackdir.build(self.orig, self.dir)
+
+    def test_build_infinite_vertex_is_build_error(self):
+        self.edit(lambda j: j["lists"][0]["polys"][0]["v"][0].__setitem__(0, float("inf")))
+        with self.assertRaises(trackdir.BuildError):
+            trackdir.build(self.orig, self.dir)
+
+    def test_track_json_not_an_object(self):
+        with open(os.path.join(self.dir, "track.json"), "w") as fh:
+            fh.write("[]")
+        with self.assertRaises(trackdir.BuildError):
+            trackdir.read_json(self.dir)
+
     def test_build_moves_wall_box(self):
         def move(j):
             p = j["lists"][0]["polys"][0]
@@ -171,6 +198,29 @@ class TrackDirTest(unittest.TestCase):
                     trackdir.build(self.orig, self.dir + field)
                 self.assertIn("Liste 1, Polygon 1", str(cm.exception.messages))
 
+    def test_build_malformed_list_structure(self):
+        """Wrong JSON types in lists/polys are build errors, never a traceback."""
+        cases = [
+            lambda j: j.__setitem__("lists", 5),
+            lambda j: j["lists"].__setitem__(0, [1]),
+            lambda j: j["lists"][0].__setitem__("polys", 5),
+            lambda j: j["lists"][0]["polys"].__setitem__(0, 5),
+            lambda j: j["lists"][0]["polys"][0].__setitem__("v", 5),
+            lambda j: j["lists"][0]["polys"][0].__setitem__("uv", 5),
+            lambda j: j["lists"][0]["polys"][0].__setitem__("rgb", 5),
+        ]
+        for i, fn in enumerate(cases):
+            with self.subTest(case=i):
+                d = self.dir + "s%d" % i
+                trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, d)
+                p = os.path.join(d, "track.json")
+                j = json.load(open(p))
+                fn(j)
+                with open(p, "w") as fh:
+                    json.dump(j, fh)
+                with self.assertRaises(trackdir.BuildError):
+                    trackdir.build(self.orig, d)
+
     def test_build_s16_overflow(self):
         self.edit(lambda j: j["lists"][1]["polys"][0]["v"][0].__setitem__(0, 40000))
         with self.assertRaises(trackdir.BuildError) as cm:
@@ -242,6 +292,31 @@ class TrackDirTest(unittest.TestCase):
         v = vram.Vram.from_track(t)
         self.assertEqual(v.read_texture((TPAGE, CLUT), tuple(tex["rect"]))[0][0], (0, 0, 255, 255))
         self.assertEqual(t.container["blocks"][0][0], t.container["blocks"][1][0])
+
+    def test_build_malformed_texture_entries(self):
+        """Broken textures entries are build errors naming the texture, never a traceback."""
+        cases = [
+            lambda t: t["0008_2020"].__setitem__("rect", [0, 129]),
+            lambda t: t["0008_2020"].__setitem__("rect", 5),
+            lambda t: t["0008_2020"].__setitem__("rect", ["a", "b", "c", "d"]),
+            lambda t: t["0008_2020"].__setitem__("rect", [0, 129, 4, 2, 9]),
+            lambda t: t["0008_2020"].__setitem__("file", 5),
+            lambda t: t.__setitem__("0008_2020", [1]),
+            lambda t: t.__setitem__("0000_0000_0000", t.pop("0008_2020")),
+            lambda t: t.__setitem__("8_2020", t.pop("0008_2020")),
+        ]
+        for i, fn in enumerate(cases):
+            with self.subTest(case=i):
+                trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+                self.edit(lambda j: fn(j["textures"]))
+                with self.assertRaises(trackdir.BuildError) as cm:
+                    trackdir.build(self.orig, self.dir)
+                self.assertIn("Textur", str(cm.exception.messages))
+
+    def test_build_textures_not_a_mapping(self):
+        self.edit(lambda j: j.__setitem__("textures", []))
+        with self.assertRaises(trackdir.BuildError):
+            trackdir.build(self.orig, self.dir)
 
     def test_build_texture_overlapping_palette_keeps_palette(self):
         def widen(j):

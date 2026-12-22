@@ -77,6 +77,18 @@ class PngTest(unittest.TestCase):
                 png.read(p)
 
 
+    def test_png_rejects_zero_size(self):
+        """Height 0 with a huge width must not allocate a row of 4 * width bytes (PngError)."""
+        idat = zlib.compress(b"")
+        blob = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR"
+                + struct.pack(">IIBBBBB", 0xFFFFFFFF, 0, 8, 6, 0, 0, 0) + b"\0" * 4
+                + struct.pack(">I", len(idat)) + b"IDAT" + idat + b"\0" * 4)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.png")
+            open(p, "wb").write(blob)
+            with self.assertRaises(png.PngError):
+                png.read(p)
+
 class VramTest(unittest.TestCase):
     def test_vram_roundtrip(self):
         c = container()
@@ -145,6 +157,42 @@ class VramTest(unittest.TestCase):
         cov = vram.coverage([[(0, 0), (4, 0), (0, 4), (4, 4)]])
         self.assertIn((3, 3), cov)
         self.assertIn((0, 3), cov)
+
+    def test_coverage_matches_per_texel_test(self):
+        """The range form gives exactly the texels of the plain per-texel test (centre or a
+        corner inside), for random, flat, thin and degenerate triangles and quads."""
+        import random
+
+        def brute(uv_sets):
+            out = set()
+            for uvs in uv_sets:
+                for a, b, c in [uvs[:3]] + ([uvs[1:4]] if len(uvs) == 4 else []):
+                    out.update({tuple(a), tuple(b), tuple(c)})
+                    if not (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]):
+                        continue
+
+                    def inside(px, py):
+                        w = [(q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0])
+                             for p, q in ((a, b), (b, c), (c, a))]
+                        return min(w) >= 0 or max(w) <= 0
+                    for v in range(min(a[1], b[1], c[1]), max(a[1], b[1], c[1]) + 1):
+                        for u in range(min(a[0], b[0], c[0]), max(a[0], b[0], c[0]) + 1):
+                            if any(inside(u + dx, v + dy) for dx, dy in
+                                   ((0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1))):
+                                out.add((u, v))
+            return out
+        r = random.Random(7)
+        for _ in range(300):
+            span = r.choice([2, 5, 20, 60])
+            sets = []
+            for _ in range(r.randint(1, 3)):
+                pts = [(r.randint(0, span), r.randint(0, span)) for _ in range(r.choice([3, 4]))]
+                if r.random() < 0.2:
+                    pts[1] = (pts[0][0], pts[1][1])
+                if r.random() < 0.1:
+                    pts[2] = pts[0]
+                sets.append(pts)
+            self.assertEqual(vram.coverage(sets), brute(sets), sets)
 
     def test_write_only_covered_texels(self):
         v = vram.Vram.from_container(container())
