@@ -75,6 +75,35 @@ class GtTest(unittest.TestCase):
         p.surface_group = 2
         self.assertEqual(p.surface_flags, (before & ~0xCFC0) | (2 << 6))
 
+    def test_quad_surface_at_1e(self):
+        p = gt.Poly(12, bytes(52))
+        struct.pack_into("<H", p.raw, 0x1E, 0xC000 | 2 << 6 | 45)
+        self.assertEqual(p.surface_flags, 0xC000 | 2 << 6 | 45)
+        self.assertEqual(p.surface, (45, 2))
+        self.assertEqual(struct.unpack_from("<H", p.raw, 0x26)[0], 0)
+
+    def test_triangle_surface_unchanged(self):
+        t = gt.read(synth.make_gt())
+        p = t.geometry(0).polys()[0]
+        self.assertEqual(p.surface_flags, struct.unpack_from("<H", p.raw, 0x1E)[0])
+        self.assertEqual(p.surface_flags, 0xC0C0)
+        self.assertEqual(p.surface, (0, 3))
+
+    def test_surface_setter_keeps_high_bits(self):
+        p = gt.Poly(12, bytes(52))
+        struct.pack_into("<H", p.raw, 0x1E, 0xC000)
+        p.surface = (1, 3)
+        self.assertEqual(struct.unpack_from("<H", p.raw, 0x1E)[0], 0xC000 | 3 << 6 | 1)
+        p.surface_flags = 0x4000
+        p.surface = (2, 4)
+        self.assertEqual(p.surface_flags, 0x4000 | 4 << 6 | 2)
+
+    def test_surface_setter_range(self):
+        p = gt.Poly(12, bytes(52))
+        for bad in ((64, 0), (0, 64), (-1, 0), (0, -1)):
+            with self.assertRaises(ValueError):
+                p.surface = bad
+
     def test_racing_line_read(self):
         t = gt.read(synth.make_gt())
         n = t.racing_line(0)
