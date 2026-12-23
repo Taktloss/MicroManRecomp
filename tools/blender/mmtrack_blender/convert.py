@@ -350,7 +350,8 @@ def decor_from_meshes(j, meshes):
 
 
 DRIVE_PREFIX = "mm_drive_"
-DRIVE_SPECIAL = ("normal", "schanze", "toedlich")
+DRIVE_SPECIAL = ("normal", "schanze", "schanze2", "schanze3", "toedlich")      # = mmtrack/drive.py SPEZIAL
+DRIVE_SPECIAL_BAD = "%s: Untergrund %r unbekannt (normal, schanze, schanze2, schanze3 oder toedlich)."
 
 
 def drive_name(d, i):
@@ -384,7 +385,7 @@ def drive_from_meshes(j, meshes, props):
         p = props.get(m.name) or {}
         spezial, material, visible = p.get("spezial", "normal"), p.get("material", 0), p.get("visible", True)
         if spezial not in DRIVE_SPECIAL:
-            errors.append("%s: Untergrund %r unbekannt (normal, schanze oder toedlich)." % (m.name, spezial))
+            errors.append(DRIVE_SPECIAL_BAD % (m.name, spezial))
         if isinstance(material, bool) or not isinstance(material, int) or material < 0:
             errors.append("%s: mm_material muss eine ganze Zahl ab 0 sein (%r)." % (m.name, material))
         out.append({"name": name, "faces": _faces_from_mesh(j, m, errors), "visible": bool(visible),

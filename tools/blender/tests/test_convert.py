@@ -297,6 +297,17 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(props, {"mm_drive_rampe": {"spezial": "schanze", "material": 3, "visible": False}})
         self.assertEqual(convert.drive_from_meshes(self.j, ms, props), DRIVE)
 
+    def test_drive_roundtrip_every_special(self):
+        for s in ("normal", "schanze", "schanze2", "schanze3", "toedlich"):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], spezial=s)])
+            ms = blenderize(convert.drive_to_meshes(j))
+            self.assertEqual(convert.drive_from_meshes(j, ms, convert.drive_props(j)), j["befahrbar"])
+
+    def test_drive_special_as_in_the_build(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+        from mmtrack import drive
+        self.assertEqual(sorted(convert.DRIVE_SPECIAL), sorted(drive.SPEZIAL))
+
     def test_drive_defaults(self):
         j = dict(track(), befahrbar=[{"faces": copy.deepcopy(DRIVE[0]["faces"])}])
         ms = blenderize(convert.drive_to_meshes(j))
