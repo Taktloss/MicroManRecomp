@@ -1,9 +1,12 @@
-"""Drivable floors with a surface (part 13; NOTES.md, "Strecken-Editor Teil 13: Spike Nähte").
+"""Drivable floors with a surface (NOTES.md, "Strecken-Editor Teil 13: Spike Nähte" and part 14, bridges).
 
 track.json "befahrbar": [{"name", "faces": [{"v": [[x, y, z]] * 3|4, ...}], "visible"?, "spezial"?,
-"material"?, "section"?}]. Every face that shows upwards and is at most MAX_SLOPE steep becomes an
-invisible carrier polygon and a type-1 object of its own, built like the game's one-polygon caps: an
-edge chain at +0x3C (cap_chain), no wall tree, box from the highest point down to the ground.
+"material"?, "section"?, "offen"?, "dicke"?}]. Every face that shows upwards and is at most MAX_SLOPE
+steep becomes an invisible carrier polygon and a type-1 object of its own, built like the game's
+one-polygon caps: an edge chain at +0x3C (cap_chain), no wall tree, box from the highest point down to the ground.
+Open below ("offen"): a face with enough room under it (clearance, CLEAR) becomes a slab instead. Its box
+ends "dicke" under the face's lowest point, and a level polygon there that shows down, with a wall chain at
++0x40, stops the heads of jumping figures. Faces with less room stay blocks: the feet of ramps.
 Drawing the faces of the visible entries (drawn) is decor's job. Messages are German.
 
 - Up: Blender exports faces turning outwards, and convert.py only rotates; a face seen from above so
@@ -11,7 +14,7 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
   stores caps the other way round (counter-clockwise, normal z < 0): rings are reversed here.
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
   falls through and bounces for ever): those corners are raised. Nor does it look for floors more
-  than CORNER_SIDE beside or CORNER_BELOW under the section: such faces are errors.
+  than sections.CORNER_SIDE beside or sections.CORNER_BELOW under the section: such faces are errors.
 - The choice of the section: sections.py.
 """
 import math
@@ -20,12 +23,15 @@ from fractions import Fraction
 
 from . import decor, gt, insert, objects, spatial
 from .gt import FormatError
-from .sections import STEP_WARN, _corner_z, _deadly_beside, _ground, _normal, _place, _strays, _Track, _turn
+from .sections import (STEP_WARN, _centre, _corner_z, _deadly_beside, _ground, _normal, _place, _points, _strays,
+                       _Track, _turn)
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
 MAX_SLOPE = 60              # degrees; steeper faces are walls
 CORNER_REACH = 1960         # of the section's upper corners
 CORNER_RESERVE = 200
+CLEAR = 246                 # room under a slab: a floor holds feet up to 245 below its box (Z_ABOVE)
+THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, as in Blender's convert.py
 
 
 SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
@@ -149,6 +155,14 @@ def _entries(drive, errors):
         if not isinstance(vis, bool):
             errors.append("%s: visible muss true oder false sein (%r)." % (where, vis))
             continue
+        is_open, thick = d.get("offen", False), d.get("dicke", THICK)
+        good = isinstance(thick, int) and not isinstance(thick, bool) and THICK_MIN <= thick <= THICK_MAX
+        if not isinstance(is_open, bool):
+            errors.append("%s: offen muss true oder false sein." % where)
+        if not good:
+            errors.append("%s: dicke muss eine ganze Zahl von %d bis %d sein." % (where, THICK_MIN, THICK_MAX))
+        if not isinstance(is_open, bool) or not good:
+            continue
         out.append((where, d, drivable_faces(d, where, errors)))
     return out
 
@@ -163,10 +177,24 @@ def _overlap(p, q):
 def _check_overlaps(entries, errors):
     for i, (where, _, rings) in enumerate(entries):
         if any(_overlap(r, q) for k, r in enumerate(rings) for q in rings[:k]):
-            errors.append("%s: überdeckt sich selbst (Brücken gehen noch nicht)." % where)
+            errors.append("%s: überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht)." % where)
         for other, _, rings2 in entries[:i]:
             if any(_overlap(r, q) for r in rings for q in rings2):
-                errors.append("%s: überdeckt %s (Brücken gehen noch nicht)." % (where, other))
+                errors.append("%s: überdeckt %s (zwei eigene Böden übereinander gehen nicht)." % (where, other))
+
+
+def _bottom(ring, thickness):
+    """z of the underside of a slab: thickness under the face's lowest point."""
+    return max(v[2] for v in ring) + thickness
+
+
+def clearance(track, ring, thickness):
+    """Room between the underside of a slab of the face and the highest real ground there, or None without any
+    ground. Looked up at the corners, the centre and the _points of the face; ground that touches the face or
+    lies above it counts as well (no room, < 0)."""
+    points = [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring)
+    top = min((column[0][0] for column in (track.ground.column(x, y) for x, y in points) if column), default=None)
+    return None if top is None else top - _bottom(ring, thickness)
 
 
 def _templates(payload):
@@ -190,17 +218,25 @@ def _carrier(ring, raw, word):
     return p
 
 
-def apply(payload, drive, materials, errors, patterns, nodes):
+def _underside(ring, z):
+    """The ring's outline level at height z, turning the other way: it shows down."""
+    return [(x, y, z) for x, y, _ in ring[:1] + ring[:0:-1]]
+
+
+def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
     """payload with every drivable face built in; problems go to errors ("Befahrbar <name>: ...")
     and leave the payload unchanged. materials: entries of the track's material table
-    (chunk 14); patterns: its surface types (chunk 20); nodes: the racing line its grids name."""
+    (chunk 14); patterns: its surface types (chunk 20); nodes: the racing line its grids name.
+    chosen: a list that gets (where, ring, section, whether the entry is open below, whether the face is
+    deadly itself) of every face built, in the order of track.json; nothing when there are errors."""
     if not drive and (drive is None or isinstance(drive, list)):
         return payload
     first = len(errors)
     entries = _entries(drive, errors)
     track = _Track(payload, patterns, nodes)
     secs, top = track.secs, min(63, materials - 1)
-    todo = {}                                       # {section: [(where, ring, surface word, ground z)]}
+    todo = {}       # {section: [(where, ring, surface word, ground z, z of the underside or None)]}
+    built = []
     for where, d, rings in entries:
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
         if not isinstance(spezial, str) or spezial not in SPEZIAL:
@@ -220,8 +256,19 @@ def apply(payload, drive, materials, errors, patterns, nodes):
         if problems:
             errors.extend("%s: %s" % (where, p) for p in problems)
             continue
+        is_open, thick = d.get("offen", False), d.get("dicke", THICK)
         for (sec, ground, _), ring in zip(found, rings):
-            todo.setdefault(sec, []).append((where, ring, surface_word(SPEZIAL[spezial], material), ground))
+            below = None
+            if is_open:
+                room = clearance(track, ring, thick)
+                if room is None or room >= CLEAR:
+                    below = _bottom(ring, thick)
+                    if below > 32767:
+                        errors.append("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
+                                      "legen oder dicke verringern." % (where, below))
+                        break
+            todo.setdefault(sec, []).append((where, ring, surface_word(SPEZIAL[spezial], material), ground, below))
+            built.append((where, ring, sec, is_open, spezial == "toedlich"))
     _check_overlaps(entries, errors)
     if len(errors) > first:
         return payload
@@ -232,7 +279,7 @@ def apply(payload, drive, materials, errors, patterns, nodes):
     out = payload
     for sec, faces in sorted(todo.items()):
         if 4 not in templates:                      # JETSKI has no invisible quad
-            faces = [(w, t, word, z) for w, r, word, z in faces
+            faces = [(w, t, *rest) for w, r, *rest in faces
                      for t in ([r] if len(r) == 3 else [r[:3], [r[0], r[2], r[3]]])]
         count = struct.unpack_from("<H", payload, secs[sec].offset + 0x9E)[0]
         if count + len(faces) > objects.MAX_OBJECTS:
@@ -241,28 +288,41 @@ def apply(payload, drive, materials, errors, patterns, nodes):
                              sec, count + len(faces), objects.MAX_OBJECTS))
             continue
         try:
+            # tops and undersides in one list: a second one would move the first
+            polys = [(r, word) for _, r, word, _, _ in faces]
+            polys += [(_underside(r, z), surface_word(0, 0)) for _, r, _, _, z in faces if z is not None]
             out, offs = insert.add_polys(out, sec, [_carrier(r, templates[4 if len(r) == 4 else 0], word)
-                                                    for _, r, word, _ in faces])
+                                                    for r, word in polys])
+            undersides = iter(offs[len(faces):])
             base = objects._base(spatial.sections(out)[sec])
-            for (_, ring, _, ground), off in zip(faces, offs):
+            for (_, ring, _, ground, below), off in zip(faces, offs):
                 lo = [min(v[k] for v in ring) for k in range(3)]
                 hi = [max(v[k] for v in ring) for k in range(3)]
-                hi[2] = min(32767, max(hi[2], lo[2] + 1, ground))
+                hi[2] = min(32767, max(hi[2], lo[2] + 1, ground)) if below is None else below
                 head = bytearray(objects.BOX_HEAD)
                 struct.pack_into("<hhh", head, 0, *lo)
                 struct.pack_into("<hhh", head, 8, *hi)
                 struct.pack_into("<I", head, 0x3C, len(head))
-                out = objects.add_object(out, sec, head, cap_chain((off - base) // 4, len(ring)))
+                chain = cap_chain((off - base) // 4, len(ring))
+                if below is not None:
+                    struct.pack_into("<I", head, 0x40, len(head) + 8 * len(chain))
+                    under, kind = next(undersides), 4 if len(ring) == 4 else 0
+                    chain += objects._chain_tree([(under, kind, k) for k in range(len(ring))], base)
+                out = objects.add_object(out, sec, head, chain)
         except FormatError as e:
             errors.append("Befahrbar: %s" % e)
             return payload
         buf = bytearray(out)
-        want = min(v[2] for _, r, _, _ in faces for v in r) + CORNER_REACH - CORNER_RESERVE
+        want = min(v[2] for _, r, *_ in faces for v in r) + CORNER_REACH - CORNER_RESERVE
         for k in range(4):
             at = _corner_z(out, sec, k)
             struct.pack_into("<h", buf, at, min(want, struct.unpack_from("<h", out, at)[0]))
         out = bytes(buf)
-    return payload if len(errors) > first else out
+    if len(errors) > first:
+        return payload
+    if chosen is not None:
+        chosen += built
+    return out
 
 
 def _joined(a, b, c, d):
