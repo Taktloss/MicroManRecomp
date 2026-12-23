@@ -10,7 +10,9 @@ Drawing the faces is decor's job. Messages are German.
   turns clockwise in the game's x/y (its right-hand normal has z < 0, z grows downwards). The game
   stores caps the other way round (counter-clockwise, normal z < 0): rings are reversed here.
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
-  falls through and bounces for ever): those corners are raised.
+  falls through and bounces for ever): those corners are raised. Nor does it look for floors more
+  than CORNER_SIDE beside the section: such faces are errors.
+- A face goes to the section of the floor plane under it, like an obstacle (proven in game).
 - No bridges: faces must not cover each other in x/y.
 - Whole numbers only: every machine must build the same bytes (netplay).
 """
@@ -26,6 +28,7 @@ MAX_SLOPE = 60              # degrees; steeper faces are walls
 STEP_WARN = 75              # higher edges stop the drivers
 CORNER_REACH = 1960         # of the section's upper corners
 CORNER_RESERVE = 200
+CORNER_SIDE = 490           # the game tests a section this far around its corners in x/y
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
@@ -136,10 +139,11 @@ def _centre(ring):
     return tuple(Fraction(sum(v[k] for v in ring), len(ring)) for k in range(3))
 
 
-def _plane_z(floors, point):
-    """z of the nearest of the horizontal floor planes (blocks.floors_xy) at or below the point, or None."""
+def _ground(floors, point):
+    """(z, section) of the nearest horizontal floor plane (blocks.floors_xy) of any section at or below
+    the point (the game tests the objects of every section), or None; equal z: lowest section."""
     x, y, z = point
-    return min((f[1] for f in floors if f[2] <= x <= f[4] and f[3] <= y <= f[5] and f[1] >= z), default=None)
+    return min(((f[1], f[0]) for f in floors if f[2] <= x <= f[4] and f[3] <= y <= f[5] and f[1] >= z), default=None)
 
 
 def _overlap(p, q):
@@ -179,6 +183,28 @@ def _carrier(ring, raw, word):
     return p
 
 
+def _place(payload, secs, floors, ring, want):
+    """(section, ground z) for a face: section want, else the one of the floor plane under its
+    centre, else (no plane, or its section has no polygons to refer to) as decor. (None, _) outside
+    the track. Without a plane the ground is the lowest of the section's lower corners."""
+    centre = _centre(ring)
+    ground = _ground(floors, centre)
+    if want is None and ground is not None and any(secs[ground[1]].cells):
+        want = ground[1]
+    sec = decor.section_of(payload, centre) if want is None else want
+    if ground is not None or sec is None:
+        return sec, ground and ground[0]
+    return sec, max(struct.unpack_from("<h", payload, _corner_z(payload, sec, k))[0] for k in range(4, 8))
+
+
+def _within(payload, section, ring):
+    """True when the game tests the section wherever the face lies in x/y: from corner 0 - CORNER_SIDE
+    to corner 7 + CORNER_SIDE, both included (0x80088E70..0x80088EC8)."""
+    at = section.offset + CORNERS
+    lo, hi = struct.unpack_from("<hh", payload, at), struct.unpack_from("<hh", payload, at + 8 * 7)
+    return all(lo[k] - CORNER_SIDE <= v[k] <= hi[k] + CORNER_SIDE for v in ring for k in (0, 1))
+
+
 def _corner_z(payload, section, k):
     """Payload offset of the z of corner k of the section."""
     return spatial.sections(payload)[section].offset + CORNERS + 8 * k + 4
@@ -193,7 +219,8 @@ def apply(payload, drive, materials, errors):
     entries = _entries(drive, errors)
     secs = spatial.sections(payload)
     top = min(63, materials - 1)
-    todo = {}                                       # {section: [(where, ring, surface word)]}
+    floors = blocks.floors_xy(payload)
+    todo = {}                                       # {section: [(where, ring, surface word, ground z)]}
     for where, d, rings in entries:
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
         if not isinstance(spezial, str) or spezial not in SPEZIAL:
@@ -208,23 +235,25 @@ def apply(payload, drive, materials, errors):
         if want is not None and (not 0 <= want < len(secs) or not any(secs[want].cells)):
             errors.append("%s: Sektion %d gibt es nicht oder sie hat keine Polygone." % (where, want))
             continue
-        found = [decor.section_of(payload, _centre(r)) if want is None else want for r in rings]
-        if None in found:
+        found = [_place(payload, secs, floors, r, want) for r in rings]
+        if any(sec is None for sec, _ in found):
             errors.append("%s: liegt außerhalb der Strecke." % where)
             continue
-        for sec, ring in zip(found, rings):
-            todo.setdefault(sec, []).append((where, ring, surface_word(SPEZIAL[spezial], material)))
+        for sec in sorted({sec for (sec, _), r in zip(found, rings) if not _within(payload, secs[sec], r)}):
+            errors.append("%s: ragt über Sektion %d hinaus; Fläche teilen oder section angeben." % (where, sec))
+        for (sec, ground), ring in zip(found, rings):
+            todo.setdefault(sec, []).append((where, ring, surface_word(SPEZIAL[spezial], material), ground))
     _check_overlaps(entries, errors)
     if len(errors) > first:
         return payload
-    floors, templates = blocks.floors_xy(payload), _templates(payload)
+    templates = _templates(payload)
     if 0 not in templates:
         errors.append("Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage.")
         return payload
     out = payload
     for sec, faces in sorted(todo.items()):
         if 4 not in templates:                      # JETSKI has no invisible quad
-            faces = [(w, t, word) for w, r, word in faces
+            faces = [(w, t, word, z) for w, r, word, z in faces
                      for t in ([r] if len(r) == 3 else [r[:3], [r[0], r[2], r[3]]])]
         count = struct.unpack_from("<H", payload, secs[sec].offset + 0x9E)[0]
         if count + len(faces) > objects.MAX_OBJECTS:
@@ -232,17 +261,14 @@ def apply(payload, drive, materials, errors):
                           % (faces[objects.MAX_OBJECTS - count][0] if count < objects.MAX_OBJECTS else faces[0][0],
                              sec, count + len(faces), objects.MAX_OBJECTS))
             continue
-        planes = [f for f in floors if f[0] == sec]
-        lowest = max(struct.unpack_from("<h", payload, _corner_z(payload, sec, k))[0] for k in range(4, 8))
         try:
             out, offs = insert.add_polys(out, sec, [_carrier(r, templates[4 if len(r) == 4 else 0], word)
-                                                    for _, r, word in faces])
+                                                    for _, r, word, _ in faces])
             base = objects._base(spatial.sections(out)[sec])
-            for (_, ring, _), off in zip(faces, offs):
-                ground = _plane_z(planes, _centre(ring))
+            for (_, ring, _, ground), off in zip(faces, offs):
                 lo = [min(v[k] for v in ring) for k in range(3)]
                 hi = [max(v[k] for v in ring) for k in range(3)]
-                hi[2] = min(32767, max(hi[2], lo[2] + 1, lowest if ground is None else ground))
+                hi[2] = min(32767, max(hi[2], lo[2] + 1, ground))
                 head = bytearray(objects.BOX_HEAD)
                 struct.pack_into("<hhh", head, 0, *lo)
                 struct.pack_into("<hhh", head, 8, *hi)
@@ -252,7 +278,7 @@ def apply(payload, drive, materials, errors):
             errors.append("Befahrbar: %s" % e)
             return payload
         buf = bytearray(out)
-        want = min(v[2] for _, r, _ in faces for v in r) + CORNER_REACH - CORNER_RESERVE
+        want = min(v[2] for _, r, _, _ in faces for v in r) + CORNER_REACH - CORNER_RESERVE
         for k in range(4):
             at = _corner_z(out, sec, k)
             struct.pack_into("<h", buf, at, min(want, struct.unpack_from("<h", out, at)[0]))
@@ -275,8 +301,7 @@ def _joined(a, b, c, d):
 
 def step_hints(original, j):
     """One hint per "befahrbar" entry of track.json j with an outer edge (no other drivable face
-    joins it) that lies more than STEP_WARN above the floor plane under it (of any section: the
-    game tests them all). original: .GT bytes."""
+    joins it) that lies more than STEP_WARN above the floor plane under it. original: .GT bytes."""
     entries = _entries(j.get("befahrbar"), [])
     if not entries:
         return []
@@ -287,12 +312,12 @@ def step_hints(original, j):
         for ring, i in ((r, i) for r in rings for i in range(len(r))):
             a, b = ring[i - 1], ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
-            ground = _plane_z(floors, (x, y, low))
-            if ground is None or ground - low <= STEP_WARN:
+            ground = _ground(floors, (x, y, low))
+            if ground is None or ground[0] - low <= STEP_WARN:
                 continue
             if any(_joined(a, b, r[k - 1], r[k]) for r in faces if r is not ring for k in range(len(r))):
                 continue
             out.append("%s: Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand."
-                       % (where, x, y, ground - low))
+                       % (where, x, y, ground[0] - low))
             break
     return out

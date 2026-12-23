@@ -31,7 +31,7 @@ def _section(x0, quads=True, planes=None):
         planes = [synth.plane(GROUND, (x0, 0, 4096, 4096))]
     p = bytearray(synth.section((3, 2, 2), cells, translation=(-x0, 0, 4096), objects=planes))
     for k, z in enumerate(UPPER + LOWER):
-        struct.pack_into("<hhh", p, 0x5C + 8 * k, x0, 0, z)
+        struct.pack_into("<hhh", p, 0x5C + 8 * k, x0 + 6144 * (k & 1), 2048 * (k & 2), z)
     return bytes(p)
 
 
@@ -250,8 +250,46 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(out, pay)
 
     def test_section_by_hand(self):
-        pay, out, e = run(entry("a", sq(9000, 1000, -160), section=1))
-        self.assertEqual((e, [o.section for o in new_objects(pay, out)]), ([], [1]))
+        pay = _section(0) + _section(0, planes=())
+        for sec in (0, 1):
+            _, out, e = run(entry("a", sq(1000, 1000, -160), section=sec), pay=pay)
+            o, = new_objects(pay, out)
+            self.assertEqual((e, o.section, o.bbox[5]), ([], sec, GROUND))      # ground: planes of every section
+
+    def test_section_of_the_plane_below(self):
+        pay = _section(0, planes=()) + _section(0)              # hull without a plane, floor section
+        _, out, e = run(entry("a", sq(1000, 1000, GROUND - 3000)), pay=pay)
+        o, = new_objects(pay, out)
+        self.assertEqual((e, o.section, o.bbox[5]), ([], 1, GROUND))
+        n = spatial.sections(pay)[1].offset
+        self.assertEqual(out[:n], pay[:n])
+        self.assertEqual(corners(out, 1)[:4], (GROUND - 1240, GROUND - 1240, -2000, GROUND - 1240))
+
+    def test_nearest_plane_decides_the_section(self):
+        planes = [[synth.plane(z, (0, 0, 4096, 4096))] for z in (GROUND, -1000, -3000, -1000)]
+        pay = b"".join(_section(0, planes=p) for p in planes)
+        for z, want in ((-500, (0, GROUND)), (-2000, (1, -1000)), (-1000, (1, -999))):      # equal: lowest number
+            _, out, e = run(entry("a", sq(1000, 1000, z)), pay=pay)
+            o, = new_objects(pay, out)
+            self.assertEqual((e, (o.section, o.bbox[5])), ([], want))
+
+    def test_plane_section_without_polygons(self):
+        bare = synth.section((0, 0, 0), {}, objects=[synth.plane(GROUND, (0, 0, 4096, 4096))])
+        pay = bare + _section(0, planes=())
+        _, out, e = run(entry("a", sq(1000, 1000, -160)), pay=pay)
+        o, = new_objects(pay, out)
+        self.assertEqual((e, o.section, o.bbox[5]), ([], 1, GROUND))
+
+    def test_beyond_section(self):
+        # the game tests a section from corner 0 - 490 to corner 7 + 490, both included (0x80088E70)
+        def e(x0, y0, x1, y1, **kw):
+            z = -160
+            return run(entry("a", up([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]), **kw))[2]
+        self.assertEqual(e(-490, -490, 6634, 4586), [])
+        msg = ["Befahrbar a: ragt über Sektion 0 hinaus; Fläche teilen oder section angeben."]
+        for r in ((-491, 0, 1000, 1000), (0, -491, 1000, 1000), (5000, 0, 6635, 1000), (0, 3000, 1000, 4587)):
+            self.assertEqual(e(*r), msg)
+        self.assertEqual(e(1000, 1000, 2000, 2000, section=1), [msg[0].replace("0 h", "1 h")])
 
     def test_corners_raised(self):
         top = GROUND - 3000
