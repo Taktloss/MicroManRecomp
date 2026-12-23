@@ -96,7 +96,13 @@ gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“ und „Teil 11: 
 gepusht (2026-12-21).
 Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Paletten (je Block
 64 × 64 eine 16-Farben-Palette, Flächen werden an Blockgrenzen geschnitten). Belege unter „Teil 12:
-Spike Block-Paletten“ und „Teil 12: Belege“. Noch nicht gemergt.
+Spike Block-Paletten“ und „Teil 12: Belege“. Gemergt und gepusht (2026-12-22, 9bcf892).
+Strecken-Editor Teil 13 (Branch strecken-editor-teil13, 2026-12-23): befahrbare Böden und Untergrund.
+Teil 13 fertig auf Zweig, noch nicht gemergt. Blender „Als befahrbar markieren“ → `track.json` `befahrbar` →
+`drive.py`: je nach oben zeigender Fläche (≤ 60°) ein unsichtbares Trägerpolygon und ein Typ-1-Objekt; `spezial`
+(normal, 3 Schanzen, tödlich) und `material` stehen im Oberflächenwort; die Sektion wählt der Build. Ohne
+`befahrbar` bytegleich. Befunde und Belege unter „Teil 13: Befunde im Code“, „Teil 13: Belege“ und „Teil 13:
+Spike Nähte“, Reste unter „Offene Fragen“. Anleitung docs/strecken-editor.md.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -755,7 +761,11 @@ auch Chunk 0.
   (genau der Datenzuwachs). 4000 Flächen in Sektion 1: Formatgrenze der Baumindizes (`insert`
   meldet „Polygon 65557 … Grenze 65534“).
 
-**„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
+**„Oberflächen-Flags“ in Chunk 0 (Strukturbefund 2026-12-14; berichtigt 2026-12-22, Teil 13):**
+- **Berichtigung:** „Bei Vierecken immer 0“ war ein Lesefehler: gelesen wurde `+0x26`. Das Oberflächenwort liegt
+  bei Dreiecken **und** Vierecken an `+0x1E` (bei Vierecken das Pad der 4. Ecke) und ist nie 0. Aufbau und
+  Bedeutung: „Teil 13: Befunde im Code“. `gt.py` ist berichtigt (62921e9), `tools/mm_model.py` liest noch `+0x26`.
+  Die folgenden Punkte sind der alte Stand.
 - Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
   Strecken 0.
 - Bei allen Dreiecken (Arten 0/8/16/24) ist es `0xC000`, bei einem Teil zusätzlich mit
@@ -1181,7 +1191,10 @@ auch Chunk 0.
   - **Konvexes Achteck als ein Quader:** Kette über 8 Randkanten, verteilt auf 3 Vierecke (Fächer). Figur trifft die schräge Seite bei x ≈ 12548 (berechnet ≈ 12546), gleitet nach −y. Ketten über mehrere Polygone gehen also, im Original kommen sie nicht vor.
 - **Treffer-Grenze:**
   - Jeder Quader, in dessen Vorfilter die Figur steht, belegt einen Treffer (Array `0x800C0928`, je 0x38 Bytes, Zähler `0x800C1098`), auch ohne Kontakt.
-  - Das Spiel nimmt höchstens 34 (`sltiu 0x22`); weitere Quader werden still übergangen.
+  - Das Spiel nimmt höchstens 34 (`sltiu 0x22`). **Berichtigt 2026-12-22 (Teil 13):** Die Grenze gilt je Objekt, nicht
+    für alle Quader zusammen; der Zähler wird vor jedem Objekt auf 0 gesetzt (`0x8008A358`). Belegt: 41 Objekte an einem
+    Punkt, das zuletzt geprüfte wirkt noch (Versuch E6, `.superpowers/research/teil13-versuche.md`). Die Build-Grenze von
+    16 überlappenden Vorfiltern für Hindernisse ist damit vorsichtiger als nötig; sie bleibt vorerst.
   - Originale: höchstens 14 überlappende Vorfilter-Rechtecke an einem Punkt (STUDENT), Median 7 (z nicht berücksichtigt).
 - **Objektzahl und Speicher** (Einzelrennen, 10 s Gas, `perf` und Heap-Tail):
   - ohne Mod: p50 20,0 ms, 29,7 fps, Tail 325 832;
@@ -1322,6 +1335,30 @@ auch Chunk 0.
   noch das Menü, also verrutschte Menü-Eingaben; nicht wieder aufgetreten (offen).
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
+
+**Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
+`.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
+- **Oberflächenwort** u16 `+0x1E` jedes Polygons: `0xC000 | B << 6 | A`. A = Wirkung (Sprungtabelle `0x80085268`), B =
+  Material. Bedeutung der Bits 14–15 offen.
+- **Fahrer-Felder:** Position s32 `+0x184/+0x188/+0x18C` (Welt × 32), Kontaktsektion `+0x1F0`, Bodenpolygon `+0x1F4` (0 auf
+  Ebenen), Rasterzelle `+0x2E0`, `+0x31C` (Bit 3 Bodenkontakt, Bit 15 ausgeschieden), Sprung `+0x35C`, A `+0x374`,
+  B `+0x375`, gemerkter Knoten `+0xCC`.
+- **Material:** Chunk 14, 16 Bytes je Eintrag, Index B, vom Spiel nicht geprüft. Byte 7 = Höchsttempo-Faktor
+  (256 − b)/128, 0xFF = unverändert (im Spiel belegt: 0xC0 halbiert). Byte 6 ist ein Faktor auf `+0x128/+0x144`, geradeaus
+  ohne Wirkung. Mit Bodenpolygon gilt immer dessen B, auch 0 (`0x800935B4`): „Material 0“ ist Eintrag 0.
+- **Zweites Raster je Sektion** (`+0xB0…+0xC2`, Zellen zu 8 Bytes): Byte 0 Bit 5 = Abkürzung zählt, Byte 2 = Knoten der
+  Ideallinie, Byte 3 → Chunk 20 = A, Byte 7 → Chunk 21 = B, je 8 × 8 Teile.
+- **Kontakt:** `0x80094010` sucht die Zelle in der Kontaktsektion, sonst in allen (`0x800278AC`, höchstes Raster unter dem
+  Punkt z − 40). Mehr als 57 darüber verliert die Figur den Kontakt, ohne Raster scheidet sie aus (`0x800940D4`).
+- **Tödliche Werte:** `0x80093470` nimmt A aus der Fläche, bei 0 aus der Zelle. Nur mit Kontakt: 1, 15, 20, 51, 53; auch in
+  der Luft: 11, 44, 52, 54, 63; 30 nur bei `+0x210` ≠ 0; 48 wirkt nur vom Polygon.
+- **Knoten der Ideallinie:** `0x8008FA38` folgt nur zu benachbarten Knoten. Nennt die Zelle einen anderen und hat Bit 5,
+  scheidet eine Figur mit Kontakt aus; ohne Bit 5 bleibt der gemerkte stehen und kann beim Landen zu alt sein.
+- **Sektionsflag (nur Code gelesen, nicht gemessen):** Hat die Kontaktsektion in `+0xAA` den Wert 2 gesetzt, ersetzt
+  `0x8008BDB8…0x8008BDDC` sie durch die Sektion des nächsten Bodens. Auf der Disc tragen es 82 von 796 Sektionen auf 18
+  Strecken. `drive.py` berücksichtigt das nicht.
+- **Ausscheiden bei großen Flächen (gerechnet, gerade Bahnen, nicht gefahren; Reste nach 8f043c7):** 400 × 400: 1 auf der
+  Fläche und 3 danach von 1070 Bahnen; 1400 × 1400: 5 und 22 von 813. Oft ohne Hinweis; steht so in der Anleitung.
 
 **Strecken-Editor Teil 13: Belege (2026-12-23, offscreen, echter Weg Ordner → `build`/`pack` → Spiel):**
 - Werkzeuge (git-ignoriert): `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/game/`
@@ -1546,6 +1583,17 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 13 (befahrbare Böden):
+  - **Fehler, nicht behoben:** Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners, auch bei
+    „Mod bauen“ (`convert.drive_from_meshes`; nachgeprüft 2026-12-23). Die Anleitung nennt den Umweg.
+  - Wirkt das Sektionsflag `+0xAA` (Wert 2) auf eigene Böden? Nur Code gelesen; es könnte die gewählte Sektion ersetzen.
+  - Wie oft scheidet die Figur bei großen oder langen Böden wirklich aus? Nur gerechnet, Kurven fehlen in der Rechnung.
+  - Schmale tödliche Streifen neben einer Fläche kann der Hinweis übersehen (Proben alle 50 Einheiten).
+  - Schwebt die Figur auf einer Rampe weiter über der Fläche, als das Ersatzraster reicht (57)? Trat nie auf, nicht geprüft.
+  - Fläche genau auf Bodenhöhe: nur auf Typ-3-Ebenen gefahren, nicht auf Polygonböden. Stufen zwischen 75 und 90 ungeprüft.
+  - Verdeckung großer Flächen (Empfehlung 700): nur RATMAZE1, eine Kamerarichtung.
+  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)? Welche Chunk-11-Knoten sind Rücksetzpunkte?
+  - Netplay mit mehr als 2 Peers auf eigenen Böden nicht gefahren.
 - Strecken-Editor Teil 10 (eigene Texturen):
   - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
     Belegt für RATMAZE1 mit voller Ladung (Einzelrennen, Zweikampf 8 Peers); SCALECTR nur gebaut.
@@ -1569,7 +1617,8 @@ auch Chunk 0.
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
-  - Welche anderen Objekte Treffer belegen (Ebenen Typ 2/3?), ist nicht geprüft; deshalb Reserve unter 34.
+  - ~~Welche anderen Objekte Treffer belegen, deshalb Reserve unter 34~~ → Die Grenze gilt je Objekt (Teil 13). Offen: die
+    Build-Grenze von 16 Vorfiltern lockern?
 - Strecken-Editor Teil 5 (Spike):
   - Neue Liste in einer Zelle, die vor der bisherigen Polygonbasis liegt: Regel hergeleitet, nicht im Spiel getestet.
   - Flackern/Tiefe nur auf Standbildern geprüft, nicht im Video.
@@ -1588,13 +1637,13 @@ auch Chunk 0.
   - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
   - Wo stehen die Startplätze?
-  - Wo liegt das Material (Grip, Wand, Geräusch)?
+  - ~~Wo liegt das Material (Grip, Wand, Geräusch)?~~ → Oberflächenwort und Chunk 14 (Teil 13); Grip-Byte offen.
   - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
   - Sind die `.TT` Time-Trial-Geister?
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
   - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße
     auffüllt? Getestet wurde nur eine gleich große Datei.
-  - Wofür stehen die `+0x3C`-Bäume (1806 Stück, Boden/Rampen?) und die Objekttypen 4 und 5?
+  - ~~Wofür stehen die `+0x3C`-Bäume?~~ → Böden und Rampen (Teil 13). Offen: Objekttypen 4 und 5.
   - Rasterzellen: Eine verschobene Liste darf nicht in eine belegte Zelle (2048er-Raster) fallen.
     Darf der Build neue Zellen belegen oder Listen teilen, ohne dass das Spiel etwas verliert?
     Nicht getestet.
