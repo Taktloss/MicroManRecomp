@@ -30,6 +30,7 @@ MAX_SLOPE = 60              # degrees; steeper faces are walls
 CORNER_REACH = 1960         # of the section's upper corners
 CORNER_RESERVE = 200
 CLEAR = 246                 # room under a slab: a floor holds feet up to 245 below its box (Z_ABOVE)
+EDGE = 2                    # ground this far inside a face's outline is only beside it (rounded corners)
 THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, as in Blender's convert.py
 
 
@@ -193,25 +194,34 @@ def _plane(point, n):
     return a, b, point[2] - a * point[0] - b * point[1]
 
 
+def _edge(p, q, margin=0):
+    """(a, b, c): a * x + b * y + c is > 0 left of the edge p-q (inside a counter-clockwise ring), more than
+    margin units away from it (up to 1.5 times that on very short slanting edges, exact on upright ones)."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    length = math.isqrt(dx * dx + dy * dy - 1) + 1              # rounded up
+    return -dy, dx, dy * p[0] - dx * p[1] - margin * length
+
+
 def clearance(track, ring, thickness):
     """Room between the underside of a slab of the face and the highest real ground there, or None without any
-    ground; a whole number, rounded down. Exact: every floor is cut with the face and counts where they share
-    an area (an edge or a corner is none) and it lies less than CLEAR above the face. So ground just over the
-    face counts (no room, < 0), but not another storey, where a figure fits between."""
+    ground; a whole number, rounded down. Exact: every floor is cut with the face. It counts where it lies less
+    than CLEAR above the face: ground just over the face does (no room, < 0), but not another storey, where a
+    figure fits between. And only when that part reaches more than EDGE into the face, or a bridge that joins
+    a plateau would be solid. A face with nothing left inside this margin has none."""
     face = _plane(ring[0], _normal(ring[0], ring[1], ring[-1]))                     # as the game's, see _carrier
     lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
+    whole = [p[:2] for p in ring], []
+    # all conditions are strict: what is left has an area
+    inner = _all(whole, [(_edge(p, q, EDGE), False) for p, q in zip(ring, ring[1:] + ring[:1])]) or whole
     top = None
     for floor, n in track.ground.over(lo, hi):
         z = _plane(floor[0], n)
-        edges = [(q[1] - p[1], p[0] - q[0], p[1] * q[0] - p[0] * q[1])
-                 for p, q in zip(floor[-1:] + floor[:-1], floor) if p[:2] != q[:2]]
-        side = -1 if sum(e[2] for e in edges) < 0 else 1                            # the sum: -2 * area
-        inside = [tuple(side * v for v in e) for e in edges]
+        edges = [_edge(p, q) for p, q in zip(floor, floor[1:] + floor[:1]) if p[:2] != q[:2]]
+        side = 1 if sum(e[2] for e in edges) > 0 else -1                            # the sum: 2 * area
         near = z[0] - face[0], z[1] - face[1], z[2] - face[2] + CLEAR
-        # all conditions are strict: what is left has an area
-        part = _all(([p[:2] for p in ring], []), [(f, False) for f in inside + [near]])
-        if part:
-            high = min(z[0] * x + z[1] * y + z[2] for x, y in part[0])
+        conditions = [(f, False) for f in [tuple(side * v for v in e) for e in edges] + [near]]
+        if _all(inner, conditions):
+            high = min(z[0] * x + z[1] * y + z[2] for x, y in _all(whole, conditions)[0])
             top = high if top is None else min(top, high)
     return None if top is None else math.floor(top) - _bottom(ring, thickness)
 

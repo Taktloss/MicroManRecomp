@@ -777,10 +777,47 @@ class OpenTest(unittest.TestCase):
         out, o = self.one(face, pay=self.planes((-1000, (0, 0, 1000, 4096))))
         self.assert_slab(out, o, self.rings(face)[0], -900)
 
-    def test_clearance_overlap_of_one(self):
+    def test_clearance_overlap_at_the_edge(self):
+        """Ground counts when it reaches more than EDGE units into the face, at right angles to the edge."""
         face = sq(1000, 1000, -1000)
-        for rect in ((0, 0, 1001, 4096), (1999, 0, 500, 4096), (0, 0, 1001, 1001), (1999, 1999, 500, 500)):
-            self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), -100, rect)
+        for d, want in ((1, 800), (2, 800), (3, -100)):
+            for rect in ((0, 0, 1000 + d, 4096), (2000 - d, 0, 500, 4096), (0, 0, 4096, 1000 + d),
+                         (0, 2000 - d, 4096, 500), (0, 0, 1000 + d, 1000 + d), (2000 - d, 2000 - d, 500, 500),
+                         (2000 - d, 0, 500, 1000 + d), (0, 2000 - d, 1000 + d, 500), (0, 0, 1000 + d, 1500)):
+                self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), want, rect)
+        out, o = self.one(face, pay=self.planes((-1000, (0, 0, 1002, 4096))))
+        self.assert_slab(out, o, self.rings(face)[0], -900)
+
+    def test_clearance_slanting_edge_rounded(self):
+        """A corner on a slanting edge of the ground (y 1083.25 at x 1250), rounded into it."""
+        floor = up([(1000, 1000, -500), (2000, 1333, -500), (2000, 2000, -500), (1000, 2000, -500)])
+        pay = run(entry("g", floor))[1]
+        for y, want in ((1083, 300), (1084, 300), (1085, 300), (1090, -100)):
+            face = up([(1250, y, -500), (2000, 1333, -500), (2000, 600, -500), (1250, 600, -500)])
+            self.assertEqual(self.clear(face, pay=pay), want, y)
+
+    def test_clearance_edge_of_short_slants(self):
+        """The margin is 2 to under 3 units on edges of any length, exactly 2 on upright ones."""
+        for dx, dy in ((1, 0), (0, 7), (100, 0), (1, 1), (2, 1), (3, 1), (3, 4), (7, 5), (300, 299)):
+            p, q = (1000, 1000), (1000 + dx, 1000 + dy)
+            f = drive._edge(p, q, drive.EDGE)
+            at = Fraction(-(f[0] * p[0] + f[1] * p[1] + f[2])) ** 2 / (dx * dx + dy * dy)       # distance squared
+            self.assertTrue(at == 4 if 0 in (dx, dy) else 4 <= at < 9, (dx, dy, at))
+
+    def test_clearance_narrow_face(self):
+        """A face without anything inside the margin counts as a whole."""
+        for w, x0, want in ((4, 1000, -100), (4, 1003, -100), (3, 1000, -100), (1, 1000, -100), (5, 1003, 800),
+                            (5, 1002, -100)):
+            face = up([(1000, 1000, -1000), (1000 + w, 1000, -1000), (1000 + w, 2000, -1000), (1000, 2000, -1000)])
+            self.assertEqual(self.clear(face, pay=self.planes((-1000, (x0, 0, 500, 4096)))), want, (w, x0))
+        face = up([(1000, 1000, -160), (1004, 1000, -160), (1004, 2000, -160), (1000, 2000, -160)])
+        self.assertEqual(set(self.one(face)[1].trees), {0x3C})
+
+    def test_clearance_highest_place_up_to_the_edge(self):
+        """The margin decides only whether ground counts, not how high it is."""
+        floor = up([(900, 900, -600), (2100, 900, 0), (2100, 2100, 0), (900, 2100, -600)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), 350)           # -550 at x 1000
 
     def test_clearance_narrow_ground(self):
         face = sq(1000, 1000, -1000)
@@ -798,7 +835,8 @@ class OpenTest(unittest.TestCase):
         pay = run(entry("g", floor))[1]
         self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), -346)          # up to 246 above, at x 1365
         self.assertEqual(self.clear(sq(1365, 1000, -1000, 600), pay=pay), 800)      # exactly from there on
-        self.assertEqual(self.clear(sq(1364, 1000, -1000, 600), pay=pay), -346)
+        self.assertEqual(self.clear(sq(1363, 1000, -1000, 600), pay=pay), 800)      # only in the margin
+        self.assertEqual(self.clear(sq(1362, 1000, -1000, 600), pay=pay), -346)
 
     def test_clearance_ground_at_or_above_the_face(self):
         self.assertEqual(self.clear(sq(1000, 1000, GROUND)), -100)
