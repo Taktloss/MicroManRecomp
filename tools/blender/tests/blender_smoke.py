@@ -313,10 +313,13 @@ def decor_smoke(tmp):
 
 
 def drive_smoke(tmp):
-    """A box marked as drivable (ramp style, material 1): exported to "befahrbar", re-imported."""
+    """A box marked as drivable (ramp style, material 1) and a mirrored one: exported to "befahrbar",
+    built, re-imported."""
+    from mmtrack import cli, drive, objects
+    from mmtrack_blender import convert
     d = os.path.join(tmp, "dr")
     os.makedirs(d)
-    data = test_trackdir.original()
+    data = test_trackdir.drivable()
     cue = synth.make_disc(d, {"MANIACS/TRACK/D.GT": data})
     folder = os.path.join(d, "d")
     trackdir.export(gt.read(data), "D", disc.image_sha256(cue), folder)
@@ -326,6 +329,9 @@ def drive_smoke(tmp):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.5, -0.5, 0.2))
     ob = bpy.context.active_object
     ob.name = "Quader"
+    tex = "%04x_%04x" % (test_trackdir.TPAGE, test_trackdir.CLUT)
+    ob.data.materials.append(bpy.data.materials["mm_tex_" + tex])
+    _whole_uvs(ob)
     check(bpy.ops.mmtrack.mark_drive() == {"FINISHED"}, "mark drive")
     check(ob.name == "mm_drive_Quader" and ob.get("mm_drive") == 1 and "mm_decor" not in ob,
           "drive named %s" % ob.name)
@@ -340,9 +346,43 @@ def drive_smoke(tmp):
           and e["material"] == 1 and e["visible"] is True and len(e["faces"]) == 6,
           "befahrbar in the json: %s" % j.get("befahrbar"))
     check(not j.get("decor"), "a drivable mesh is not decor: %s" % j.get("decor"))
-    # an unknown key must not break the existing build (the build learns "befahrbar" later)
-    from mmtrack import cli
-    check(cli.main(["build", cue, folder, "--out", os.path.join(d, "x.GT")]) == 0, "build with befahrbar")
+    # mirrored (scale x -1): its top must still be the floor, with every UV on its own corner
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(1.6, -1.5, 0.2))
+    mir = bpy.context.active_object
+    mir.name = "Spiegel"
+    mir.data.materials.append(bpy.data.materials["mm_tex_" + tex])
+    _whole_uvs(mir)
+    mir.scale.x = -1.0
+    bpy.context.view_layer.update()
+    check(bpy.ops.mmtrack.mark_drive() == {"FINISHED"}, "mark mirrored drive")
+    mir.mm_spezial = "SCHANZE3"
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"FINISHED"}, "export mirrored drive: %s" % msg)
+    j = json.load(open(path, encoding="utf-8"))
+    e = next(x for x in j["befahrbar"] if x["name"] == "Spiegel")
+    errors = []
+    rings = drive.drivable_faces(e, "Befahrbar Spiegel", errors)
+    check(errors == [] and [sorted(q) for q in rings]
+          == [[(1100, 1000, -700), (1100, 2000, -700), (2100, 1000, -700), (2100, 2000, -700)]],
+          "top of the mirrored box is the floor: %s %s" % (rings, errors))
+    rect = j["textures"][tex]["rect"]
+    got = [{tuple(v): tuple(u) for v, u in zip(f["v"], f.get("uv") or convert._default_uv(rect, len(f["v"])))}
+           for f in e["faces"]]
+    uvl = mir.data.uv_layers.active
+    want = [{tuple(convert.from_blender(mir.matrix_world @ mir.data.vertices[mir.data.loops[k].vertex_index].co, "", [])):
+             tuple(convert._uv_from_clamped(uvl.data[k].uv, rect)) for k in poly.loop_indices} for poly in mir.data.polygons]
+    check(got == want and all(len(set(x.values())) == 4 for x in want), "UVs stay on their corners: %s" % got)
+    out = os.path.join(d, "x.GT")
+    check(cli.main(["build", cue, folder, "--out", out]) == 0, "build with befahrbar")
+    for n in range(2):
+        t = gt.read(open(out, "rb").read())
+        pay = t.chunk(n, 0).payload
+        polys = objects._poly_at(gt.Geometry(pay))
+        new = [(o.bbox, polys[o.refs[0]].surface_flags) for o in objects.read(pay) if o.type == 1]
+        check(new == [((0, 0, -700, 1000, 1000, 0), 0xC000 | 1 << 6 | 45), ((1100, 1000, -700, 2100, 2000, 0), 0xC000 | 47)],
+              "both floors built in entry %d: %s" % (n, new))
+        check(len(t.geometry(n).polys()) == len(gt.read(data).geometry(n).polys()) + 2 + 2 * 6 * 4,
+              "all faces of both boxes drawn")
     before = open(path, encoding="utf-8").read()
     _reset_scene()
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "re-import with befahrbar")
@@ -350,6 +390,10 @@ def drive_smoke(tmp):
     check(ob is not None and ob.get("mm_drive") == 1 and len(ob.data.polygons) == 6
           and ob.mm_spezial == "SCHANZE" and ob.mm_material == 1 and ob.get("mm_visible") == 1,
           "drive re-imported")
+    check(bpy.data.objects["mm_drive_Spiegel"].mm_spezial == "SCHANZE3", "third ramp style re-imported")
+    items = [(i.identifier, i.name) for i in bpy.types.Object.bl_rna.properties["mm_spezial"].enum_items]
+    check(items == [("NORMAL", "Normal"), ("SCHANZE", "Schanze klein"), ("SCHANZE2", "Schanze mittel"),
+                    ("SCHANZE3", "Schanze groß"), ("TOEDLICH", "Tödlich")], "surface menu %s" % items)
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported drive")
     check(open(path, encoding="utf-8").read() == before, "drive json unchanged")
     # values edited by hand that the scene cannot hold: a message, no traceback, no half-loaded track
@@ -364,6 +408,14 @@ def drive_smoke(tmp):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(before)
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import works again")
+
+
+def _whole_uvs(ob):
+    """Every quad of the mesh shows the whole texture, its first corner bottom left."""
+    uvl = ob.data.uv_layers.active
+    for poly in ob.data.polygons:
+        for k, uv in zip(poly.loop_indices, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+            uvl.data[k].uv = uv
 
 
 def _reset_scene():
