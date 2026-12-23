@@ -76,14 +76,16 @@ def _drivable(ring):
 
 def _pieces(ring):
     """(the ring, or two triangles when it is a bent or not strictly convex quad; whether its edges
-    cross in x/y). Bent by up to 1 unit still counts as flat (rounding), as in Blender's export."""
+    cross in x/y). Bent by up to 1 unit still counts as flat (rounding), as in Blender's export; both
+    c against the plane a-b-d, from which the game takes the height (_carrier stores a, d, b first),
+    and d against a-b-c. On long thin planes the two differ a lot."""
     if len(ring) == 3:
         return [ring], False
     a, b, c, d = ring
     turns = [_turn(ring[i - 1], ring[i], ring[(i + 1) % 4]) for i in range(4)]
-    n = _normal(a, b, c)
-    off = sum(n[k] * (d[k] - a[k]) for k in range(3))
-    if off * off <= sum(v * v for v in n) and (min(turns) > 0 or max(turns) < 0):
+    n, m = _normal(a, b, c), _normal(a, b, d)
+    off = sum(n[k] * (d[k] - a[k]) for k in range(3))           # the same for c and m, but for the sign
+    if off * off <= min(sum(v * v for v in n), sum(v * v for v in m)) and (min(turns) > 0 or max(turns) < 0):
         return [ring], False
     crossed = sum(t > 0 for t in turns) == 2 == sum(t < 0 for t in turns)
     area = turns[1] + turns[3]
