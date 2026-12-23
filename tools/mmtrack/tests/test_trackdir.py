@@ -611,7 +611,7 @@ class DecorBuildTest(unittest.TestCase):
 
 
 def drivable():
-    """original() with invisible templates (kinds 0 and 4), a floor plane at z 0, a second grid and three materials."""
+    """original() with invisible templates (kinds 0 and 4), a floor plane at z 0, a second grid, three materials and one pattern."""
     cells = {0: [tri(100, 100)], 1: [synth.poly0([(2100, 100, 0), (2200, 100, 0), (2100, 200, 0)])],
              2: [tri(4200, 100)],
              3: [synth.poly4([(100, 2100, 0), (300, 2100, 0), (100, 2300, 0), (300, 2300, 0)])]}
@@ -621,7 +621,7 @@ def drivable():
         struct.pack_into("<hhh", geo, 0x5C + 8 * k, 6144 * (k & 1), 2048 * (k & 2), -1000 if k < 4 else 0)
     nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
     return synth.make_gt(geo=bytes(geo), nodes=nodes, vram=own_tile(), tiles=[0x410],
-                         extra_chunks=[synth.chunk(14, 3, bytes(48))])
+                         extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
 
 
 class DriveBuildTest(unittest.TestCase):
