@@ -291,6 +291,13 @@ class ApplyTest(unittest.TestCase):
             self.assertEqual(e(*r), msg)
         self.assertEqual(e(1000, 1000, 2000, 2000, section=1), [msg[0].replace("0 h", "1 h")])
 
+    def test_below_section(self):
+        # down to corner 7 (z 30) + 980, included (0x80088EE8); the lowest point of the face counts
+        def e(low):
+            return run(entry("a", up([(1000, 1000, 900), (2000, 1000, low), (2000, 2000, low), (1000, 2000, 900)])))[2]
+        self.assertEqual(e(1010), [])
+        self.assertEqual(e(1011), ["Befahrbar a: ragt über Sektion 0 hinaus; Fläche teilen oder section angeben."])
+
     def test_corners_raised(self):
         top = GROUND - 3000
         pay, out, e = run(entry("a", sq(1000, 1000, top), sq(2000, 1000, -160)))
