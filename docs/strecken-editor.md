@@ -280,6 +280,8 @@ fährt hindurch, es gibt keine Kollision (dafür sind die Hindernisse da).
   Fahrer, wenn diese darüber fahren (das Spiel sortiert nach der mittleren Tiefe einer Fläche).
   Große Flächen in Blender unterteilen (Subdivide).
 - Vielecke und verbogene Vierecke teilt der Export selbst in Dreiecke.
+- Jedes Deko-Objekt hat einen eigenen Namen. Heißen zwei Einträge in `track.json` gleich, nummeriert
+  Blender sie beim Import (`bogen`, `bogen.001`) und schreibt sie so zurück; verloren geht keiner.
 - Fehler (der Build bricht ab): zu lange Kante, UV außerhalb der Textur, Fläche außerhalb der
   Strecke, unbekannte Textur oder Farbe, Fläche ohne Ausdehnung, zu viele Flächen in einer
   Sektion (einige Tausend).
@@ -397,11 +399,17 @@ zeigende Fläche eines markierten Meshes wird Boden.
    nehmen):
    - **Untergrund:** Normal, Schanze klein, Schanze mittel, Schanze groß oder Tödlich;
    - **Material:** Nummer in der Materialtabelle der Strecke, Standard 0;
-   - **Sichtbar:** 1 = gezeichnet, 0 = unsichtbar (befahrbar bleibt der Boden trotzdem).
+   - **Sichtbar:** 1 = gezeichnet, 0 = unsichtbar (befahrbar bleibt der Boden trotzdem);
+   - **Sektion:** erscheint nur, wenn eine gesetzt ist, siehe „Welche Sektion?“. Das X daneben entfernt sie.
 4. Das Aussehen kommt wie bei Deko aus dem Material jeder Fläche: `mm_tex_…`, `mm_farbe_rrggbb`,
    `mm_beleuchtet` oder ein eigenes Bild `mm_bild_…`.
-5. **Mod bauen**. Dabei erscheinen auch die Hinweise aus der Tabelle unten; **In Streckenordner
-   schreiben** zeigt sie nicht.
+5. **Mod bauen**. Dabei erscheinen auch die Hinweise aus der Tabelle unten, jeder als eigene Warnung. Die
+   Statuszeile zeigt nur die letzte, alle stehen im Info-Editor. **In Streckenordner schreiben** zeigt sie
+   nicht.
+
+Jedes Objekt hat einen eigenen Namen. Heißen zwei Einträge in `track.json` gleich, nummeriert Blender sie beim
+Import (`rampe`, `rampe.001`) und schreibt sie so zurück; verloren geht keiner. Dasselbe gilt, wenn in Blender ein
+Objekt `rampe` neben `mm_drive_rampe` steht: `mm_drive_rampe` behält den Namen. Sehr lange Namen kürzt Blender.
 
 ### In `track.json`
 
@@ -423,7 +431,7 @@ Plateau 150 über dem Boden, dahinter eine unsichtbare Schanze.
 
 | Feld | Bedeutung |
 |---|---|
-| `name` | Name in den Meldungen |
+| `name` | Name in den Meldungen; am besten jeder nur einmal |
 | `faces` | Flächen wie bei Deko: `v` mit 3 oder 4 Ecken [x, y, z] in ganzen Zahlen, dazu `style` und `uv` nach Wunsch. Die Reihenfolge der Ecken bestimmt, wo oben ist: wie im Beispiel; andersherum zeigt die Fläche nach unten. |
 | `visible` | `true` (Standard) oder `false` |
 | `spezial` | `normal` (Standard), `schanze`, `schanze2`, `schanze3` oder `toedlich` |
@@ -496,6 +504,10 @@ Was hilft:
 Auch der Hinweis auf tödlichen Boden neben einer Fläche hat Lücken: Schmale tödliche Streifen kann er
 übersehen.
 
+**Geänderte Fahrlinie:** Die Wahl der Sektion und der Hinweis zur Abkürzung rechnen mit der Fahrlinie der
+Originalstrecke, nicht mit einer verlegten („Fahrlinie um Hindernisse legen“ oder von Hand). Eigene Böden zusammen
+mit einer verlegten Fahrlinie sind nicht gefahren: dort besonders gründlich probefahren.
+
 ### Welche Sektion?
 
 Eine Strecke besteht aus Abschnitten, den Sektionen, die sich oft überlappen. Jeder Boden gehört zu einer davon,
@@ -509,9 +521,9 @@ ist. **Normalerweise gibst du nichts an.** Der Build wählt für jede Fläche se
 
 Von Hand geht es mit `"section": N` beim Eintrag; es gilt für alle seine Flächen. Der Build prüft auch
 diese Wahl, ersetzt sie aber nie. Die Nummern stehen in den Namen der Bodenebenen: `mm_floor_s4_o0` gehört zu
-Sektion 4. **Achtung:** Blender kennt `section` noch nicht. Der Eintrag geht verloren, sobald Blender den
-Ordner schreibt, auch bei **Mod bauen**. Trage ihn also nach dem letzten Export ein und baue mit `pack` auf der
-Kommandozeile.
+Sektion 4. Blender behält den Eintrag: Er steht am Objekt als Eigenschaft `mm_section` und im Panel als
+**Sektion**. Dort lässt er sich ändern und mit dem X entfernen. Neu setzen kannst du ihn in `track.json` vor dem
+Import oder in Blender unter Objekteigenschaften → Benutzerdefinierte Eigenschaften (Name `mm_section`, ganze Zahl).
 
 ### Meldungen
 
@@ -530,7 +542,8 @@ Zahlen und Namen sind Beispiele.
 | „… Fläche verschieben oder andere section angeben.“ | Nur die von Hand gewählte Sektion ist dort tödlich. | `section` weglassen oder ändern. |
 | „keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche teilen oder verschieben.“ | Auf einem Teil der Fläche könnte die Figur nicht Gas geben. | Fläche teilen oder verschieben. |
 | „Sektion 0 hat hier kein Bodenraster (die Figur hätte keinen Halt); andere section angeben oder Fläche verschieben.“ | Dasselbe für eine Sektion von Hand. | `section` weglassen oder ändern. |
-| „ragt über Sektion 1 hinaus; Fläche teilen oder section angeben.“ | Die Fläche reicht zu weit über den Rand der Sektion oder liegt zu tief unter ihr; die Figur fiele hindurch. | Fläche teilen; eine von Hand gesetzte `section` weglassen oder ändern. |
+| „ragt über Sektion 1 hinaus; Fläche teilen oder section angeben.“ | Die Fläche reicht zu weit über den Rand der Sektion oder liegt zu tief unter ihr; die Figur fiele hindurch. | Fläche teilen. |
+| „ragt über Sektion 1 hinaus; Fläche teilen, andere section angeben oder weglassen.“ | Dasselbe für eine Sektion von Hand. | Fläche teilen; `section` weglassen oder ändern. |
 | „liegt außerhalb der Strecke.“ | An der Mitte der Fläche gibt es keine Sektion. | Fläche auf die Strecke schieben. |
 | „Sektion 99 gibt es nicht oder sie hat keine Polygone.“ | Falsche Nummer bei `section`. | `section` weglassen oder ändern. |
 | „Sektion 1 hätte 1036 Objekte (Grenze 1000).“ | Zu viele Flächen in einer Sektion; Hindernisse und Originalwände zählen mit. | Weniger, dafür größere Flächen. |
@@ -546,7 +559,7 @@ Zahlen und Namen sind Beispiele.
 
 Bei sichtbaren Flächen kommen, sobald der Boden stimmt, die Meldungen zum Aussehen dazu, wie bei Deko. Die
 häufigste: „Kante 1500 Einheiten lang (Grenze 1024); die Fläche in Blender unterteilen.“
-Falsche Werte für `spezial` und `material` meldet Blender schon beim Import.
+Falsche Werte für `spezial`, `material` und `section` meldet Blender schon beim Import.
 
 **Hinweise** (der Build läuft durch):
 
@@ -564,7 +577,8 @@ Im Spiel gefahren (belegt): Rampen, Plateaus bis 3000 Höhe, alle drei Schanzen,
 auf RATMAZE1, eine Rampe auf BARBEQUE, dazu einzelne Böden auf 14 weiteren Strecken, darunter 2800 lange
 durch Kurven (FROZENPO, TURBOTUR). Zweikampf im Netplay mit zwei Spielern auf RATMAZE1 und GREENHOU: kein Desync.
 
-Nicht gefahren: Netplay mit mehr als zwei Spielern und eigenen Böden, die übrigen Strecken. Einzelheiten:
+Nicht gefahren: Netplay mit mehr als zwei Spielern und eigenen Böden, eigene Böden mit verlegter Fahrlinie, die
+übrigen Strecken. Einzelheiten:
 `NOTES.md`, „Strecken-Editor Teil 13: Belege“.
 
 ## Größere Strecken (Teil 3a)
