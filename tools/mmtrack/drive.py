@@ -14,13 +14,16 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
   than CORNER_SIDE beside or CORNER_BELOW under the section: such faces are errors.
 - After every contact the game looks the figure up in the second grid (+0xB0) of the floor's section,
   then in those of all sections (0x80094010); without a grid close enough below it the figure has no
-  hold and the throttle does nothing. A face goes to the section whose grid lies nearest below it.
+  hold and the throttle does nothing. Only sections that hold the figure everywhere on the face count.
 - A normal floor (surface type 0) takes the type of the grid's cell (0x80093470), which is deadly in
   many places off the road: sections with such cells under the face are out.
 - The cell also names the next node of the racing line. The game follows it only to neighbouring nodes
   (0x8008FA38); a cell with bit 5 that names another one eliminates a figure with contact as if it had
   taken a shortcut. Without the bit the last node merely stays, and may be too old for the ground where
-  the figure lands. So sections come first that name the nodes of the real ground under the face.
+  the figure lands.
+- Choice of the section (_place, _risk), the most important first: no deadly ground on the face, no
+  shortcut, the nodes of the real ground under it (else neighbours), no other acting cells, the grid
+  nearest below. "section" sets it by hand; it is checked likewise and never replaced.
 """
 import math
 import struct
@@ -56,7 +59,7 @@ CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 
 DEADLY_GROUND = "Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
 SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
              "Fläche verschieben%s.")
-BEYOND = "ragt über Sektion %d hinaus; Fläche teilen oder section angeben."
+BEYOND = "ragt über Sektion %d hinaus; Fläche teilen%s."
 
 
 def surface_word(a, material):
@@ -270,7 +273,7 @@ def _place(track, ring, want, deadly=False):
     usable = (i for i in order if _within(payload, secs[i], ring) and _holds(grids, i, ring, at))
     if want is not None:
         if not _within(payload, secs[want], ring):
-            return None, None, BEYOND % want
+            return None, None, BEYOND % (want, ", andere section angeben oder weglassen")
         if not _holds(grids, want, ring, at):
             return None, None, ("Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere "
                                 "section angeben oder Fläche verschieben." % want)
@@ -292,7 +295,7 @@ def _place(track, ring, want, deadly=False):
             if not near:
                 return None, None, "liegt außerhalb der Strecke."
             if len(near) == 1 and not _within(payload, secs[near[0]], ring):
-                return None, None, BEYOND % near[0]
+                return None, None, BEYOND % (near[0], " oder section angeben")
             return None, None, ("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
                                 "teilen oder verschieben.")
         risk, sec = best
