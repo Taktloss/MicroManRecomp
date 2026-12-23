@@ -767,9 +767,37 @@ class OpenTest(unittest.TestCase):
     def test_clearance_ground_at_or_above_the_face(self):
         self.assertEqual(self.clear(sq(1000, 1000, GROUND)), -100)
         self.assertEqual(self.clear(sq(1000, 1000, GROUND + 50)), -150)
-        self.assertEqual(self.clear(sq(1000, 1000, GROUND + 500)), -600)
+        self.assertEqual(self.clear(sq(1000, 1000, GROUND + 245)), -345)
         foot = up([(1000, 1000, GROUND + 20), (2000, 1000, -900), (2000, 2000, -900), (1000, 2000, GROUND + 20)])
         self.assertLess(self.clear(foot), 0)
+
+    def test_clearance_other_storey(self):
+        """Ground CLEAR or more above the face is another storey: a figure fits between."""
+        def pay(z, x0=0, x1=4096, low=True):
+            return payload(planes=[synth.plane(z, (x0, 0, x1 - x0, 4096))]
+                           + [synth.plane(GROUND, (0, 0, 4096, 4096))] * low)
+        face = sq(1000, 1000, -1000)
+        self.assertEqual(self.clear(face, pay=pay(-1246)), 800)                     # the ground far below counts
+        self.assertEqual(self.clear(face, pay=pay(-1245)), -345)
+        self.assertIsNone(self.clear(face, pay=pay(-1246, low=False)))
+        self.assertEqual(self.clear(face, pay=pay(-1246, low=False), thickness=20), None)
+        slope = up([(1000, 1000, -1000), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -1000)])
+        self.assertEqual(self.clear(slope, pay=pay(-1246)), 500)
+        self.assertEqual(self.clear(slope, pay=pay(-1245)), -645)                   # near at the high end only
+        self.assertEqual(self.clear(slope, pay=pay(-1000, 1000, 1100)), -400)       # touches the high end
+        self.assertEqual(self.clear(slope, pay=pay(-1000, 1900, 2000)), 500)        # as high, over the low end
+        # between whole numbers: the face is at -1000 + 1/3 there, the storey 245 1/3 above it
+        third = up([(1000, 1000, -1000), (1150, 1000, -999), (1150, 1300, -999), (1000, 1300, -1000)])
+        self.assertLess(self.clear(third, pay=pay(-1245, 1050, 1051)), 0)
+
+    def test_storey_builds_a_slab(self):
+        ring = sq(1000, 1000, -1000)
+        for z, bottom in ((-1246, -900), (-1245, GROUND)):
+            pay = payload(planes=[synth.plane(h, (0, 0, 4096, 4096)) for h in (z, GROUND)])
+            out, o = self.one(ring, pay=pay)
+            self.assertEqual((o.bbox[5], 0x40 in o.trees), (bottom, bottom == -900))
+            if bottom == -900:
+                self.assert_slab(out, o, self.rings(ring)[0], bottom)
 
     def test_clearance_on_floor_polygons(self):
         pay = run(entry("g", sq(1200, 1200, -500, 300)))[1]                         # a floor like the game's
