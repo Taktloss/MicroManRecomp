@@ -16,18 +16,19 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
   then in those of all sections (0x80094010); without a grid close enough below it the figure has no
   hold and the throttle does nothing. A face goes to the section whose grid lies nearest below it.
 - A normal floor (surface type 0) takes the type of the grid's cell (0x80093470), which is deadly in
-  many places off the road: sections with such cells under the face are out. Such cells beside it are
-  only a hint: preferring sections without them leads to the hull section, whose cells name no or wrong
-  nodes of the racing line, and a figure that lands some nodes further on is eliminated (0x8008FBC8).
-- No bridges: faces must not cover each other in x/y.
-- Whole numbers only: every machine must build the same bytes (netplay).
+  many places off the road: sections with such cells under the face are out.
+- The cell also names the next node of the racing line. The game follows it only to neighbouring nodes
+  (0x8008FA38); a cell with bit 5 that names another one eliminates a figure with contact as if it had
+  taken a shortcut. Without the bit the last node merely stays, and may be too old for the ground where
+  the figure lands. So sections come first that name the nodes of the real ground under the face.
 """
 import math
 import struct
 from dataclasses import dataclass
 from fractions import Fraction
 
-from . import blocks, decor, gt, insert, line, objects, spatial
+from . import blocks, decor, gt, insert, objects, spatial
+from .ground import Ground
 from .gt import FormatError
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
@@ -43,11 +44,18 @@ GRID_REACH = 57             # a grid of another section holds a figure's point t
 # a wall touched; 48 only acts from a polygon.
 DEADLY = {1, 11, 15, 20, 30, 44, 51, 52, 53, 54, 63}
 ACTING = {3, 6, 8, 31, 32, 33, 34, 35, 45, 46, 47, 49}      # water, springs, jumps, current
+AIR = {11, 44, 52, 54, 63}  # act without contact
+ALWAYS = 11                 # stands for no grid at all and for patterns the track does not have
+SHORTCUT = 0x20             # byte 0 of a cell: a node out of turn eliminates
+SPACING = 50                # of the points at which the real ground is looked up
 AROUND = 400                # a figure that leaves a face keeps its section until it lands
+ABYSS = 1000                # ground further below a face than this is none to come from or to land on
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
 DEADLY_GROUND = "Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
+SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
+             "Fläche verschieben%s.")
 BEYOND = "ragt über Sektion %d hinaus; Fläche teilen oder section angeben."
 
 
@@ -231,11 +239,30 @@ def _carrier(ring, raw, word):
     return p
 
 
-def _place(payload, secs, grids, floors, ring, want, patterns):
+class _Track:
+    """What the choice of a section needs to know. patterns: chunk 20; nodes: the racing line that the grid
+    cells of the payload name."""
+
+    def __init__(self, payload, patterns, nodes):
+        self.payload, self.patterns = payload, patterns
+        self.secs = spatial.sections(payload)
+        self.grids = _grids(payload, self.secs)
+        self.floors = blocks.floors_xy(payload)
+        self.ground = Ground(payload)
+        self.links = [{i, n.next, n.b} for i, n in enumerate(nodes)]
+
+    def neighbours(self, a, b):
+        """True when the game goes on from node a to node b (0x8008FA38; its third way, over the node it
+        expects next, is left out: it depends on the drive)."""
+        return b in self.links[a] or b < len(self.links) and a in self.links[b]
+
+
+def _place(track, ring, want, deadly=False):
     """(section, ground z, None) for a face, or (None, None, problem). Section: want, else of those that
-    hold the face without deadly ground on it the one whose second grid lies nearest below its centre,
-    those with another acting type under the face last. Ground: the floor plane under the centre, else the lowest of the section's
-    lower corners. patterns: chunk 20, None when the face is deadly itself."""
+    hold the face without deadly ground on it the first by _risk, then the one whose second grid lies
+    nearest below its centre. Ground: the floor plane under the centre, else the lowest of the section's
+    lower corners. deadly: the face is deadly itself, what lies under it does not matter."""
+    payload, secs, grids = track.payload, track.secs, track.grids
     centre = _centre(ring)
     at = tuple(int(v) for v in centre)
     near = [i for i, s in enumerate(secs) if any(s.cells) and _within(payload, s, [centre])]
@@ -247,17 +274,17 @@ def _place(payload, secs, grids, floors, ring, want, patterns):
         if not _holds(grids, want, ring, at):
             return None, None, ("Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere "
                                 "section angeben oder Fläche verschieben." % want)
-        if _risk(grids, patterns, want, ring)[0]:
-            other = not all(_risk(grids, patterns, i, ring)[0] for i in usable)
+        if _risk(track, want, ring, deadly)[0]:
+            other = not all(_risk(track, i, ring, deadly)[0] for i in usable)
             return None, None, DEADLY_GROUND % (want, " oder andere section angeben" if other else "")
         sec = want
     else:
         best = None
         for i in usable:
-            risk = _risk(grids, patterns, i, ring)
+            risk = _risk(track, i, ring, deadly)
             if best is None or risk < best[0]:
                 best = risk, i
-            if risk == (False, False):
+            if not any(risk):
                 break
         if best is None:
             sec = decor.section_of(payload, centre)
@@ -268,10 +295,10 @@ def _place(payload, secs, grids, floors, ring, want, patterns):
                 return None, None, BEYOND % near[0]
             return None, None, ("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
                                 "teilen oder verschieben.")
-        (deadly, _), sec = best
-        if deadly:
+        risk, sec = best
+        if risk[0]:
             return None, None, DEADLY_GROUND % (sec, "")
-    ground = _ground(floors, centre)
+    ground = _ground(track.floors, centre)
     if ground is not None:
         return sec, ground[0], None
     return sec, max(struct.unpack_from("<h", payload, _corner_z(payload, sec, k))[0] for k in range(4, 8)), None
@@ -366,18 +393,100 @@ def _holds(grids, section, ring, at):
     return not left
 
 
-def _risk(grids, patterns, section, ring):
-    """(whether the ground is deadly on a face in the section, whether another acting type lies under it).
-    The face must hold (_holds)."""
-    types = set() if patterns is None else _types(grids, patterns, section, ring)
-    return bool(types & DEADLY), bool(types & ACTING)
+def _risk(track, section, ring, deadly=False):
+    """What speaks against a face in the section, the worst first: deadly ground on it; a cell that makes
+    the drive over it a shortcut; one that names another node than the real ground (_strays); another acting
+    type. The face must hold (_holds). Nothing matters on a face that is deadly itself."""
+    if deadly:
+        return False, False, 0, False
+    types = _types(track.grids, track.patterns, section, ring)
+    return (bool(types & DEADLY), *_strays(track, section, ring), bool(types & ACTING))
+
+
+def _inside(ring, x, y, around=0):
+    """True when a point lies on the face or up to around (and a bit) beside its edges in x/y."""
+    return all(_turn(p, q, (x, y)) >= -around * (math.isqrt((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2) + 1)
+               for p, q in zip(ring, ring[1:] + ring[:1]))
+
+
+def _points(ring, around=0):
+    """The points (x, y) every SPACING units on a face, or up to around beside it."""
+    lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
+    xs, ys = (range(-((around - lo[k]) // SPACING) * SPACING, hi[k] + around + 1, SPACING) for k in (0, 1))
+    return [(x, y) for x in xs for y in ys if _inside(ring, x, y, around)]
+
+
+def _cell(track, section, point):
+    """(flags, node, surface type) of the cell the game finds for a figure on a floor of the section at the
+    point (0x80094010), or None."""
+    own = track.grids[section]
+    local = _local(own, point)
+    if not all(0 <= v < end for v, end in zip(local, own.ends)):
+        found = [(at[2], -i, at) for i, g in enumerate(track.grids) if g.search for at in [_local(g, point)]
+                 if at[2] <= 0 and all(0 <= v < end for v, end in zip(at, g.ends))]
+        if not found:
+            return None
+        _, i, local = max(found)
+        own = track.grids[-i]
+    (x, y), (w, h) = local[:2], own.size
+    k = 8 * (y // h * (own.ends[0] // w) + x // w)
+    at = own.cells[k + 3] * 64 + y % h * 8 // h * 8 + x % w * 8 // w
+    return own.cells[k], own.cells[k + 2], track.patterns[at] if at < len(track.patterns) else ALWAYS
+
+
+def _real(track, x, y, z):
+    """(height, node, surface type) of the real ground under a point: what the figure would stand on without
+    the faces, from STEP_WARN above z to ABYSS below; or None. The node is None without any grid."""
+    ground = track.ground.under(x, y, z, STEP_WARN)
+    if ground is None or ground[0] - z > ABYSS:
+        return None
+    cell = _cell(track, ground[1], (x, y, ground[0])) or (0, None, 0)
+    return ground[0], cell[1], ground[2] or cell[2]             # the polygon's own type goes before the cell's
+
+
+def _strays(track, section, ring):
+    """(whether a cell with bit 5 names a node that is no neighbour of the one the real ground below names;
+    0 when all cells name the same nodes as that ground, 1 when only neighbours, 2 when others), at the
+    corners, the centre and the _points of the face. Where there is no ground or a deadly one (no figure
+    comes from there), or its node is none, nothing speaks against the section."""
+    a, b, c = ring[0], ring[1], ring[-1]
+    n = _normal(a, b, c)
+    far = 0
+    for x, y in [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring):
+        z = a[2] - (n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]
+        real = _real(track, x, y, z)
+        if real is None or real[2] in DEADLY or real[1] is None or real[1] >= len(track.links):
+            continue
+        cell = _cell(track, section, (x, y, z))
+        if cell is None or cell[1] == real[1]:
+            continue
+        if track.neighbours(real[1], cell[1]):
+            far = max(far, 1)
+        elif cell[0] & SHORTCUT:
+            return True, 2
+        else:
+            far = 2
+    return False, far
+
+
+def _deadly_beside(track, section, ring, faces):
+    """True when a figure that leaves the face may be eliminated: in the air by the grids of its section
+    or without any grid, or on the real ground, where none of the faces covers it."""
+    if _types(track.grids, track.patterns, section, ring, AROUND) & AIR:
+        return True
+    top = min(v[2] for v in ring)
+    for x, y in _points(ring, AROUND):
+        real = _real(track, x, y, top)
+        if real and real[2] in DEADLY and not any(_inside(r, x, y) for r in faces):
+            return True
+    return False
 
 
 def _types(grids, patterns, section, ring, around=0):
     """DEADLY and ACTING types of the cells the game may take for the figure on a face in the section
     (or up to around beside it): of the section's grid, beside that of the grids found by its search.
     On the face every grid in reach counts, around it the nearest below (by their order at the centre).
-    No grid at all eliminates as well (0x800940D4) and counts as type 1."""
+    No grid at all eliminates as well (0x800940D4) and counts as ALWAYS."""
     area = _Area(ring, around)
     own = grids[section]
     out = _types_in(area, own, patterns, [area.piece], [])
@@ -393,7 +502,7 @@ def _types(grids, patterns, section, ring, around=0):
             left = _minus(left, area.cover(grid) + below)
         else:
             out |= _types_in(area, grid, patterns, left, area.between(z, -GRID_REACH, 1, 1))
-    return out | {1} if around and left else out
+    return out | {ALWAYS} if around and left else out
 
 
 def _types_in(area, grid, patterns, pieces, conditions):
@@ -415,7 +524,7 @@ def _types_in(area, grid, patterns, pieces, conditions):
         for j in span[1]:
             for i in span[0]:
                 at = grid.cells[8 * (j // 8 * columns + i // 8) + 3] * 64 + j % 8 * 8 + i % 8
-                a = patterns[at] if at < len(patterns) else 0
+                a = patterns[at] if at < len(patterns) else ALWAYS
                 if a in out or a not in DEADLY and a not in ACTING:
                     continue
                 if _all(piece, area.between(grid.rows[0], -(-i * w // 8), -(-(i + 1) * w // 8), 1)
@@ -480,17 +589,16 @@ def _corner_z(payload, section, k):
     return spatial.sections(payload)[section].offset + CORNERS + 8 * k + 4
 
 
-def apply(payload, drive, materials, errors, patterns):
+def apply(payload, drive, materials, errors, patterns, nodes):
     """payload with every drivable face built in; problems go to errors ("Befahrbar <name>: ...")
     and leave the payload unchanged. materials: entries of the track's material table
-    (chunk 14); patterns: its surface types (chunk 20)."""
+    (chunk 14); patterns: its surface types (chunk 20); nodes: the racing line its grids name."""
     if not drive and (drive is None or isinstance(drive, list)):
         return payload
     first = len(errors)
     entries = _entries(drive, errors)
-    secs = spatial.sections(payload)
-    top = min(63, materials - 1)
-    floors, grids = blocks.floors_xy(payload), _grids(payload, secs)
+    track = _Track(payload, patterns, nodes)
+    secs, top = track.secs, min(63, materials - 1)
     todo = {}                                       # {section: [(where, ring, surface word, ground z)]}
     for where, d, rings in entries:
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
@@ -506,8 +614,7 @@ def apply(payload, drive, materials, errors, patterns):
         if want is not None and (not 0 <= want < len(secs) or not any(secs[want].cells)):
             errors.append("%s: Sektion %d gibt es nicht oder sie hat keine Polygone." % (where, want))
             continue
-        found = [_place(payload, secs, grids, floors, r, want, None if spezial == "toedlich" else patterns)
-                 for r in rings]
+        found = [_place(track, r, want, spezial == "toedlich") for r in rings]
         problems = list(dict.fromkeys(p for _, _, p in found if p))
         if problems:
             errors.extend("%s: %s" % (where, p) for p in problems)
@@ -578,31 +685,38 @@ def _partly(face):
 
 
 def step_hints(original, j):
-    """Hints for the "befahrbar" entries of track.json j: every face of which only a part is floor, one
-    per entry with deadly ground beside a face, and one per entry with an outer edge (no other drivable
-    face joins it) that lies more than STEP_WARN above the floor plane under it. original: .GT bytes."""
+    """Hints for the "befahrbar" entries of track.json j: every face of which only a part is floor, and one
+    per entry with a face the game may take for a shortcut, with deadly ground beside a face, and with an
+    outer edge (no other drivable face joins it) that lies more than STEP_WARN above the floor plane under
+    it. original: .GT bytes."""
     entries = _entries(j.get("befahrbar"), [])
     if not entries:
         return []
-    floors, _ = line.context(original, j)
     t = gt.read(original)
-    payload, patterns = t.chunk(0, 0).payload, t.chunk(0, 20).payload
-    secs = spatial.sections(payload)
-    grids = _grids(payload, secs)
+    track = _Track(objects.set_floors(t.chunk(0, 0).payload, j.get("floors", []), []), t.chunk(0, 20).payload,
+                   t.racing_line(0))
     faces = [r for _, _, rings in entries for r in rings]
     out = []
     for where, d, rings in entries:
         out += ["%s: Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°)." % (where, n, MAX_SLOPE)
                 for n, f in enumerate(d["faces"], 1) if _partly(f)]
-        if d.get("spezial") != "toedlich":
-            placed = ((r, _place(payload, secs, grids, floors, r, d.get("section"), patterns)[0]) for r in rings)
-            if any(s is not None and _types(grids, patterns, s, r, AROUND) & DEADLY for r, s in placed):
+        want = d.get("section")
+        if d.get("spezial") != "toedlich" and (want is None or 0 <= want < len(track.secs)):
+            placed = [(s, r) for r in rings for s in [_place(track, r, want)[0]] if s is not None]
+            short = [r for s, r in placed if _strays(track, s, r)[0]]
+            if short:
+                # the automatic choice takes such a section only when there is no better one
+                best = [_place(track, r, None)[0] for r in short] if want is not None else []
+                other = any(s is not None and not _strays(track, s, r)[0] for s, r in zip(best, short))
+                out.append("%s: %s" % (where, SHORT_CUT % (", teilen oder andere section angeben" if other
+                                                             else " oder teilen")))
+            if any(_deadly_beside(track, s, r, faces) for s, r in placed):
                 out.append("%s: Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
                            "ausscheiden." % where)
         for ring, i in ((r, i) for r in rings for i in range(len(r))):
             a, b = ring[i - 1], ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
-            ground = _ground(floors, (x, y, low))
+            ground = _ground(track.floors, (x, y, low))
             if ground is None or ground[0] - low <= STEP_WARN:
                 continue
             if any(_joined(a, b, r[k - 1], r[k]) for r in faces if r is not ring for k in range(len(r))):

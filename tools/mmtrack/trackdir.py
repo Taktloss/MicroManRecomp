@@ -394,7 +394,7 @@ def build(original_bytes, track_dir):
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
                 new = drive.apply(new, j["befahrbar"], len(t.chunk(e, 14).payload) // 16, errors,
-                                  t.chunk(e, 20).payload)
+                                  t.chunk(e, 20).payload, t.racing_line(e))
             if not errors:                                                             # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut)
