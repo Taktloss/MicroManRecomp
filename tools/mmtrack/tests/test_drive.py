@@ -1165,6 +1165,13 @@ class SectionsTest(unittest.TestCase):
         self.assertEqual(usable(far, deadly, near), [2, 0])
         self.assertEqual(usable(near, deadly, far, near), [0, 3, 2])    # equal: lowest number
         self.assertEqual(usable(deadly, _section(20000), _section(0, grid2=(9000, 0, 1024, 1024, 6, 4))), [])
+        # its grid holds the face up to x 2000, but the game tests the section only up to reach + 490
+        for reach, want in ((1510, [0, 1]), (1509, [1])):
+            short = bytearray(near)
+            for k in range(8):
+                struct.pack_into("<hh", short, 0x5C + 8 * k, reach * (k & 1), 2048 * (k & 2))
+            self.assertEqual(usable(bytes(short), far), want)
+        self.assertEqual(usable(far, _section(0, planes=(), low=GROUND + 100, cells2=3)), [1, 0])       # acts, holds
 
 
 class GroundTest(unittest.TestCase):

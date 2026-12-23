@@ -71,7 +71,7 @@ class _Track:
     cells of the payload name."""
 
     def __init__(self, payload, patterns, nodes):
-        self.payload, self.patterns = payload, patterns
+        self.payload, self.patterns, self.nodes = payload, patterns, nodes
         self.secs = spatial.sections(payload)
         self.grids = _grids(payload, self.secs)
         self.floors = blocks.floors_xy(payload)
