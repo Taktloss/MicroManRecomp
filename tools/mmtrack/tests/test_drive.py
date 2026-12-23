@@ -7,7 +7,7 @@ from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import decor, drive, gt, objects, spatial  # noqa: E402
+from mmtrack import decor, drive, gt, ground, objects, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
 import test_decor  # noqa: E402
@@ -22,16 +22,26 @@ CAP = [(100, 100, -100), (300, 100, -100), (100, 300, -100), (300, 300, -100)]  
 PATTERNS = bytes(64) + b"\x01" * 64 + bytes([0, 0, 0, 44, 0, 0, 0, 0]) * 8 + b"\x2d" * 64
 
 
+# racing line: a ring of 8 nodes
+NODES = [gt.RacingNode(0, 0, 0, 0, (i + 1) % 8, -1, 0, 0, 0) for i in range(8)]
+
+
 def _flagged(raw, flags):
     raw = bytearray(raw)
     struct.pack_into("<H", raw, 0x1E, flags)
     return bytes(raw)
 
 
+def _cell2(c):
+    flags, node, pattern = c if isinstance(c, tuple) else (0, 0, c)
+    return bytes([flags, 0, node, pattern, 0, 0, 0, 0])
+
+
 def _section(x0, quads=True, planes=None, grid2=(-1000, -1000, 1024, 1024, 8, 6), low=GROUND, search=1, cells2=None):
     """Grid of 3 x 2 x 2 cells from (x0, 0) to (x0 + 6144, 4096), z -4096..0; plane at GROUND under x0..x0 + 4096.
     grid2: second grid (x, y from x0, cell width, height, columns, rows) at height low; search: +0xC2,
-    whether the game's search over all sections looks at it; cells2: {cell: pattern}, or one for all cells."""
+    whether the game's search over all sections looks at it; cells2: {cell: pattern}, or one for all cells;
+    instead of a pattern also (flags, node, pattern)."""
     cells = {7: [_flagged(synth.poly0([(x0 + 2100 + x, y, z) for x, y, z in CAP[:3]]), 0x5041)]}
     if quads:
         cells[6] = [_flagged(synth.poly4([(x0 + x, y, z) for x, y, z in CAP]), 0x5041)]
@@ -40,7 +50,7 @@ def _section(x0, quads=True, planes=None, grid2=(-1000, -1000, 1024, 1024, 8, 6)
     count = grid2[4] * grid2[5]
     patterns = cells2 if isinstance(cells2, dict) else dict.fromkeys(range(count), cells2 or 0)
     p = bytearray(synth.section((3, 2, 2), cells, translation=(-x0, 0, 4096), objects=planes,
-                                grid2=b"".join(bytes([0, 0, 0, patterns.get(k, 0), 0, 0, 0, 0]) for k in range(count))))
+                                grid2=b"".join(_cell2(patterns.get(k, 0)) for k in range(count))))
     for k, z in enumerate(UPPER + LOWER):
         struct.pack_into("<hhh", p, 0x5C + 8 * k, x0 + 6144 * (k & 1), 2048 * (k & 2), z)
     struct.pack_into("<4H", p, 0xB0, *grid2[2:])
@@ -71,11 +81,12 @@ def entry(name, *rings, **kw):
 def run(*entries, pay=None, materials=3, patterns=PATTERNS):
     pay = payload() if pay is None else pay
     errors = []
-    return pay, drive.apply(pay, list(entries), materials, errors, patterns), errors
+    return pay, drive.apply(pay, list(entries), materials, errors, patterns, NODES), errors
 
 
 def make_gt(geo):
-    return synth.make_gt(geo=geo, extra_chunks=[synth.chunk(20, len(PATTERNS) // 64, PATTERNS)])
+    return synth.make_gt(geo=geo, nodes=[(0, 0, 0, n.next) for n in NODES],
+                         extra_chunks=[synth.chunk(20, len(PATTERNS) // 64, PATTERNS)])
 
 
 def new_objects(before, after):
@@ -272,7 +283,7 @@ class ApplyTest(unittest.TestCase):
     def test_no_entries_identical(self):
         for none in ([], None):
             e = []
-            self.assertEqual(drive.apply(payload(), none, 3, e, PATTERNS), payload())
+            self.assertEqual(drive.apply(payload(), none, 3, e, PATTERNS, NODES), payload())
             self.assertEqual(e, [])
 
     def test_plateau_object(self):
@@ -352,7 +363,7 @@ class ApplyTest(unittest.TestCase):
 
     def test_malformed(self):
         e = []
-        self.assertEqual(drive.apply(payload(), {"a": 1}, 3, e, PATTERNS), payload())
+        self.assertEqual(drive.apply(payload(), {"a": 1}, 3, e, PATTERNS, NODES), payload())
         self.assertEqual(e, ["befahrbar muss eine Liste sein."])
         self.assertEqual(run(7, {"name": "b"})[2], ["Befahrbar 1: Feld faces (Liste von Flächen) fehlt.",
                                                    "Befahrbar b: Feld faces (Liste von Flächen) fehlt."])
@@ -518,7 +529,6 @@ class ApplyTest(unittest.TestCase):
             self.assertEqual(self.chosen(pay, face), 0 if ok else [self.DEAD % (0, "")])
 
     def test_deadly_ground_beside_keeps_the_section(self):
-        # RATMAZE1: the hull section 4000 below has no deadly cells, but none with the right node either
         pay = _section(0, cells2=self.STRIPE) + _section(0, planes=(), low=GROUND + 500)
         face = up([(1000, 1000, -160), (1431, 1000, -160), (1431, 1300, -160), (1000, 1300, -160)])
         self.assertEqual(self.chosen(pay, face), 0)
@@ -529,6 +539,56 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(self.chosen(_section(0, cells2=3) + far, face), 1)
         self.assertEqual(self.chosen(_section(0, cells2=3), face), 0)
         self.assertEqual(self.chosen(_section(0, cells2=1) + _section(0, planes=(), cells2=3), face), 1)
+
+    CUT, STAYS = (0x20, 5, 0), (0, 5, 0)            # cells that name node 5: a shortcut, or only not followed
+
+    def test_shortcut_section_comes_later(self):
+        # WEBWARS: the nearest grid names node 5 with bit 5 where the ground names 0
+        ground, face = _section(0, low=GROUND + 500), sq(1000, 1000, -160)
+        for near, want in (((0x20, 0, 0), 1), (self.CUT, 0), (self.STAYS, 0), ((0x20, 255, 0), 0)):
+            self.assertEqual(self.chosen(ground + _section(0, planes=(), cells2=near), face), want, near)
+        self.assertEqual(self.chosen(ground + _section(0, planes=(), cells2=self.CUT), face, section=1), 1)
+        self.assertEqual(self.chosen(ground + _section(0, planes=(), cells2=self.CUT), face, spezial="toedlich"), 1)
+
+    def test_order_of_the_reasons(self):
+        ground = bytearray(_section(0, low=GROUND + 900))
+        for k in range(8):                                              # its corners do not reach the face
+            struct.pack_into("<h", ground, 0x5C + 8 * k, 400 * (k & 1))
+        face = sq(1000, 1000, -160)
+        steps = [0, (0, 0, 3), (0x20, 1, 0), self.STAYS, self.CUT, 1]   # best to worst; node 1 is a neighbour
+        for i, good in enumerate(steps):
+            for bad in steps[i + 1:]:
+                for pair in ((bad, good), (good, bad)):                 # the first one is nearer
+                    pay = bytes(ground) + b"".join(_section(0, planes=(), low=GROUND + 100 * k, cells2=c)
+                                                   for k, c in enumerate(pair))
+                    self.assertEqual(self.chosen(pay, face), 1 + pair.index(good), pair)
+
+    def test_no_ground_no_nodes(self):
+        near, far = _section(0, planes=(), cells2=self.CUT), _section(0, planes=(), low=GROUND + 500)
+        face = sq(1000, 1000, -160)
+        self.assertEqual(self.chosen(near + far, face), 0)
+        plane = synth.plane(GROUND, (0, 0, 4096, 4096))
+        lost = _section(0, planes=[plane], low=GROUND + 900, cells2=(0, 255, 0))        # its node is none
+        self.assertEqual(self.chosen(near + far + lost, face), 0)
+        above = [synth.plane(-160 - 76, (0, 0, 4096, 4096))]                            # not what one stands on
+        self.assertEqual(self.chosen(near + far + _section(0, planes=above, low=GROUND + 900), face), 0)
+        above = [synth.plane(-160 - 75, (0, 0, 4096, 4096))]
+        self.assertEqual(self.chosen(near + far + _section(0, planes=above, low=GROUND + 900), face), 1)
+        for depth, want in ((1000, 1), (1001, 0)):                                      # too far down to come from
+            below = [synth.plane(-160 + depth, (0, 0, 4096, 4096))]
+            self.assertEqual(self.chosen(near + far + _section(0, planes=below, low=GROUND + 2000), face), want)
+        deadly = _section(0, low=GROUND + 900, cells2=1)                                # nobody stands there
+        self.assertEqual(self.chosen(near + far + deadly, face), 0)
+
+    def test_neighbours_both_ways(self):
+        nodes = [gt.RacingNode(0, 0, 0, 0, n, b, 0, 0, 0)
+                 for n, b in ((1, 4), (2, -1), (0, -1), (0, -1), (5, -1), (4, -1))]
+        t = drive._Track(payload(), PATTERNS, nodes)
+        self.assertEqual([[b for b in range(8) if t.neighbours(a, b)] for a in range(6)],
+                         [[0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2], [0, 3], [0, 4, 5], [4, 5]])
+
+    def test_unknown_pattern_is_deadly(self):
+        self.assertEqual(self.chosen(_section(0, cells2=4), sq(1000, 1000, -160)), [self.DEAD % (0, "")])
 
     def test_deadly_fallback_grid(self):
         # x 1600..2000 of the face: the type comes from the grid the game falls back to
@@ -667,10 +727,65 @@ class StepHintsTest(unittest.TestCase):
     def test_deadly_beside_hint(self):
         def rect(x0, x1):
             return up([(x0, 1000, -160), (x1, 1000, -160), (x1, 1300, -160), (x0, 1300, -160)])
-        self.assertEqual(self.beside(rect(1000, 1031)), [])
+        self.assertEqual(self.beside(rect(1000, 1031)), [])             # type 44 also acts in the air
         self.assertEqual(self.beside(rect(1000, 1032)), [self.BESIDE])
         self.assertEqual(self.beside(rect(1000, 1032), rect(1200, 1300)), [self.BESIDE])     # one per entry
         self.assertEqual(self.beside(rect(1000, 1032), spezial="toedlich"), [])
+
+    CONTACT = {k: 1 for k in range(48) if k % 8 == 3}       # type 1 from x 2072 to 3095
+
+    def test_beside_counts_the_real_ground(self):
+        # SCALECTR: type 1 in the face's section needs contact, but one lands on the ground of another
+        face = sq(1000, 1000, -160)
+        plain = _section(0, low=GROUND + 500)
+        self.assertEqual(self.beside(face, pay=_section(0, cells2=self.CONTACT)), [self.BESIDE])
+        self.assertEqual(self.beside(face, pay=plain + _section(0, planes=(), cells2=self.CONTACT)), [])
+        # JAP: the other way round
+        self.assertEqual(self.beside(face, pay=_section(0, low=GROUND + 500, cells2=self.CONTACT)
+                                     + _section(0, planes=())), [self.BESIDE])
+        # a deep fall is no surprise
+        for deep, want in ((1000, [self.BESIDE]), (1001, [])):
+            floor = synth.plane(-160 + deep, (0, 0, 4096, 4096))
+            pay = _section(0, planes=[floor], low=-160 + deep, cells2=self.CONTACT)
+            hints = self.beside(face, pay=pay + _section(0, planes=()))
+            self.assertEqual([h for h in hints if "Kante" not in h], want)
+        # another face covers it, but for the part beyond y 2200
+        pay = _section(0, low=GROUND + 500, cells2=self.CONTACT) + _section(0, planes=())
+        for y1, want in ((2500, []), (2200, [self.BESIDE])):
+            cover = entry("b", up([(2000, 500, -160), (2500, 500, -160), (2500, y1, -160), (2000, y1, -160)]),
+                          spezial="toedlich")
+            self.assertEqual(drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", face), cover]}), want)
+
+    def test_beside_deadly_polygon(self):
+        pay = run(entry("x", sq(2100, 1000, GROUND - 10), spezial="toedlich"))[1]      # as the game's own floors
+        self.assertEqual(self.beside(sq(1000, 1000, -160), pay=pay), [self.BESIDE])
+        self.assertEqual(self.beside(sq(500, 1000, -160), pay=pay), [])
+
+    CUT = ("Befahrbar a: Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann "
+           "aus; Fläche verschieben%s.")
+
+    def test_shortcut_hint(self):
+        face, ground = sq(1000, 1000, -160), _section(0, low=GROUND + 500)
+        near = _section(0, planes=(), cells2=ApplyTest.CUT)
+        self.assertEqual(self.beside(face, pay=ground + near), [])
+        self.assertEqual(self.beside(face, pay=ground + near, section=1),
+                         [self.CUT % ", teilen oder andere section angeben"])
+        self.assertEqual(self.beside(face, pay=ground + near, section=1, spezial="toedlich"), [])
+        # the ground's own grid ends in the face: only the near section holds it
+        half = _section(0, low=GROUND + 500, grid2=ApplyTest.HALF)
+        for kw in ({}, {"section": 1}):
+            self.assertEqual(self.beside(face, pay=half + near, **kw), [self.CUT % " oder teilen"])
+        stays = _section(0, planes=(), cells2=ApplyTest.STAYS)
+        self.assertEqual(self.beside(face, pay=half + stays), [])
+
+    def test_section_that_does_not_exist(self):
+        for sec in (-1, 1, 99):
+            self.assertEqual(self.beside(sq(1000, 1000, -160), section=sec), [])
+
+    def test_unknown_pattern_beside(self):
+        cells = {k: 4 for k in range(48) if k % 8 == 3}
+        pay = _section(0, low=GROUND + 500) + _section(0, planes=(), cells2=cells)
+        self.assertEqual(self.beside(sq(1000, 1000, -160), pay=pay), [self.BESIDE])
 
     def test_no_grid_beside_hint(self):
         # without any grid under it a figure is out as well (0x800940D4)
@@ -691,6 +806,40 @@ class StepHintsTest(unittest.TestCase):
 
     def test_no_plane_no_hint(self):
         self.assertEqual(self.hints(entry("a", sq(21000, 1000, -900))), [])
+
+
+class GroundTest(unittest.TestCase):
+    def test_planes_and_polygons(self):
+        cap = up([(1000, 1000, -300), (2000, 1000, -500), (2000, 2000, -500), (1000, 2000, -300)])
+        pay = run(entry("a", cap, spezial="schanze"))[1]                # a floor polygon like the game's
+        g = ground.Ground(pay)
+        self.assertEqual(g.column(1500, 1500), [(-400, 0, 45), (GROUND, 0, 0)])
+        self.assertEqual(g.column(1000, 1000), [(-300, 0, 45), (GROUND, 0, 0)])        # edges belong to it
+        self.assertEqual(g.column(999, 1000), [(GROUND, 0, 0)])
+        self.assertEqual(g.column(4097, 1000), [])
+        self.assertEqual(g.under(1500, 1500, -400, 0), (-400, 0, 45))
+        self.assertEqual(g.under(1500, 1500, -399, 0), (GROUND, 0, 0))
+        self.assertEqual(g.under(1500, 1500, -390, 10), (-400, 0, 45))
+        self.assertIsNone(g.under(1500, 1500, GROUND + 1, 0))
+
+    def test_cell_of_a_floor(self):
+        far = (9000, 0, 1024, 1024, 6, 4)
+        pay = _section(0, grid2=far) + b"".join(
+            _section(0, low=z, search=k, cells2=(0x20, n, n))
+            for n, (z, k) in enumerate(((0, 1), (-100, 1), (-100, 0), (-900, 1))))
+        t = drive._Track(pay, PATTERNS, NODES)
+        self.assertEqual(drive._cell(t, 0, (1000, 1000, -160)), (0x20, 1, 1))       # the highest at or below
+        self.assertEqual(drive._cell(t, 1, (1000, 1000, -160)), (0x20, 0, 0))       # its own first
+        self.assertIsNone(drive._cell(t, 0, (8000, 1000, -160)))
+
+    def test_endless_plane(self):
+        def plane(*normal):
+            return struct.pack("<3hHiI", *normal, 0x0282, 400, 0)
+        pay = _section(0, planes=[plane(0, 0, -4096)])
+        g = ground.Ground(pay)
+        self.assertEqual(g.column(-490, 4586), [(-400, 0, 0)])
+        self.assertEqual(g.column(-491, 0), [])
+        self.assertEqual(ground.Ground(_section(0, planes=[plane(0, 4096, 0)])).column(0, 0), [])
 
 
 if __name__ == "__main__":
