@@ -18,22 +18,29 @@ LOWER = (10, 20, 35, 30)                    # z of the section corners 4-7
 CAP = [(100, 100, -100), (300, 100, -100), (100, 300, -100), (300, 300, -100)]    # as the game stores a cap
 
 
+# surface types (chunk 20): 0 none, 1 deadly everywhere, 2 deadly in the parts of column 3, 3 jump
+PATTERNS = bytes(64) + b"\x01" * 64 + bytes([0, 0, 0, 44, 0, 0, 0, 0]) * 8 + b"\x2d" * 64
+
+
 def _flagged(raw, flags):
     raw = bytearray(raw)
     struct.pack_into("<H", raw, 0x1E, flags)
     return bytes(raw)
 
 
-def _section(x0, quads=True, planes=None, grid2=(-1000, -1000, 1024, 1024, 8, 6), low=GROUND, search=1):
+def _section(x0, quads=True, planes=None, grid2=(-1000, -1000, 1024, 1024, 8, 6), low=GROUND, search=1, cells2=None):
     """Grid of 3 x 2 x 2 cells from (x0, 0) to (x0 + 6144, 4096), z -4096..0; plane at GROUND under x0..x0 + 4096.
     grid2: second grid (x, y from x0, cell width, height, columns, rows) at height low; search: +0xC2,
-    whether the game's search over all sections looks at it."""
+    whether the game's search over all sections looks at it; cells2: {cell: pattern}, or one for all cells."""
     cells = {7: [_flagged(synth.poly0([(x0 + 2100 + x, y, z) for x, y, z in CAP[:3]]), 0x5041)]}
     if quads:
         cells[6] = [_flagged(synth.poly4([(x0 + x, y, z) for x, y, z in CAP]), 0x5041)]
     if planes is None:
         planes = [synth.plane(GROUND, (x0, 0, 4096, 4096))]
-    p = bytearray(synth.section((3, 2, 2), cells, translation=(-x0, 0, 4096), objects=planes))
+    count = grid2[4] * grid2[5]
+    patterns = cells2 if isinstance(cells2, dict) else dict.fromkeys(range(count), cells2 or 0)
+    p = bytearray(synth.section((3, 2, 2), cells, translation=(-x0, 0, 4096), objects=planes,
+                                grid2=b"".join(bytes([0, 0, 0, patterns.get(k, 0), 0, 0, 0, 0]) for k in range(count))))
     for k, z in enumerate(UPPER + LOWER):
         struct.pack_into("<hhh", p, 0x5C + 8 * k, x0 + 6144 * (k & 1), 2048 * (k & 2), z)
     struct.pack_into("<4H", p, 0xB0, *grid2[2:])
@@ -61,10 +68,14 @@ def entry(name, *rings, **kw):
     return dict({"name": name, "faces": [{"v": r} for r in rings]}, **kw)
 
 
-def run(*entries, pay=None, materials=3):
+def run(*entries, pay=None, materials=3, patterns=PATTERNS):
     pay = payload() if pay is None else pay
     errors = []
-    return pay, drive.apply(pay, list(entries), materials, errors), errors
+    return pay, drive.apply(pay, list(entries), materials, errors, patterns), errors
+
+
+def make_gt(geo):
+    return synth.make_gt(geo=geo, extra_chunks=[synth.chunk(20, len(PATTERNS) // 64, PATTERNS)])
 
 
 def new_objects(before, after):
@@ -261,7 +272,7 @@ class ApplyTest(unittest.TestCase):
     def test_no_entries_identical(self):
         for none in ([], None):
             e = []
-            self.assertEqual(drive.apply(payload(), none, 3, e), payload())
+            self.assertEqual(drive.apply(payload(), none, 3, e, PATTERNS), payload())
             self.assertEqual(e, [])
 
     def test_plateau_object(self):
@@ -341,7 +352,7 @@ class ApplyTest(unittest.TestCase):
 
     def test_malformed(self):
         e = []
-        self.assertEqual(drive.apply(payload(), {"a": 1}, 3, e), payload())
+        self.assertEqual(drive.apply(payload(), {"a": 1}, 3, e, PATTERNS), payload())
         self.assertEqual(e, ["befahrbar muss eine Liste sein."])
         self.assertEqual(run(7, {"name": "b"})[2], ["Befahrbar 1: Feld faces (Liste von Flächen) fehlt.",
                                                    "Befahrbar b: Feld faces (Liste von Flächen) fehlt."])
@@ -473,6 +484,65 @@ class ApplyTest(unittest.TestCase):
                        ((3000, 1), (0, 1), (-150, 0), (-100, 1), (-100, 1), (-900, 1)))
         self.assertEqual(self.chosen(pay, sq(1000, 1000, -160)), 3)
 
+    DEAD = "Befahrbar a: Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
+
+    def test_deadly_ground_other_section(self):
+        # 0x80093470: a normal floor takes the type of the cell in its section's grid
+        pay = _section(0, cells2=1) + _section(0, planes=(), low=GROUND + 500)
+        face = sq(1000, 1000, -160)
+        self.assertEqual(self.chosen(pay, face), 1)
+        self.assertEqual(self.chosen(pay, face, section=0), [self.DEAD % (0, " oder andere section angeben")])
+        self.assertEqual(self.chosen(pay, face, section=0, spezial="toedlich"), 0)
+        self.assertEqual(self.chosen(pay, face, spezial="toedlich"), 0)
+        self.assertEqual(self.chosen(pay, face, spezial="schanze"), 1)      # the figure is in the air there too
+
+    def test_deadly_ground_everywhere(self):
+        pay = _section(0, cells2=1)
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, -160)), [self.DEAD % (0, "")])
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, -160), section=0), [self.DEAD % (0, "")])
+
+    STRIPE = {k: 2 for k in range(48)}          # deadly for local x 384..511 of every 1024: x 1432..1559 from x -1000
+
+    def test_deadly_part_exact(self):
+        def rect(x0, x1):
+            return up([(x0, 1000, -160), (x1, 1000, -160), (x1, 1300, -160), (x0, 1300, -160)])
+        pay = _section(0, cells2=self.STRIPE)
+        for x0, x1, ok in ((1000, 1431, True), (1000, 1432, False), (1559, 1900, False), (1560, 1900, True)):
+            self.assertEqual(self.chosen(pay, rect(x0, x1)), 0 if ok else [self.DEAD % (0, "")])
+
+    def test_uneven_cell_parts(self):
+        # cells of 100: part k holds the local x with x * 8 // 100 == k, part 3 is 38..49
+        pay = _section(0, grid2=(0, 0, 100, 1024, 60, 4), cells2=2)
+        for x0, x1, ok in ((1000, 1037, True), (1000, 1038, False), (1049, 1060, False), (1050, 1060, True)):
+            face = up([(x0, 1000, -160), (x1, 1000, -160), (x1, 1300, -160), (x0, 1300, -160)])
+            self.assertEqual(self.chosen(pay, face), 0 if ok else [self.DEAD % (0, "")])
+
+    def test_deadly_ground_beside_keeps_the_section(self):
+        # RATMAZE1: the hull section 4000 below has no deadly cells, but none with the right node either
+        pay = _section(0, cells2=self.STRIPE) + _section(0, planes=(), low=GROUND + 500)
+        face = up([(1000, 1000, -160), (1431, 1000, -160), (1431, 1300, -160), (1000, 1300, -160)])
+        self.assertEqual(self.chosen(pay, face), 0)
+
+    def test_acting_ground_comes_later(self):
+        far = _section(0, planes=(), low=GROUND + 500)
+        face = sq(1000, 1000, -160)
+        self.assertEqual(self.chosen(_section(0, cells2=3) + far, face), 1)
+        self.assertEqual(self.chosen(_section(0, cells2=3), face), 0)
+        self.assertEqual(self.chosen(_section(0, cells2=1) + _section(0, planes=(), cells2=3), face), 1)
+
+    def test_deadly_fallback_grid(self):
+        # x 1600..2000 of the face: the type comes from the grid the game falls back to
+        def e(pattern):
+            pay = _section(0, grid2=self.HALF) + _section(0, planes=(), cells2=pattern)
+            return self.chosen(pay, sq(1000, 1000, GROUND - 17), section=0)
+        self.assertEqual(e(0), 0)
+        self.assertEqual(e(1), [self.DEAD % (0, "")])
+
+    def test_slope_on_deadly_ground(self):
+        ramp = up([(1000, 1000, GROUND), (1400, 1000, -300), (1400, 1300, -300), (1000, 1300, GROUND)])
+        self.assertEqual(self.chosen(_section(0, cells2=self.STRIPE), ramp), 0)
+        self.assertEqual(self.chosen(_section(0, cells2=1), ramp), [self.DEAD % (0, "")])
+
     def test_plane_section_without_grid2(self):
         far = (9000, 0, 1024, 1024, 6, 4)
         pay = _section(0, planes=()) + _section(0, grid2=far)
@@ -556,7 +626,7 @@ class ApplyTest(unittest.TestCase):
 
 class StepHintsTest(unittest.TestCase):
     def hints(self, *entries, **j):
-        return drive.step_hints(synth.make_gt(geo=payload()), dict(j, befahrbar=list(entries)))
+        return drive.step_hints(make_gt(payload()), dict(j, befahrbar=list(entries)))
 
     def test_step_hints(self):
         h = self.hints(entry("a", sq(1000, 1000, GROUND - 300)))
@@ -565,7 +635,7 @@ class StepHintsTest(unittest.TestCase):
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 60))), [])
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 75))), [])
         self.assertEqual(len(self.hints(entry("a", sq(1000, 1000, GROUND - 76)))), 1)
-        self.assertEqual(drive.step_hints(synth.make_gt(geo=payload()), {}), [])
+        self.assertEqual(drive.step_hints(make_gt(payload()), {}), [])
 
     def test_shared_edge_no_hint(self):
         # the plateau's first edge is the one the ramp meets
@@ -585,8 +655,28 @@ class StepHintsTest(unittest.TestCase):
     def test_plane_of_another_section_counts(self):
         # RATMAZE1: faces go to the hull section 0, the floor plane belongs to section 1
         geo = _section(0, planes=()) + _section(0)
-        h = drive.step_hints(synth.make_gt(geo=geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
+        h = drive.step_hints(make_gt(geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
         self.assertEqual(len(h), 1)
+
+    BESIDE = "Befahrbar a: Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren ausscheiden."
+
+    def beside(self, *faces, pay=None, **kw):
+        pay = _section(0, cells2=ApplyTest.STRIPE) if pay is None else pay
+        return drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", *faces, **kw)]})
+
+    def test_deadly_beside_hint(self):
+        def rect(x0, x1):
+            return up([(x0, 1000, -160), (x1, 1000, -160), (x1, 1300, -160), (x0, 1300, -160)])
+        self.assertEqual(self.beside(rect(1000, 1031)), [])
+        self.assertEqual(self.beside(rect(1000, 1032)), [self.BESIDE])
+        self.assertEqual(self.beside(rect(1000, 1032), rect(1200, 1300)), [self.BESIDE])     # one per entry
+        self.assertEqual(self.beside(rect(1000, 1032), spezial="toedlich"), [])
+
+    def test_no_grid_beside_hint(self):
+        # without any grid under it a figure is out as well (0x800940D4)
+        pay = _section(0, grid2=(0, 0, 1024, 1024, 4, 3))
+        self.assertEqual(self.beside(sq(1000, 1000, -160), pay=pay), [])
+        self.assertEqual(self.beside(sq(300, 1000, -160), pay=pay), [self.BESIDE])
 
     def test_partly_drivable_hint(self):
         # cut into a flat triangle and one that falls 2500 over 707: steeper than 60 degrees
