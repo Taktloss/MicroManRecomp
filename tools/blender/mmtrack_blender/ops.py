@@ -14,6 +14,7 @@ from . import convert
 ADDON = __package__
 COLLECTION = "mmtrack"
 CURVE = "mm_racing_line"
+NAME_BYTES = convert.NAME_BYTES if bpy.app.version < (5, 0, 0) else 255    # of an object name
 DEFAULT_REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 
@@ -225,12 +226,16 @@ def _build_drive(md, props, folder, j, coll):
     ob.mm_spezial = props["spezial"].upper()
     ob.mm_material = props["material"]
     ob["mm_visible"] = 1 if props["visible"] else 0
+    if "section" in props:
+        ob["mm_section"] = props["section"]
+        ob.id_properties_ui("mm_section").update(min=0, description="Sektion der Strecke, zu der der Boden gehört "
+                                                                    "(ohne: der Build wählt sie)")
     return ob
 
 
 def _drive_props(ob):
     return {"spezial": ob.mm_spezial.lower(), "material": ob.mm_material,
-            "visible": bool(ob.get("mm_visible", 1))}
+            "visible": bool(ob.get("mm_visible", 1)), "section": ob.get("mm_section")}
 
 
 def _decor_data(context, ob, unmirror=False):
@@ -275,7 +280,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
             with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
                 j = json.load(fh)
             info = poly_info(context, j)
-            pr = convert.drive_props(j)              # refuses bad values before anything is loaded
+            pr = convert.drive_props(j, NAME_BYTES)              # refuses bad values before anything is loaded
         except (OSError, ValueError, convert.ConvertError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -317,9 +322,9 @@ class MMTRACK_OT_import(bpy.types.Operator):
             coll.objects.link(e)
         racing_curve(coll, j)
         start_arrow(coll, j)
-        for md in convert.decor_to_meshes(j):
+        for md in convert.decor_to_meshes(j, NAME_BYTES):
             _build_decor(md, folder, j, coll)
-        for md in convert.drive_to_meshes(j):
+        for md in convert.drive_to_meshes(j, NAME_BYTES):
             _build_drive(md, pr[md.name], folder, j, coll)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
         return {"FINISHED"}
@@ -551,6 +556,14 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def build_reports(text, folder):
+    """[(kind, line)] for the output of "pack": the hints about the track, printed before the line
+    "<folder> -> <package>", as warnings of their own. They come last: the status bar shows the last report."""
+    lines = [m for m in text.splitlines() if m.strip()]
+    n = next((i for i, m in enumerate(lines) if m.startswith("%s -> " % folder)), 0)
+    return [("INFO", m) for m in lines[n:] or ["Mod gebaut."]] + [("WARNING", m) for m in lines[:n]]
+
+
 class MMTRACK_OT_build(bpy.types.Operator):
     """Streckenordner schreiben, prüfen und als Mod-Paket bauen"""
     bl_idname = "mmtrack.build_mod"
@@ -586,7 +599,8 @@ class MMTRACK_OT_build(bpy.types.Operator):
             for line in err.getvalue().splitlines() or ["Bauen fehlgeschlagen (Code %s)." % rc]:
                 self.report({"ERROR"}, line)
             return {"CANCELLED"}
-        self.report({"INFO"}, out.getvalue().strip() or "Mod gebaut.")
+        for kind, m in build_reports(out.getvalue(), folder):
+            self.report({kind}, m)
         return {"FINISHED"}
 
 
@@ -759,6 +773,20 @@ class MMTRACK_OT_mark_drive(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MMTRACK_OT_clear_section(bpy.types.Operator):
+    """Die Sektion des aktiven befahrbaren Objekts entfernen: Der Build wählt sie dann selbst"""
+    bl_idname = "mmtrack.clear_section"
+    bl_label = "Sektion entfernen"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        ob = context.active_object
+        if ob is None or "mm_section" not in ob:
+            return {"CANCELLED"}
+        del ob["mm_section"]
+        return {"FINISHED"}
+
+
 class MMTRACK_PT_panel(bpy.types.Panel):
     bl_label = "Micro Maniacs"
     bl_space_type = "VIEW_3D"
@@ -779,6 +807,10 @@ class MMTRACK_PT_panel(bpy.types.Panel):
             col.prop(ob, "mm_spezial", text="Untergrund")
             col.prop(ob, "mm_material", text="Material")
             col.prop(ob, '["mm_visible"]', text="Sichtbar (1 = ja, 0 = unsichtbar)")
+            if "mm_section" in ob:
+                row = col.row(align=True)
+                row.prop(ob, '["mm_section"]', text="Sektion")
+                row.operator(MMTRACK_OT_clear_section.bl_idname, text="", icon="X")
         if ob and ob.type == "MESH" and ob.get("mm_block"):
             if "mm_height" in ob:
                 col.prop(ob, '["mm_height"]', text="Höhe über Boden")
@@ -802,7 +834,8 @@ class MMTRACK_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_route_line, MMTRACK_OT_mark_block,
-           MMTRACK_OT_mark_decor, MMTRACK_OT_mark_drive, MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible, MMTRACK_PT_panel)
+           MMTRACK_OT_mark_decor, MMTRACK_OT_mark_drive, MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible,
+           MMTRACK_OT_clear_section, MMTRACK_PT_panel)
 
 
 def register():
