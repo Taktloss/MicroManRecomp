@@ -223,6 +223,40 @@ def image_name_ok(name):
     return bool(_IMAGE_NAME.match(name))
 
 
+NAME_BYTES = 63                         # of an object name in Blender before 5.0
+
+
+def _cut_name(name, limit):
+    return name if limit is None else name.encode()[:limit].decode(errors="ignore")
+
+
+def unique_names(names, limit=None, last=()):
+    """The names, repeats numbered like Blender's own (a, a.001, ...) with numbers that no other name of the
+    list has, all cut to limit bytes. The first of equal names stays as it is; names that had to be cut and
+    those at the indices last only do when no other one has theirs."""
+    out = [_cut_name(n, limit) for n in names]
+    taken, used = set(out), set()
+    for i in sorted(range(len(out)), key=lambda i: out[i] != names[i] or i in last):
+        name, k = out[i], 0
+        if name in used:
+            stem = re.sub(r"\.[0-9]{3,}\Z", "", name)
+            while name in taken:
+                k += 1
+                end = ".%03d" % k
+                name = _cut_name(stem, None if limit is None else limit - len(end)) + end
+            taken.add(name)
+        used.add(name)
+        out[i] = name
+    return out
+
+
+def _entry_names(meshes, prefix):
+    """track.json names of the objects: without the prefix. Beside "<prefix>a" an object renamed to "a" gets
+    a number, or the next import would find two entries of one name."""
+    return unique_names([m.name[len(prefix):] if m.name.startswith(prefix) else m.name for m in meshes],
+                        last={i for i, m in enumerate(meshes) if not m.name.startswith(prefix)})
+
+
 DECOR_PREFIX = "mm_decor_"
 LIT = "beleuchtet"
 LIT_MATERIAL = "mm_beleuchtet"
@@ -266,12 +300,14 @@ def _default_uv(rect, n):
     return [[u0, v0], [u0 + w - 1, v0], [u0 + w - 1, v0 + h - 1], [u0, v0 + h - 1]][:n]
 
 
-def decor_to_meshes(j):
-    """One mesh per decor entry; corners shared by position, a material name (or None) and
-    UVs (in the texture's rect, the default rect when the face has none) per face."""
+def decor_to_meshes(j, limit=NAME_BYTES):
+    """One mesh per decor entry, each with a name of its own (unique_names, at most limit bytes);
+    corners shared by position, a material name (or None) and UVs (in the texture's rect, the
+    default rect when the face has none) per face."""
     out = []
-    for i, d in enumerate(j.get("decor", [])):
-        m = MeshData(decor_name(d, i))
+    entries = j.get("decor", [])
+    for d, name in zip(entries, unique_names([decor_name(d, i) for i, d in enumerate(entries)], limit)):
+        m = MeshData(name)
         shared = {}
         for f in d.get("faces", []):
             face = []
@@ -341,8 +377,8 @@ def decor_from_meshes(j, meshes):
     than four corners and bent quads become triangle fans."""
     errors = []
     out = []
-    for m in sorted(meshes, key=lambda m: m.name):
-        name = m.name[len(DECOR_PREFIX):] if m.name.startswith(DECOR_PREFIX) else m.name
+    meshes = sorted(meshes, key=lambda m: m.name)
+    for m, name in zip(meshes, _entry_names(meshes, DECOR_PREFIX)):
         out.append({"name": name, "faces": _faces_from_mesh(j, m, errors)})
     if errors:
         raise ConvertError(errors)
@@ -360,28 +396,38 @@ def drive_name(d, i):
     return DRIVE_PREFIX + (n if isinstance(n, str) and n else "%03d" % i)
 
 
-def drive_to_meshes(j):
+def _drive_names(j, limit):
+    """The object names of the "befahrbar" entries, the same for the meshes and their properties."""
+    return unique_names([drive_name(d, i) for i, d in enumerate(j.get("befahrbar", []))], limit)
+
+
+def drive_to_meshes(j, limit=NAME_BYTES):
     """One mesh per "befahrbar" entry, built like a decor mesh from its faces."""
-    entries = j.get("befahrbar", [])
-    ms = decor_to_meshes(dict(j, decor=entries))
-    for i, (m, d) in enumerate(zip(ms, entries)):
-        m.name = drive_name(d, i)
+    ms = decor_to_meshes(dict(j, decor=j.get("befahrbar", [])), limit)
+    for m, name in zip(ms, _drive_names(j, limit)):
+        m.name = name
     return ms
 
 
-def drive_props(j):
-    """{mesh name: {"spezial", "material", "visible"}} of the entries, defaults filled in.
-    ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
+def drive_props(j, limit=NAME_BYTES):
+    """{mesh name: {"spezial", "material", "visible"[, "section"]}} of the entries, defaults filled in but for
+    the section. ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
     out, errors = {}, []
-    for i, d in enumerate(j.get("befahrbar", [])):
-        name = drive_name(d, i)
+    for i, (d, own) in enumerate(zip(j.get("befahrbar", []), _drive_names(j, limit))):
+        name = drive_name(d, i)                     # for the messages: as in track.json
         spezial, material = d.get("spezial", "normal"), d.get("material", 0)
         if spezial not in DRIVE_SPECIAL:
             errors.append(DRIVE_SPECIAL_BAD % (name, spezial))
         if isinstance(material, bool) or not isinstance(material, int) or not 0 <= material <= INT_MAX:
             errors.append("%s: material muss eine ganze Zahl ab 0 sein, wie in der Materialtabelle der Strecke (%r)."
                           % (name, material))
-        out[name] = {"spezial": spezial, "material": material, "visible": d.get("visible", True) is not False}
+        out[own] = {"spezial": spezial, "material": material, "visible": d.get("visible", True) is not False}
+        section = d.get("section")
+        if section is not None:
+            if isinstance(section, bool) or not isinstance(section, int) or not 0 <= section <= INT_MAX:
+                errors.append("%s: section muss eine ganze Zahl ab 0 sein, die Nummer einer Sektion, oder fehlen (%r)."
+                              % (name, section))
+            out[own]["section"] = section
     if errors:
         raise ConvertError(errors)
     return out
@@ -389,11 +435,12 @@ def drive_props(j):
 
 def drive_from_meshes(j, meshes, props):
     """track.json "befahrbar" from the drivable meshes (MeshData in world coordinates) and their
-    object properties props = {mesh name: {"spezial", "material", "visible"}} (missing = defaults)."""
+    object properties props = {mesh name: {"spezial", "material", "visible", "section"}} (missing = defaults;
+    without a section the entry has none: the build chooses it)."""
     errors = []
     out = []
-    for m in sorted(meshes, key=lambda m: m.name):
-        name = m.name[len(DRIVE_PREFIX):] if m.name.startswith(DRIVE_PREFIX) else m.name
+    meshes = sorted(meshes, key=lambda m: m.name)
+    for m, name in zip(meshes, _entry_names(meshes, DRIVE_PREFIX)):
         p = props.get(m.name) or {}
         spezial, material, visible = p.get("spezial", "normal"), p.get("material", 0), p.get("visible", True)
         if spezial not in DRIVE_SPECIAL:
@@ -402,6 +449,13 @@ def drive_from_meshes(j, meshes, props):
             errors.append("%s: mm_material muss eine ganze Zahl ab 0 sein (%r)." % (m.name, material))
         out.append({"name": name, "faces": _faces_from_mesh(j, m, errors), "visible": bool(visible),
                     "spezial": spezial, "material": material})
+        section = p.get("section")
+        if isinstance(section, float) and section.is_integer():
+            section = int(section)                  # Blender makes new custom properties float
+        if section is not None:
+            if isinstance(section, bool) or not isinstance(section, int) or section < 0:
+                errors.append("%s: mm_section muss eine ganze Zahl ab 0 sein (%r)." % (m.name, section))
+            out[-1]["section"] = section
     if errors:
         raise ConvertError(errors)
     return out

@@ -142,6 +142,9 @@ def main():
     start_smoke(tmp)
     decor_smoke(tmp)
     drive_smoke(tmp)
+    section_smoke(tmp)
+    names_smoke(tmp)
+    build_reports_smoke(tmp)
     image_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
@@ -398,7 +401,8 @@ def drive_smoke(tmp):
     check(open(path, encoding="utf-8").read() == before, "drive json unchanged")
     # values edited by hand that the scene cannot hold: a message, no traceback, no half-loaded track
     _reset_scene()
-    for bad in ({"spezial": "schanzee"}, {"spezial": 5}, {"material": 1.5}, {"material": -1}, {"material": 2 ** 40}):
+    for bad in ({"spezial": "schanzee"}, {"spezial": 5}, {"material": 1.5}, {"material": -1}, {"material": 2 ** 40},
+                {"section": 1.5}, {"section": True}, {"section": "1"}, {"section": -1}, {"section": 2 ** 40}):
         j = json.loads(before)
         j["befahrbar"][0].update(bad)
         trackdir.write_json(path, j)
@@ -408,6 +412,164 @@ def drive_smoke(tmp):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(before)
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import works again")
+
+
+def _drive_track(tmp, sub, name="D", **fields):
+    """(folder, cue) of a drivable track with these track.json fields, exported to tmp/sub; no scene loaded."""
+    d = os.path.join(tmp, sub)
+    os.makedirs(d)
+    data = test_trackdir.drivable()
+    cue = synth.make_disc(d, {"MANIACS/TRACK/%s.GT" % name: data})
+    folder = os.path.join(d, "d")
+    trackdir.export(gt.read(data), name, disc.image_sha256(cue), folder)
+    _write(folder, dict(_json(folder), **fields))
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    _reset_scene()
+    return folder, cue
+
+
+def _json(folder):
+    return json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
+
+
+def _write(folder, j):
+    trackdir.write_json(os.path.join(folder, "track.json"), j)
+
+
+def _text(folder):
+    return open(os.path.join(folder, "track.json"), encoding="utf-8").read()
+
+
+def _floor(name, x, z=-60, **kw):
+    """A complete drivable entry: a level square of 100 units."""
+    return dict({"name": name, "visible": False, "spezial": "normal", "material": 0,
+                 "faces": [{"v": [[x, 100, z], [x, 200, z], [x + 100, 200, z], [x + 100, 100, z]]}]}, **kw)
+
+
+class _Layout:
+    """Stands for a panel layout: collects what is drawn."""
+
+    def __init__(self):
+        self.seen = []
+
+    def column(self, **kw):
+        return self
+    row = column
+
+    def prop(self, data, name, **kw):
+        self.seen.append(name)
+
+    def operator(self, name, **kw):
+        self.seen.append(name)
+
+    def label(self, **kw):
+        pass
+
+    operator_menu_enum = prop
+
+
+def _panel(ob):
+    """Properties and operators the panel shows for the object."""
+    from types import SimpleNamespace
+    from mmtrack_blender import ops
+    layout = _Layout()
+    ops.MMTRACK_PT_panel.draw(SimpleNamespace(layout=layout), SimpleNamespace(active_object=ob))
+    return layout.seen
+
+
+def section_smoke(tmp):
+    """"section" of a drivable entry: kept (also 0), shown in the panel, changed, removed."""
+    folder, _ = _drive_track(tmp, "sec", befahrbar=[_floor("a", 100, section=0), _floor("b", 300)])
+    before = _text(folder)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import section")
+    a, b = (bpy.data.objects["mm_drive_" + n] for n in "ab")
+    check(a.get("mm_section") == 0 and "mm_section" not in b, "section on its object only")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _text(folder) == before, "section 0 survives")
+    check('["mm_section"]' in _panel(a) and "mmtrack.clear_section" in _panel(a), "panel shows a set section")
+    check(not {'["mm_section"]', "mmtrack.clear_section"} & set(_panel(b)), "panel shows no section when not set")
+    a["mm_section"] = 3
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}
+          and [d.get("section") for d in _json(folder)["befahrbar"]] == [3, None], "section changed")
+    for bad in (True, 1.5):
+        a["mm_section"] = bad
+        r, msg = run(bpy.ops.mmtrack.export_folder)
+        check(r == {"CANCELLED"} and "mm_section muss eine ganze Zahl" in msg, "export refuses section %s: %s" % (bad, msg))
+    bpy.context.view_layer.objects.active = a
+    check(bpy.ops.mmtrack.clear_section() == {"FINISHED"} and "mm_section" not in a, "section removed")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}
+          and not any("section" in d for d in _json(folder)["befahrbar"]), "no section in the json")
+
+
+def names_smoke(tmp):
+    """Entries of the same name: every one keeps its mesh and its properties; a re-import over the objects of an
+    earlier one replaces them."""
+    long = "x" * 300
+    drives = [_floor(n, 100 + 200 * i, material=i, section=i)
+              for i, n in enumerate(("a", "a", "a.001", long, long))]
+    decors = [{"name": n, "faces": _floor("", 100 + 200 * i, -900)["faces"]} for i, n in enumerate(("a", "a", "b"))]
+    folder, _ = _drive_track(tmp, "nam", befahrbar=drives, decor=decors)
+
+    def scene():
+        """{x of the first corner: (object name, material, section)} of the drivable, {x: name} of the decor objects."""
+        obs = [(round(min(v.co.x for v in o.data.vertices) * 1000), o) for o in bpy.data.objects if o.type == "MESH"]
+        return ({x: (o.name, o.mm_material, o.get("mm_section")) for x, o in obs if o.get("mm_drive")},
+                {x: o.name for x, o in obs if o.get("mm_decor")}, len(bpy.data.objects))
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import same names")
+    first = scene()
+    check([v[1:] for _, v in sorted(first[0].items())] == [(i, i) for i in range(5)], "no floor lost: %s" % first[0])
+    check([first[0][x][0] for x in (100, 300, 500)] == ["mm_drive_a", "mm_drive_a.002", "mm_drive_a.001"], "numbered")
+    check(first[1] == {100: "mm_decor_a", 300: "mm_decor_a.001", 500: "mm_decor_b"}, "no decor lost: %s" % first[1])
+    # the collection deleted alone: its objects stay behind in the scene
+    coll = bpy.data.collections["mmtrack"]
+    for o in list(coll.objects):
+        if o.get("mm_drive") or o.get("mm_decor"):
+            bpy.context.scene.collection.objects.link(o)
+        else:
+            bpy.data.objects.remove(o)
+    bpy.data.collections.remove(coll)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"} and scene() == first, "re-import replaces")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export same names")
+    j = _json(folder)
+    check(sorted((d["material"], d["section"], d["faces"][0]["v"][0][0]) for d in j["befahrbar"])
+          == [(i, i, 100 + 200 * i) for i in range(5)] and len({d["name"] for d in j["befahrbar"]}) == 5
+          and [d["name"] for d in j["decor"]] == ["a", "a.001", "b"], "all entries exported under their own names")
+    before = _text(folder)
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}
+          and bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _text(folder) == before, "names stay from then on")
+    # built in Blender alone: an object without the prefix beside the one with it
+    _write(folder, dict(j, befahrbar=[_floor("aplateau", 100), _floor("b", 300)], decor=[]))
+    _reset_scene()
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import aplateau")
+    bpy.data.objects["mm_drive_b"].name = "aplateau"
+    for _ in range(2):
+        check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export aplateau twice")
+        got = {d["name"]: d["faces"][0]["v"][0][0] for d in _json(folder)["befahrbar"]}
+        check(got == {"aplateau": 100, "aplateau.001": 300}, "both plateaus exported: %s" % got)
+        _reset_scene()
+        check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import both plateaus")
+
+
+def build_reports_smoke(tmp):
+    """The build button reports every hint of the build as a warning of its own."""
+    from types import SimpleNamespace
+    from mmtrack import pack
+    from mmtrack_blender import ops
+    folder, cue = _drive_track(tmp, "rep", "RATMAZE1", befahrbar=[_floor("a", 100, -200), _floor("b", 400, -300)])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import for the build")
+    got = []
+    kept, pack.PAL_DISC_SHA256 = pack.PAL_DISC_SHA256, disc.image_sha256(cue)
+    try:
+        r = ops.MMTRACK_OT_build.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m))), bpy.context)
+    finally:
+        pack.PAL_DISC_SHA256 = kept
+    check(r == {"FINISHED"}, "build mod: %s" % got)
+    walls = [m for kind, m in got if kind == {"WARNING"} and "wirkt als Wand" in m]
+    check([m.split(":")[0] for m in walls] == ["Befahrbar a", "Befahrbar b"], "one warning per hint: %s" % got)
+    check(all("\n" not in m for _, m in got), "one line per report")
+    infos = [m for kind, m in got if kind == {"INFO"}]
+    check(infos and " -> " in infos[0] and not any("Befahrbar" in m for m in infos), "the package as info: %s" % infos)
+    check(got[-1][0] == {"WARNING"}, "a warning comes last, where the status bar shows it")
 
 
 def _whole_uvs(ob):
