@@ -269,6 +269,7 @@ class MMTRACK_OT_import(bpy.types.Operator):
             with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
                 j = json.load(fh)
             info = poly_info(context, j)
+            pr = convert.drive_props(j)              # refuses bad values before anything is loaded
         except (OSError, ValueError, convert.ConvertError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -312,7 +313,6 @@ class MMTRACK_OT_import(bpy.types.Operator):
         start_arrow(coll, j)
         for md in convert.decor_to_meshes(j):
             _build_decor(md, folder, j, coll)
-        pr = convert.drive_props(j)
         for md in convert.drive_to_meshes(j):
             _build_drive(md, pr[md.name], folder, j, coll)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))

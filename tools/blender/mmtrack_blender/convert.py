@@ -352,6 +352,7 @@ def decor_from_meshes(j, meshes):
 DRIVE_PREFIX = "mm_drive_"
 DRIVE_SPECIAL = ("normal", "schanze", "schanze2", "schanze3", "toedlich")      # = mmtrack/drive.py SPEZIAL
 DRIVE_SPECIAL_BAD = "%s: Untergrund %r unbekannt (normal, schanze, schanze2, schanze3 oder toedlich)."
+INT_MAX = 2 ** 31 - 1                   # of a Blender integer property
 
 
 def drive_name(d, i):
@@ -369,10 +370,21 @@ def drive_to_meshes(j):
 
 
 def drive_props(j):
-    """{mesh name: {"spezial", "material", "visible"}} of the entries, defaults filled in."""
-    return {drive_name(d, i): {"spezial": d.get("spezial", "normal"), "material": d.get("material", 0),
-                               "visible": d.get("visible", True) is not False}
-            for i, d in enumerate(j.get("befahrbar", []))}
+    """{mesh name: {"spezial", "material", "visible"}} of the entries, defaults filled in.
+    ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
+    out, errors = {}, []
+    for i, d in enumerate(j.get("befahrbar", [])):
+        name = drive_name(d, i)
+        spezial, material = d.get("spezial", "normal"), d.get("material", 0)
+        if spezial not in DRIVE_SPECIAL:
+            errors.append(DRIVE_SPECIAL_BAD % (name, spezial))
+        if isinstance(material, bool) or not isinstance(material, int) or not 0 <= material <= INT_MAX:
+            errors.append("%s: material muss eine ganze Zahl ab 0 sein, wie in der Materialtabelle der Strecke (%r)."
+                          % (name, material))
+        out[name] = {"spezial": spezial, "material": material, "visible": d.get("visible", True) is not False}
+    if errors:
+        raise ConvertError(errors)
+    return out
 
 
 def drive_from_meshes(j, meshes, props):
