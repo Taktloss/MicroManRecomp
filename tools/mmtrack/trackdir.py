@@ -396,7 +396,7 @@ def build(original_bytes, track_dir):
                 new = drive.apply(new, j["befahrbar"], len(t.chunk(e, 14).payload) // 16, errors)
             if not errors:                                                             # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
-                                  drawn=drive.drawn(j.get("befahrbar")))
+                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break

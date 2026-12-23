@@ -2,13 +2,15 @@ import os
 import struct
 import sys
 import unittest
+from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import drive, gt, objects, spatial  # noqa: E402
+from mmtrack import decor, drive, gt, objects, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
+import test_decor  # noqa: E402
 
 GROUND = -100
 UPPER = (-1000, -1000, -2000, -1000)        # z of the section corners 0-3
@@ -169,6 +171,86 @@ class FacesTest(unittest.TestCase):
         for v in (None, [[0, 0, 0]] * 2, [[0, 0, 0], [1, 0, 0], [0, 1, True]], [[0, 0, 0], [1, 0, 0], [0, 1, 40000]]):
             _, e = self.rings(v)
             self.assertEqual(e, ["Befahrbar x, Fläche 1: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben."])
+
+
+def height(tri, x, y):
+    """z of the triangle at (x, y) (exact), None beside it."""
+    a, b, c = tri
+    area = drive._turn(a, b, c)
+    if not area:
+        return None
+    w = [Fraction(drive._turn(p, q, (x, y)), area) for p, q in ((b, c), (c, a), (a, b))]
+    return sum(k * p[2] for k, p in zip(w, tri)) if min(w) >= 0 else None
+
+
+class DrawnTest(unittest.TestCase):
+    """What decor draws of a drivable face lies on its floor."""
+    TEX = {"quad": "0015_7fc0", "triangle": "0016_7fc0"}
+    RECT = [8, 16, 64, 32]
+    CONCAVE = [[0, 0, -60], [0, 900, -60], [300, 300, -60], [900, 0, -60]]
+    BENT = [[0, 0, 0], [0, 900, 0], [900, 900, -300], [900, 0, 0]]
+
+    def polys(self, tmpl, v, **face):
+        """Drawn polygons of the face with a quad or triangle template."""
+        style = self.TEX[tmpl]
+        pay, e = test_decor.payload(), []
+        out = decor.apply(pay, [], {style: {"rect": self.RECT}}, e, cut=drive.cut,
+                          drawn=[("Befahrbar x", {"faces": [dict(face, v=v, style=style)]})])
+        self.assertEqual(e, [])
+        got = test_decor.new_polys(pay, out)
+        self.assertEqual({p.nv for p in got}, {4 if tmpl == "quad" else 3})
+        return got
+
+    def cases(self):
+        for k in range(4):
+            yield "concave %d" % k, self.CONCAVE[k:] + self.CONCAVE[:k]
+            yield "bent %d" % k, self.BENT[k:] + self.BENT[:k]
+
+    def test_drawn_on_the_floor(self):
+        for name, v in self.cases():
+            e = []
+            floor = [t for r in drive.drivable_faces(entry("x", v), "x", e)
+                     for t in ([r] if len(r) == 3 else [[r[0], r[1], r[3]], [r[1], r[2], r[3]]])]
+            self.assertEqual(e, [])
+            for tmpl in self.TEX:
+                drawn = [t for p in self.polys(tmpl, v) for q in [p.vertices]
+                         for t in ([q] if p.nv == 3 else [q[:3], q[1:]])]             # as the GPU draws a quad
+                for x in range(7, 900, 40):
+                    for y in range(11, 900, 40):
+                        want = {h for h in (height(t, x, y) for t in floor) if h is not None}
+                        got = {h for h in (height(t, x, y) for t in drawn) if h is not None}
+                        self.assertEqual(got, want, (name, tmpl, x, y))
+
+    def test_uvs_on_their_corners(self):
+        u0, v0, w, h = self.RECT
+        whole = [[u0, v0], [u0 + w - 1, v0], [u0 + w - 1, v0 + h - 1], [u0, v0 + h - 1]]    # once over the face
+        own = [[10, 20], [30, 21], [31, 40], [12, 41]]
+        for name, v in self.cases():
+            for tmpl in self.TEX:
+                for face, uvs in (({}, whole), ({"uv": own}, own)):
+                    want = {tuple(p): tuple(u) for p, u in zip(v, uvs)}
+                    seen = set()
+                    for p in self.polys(tmpl, v, **face):
+                        for q, u in zip(p.vertices, p.uv):
+                            self.assertEqual(u, want[q], (name, tmpl))
+                            seen.add(q)
+                    self.assertEqual(seen, set(want))
+
+    def test_whole_quads_stay_whole(self):
+        side = [[0, 0, 0], [0, 0, -500], [900, 0, -500], [900, 0, 0]]          # upright: nothing to match, not cut
+        for v in (sq(0, 0, -60), side, side[::-1]):
+            self.assertEqual(drive.cut(v), [[0, 1, 2, 3]])
+            self.assertEqual(len(self.polys("quad", v)), 2)                    # one per side
+
+    def test_flat_corner(self):
+        for k in range(4):                          # three corners on a line: one piece has no area
+            v = [[0, 0, -60], [0, 300, -60], [0, 600, -60], [600, 0, -60]]
+            self.assertTrue(self.polys("quad", v[k:] + v[:k]))
+
+    def test_edge_limit_judges_the_face(self):
+        v = [[0, 0, 0], [0, 1024, 0], [1000, 1000, -200], [1024, 0, 0]]        # cut line 1428 long
+        self.assertEqual(len(drive.cut(v)), 2)
+        self.polys("quad", v)
 
 
 class ApplyTest(unittest.TestCase):
@@ -408,6 +490,17 @@ class StepHintsTest(unittest.TestCase):
         geo = _section(0, planes=()) + _section(0)
         h = drive.step_hints(synth.make_gt(geo=geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
         self.assertEqual(len(h), 1)
+
+    def test_partly_drivable_hint(self):
+        # cut into a flat triangle and one that falls 2500 over 707: steeper than 60 degrees
+        v = [[1000, 1000, -100], [1000, 2000, -100], [2000, 2000, 2400], [2000, 1000, -100]]
+        v = v[1:] + v[:1]
+        want = "Befahrbar a: Fläche 2 ist nur zum Teil befahrbar (ein Teil ist steiler als 60°)."
+        self.assertEqual([h for h in self.hints(entry("a", sq(3000, 1000, -100), v)) if "Teil" in h], [want])
+        self.assertEqual([h for h in self.hints(entry("a", v[1:] + v[:1])) if "Teil" in h], [])     # both too steep
+
+    def test_box_no_partly_hint(self):
+        self.assertEqual([h for h in self.hints(FacesTest().cube()) if "Teil" in h], [])
 
     def test_no_plane_no_hint(self):
         self.assertEqual(self.hints(entry("a", sq(21000, 1000, -900))), [])

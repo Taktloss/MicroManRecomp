@@ -177,11 +177,12 @@ def _check_face(where, f, errors):
     return True
 
 
-def apply(payload, decor, textures, errors, images=None, drawn=()):
+def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None):
     """payload with every decor face hung in; problems go to errors ("Deko <name>, Fläche <i>:")
     and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>.
     drawn: [(where, entry)] drawn after the decor in the same way, where = their name in messages
-    (the visible drivable floors, drive.drawn)."""
+    (the visible drivable floors, drive.drawn); cut(corners) = the corner numbers of the pieces to draw
+    of such a face (drive.cut: the picture then lies on the floor whatever the template's kind)."""
     if decor is None or decor == []:
         if not drawn:
             return payload
@@ -202,7 +203,7 @@ def apply(payload, decor, textures, errors, images=None, drawn=()):
     first = len(errors)
     entries = [("Deko %s" % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n), d)
                for n, d in enumerate(decor, 1)]
-    for name, d in entries + list(drawn):
+    for k, (name, d) in enumerate(entries + list(drawn)):
         if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
             errors.append("%s: Feld faces (Liste von Flächen) fehlt." % name)
             continue
@@ -271,7 +272,13 @@ def apply(payload, decor, textures, errors, images=None, drawn=()):
             if sec is None:
                 errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
                 continue
-            polys = faces(f, tmpl, rgb, rect)
+            if cut is None or k < len(entries):
+                polys = faces(f, tmpl, rgb, rect)
+            else:
+                # default UVs lie once over the whole face; a piece on one line shows nothing
+                uv = f["uv"] if f.get("uv") is not None else _rect_uv(rect or WHOLE_PAGE, len(ring))
+                pieces = [{"v": [ring[c] for c in part], "uv": [uv[c] for c in part]} for part in cut(ring)]
+                polys = [p for g in pieces if normal(g["v"]) for p in faces(g, tmpl, rgb, rect)]
             for p in (blockcut.split(polys, slot) if slot is not None else polys):
                 c = tuple(sum(v[k] for v in p.vertices) / len(p.vertices) for k in range(3))
                 groups.setdefault((sec, secs[sec].cell_of(c)), []).append(p)

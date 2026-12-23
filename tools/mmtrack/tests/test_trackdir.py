@@ -700,6 +700,15 @@ class DriveBuildTest(unittest.TestCase):
         a = self.build(dict(self.PLATEAU, visible=False), decor=face)
         self.assertEqual(gt.write(a), gt.write(self.build(self.PLATEAU, decor=[])))
 
+    def test_build_befahrbar_concave_drawn_as_driven(self):
+        v = [[1000, 1900, -60], [1300, 1300, -60], [1900, 1000, -60], [1000, 1000, -60]]     # reflex corner b
+        t = self.build({"name": "winkel", "faces": [{"v": v, "style": "bild:a"}]})
+        for e in range(2):
+            new = {frozenset(p.vertices) for p in t.geometry(e).polys() if p.kind not in (0, 4)}
+            new -= {frozenset(p.vertices) for p in gt.read(self.orig).geometry(e).polys()}
+            a, b, c, d = (tuple(p) for p in v)
+            self.assertEqual(new, {frozenset((a, b, d)), frozenset((b, c, d))})
+
     def test_build_befahrbar_messages(self):
         f = self.PLATEAU["faces"][0]
         bad = dict(self.PLATEAU, faces=[f, dict(f, style="nix")])
