@@ -177,11 +177,15 @@ def _check_face(where, f, errors):
     return True
 
 
-def apply(payload, decor, textures, errors, images=None):
+def apply(payload, decor, textures, errors, images=None, drawn=()):
     """payload with every decor face hung in; problems go to errors ("Deko <name>, Fläche <i>:")
-    and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>."""
+    and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>.
+    drawn: [(where, entry)] drawn after the decor in the same way, where = their name in messages
+    (the visible drivable floors, drive.drawn)."""
     if decor is None or decor == []:
-        return payload
+        if not drawn:
+            return payload
+        decor = []
     if not isinstance(decor, list):
         errors.append("decor muss eine Liste sein.")
         return payload
@@ -196,13 +200,14 @@ def apply(payload, decor, textures, errors, images=None):
     secs = spatial.sections(payload)
     groups = {}
     first = len(errors)
-    for n, d in enumerate(decor, 1):
-        name = d.get("name") if isinstance(d, dict) and isinstance(d.get("name"), str) else str(n)
+    entries = [("Deko %s" % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n), d)
+               for n, d in enumerate(decor, 1)]
+    for name, d in entries + list(drawn):
         if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
-            errors.append("Deko %s: Feld faces (Liste von Flächen) fehlt." % name)
+            errors.append("%s: Feld faces (Liste von Flächen) fehlt." % name)
             continue
         for i, f in enumerate(d["faces"], 1):
-            where = "Deko %s, Fläche %d" % (name, i)
+            where = "%s, Fläche %d" % (name, i)
             if not _check_face(where, f, errors):
                 continue
             ring = [tuple(v) for v in f["v"]]
@@ -277,6 +282,6 @@ def apply(payload, decor, textures, errors, images=None):
         for (sec, _), polys in sorted(groups.items(), key=lambda kv: kv[0]):
             out, _ = insert.add_to_cell(out, sec, polys)
     except FormatError as e:
-        errors.append("Deko: %s" % e)
+        errors.append("%s: %s" % ("/".join(["Deko"] * bool(decor) + ["Befahrbar"] * bool(drawn)), e))
         return payload
     return out
