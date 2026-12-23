@@ -1,3 +1,4 @@
+import hashlib
 import os
 import struct
 import sys
@@ -222,3 +223,24 @@ class AddBoxTest(unittest.TestCase):
         struct.pack_into("<H", b, 0x9E, objects.MAX_OBJECTS)
         with self.assertRaises(gt.FormatError):
             objects.add_box(bytes(b), 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
+
+    def test_add_box_bytes(self):
+        # output of add_box before add_object was taken out of it
+        for objs, sha in ((True, "fed7b5b97f82612f4472f22fd493a663ebf3447cda09aa1cd163303c9a99ba07"),
+                          (False, "ce9e304395e50f213db8ca0d91f3c1834e7ee56be4bac5982138f1984831f110")):
+            p, off, _ = with_new_quad(objs)
+            new = objects.add_box(p, 0, [(off, 4, k) for k in range(4)], (0, 0, -300, 100, 100, 0))
+            self.assertEqual(hashlib.sha256(new).hexdigest(), sha)
+
+    def test_add_object(self):
+        p, off, base = with_new_quad()
+        i = (off - base) // 4
+        nodes = [(i, 0x144, -1, 1), (i, 0x45, -1, 2), (i, 0x46, -1, 3), (i, 0x16F, -1, i)]
+        head = bytearray(objects.BOX_HEAD)
+        struct.pack_into("<hhh", head, 0, 1, 2, -300)
+        struct.pack_into("<hhh", head, 8, 100, 200, 0)
+        struct.pack_into("<I", head, 0x3C, len(head))
+        new = objects.add_object(p, 0, head, nodes)
+        o = objects.read(new)[-1]
+        self.assertEqual((o.type, o.bbox, o.trees, o.refs), (1, (1, 2, -300, 100, 200, 0), {0x3C: nodes}, [off]))
+        self.assertEqual(new[o.offset:o.offset + 0x44], bytes(head))
