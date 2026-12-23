@@ -98,7 +98,7 @@ Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Palet
 64 × 64 eine 16-Farben-Palette, Flächen werden an Blockgrenzen geschnitten). Belege unter „Teil 12:
 Spike Block-Paletten“ und „Teil 12: Belege“. Gemergt und gepusht (2026-12-22, 9bcf892).
 Strecken-Editor Teil 13 (Branch strecken-editor-teil13, 2026-12-23): befahrbare Böden und Untergrund.
-Teil 13 fertig auf Zweig, noch nicht gemergt. Blender „Als befahrbar markieren“ → `track.json` `befahrbar` →
+Gemergt und gepusht (2026-12-23, 5691818). Blender „Als befahrbar markieren“ → `track.json` `befahrbar` →
 `drive.py`: je nach oben zeigender Fläche (≤ 60°) ein unsichtbares Trägerpolygon und ein Typ-1-Objekt; `spezial`
 (normal, 3 Schanzen, tödlich) und `material` stehen im Oberflächenwort; die Sektion wählt der Build. Ohne
 `befahrbar` bytegleich. Befunde und Belege unter „Teil 13: Befunde im Code“, „Teil 13: Belege“ und „Teil 13:
