@@ -146,6 +146,23 @@ class CliTest(unittest.TestCase):
             self.assertEqual(rc, 0, text)
             self.assertIn("Punkt 0", text)
 
+    def test_hints_step(self):
+        import test_trackdir
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": test_trackdir.drivable()})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            for z, hint in ((-60, False), (-300, True)):
+                j = json.load(open(p))
+                j["befahrbar"] = [{"name": "klotz", "visible": False, "faces": [
+                    {"v": [[1000, 1000, z], [1000, 1500, z], [1500, 1500, z], [1500, 1000, z]]}]}]
+                with open(p, "w") as fh:
+                    json.dump(j, fh)
+                rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
+                self.assertEqual(rc, 0, text)
+                self.assertEqual("Befahrbar klotz: Kante bei" in text and "300 über dem Boden" in text, hint, text)
+
     def test_line_command_bad_folder(self):
         with tempfile.TemporaryDirectory() as d:
             cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})

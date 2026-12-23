@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import decor, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
+from mmtrack import decor, drive, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
@@ -22,15 +22,19 @@ def tri_clut(x, y, clut, uv):
     return synth.poly8([(x, y, 0), (x + 10, y, 0), (x, y + 10, 0)], uv=uv, clut=clut, tpage=TPAGE)
 
 
-def original():
+def own_tile():
     tile = bytearray(2048)
     for i, c in enumerate((0, 0x001F, 0x03E0, 0x7C00)):       # transparent, red, green, blue
         struct.pack_into("<H", tile, 2 * i, c)
     struct.pack_into("<H", tile, 64 * 1, 0x3211)              # y 129: indices 1,1,2,3
     struct.pack_into("<H", tile, 64 * 2, 0x1001)              # y 130: indices 1,0,0,1
+    return bytes(tile)
+
+
+def original():
     geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 2: [tri(4200, 100)]})
     nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
-    return synth.make_gt(geo=geo, nodes=nodes, vram=bytes(tile), tiles=[0x410])
+    return synth.make_gt(geo=geo, nodes=nodes, vram=own_tile(), tiles=[0x410])
 
 
 def walled(bbox=(100, 200, -400, 300, 900, -10)):
@@ -604,6 +608,141 @@ class DecorBuildTest(unittest.TestCase):
                 trackdir.build(self.orig, self.dir)
             self.assertTrue(any(m.startswith("Deko") or m.startswith("decor") for m in c.exception.messages),
                             (bad, c.exception.messages))
+
+
+def drivable():
+    """original() with invisible templates (kinds 0 and 4), a floor plane at z 0, a second grid, three materials and one pattern."""
+    cells = {0: [tri(100, 100)], 1: [synth.poly0([(2100, 100, 0), (2200, 100, 0), (2100, 200, 0)])],
+             2: [tri(4200, 100)],
+             3: [synth.poly4([(100, 2100, 0), (300, 2100, 0), (100, 2300, 0), (300, 2300, 0)])]}
+    geo = bytearray(synth.section((3, 2, 1), cells, objects=[synth.plane(0, (0, 0, 6000, 4000))], grid2=bytes(48)))
+    struct.pack_into("<4H", geo, 0xB0, 2048, 2048, 3, 2)      # second grid: 3 x 2 cells of 2048
+    for k in range(8):                                        # section corners: 0-3 upper, 4-7 lower
+        struct.pack_into("<hhh", geo, 0x5C + 8 * k, 6144 * (k & 1), 2048 * (k & 2), -1000 if k < 4 else 0)
+    nodes = [(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)]
+    return synth.make_gt(geo=bytes(geo), nodes=nodes, vram=own_tile(), tiles=[0x410],
+                         extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
+
+
+class DriveBuildTest(unittest.TestCase):
+    # seen from above both turn clockwise in the game's x/y, as Blender exports them
+    PLATEAU = {"name": "plateau", "faces": [{"v": [[1000, 1000, -60], [1000, 1500, -60], [1500, 1500, -60],
+                                                   [1500, 1000, -60]], "style": "bild:a"}]}
+    RAMP = {"name": "rampe", "faces": [{"v": [[500, 1000, 0], [500, 1500, 0], [1000, 1500, -60],
+                                              [1000, 1000, -60]], "style": "bild:a"}],
+            "spezial": "schanze", "material": 2}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        self.orig = drivable()
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+        os.makedirs(os.path.join(self.dir, "textures", "eigene"))
+        png.write(os.path.join(self.dir, "textures", "eigene", "a.png"), 64, 64, [[(255, 0, 0, 255)] * 64] * 64)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, *entries, **kw):
+        """Built track with these "befahrbar" entries (or befahrbar=... as it is)."""
+        p = os.path.join(self.dir, "track.json")
+        j = json.load(open(p))
+        j["images"] = {"a": {"file": "textures/eigene/a.png", "size": [64, 64]}}
+        j["befahrbar"] = list(entries)
+        j.update(kw)
+        trackdir.write_json(p, j)
+        return gt.read(trackdir.build(self.orig, self.dir))
+
+    def errors(self, *entries, **kw):
+        with self.assertRaises(trackdir.BuildError) as c:
+            self.build(*entries, **kw)
+        return c.exception.messages
+
+    def drawn(self, t, e=0):
+        """Drawn polygons beyond the original's (the carriers are kinds 0 and 4)."""
+        def count(x):
+            return sum(p.kind not in (0, 4) for p in x.geometry(e).polys())
+        return count(t) - count(gt.read(self.orig))
+
+    def floors(self, t, e):
+        p = t.chunk(e, 0).payload
+        at = objects._poly_at(gt.Geometry(p))
+        return [(o.bbox, at[o.refs[0]].surface_flags) for o in objects.read(p) if o.type == 1]
+
+    def tiles(self, t):
+        return len(vram._entry_tiles(t.container)[0])
+
+    def test_build_without_befahrbar_identical(self):
+        self.assertEqual(trackdir.build(self.orig, self.dir), self.orig)
+        for none in ([], None):
+            self.assertEqual(gt.write(self.build(befahrbar=none)), self.orig)
+
+    def test_build_befahrbar(self):
+        t = self.build(self.PLATEAU, self.RAMP)
+        for e in range(2):
+            self.assertEqual(self.floors(t, e), [((1000, 1000, -60, 1500, 1500, 0), 0xC000),
+                                                 ((500, 1000, -60, 1000, 1500, 0), 0xC000 | 2 << 6 | 45)])
+            self.assertEqual(self.drawn(t, e), 8)                # triangle template: 2 faces x 2 x 2 windings
+        self.assertGreater(self.tiles(t), self.tiles(gt.read(self.orig)))
+        self.assertEqual(gt.write(t), gt.write(self.build(self.PLATEAU, self.RAMP)))
+
+    def test_build_befahrbar_invisible(self):
+        t = self.build(dict(self.PLATEAU, visible=False), dict(self.RAMP, visible=False))
+        self.assertEqual([len(self.floors(t, e)) for e in range(2)], [2, 2])
+        self.assertEqual((self.drawn(t), self.tiles(t)), (0, self.tiles(gt.read(self.orig))))
+
+    def test_build_befahrbar_draws_all_faces(self):
+        side = {"v": [[1000, 1000, 0], [1000, 1000, -60], [1500, 1000, -60], [1500, 1000, 0]], "style": "bild:a"}
+        t = self.build(dict(self.PLATEAU, faces=self.PLATEAU["faces"] + [side]))
+        self.assertEqual((len(self.floors(t, 0)), self.drawn(t)), (1, 8))
+
+    def test_build_befahrbar_drawn_like_decor(self):
+        face = [{"name": "x", "faces": self.PLATEAU["faces"]}]
+        a = self.build(dict(self.PLATEAU, visible=False), decor=face)
+        self.assertEqual(gt.write(a), gt.write(self.build(self.PLATEAU, decor=[])))
+
+    def test_build_befahrbar_concave_drawn_as_driven(self):
+        v = [[1000, 1900, -60], [1300, 1300, -60], [1900, 1000, -60], [1000, 1000, -60]]     # reflex corner b
+        t = self.build({"name": "winkel", "faces": [{"v": v, "style": "bild:a"}]})
+        for e in range(2):
+            new = {frozenset(p.vertices) for p in t.geometry(e).polys() if p.kind not in (0, 4)}
+            new -= {frozenset(p.vertices) for p in gt.read(self.orig).geometry(e).polys()}
+            a, b, c, d = (tuple(p) for p in v)
+            self.assertEqual(new, {frozenset((a, b, d)), frozenset((b, c, d))})
+
+    def test_build_befahrbar_messages(self):
+        f = self.PLATEAU["faces"][0]
+        bad = dict(self.PLATEAU, faces=[f, dict(f, style="nix")])
+        bad["faces"][1]["v"] = [[x + 500, y, z] for x, y, z in f["v"]]
+        deco = {"name": "d", "faces": [dict(f, style="nix")]}
+        got = self.errors(self.RAMP, bad, decor=[deco])
+        self.assertEqual([m.split(": ")[0] for m in got], ["Deko d, Fläche 1", "Befahrbar plateau, Fläche 2"])
+        self.assertTrue(all("Stil nix gibt es auf dieser Strecke nicht" in m for m in got), got)
+        nameless = {"faces": [dict(f, style="nix")]}
+        self.assertTrue(self.errors(self.RAMP, nameless, decor=[])[0].startswith("Befahrbar 2, Fläche 1: "))
+        self.assertEqual(self.errors(dict(self.PLATEAU, material=3)),
+                         ["Befahrbar plateau: material 3 gibt es nicht (Strecke hat 0 bis 2)."])
+        self.assertEqual(self.errors(self.PLATEAU, decor=5), ["decor muss eine Liste sein."])
+
+    def test_build_befahrbar_malformed(self):
+        v = self.PLATEAU["faces"][0]["v"]
+        self.assertEqual(self.errors(befahrbar={"a": 1}), ["befahrbar muss eine Liste sein."])
+        for bad in (5, 0, "x", {}, False, [5], [None], [{}], [{"faces": 5}], [{"faces": []}], [{"faces": [5]}],
+                    [{"faces": [{"v": 5}]}], [{"name": 7, "faces": [{"v": v[:2]}]}],
+                    [{"faces": [{"v": v, "style": 3}]}], [{"faces": [{"v": v, "style": ["bild:a"]}]}],
+                    [{"faces": [{"v": v, "uv": 3, "style": "bild:a"}]}], [{"faces": [{"v": v}], "visible": "ja"}],
+                    [{"faces": [{"v": v}], "visible": None}], [{"faces": [{"v": v}], "spezial": []}],
+                    [{"faces": [{"v": v}], "material": "1"}], [{"faces": [{"v": v}], "section": 1.5}]):
+            got = self.errors(befahrbar=bad)
+            self.assertTrue(got and all(m.startswith(("Befahrbar", "befahrbar")) for m in got), (bad, got))
+            drive.drawn(bad)                                     # no traceback on its own either
+
+    def test_entries_not_changed(self):
+        es = [dict(self.PLATEAU), dict(self.RAMP)]
+        keep = json.dumps(es)
+        self.assertEqual([(w, d is e) for (w, d), e in zip(drive.drawn(es), es)],
+                         [("Befahrbar plateau", True), ("Befahrbar rampe", True)])
+        self.assertEqual(json.dumps(es), keep)
 
 
 class ImagesTest(unittest.TestCase):

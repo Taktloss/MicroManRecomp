@@ -11,7 +11,7 @@ import json
 import os
 import re
 
-from . import blocks, decor, derive, gt, images, line, objects, png, spatial, start, visual, vram
+from . import blocks, decor, derive, drive, gt, images, line, objects, png, spatial, start, visual, vram
 
 FORMAT = 1
 
@@ -324,12 +324,12 @@ def _apply_textures(t, j, track_dir, errors, exported):
 
 
 def _image_names(j):
-    """Image names that a decor face or a block style names (bild:<name>); malformed entries are
-    skipped here, decor/blocks report them."""
+    """Image names that a decor face, a drawn drivable face or a block style names (bild:<name>);
+    malformed entries are skipped here, decor/drive/blocks report them."""
     styles = []
     decor_ = j.get("decor") if isinstance(j.get("decor"), list) else []
     blocks_ = j.get("blocks") if isinstance(j.get("blocks"), list) else []
-    for d in decor_:
+    for d in decor_ + [d for _, d in drive.drawn(j.get("befahrbar"))]:
         if isinstance(d, dict) and isinstance(d.get("faces"), list):
             styles += [f.get("style") for f in d["faces"] if isinstance(f, dict)]
     styles += [b.get("style") for b in blocks_ if isinstance(b, dict)]
@@ -392,8 +392,12 @@ def build(original_bytes, track_dir):
                 new = objects.set_floors(new, j["floors"], errors)
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
-            if not errors:
-                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots)   # drawn only
+            if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
+                new = drive.apply(new, j["befahrbar"], len(t.chunk(e, 14).payload) // 16, errors,
+                                  t.chunk(e, 20).payload, t.racing_line(e))
+            if not errors:                                                             # drawn only
+                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
+                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break
