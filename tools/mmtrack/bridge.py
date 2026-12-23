@@ -1,0 +1,381 @@
+"""The drive over bridges: which nodes of the racing line a figure brings onto drivable faces, whether the
+game eliminates it there, and the sections of the faces that avoid it. Whole numbers and fractions only.
+
+- The game follows the node a cell names only to neighbouring ones (0x8008FA38). A cell that names another
+  one leaves the remembered node as it is; with bit 5 it eliminates a figure with contact. On a bridge the
+  remembered node is the one brought along from the way up, not that of the road below: the two may share
+  their cells, so the ground below a face is no excuse here (sections._strays compares with it).
+- Faces that share a piece of an edge (JOIN, STEP_WARN) form a group. Ways up are the places on its outer
+  edges at most STEP_WARN above or below the real ground; that ground gives the nodes a figure comes with,
+  if they belong to the nearest stretch of the line. Every way up is a way down as well: there the cells of
+  the real ground must not eliminate the figure either.
+- _Ride follows (face, point, remembered node) from point to point. The points are those of the 50 grid, the
+  corners, the centre and all places where an edge crosses a line of that grid: points of one square of the
+  grid are neighbours, and squares side by side share points. So the points of a face always hang together,
+  however narrow it is. Common edges have points of their own on both faces. Neighbouring points with the
+  same cell behave alike and are taken together (regions), which changes nothing in the result.
+- Deadly faces are not driven on: they join nothing, and nothing is checked on them.
+- Not worked out: jumps over a cell, and falling onto another road.
+"""
+import math
+from collections import deque
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import product
+
+from .sections import (ACTING, DEADLY, SHORTCUT, SPACING, STEP_WARN, _cell, _centre, _inside, _normal, _place,
+                       _points, _types, usable)
+
+JOIN = 8                    # edges at most this far apart in x/y are one (rounded slanting edges)
+TRIES = 200                 # combinations of sections per group
+
+
+@dataclass
+class Face:
+    """A drivable face. ring: counter-clockwise in x/y (drive.drivable_faces); section: fixed by hand or
+    because the entry is not open, else None; deadly faces keep theirs in any case."""
+    where: str
+    ring: list
+    open: bool
+    deadly: bool
+    section: int | None
+
+
+def groups(faces):
+    """[[numbers of faces that hang together over common edges]], in the order of their first faces."""
+    return _groups(len(faces), _joints(faces))
+
+
+def choose(track, faces):
+    """The section of every face: the fixed one, else one without elimination on the bridge and its ways
+    down, then one whose cells carry the remembered node on, then without acting cells, then in the order of
+    usable. None when no section will do. Without a way up the choice is that of part 13 (_place)."""
+    ride = _Ride(track, faces)
+    out = [f.section for f in faces]
+    for group in ride.groups:
+        loose = [i for i in group if faces[i].open and not faces[i].deadly and out[i] is None]
+        if not loose:
+            continue
+        if not any(ride.starts[i] for i in group):
+            for i in loose:
+                out[i] = _place(track, faces[i].ring, None)[0]
+            continue
+        options = {i: sorted(usable(track, faces[i].ring), key=lambda s, r=faces[i].ring: bool(
+            _types(track.grids, track.patterns, s, r) & ACTING)) for i in loose}
+        for i, s in _search(ride, group, options, out).items():
+            out[i] = s
+    return out
+
+
+def verdict(track, faces, chosen):
+    """(killed, lonely): the faces on which, or on whose way down, a figure that drives there is eliminated,
+    and those in groups without a way up, where nothing can be said. Faces without a section are not driven
+    on. A face that is only reached over one in killed is in neither."""
+    ride = _Ride(track, faces)
+    lonely = {i for g in ride.groups if not any(ride.starts[i] for i in g) for i in g if not faces[i].deadly}
+    return ride.drive(dict(enumerate(chosen))).killed, lonely
+
+
+def _search(ride, group, options, fixed):
+    """{face: section or None} for the faces of options, a group's faces with their sections to choose from."""
+    order = ride.order(group)
+    chosen = {i: fixed[i] for i in order if i not in options}
+    # one by one from the ways up, each with what comes from the faces before it
+    known, done = _State(), {}
+    for i in order:
+        if i in options:
+            best = None
+            for s in options[i]:
+                got = ride.spread({i: s}, ride.arrivals(i, s, done, known))
+                key = i in got.killed, i in got.stale
+                if best is None or key < best[0]:
+                    best = key, s
+                if not any(key):
+                    break
+            chosen[i] = best and best[1]
+        done[i] = chosen[i]
+        if done[i] is not None:
+            ride.spread(done, ride.arrivals(i, done[i], done, known), known)
+
+    def bad(pick):
+        killed = ride.drive(pick).killed
+        return sum(ride.faces[i].open for i in killed), len(killed)
+
+    best = bad(chosen), chosen
+    loose = [i for i in order if options.get(i)]
+    for n, sections in enumerate(product(*(options[i] for i in loose))):
+        if best[0] == (0, 0) or n == TRIES:
+            break
+        pick = {**chosen, **dict(zip(loose, sections))}
+        now = bad(pick)
+        if now < best[0]:
+            best = now, pick
+    return {i: best[1][i] for i in options}
+
+
+# ---- common edges ----
+
+def _groups(count, joints):
+    head = list(range(count))
+
+    def top(i):
+        while head[i] != i:
+            i = head[i]
+        return i
+    for i, _, j, _, _ in joints:
+        a, b = sorted((top(i), top(j)))
+        head[b] = a
+    out = {}
+    for i in range(count):
+        out.setdefault(top(i), []).append(i)
+    return list(out.values())
+
+
+def _joints(faces):
+    """[(face i, edge, face j > i, edge, stretch)] of the common edges of faces that are not deadly."""
+    boxes = [[f(v[k] for v in face.ring) for f in (min, max) for k in (0, 1)] for face in faces]
+    out = []
+    for i, a in enumerate(faces):
+        for j in range(i + 1, len(faces)):
+            b, p, q = faces[j], boxes[i], boxes[j]
+            if a.deadly or b.deadly or any(p[k] - q[k + 2] > JOIN or q[k] - p[k + 2] > JOIN for k in (0, 1)):
+                continue
+            for m in range(len(a.ring)):
+                for n in range(len(b.ring)):
+                    s = _stretch(a.ring[m - 1], a.ring[m], b.ring[n - 1], b.ring[n])
+                    if s:
+                        out.append((i, m, j, n, s))
+    return out
+
+
+def _stretch(a, b, c, d):
+    """(lo, hi, tc, td) when the edges a-b and c-d of two rings run opposite ways and a piece of them lies at
+    most JOIN apart in x/y and STEP_WARN in height, else None: the piece in parts of a-b, and where c and d
+    lie on it. drive._joined does the same without the tolerance in x/y."""
+    u = b[0] - a[0], b[1] - a[1]
+    size = u[0] * u[0] + u[1] * u[1]
+    if u[0] * (d[0] - c[0]) + u[1] * (d[1] - c[1]) >= 0:
+        return None
+    tc, td = (Fraction(u[0] * (p[0] - a[0]) + u[1] * (p[1] - a[1]), size) for p in (c, d))
+    lo, hi = max(td, 0), min(tc, 1)
+    # both are linear between c and d: the distance to a-b, times its length, and the height over it
+    for at_c, at_d, most in ((*(u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0]) for p in (c, d)),
+                              math.isqrt(JOIN * JOIN * size)),
+                             (*(p[2] - a[2] - t * (b[2] - a[2]) for p, t in ((c, tc), (d, td))), STEP_WARN)):
+        slope = Fraction(at_d - at_c) / (td - tc)
+        if not slope:
+            if abs(at_c) > most:
+                return None
+            continue
+        ends = sorted(tc + (v - at_c) / slope for v in (-most, most))
+        lo, hi = max(lo, ends[0]), min(hi, ends[1])
+    return (lo, hi, tc, td) if lo < hi else None
+
+
+# ---- points ----
+
+def _crossings(p, q):
+    """Where the edge p-q crosses the lines of the 50 grid, and its ends, in parts of it."""
+    out = {Fraction(0), Fraction(1)}
+    for k in (0, 1):
+        lo, hi = sorted((p[k], q[k]))
+        out |= {Fraction(v - p[k], q[k] - p[k]) for v in range(-(-lo // SPACING) * SPACING, hi + 1, SPACING) if lo < hi}
+    return out
+
+
+def _on_edge(ring, k, t):
+    """The point at part t of edge k (it ends at corner k) in whole numbers, on the face if there is one."""
+    p, q = ring[k - 1], ring[k]
+    x, y = (p[i] + t * (q[i] - p[i]) for i in (0, 1))
+    near = [(a, b) for a in sorted({math.floor(x), math.ceil(x)}) for b in sorted({math.floor(y), math.ceil(y)})]
+    return next((v for v in near if _inside(ring, *v)), near[0])
+
+
+def _neighbours(points):
+    """For every point the numbers of those at most SPACING away in x and in y."""
+    squares = {}
+    for i, (x, y) in enumerate(points):
+        squares.setdefault((x // SPACING, y // SPACING), []).append(i)
+    return [[i for a in (-1, 0, 1) for b in (-1, 0, 1) for i in squares.get((x // SPACING + a, y // SPACING + b), ())
+             if (abs(points[i][0] - x) <= SPACING and abs(points[i][1] - y) <= SPACING and points[i] != (x, y))]
+            for x, y in points]
+
+
+def _nearest(nodes, p):
+    """The nodes at the ends of the stretches of the line that lie nearest to a point."""
+    best, out = None, set()
+    for i, n in enumerate(nodes):
+        for j in (n.next, n.b):
+            if not 0 <= j < len(nodes):
+                continue
+            a, b = ((v.x, v.y, v.z) for v in (n, nodes[j]))
+            d, w = [b[k] - a[k] for k in range(3)], [p[k] - a[k] for k in range(3)]
+            size, along = sum(v * v for v in d), sum(v * u for v, u in zip(d, w))
+            far = sum(v * v for v in w)
+            if along >= size:
+                far = sum((p[k] - b[k]) ** 2 for k in range(3))
+            elif along > 0:
+                far -= Fraction(along * along, size)
+            if best is None or far < best:
+                best, out = far, set()
+            if far == best:
+                out |= {i, j}
+    return out
+
+
+# ---- the drive ----
+
+class _State:
+    """What a drive has found: seen {(face, region): remembered nodes}, killed: faces on which or on whose way
+    down it ends, stale: faces with a cell that does not carry the remembered node on."""
+
+    def __init__(self):
+        self.seen, self.killed, self.stale = {}, set(), set()
+
+
+class _Ride:
+    """Faces with their points and ways up; the results of verdict and choose do not depend on the order in
+    which sets are walked, as every drive runs until nothing new is found."""
+
+    def __init__(self, track, faces):
+        self.track, self.faces = track, faces
+        joints = _joints(faces)
+        self.groups = _groups(len(faces), joints)
+        edges = [[_crossings(f.ring[k - 1], f.ring[k]) for k in range(len(f.ring))] for f in faces]
+        common = [[[] for _ in f.ring] for f in faces]          # of every edge: its common stretches
+        ports = [[] for _ in faces]                             # (point, other face, point there)
+        for i, m, j, n, (lo, hi, tc, td) in joints:
+            here = {t for t in edges[i][m] if lo < t < hi}
+            here |= {t for t in (tc + s * (td - tc) for s in edges[j][n]) if lo < t < hi} | {lo, hi}
+            for t in sorted(here):
+                p, q = _on_edge(faces[i].ring, m, t), _on_edge(faces[j].ring, n, (t - tc) / (td - tc))
+                ports[i].append((p, j, q))
+                ports[j].append((q, i, p))
+            common[i][m].append((lo, hi))
+            common[j][n].append(tuple((t - tc) / (td - tc) for t in (hi, lo)))
+        self.points, self.near, self.ports, self.starts, self.exits = [], [], [], [], []
+        for i, f in enumerate(faces):
+            outer = set()
+            for k, ts in enumerate(edges[i]):
+                free, at = [], Fraction(0)
+                for lo, hi in sorted(common[i][k]):
+                    if lo > at:
+                        free.append((at + lo) / 2)              # a gap too short for a point of its own
+                    at = max(at, hi)
+                free += [(at + 1) / 2] if at < 1 else []
+                free += [t for t in ts if not any(lo <= t <= hi for lo, hi in common[i][k])]
+                outer |= {_on_edge(f.ring, k, t) for t in free}
+            points = outer | {_on_edge(f.ring, k, t) for k, ts in enumerate(edges[i]) for t in ts}
+            points |= {p for p, _, _ in ports[i]} | set(_points(f.ring)) | {tuple(int(v) for v in _centre(f.ring)[:2])}
+            self.points.append(sorted(points))
+            self.near.append(_neighbours(self.points[i]))
+            self.ports.append(ports[i])
+            starts, exits = {}, {}
+            for p in sorted(outer) if not f.deadly else ():
+                self._way_up(p, self._height(f.ring, p), starts, exits)
+            self.starts.append(starts)
+            self.exits.append(exits)
+        self.known = {}
+
+    @staticmethod
+    def _height(ring, p):
+        a, b, c = ring[0], ring[1], ring[-1]                    # the game's plane (drive._carrier)
+        n = _normal(a, b, c)
+        return a[2] - (n[0] * (p[0] - a[0]) + n[1] * (p[1] - a[1])) // n[2]
+
+    def _way_up(self, p, z, starts, exits):
+        """Notes the node of the real ground at an outer point as one to start with and its cell as one to
+        drive down to."""
+        track = self.track
+        ground = track.ground.under(*p, z, STEP_WARN)
+        if ground is None or ground[0] - z > STEP_WARN:
+            return
+        cell = _cell(track, ground[1], (*p, ground[0]))
+        if cell is None or (ground[2] or cell[2]) in DEADLY:
+            return
+        exits[p] = cell[1], bool(cell[0] & SHORTCUT)
+        if cell[1] in _nearest(track.nodes, (*p, ground[0])):
+            starts[p] = cell[1]
+
+    def order(self, group):
+        """The faces of a group from its ways up inwards; the lower number first."""
+        out = [i for i in group if self.starts[i]]
+        found = set(out)
+        for i in out:
+            new = sorted({j for _, j, _ in self.ports[i]} - found)
+            found.update(new)
+            out += new
+        return out
+
+    def regions(self, i, section):
+        """(region of every point of face i in the section, and for every region: its cell (node, bit 5), the
+        regions beside it, its ways out to other faces [(face, point)], the nodes to start with there and the
+        cells of the ground to drive down to)."""
+        got = self.known.get((i, section))
+        if got:
+            return got
+        points, ring = self.points[i], self.faces[i].ring
+        cells = [_cell(self.track, section, (*p, self._height(ring, p))) for p in points]
+        cells = [c and (c[1], bool(c[0] & SHORTCUT)) for c in cells]
+        of, out = [None] * len(points), []
+        for first in range(len(points)):
+            if of[first] is not None:
+                continue
+            of[first], todo = len(out), [first]
+            while todo:
+                for q in self.near[i][todo.pop()]:
+                    if of[q] is None and cells[q] == cells[first]:
+                        of[q] = len(out)
+                        todo.append(q)
+            out.append((cells[first], set(), set(), set(), set()))
+        for p, at in enumerate(points):
+            _, beside, _, starts, exits = out[of[p]]
+            beside.update(of[q] for q in self.near[i][p])
+            if at in self.starts[i]:
+                starts.add(self.starts[i][at])
+            if at in self.exits[i]:
+                exits.add(self.exits[i][at])
+        of = dict(zip(points, of))
+        for p, j, q in self.ports[i]:
+            out[of[p]][2].add((j, q))
+        self.known[i, section] = of, out
+        return of, out
+
+    def arrivals(self, i, section, chosen, state):
+        """[(face, region, node)] that come onto face i: from its ways up and from the faces in chosen, as far
+        as state has seen them."""
+        of, regions = self.regions(i, section)
+        out = [(i, r, node) for r, (_, _, _, starts, _) in enumerate(regions) for node in starts]
+        for p, j, q in self.ports[i]:
+            if chosen.get(j) is not None:
+                out += [(i, of[p], node) for node in state.seen.get((j, self.regions(j, chosen[j])[0][q]), ())]
+        return out
+
+    def spread(self, chosen, todo, state=None):
+        """Drives on from the arrivals over the faces in chosen {face: section}, all ways and back."""
+        state = state or _State()
+        todo, track = deque(todo), self.track
+        while todo:
+            i, r, node = todo.popleft()
+            cell, beside, out, _, exits = self.regions(i, chosen[i])[1][r]
+            if cell and track.neighbours(node, cell[0]):
+                node = cell[0]
+            elif cell:
+                state.stale.add(i)
+                if cell[1]:
+                    state.killed.add(i)
+                    continue
+            seen = state.seen.setdefault((i, r), set())
+            if node in seen:
+                continue
+            seen.add(node)
+            if any(cut and not track.neighbours(node, to) for to, cut in exits):
+                state.killed.add(i)
+            todo.extend((i, q, node) for q in beside if q != r)
+            todo.extend((j, self.regions(j, chosen[j])[0][q], node) for j, q in out if chosen.get(j) is not None)
+        return state
+
+    def drive(self, chosen):
+        """The whole drive from every way up over the faces with a section."""
+        chosen = {i: s for i, s in chosen.items() if s is not None and not self.faces[i].deadly}
+        return self.spread(chosen, [a for i in sorted(chosen) for a in self.arrivals(i, chosen[i], {}, None)])
