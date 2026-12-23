@@ -233,8 +233,10 @@ def _drive_props(ob):
             "visible": bool(ob.get("mm_visible", 1))}
 
 
-def _decor_data(context, ob):
-    """MeshData of a decor object in world coordinates, modifiers applied."""
+def _decor_data(context, ob, unmirror=False):
+    """MeshData of a decor object in world coordinates, modifiers applied. unmirror: a mirrored object
+    (negative scale) turns its faces' corners around; put them back (first corner and UVs kept), so that
+    the winding still shows the side Blender shows (which side is up decides what becomes floor)."""
     dg = context.evaluated_depsgraph_get()
     ev = ob.evaluated_get(dg)
     me = ev.to_mesh()
@@ -243,11 +245,15 @@ def _decor_data(context, ob):
         md = convert.MeshData(ob.name)
         md.verts = [tuple(mw @ v.co) for v in me.vertices]
         uvl = me.uv_layers.active
+        turn = unmirror and mw.determinant() < 0
         for poly in me.polygons:
-            md.faces.append(list(poly.vertices))
+            loops = list(poly.loop_indices)
+            if turn:
+                loops[1:] = loops[:0:-1]
+            md.faces.append([me.loops[li].vertex_index for li in loops])
             mat = me.materials[poly.material_index] if len(me.materials) > poly.material_index else None
             md.material.append(mat.name if mat else None)
-            md.uv.append([tuple(uvl.data[li].uv) for li in poly.loop_indices] if uvl else None)
+            md.uv.append([tuple(uvl.data[li].uv) for li in loops] if uvl else None)
         return md
     finally:
         ev.to_mesh_clear()
@@ -423,7 +429,7 @@ def collect(context):
                            [list(f.vertices) for f in ob.data.polygons], ob.get("mm_height"),
                            ob.get("mm_style"), ob.get("mm_visible")))
         elif ob.type == "MESH" and ob.get("mm_drive"):
-            drive.append(_decor_data(context, ob))
+            drive.append(_decor_data(context, ob, unmirror=True))
             dprops[ob.name] = _drive_props(ob)
         elif ob.type == "MESH" and ob.get("mm_decor"):
             decor.append(_decor_data(context, ob))
