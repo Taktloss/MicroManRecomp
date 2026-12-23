@@ -103,8 +103,7 @@ def usable(track, ring):
 def _place(track, ring, want, deadly=False):
     """(section, ground z, None) for a face, or (None, None, problem). Section: want, else of those that
     hold the face without deadly ground on it the first by _risk, then the one whose second grid lies
-    nearest below its centre. Ground: the floor plane under the centre, else the lowest of the section's
-    lower corners. deadly: the face is deadly itself, what lies under it does not matter."""
+    nearest below its centre. Ground: bottom. deadly: the face is deadly itself, what lies under it does not matter."""
     payload, secs, grids = track.payload, track.secs, track.grids
     centre = _centre(ring)
     at = tuple(int(v) for v in centre)
@@ -139,10 +138,16 @@ def _place(track, ring, want, deadly=False):
         risk, sec = best
         if risk[0]:
             return None, None, DEADLY_GROUND % (sec, "")
-    ground = _ground(track.floors, centre)
+    return sec, bottom(track, sec, ring), None
+
+
+def bottom(track, section, ring):
+    """How far down a solid face in the section reaches: the floor plane under its centre, else the lowest of the
+    section's lower corners."""
+    ground = _ground(track.floors, _centre(ring))
     if ground is not None:
-        return sec, ground[0], None
-    return sec, max(struct.unpack_from("<h", payload, _corner_z(payload, sec, k))[0] for k in range(4, 8)), None
+        return ground[0]
+    return max(struct.unpack_from("<h", track.payload, _corner_z(track.payload, section, k))[0] for k in range(4, 8))
 
 
 @dataclass

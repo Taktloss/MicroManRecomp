@@ -21,7 +21,7 @@ import sys
 
 import os
 
-from . import disc, drive, gt, images, line, pack, start, trackdir, vram
+from . import disc, gt, images, line, pack, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -90,8 +90,9 @@ def cmd_export(a):
     return 0
 
 
-def _build(cue, folder):
-    """(disc file, original bytes, new bytes) for a track folder; BuildError on any problem."""
+def _build(cue, folder, hints):
+    """(disc file, original bytes, new bytes) for a track folder; BuildError on any problem. hints: see
+    trackdir.build."""
     j = trackdir.read_json(folder)
     sha = disc.image_sha256(cue)
     if j.get("disc_sha256") != sha:
@@ -99,12 +100,13 @@ def _build(cue, folder):
                                    "(sha256 %s, diese Disc %s)." % (j.get("disc_sha256"), sha)])
     f = _track(cue, str(j.get("track")))
     orig = disc.read_file(cue, f)
-    return f, orig, trackdir.build(orig, folder)
+    return f, orig, trackdir.build(orig, folder, hints)
 
 
 def cmd_build(a):
+    hints = []
     try:
-        _, orig, new = _build(a.cue, a.dir)
+        _, orig, new = _build(a.cue, a.dir, hints)
     except trackdir.BuildError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)
@@ -112,7 +114,7 @@ def cmd_build(a):
     with open(a.out, "wb") as fh:
         fh.write(new)
     print("%s -> %s" % (a.dir, a.out))
-    _hints(a.dir, orig)
+    _hints(a.dir, orig, hints)
     return 0
 
 
@@ -131,13 +133,14 @@ def _has_block_images(folder):
                                           for im in imgs.values())
 
 
-def _hints(folder, orig):
+def _hints(folder, orig, floors):
+    """Prints the hints about a folder that was built; floors: those of the build."""
     j = trackdir.read_json(folder)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
         print(m)
     for m in start.problems(orig, j)[1]:
         print(m)
-    for m in drive.step_hints(orig, j):
+    for m in floors:
         print(m)
 
 
@@ -176,18 +179,18 @@ def cmd_pack(a):
         raise disc.DiscError("%s is not the supported disc (%s PAL); data track sha256 %s"
                              % (a.cue, pack.GAME_ID, sha))
     f = _track(a.cue, a.track)
-    blocky = False
+    blocky, hints = False, []
     if os.path.isdir(a.file):
         blocky = _has_block_images(a.file)
         try:
-            built, orig, new = _build(a.cue, a.file)
+            built, orig, new = _build(a.cue, a.file, hints)
         except trackdir.BuildError as e:
             for m in e.messages:
                 print("Fehler: %s" % m, file=sys.stderr)
             return 2
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
-        _hints(a.file, orig)
+        _hints(a.file, orig, hints)
     else:
         try:
             with open(a.file, "rb") as fh:

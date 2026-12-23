@@ -8,12 +8,13 @@ from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import decor, drive, gt, ground, objects, sections, spatial  # noqa: E402
+from mmtrack import bridge, decor, drive, gt, ground, objects, sections, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
 import test_decor  # noqa: E402
 
 GROUND = -100
+TOP = GROUND - 400
 UPPER = (-1000, -1000, -2000, -1000)        # z of the section corners 0-3
 LOWER = (10, 20, 35, 30)                    # z of the section corners 4-7
 CAP = [(100, 100, -100), (300, 100, -100), (100, 300, -100), (300, 300, -100)]    # as the game stores a cap
@@ -88,6 +89,17 @@ def run(*entries, pay=None, materials=3, patterns=PATTERNS):
 def make_gt(geo):
     return synth.make_gt(geo=geo, nodes=[(0, 0, 0, n.next) for n in NODES],
                          extra_chunks=[synth.chunk(20, len(PATTERNS) // 64, PATTERNS)])
+
+
+def build_hints(gtb, j):
+    """The hints of a build of the .GT bytes with the "befahrbar" and "floors" of track.json j."""
+    t, chosen, errors = gt.read(gtb), [], []
+    pay, patterns, nodes = t.chunk(0, 0).payload, t.chunk(0, 20).payload, t.racing_line(0)
+    pay = objects.set_floors(pay, j.get("floors", []), errors)
+    drive.apply(pay, j.get("befahrbar"), 3, errors, patterns, nodes, chosen)
+    found = drive.check_bridges(pay, chosen, patterns, nodes, errors)
+    assert not errors, errors
+    return list(drive.step_hints(pay, j.get("befahrbar"), chosen, patterns, nodes, found).values())
 
 
 def new_objects(before, after):
@@ -945,7 +957,7 @@ class OpenTest(unittest.TestCase):
         r, = self.rings(ring)
         for o, t in zip(new_objects(pay, out), ([r[0], r[1], r[2]], [r[0], r[2], r[3]]), strict=True):
             self.assert_slab(out, o, t, -900)
-        self.assertEqual(chosen, [("Befahrbar a", r, 0, True, False)])              # the undivided ring
+        self.assertEqual(chosen, [("Befahrbar a", r, 0, True, False, True)])        # the undivided ring
 
     def test_undivided_ring_decides(self):
         """Without a quad template both halves of a quad become the same, by its lowest point."""
@@ -967,8 +979,9 @@ class OpenTest(unittest.TestCase):
         self.assertEqual({o.bbox[0]: 0x40 in o.trees for o in new_objects(pay, out)},
                          {21000: False, 1000: False, 2000: True, 3000: False})
         self.assertEqual(e, [])
-        self.assertEqual(chosen, [("Befahrbar a", ra, 1, False, False), ("Befahrbar a", rb, 0, False, False),
-                                  ("Befahrbar b", rc, 0, True, True), ("Befahrbar b", rd, 0, True, True)])
+        self.assertEqual(chosen, [
+            ("Befahrbar a", ra, 1, False, False, False), ("Befahrbar a", rb, 0, False, False, False),
+            ("Befahrbar b", rc, 0, True, True, True), ("Befahrbar b", rd, 0, True, True, False)])
         chosen = []
         drive.apply(payload(), es + [entry("c", c)], 3, e, PATTERNS, NODES, chosen)
         self.assertEqual((len(e), chosen), (1, []))                                 # nothing built
@@ -1034,7 +1047,7 @@ class OpenTest(unittest.TestCase):
 
 class StepHintsTest(unittest.TestCase):
     def hints(self, *entries, **j):
-        return drive.step_hints(make_gt(payload()), dict(j, befahrbar=list(entries)))
+        return build_hints(make_gt(payload()), dict(j, befahrbar=list(entries)))
 
     def test_step_hints(self):
         h = self.hints(entry("a", sq(1000, 1000, GROUND - 300)))
@@ -1043,7 +1056,7 @@ class StepHintsTest(unittest.TestCase):
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 60))), [])
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 75))), [])
         self.assertEqual(len(self.hints(entry("a", sq(1000, 1000, GROUND - 76)))), 1)
-        self.assertEqual(drive.step_hints(make_gt(payload()), {}), [])
+        self.assertEqual(build_hints(make_gt(payload()), {}), [])
 
     def test_shared_edge_no_hint(self):
         # the plateau's first edge is the one the ramp meets
@@ -1055,6 +1068,10 @@ class StepHintsTest(unittest.TestCase):
         self.assertNotIn("(1000, 1500)", h[0])
         low = [[x, y, z + 100 * (z == -400)] for x, y, z in ramp]       # ends 100 under the plateau
         self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", low))[0])
+        aside = up([(0, 1000, -400), (1000, 1000, -400), (1000, 2000, -100), (0, 2000, -100)])  # falls along the edge
+        self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", aside))[0])
+        gap = up([(0, 1000, -400), (999, 1000, -400), (999, 2000, -400), (0, 2000, -400)])
+        self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", gap))[0])
 
     def test_moved_floor_counts(self):
         a = entry("a", sq(1000, 1000, GROUND - 60))
@@ -1063,14 +1080,14 @@ class StepHintsTest(unittest.TestCase):
     def test_plane_of_another_section_counts(self):
         # RATMAZE1: faces go to the hull section 0, the floor plane belongs to section 1
         geo = _section(0, planes=()) + _section(0)
-        h = drive.step_hints(make_gt(geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
+        h = build_hints(make_gt(geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
         self.assertEqual(len(h), 1)
 
     BESIDE = "Befahrbar a: Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren ausscheiden."
 
     def beside(self, *faces, pay=None, **kw):
         pay = _section(0, cells2=ApplyTest.STRIPE) if pay is None else pay
-        return drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", *faces, **kw)]})
+        return build_hints(make_gt(pay), {"befahrbar": [entry("a", *faces, **kw)]})
 
     def test_deadly_beside_hint(self):
         def rect(x0, x1):
@@ -1102,7 +1119,7 @@ class StepHintsTest(unittest.TestCase):
         for y1, want in ((2500, []), (2200, [self.BESIDE])):
             cover = entry("b", up([(2000, 500, -160), (2500, 500, -160), (2500, y1, -160), (2000, y1, -160)]),
                           spezial="toedlich")
-            self.assertEqual(drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", face), cover]}), want)
+            self.assertEqual(build_hints(make_gt(pay), {"befahrbar": [entry("a", face), cover]}), want)
 
     def test_beside_deadly_polygon(self):
         pay = run(entry("x", sq(2100, 1000, GROUND - 10), spezial="toedlich"))[1]      # as the game's own floors
@@ -1126,10 +1143,6 @@ class StepHintsTest(unittest.TestCase):
         stays = _section(0, planes=(), cells2=ApplyTest.STAYS)
         self.assertEqual(self.beside(face, pay=half + stays), [])
 
-    def test_section_that_does_not_exist(self):
-        for sec in (-1, 1, 99):
-            self.assertEqual(self.beside(sq(1000, 1000, -160), section=sec), [])
-
     def test_unknown_pattern_beside(self):
         cells = {k: 4 for k in range(48) if k % 8 == 3}
         pay = _section(0, low=GROUND + 500) + _section(0, planes=(), cells2=cells)
@@ -1147,13 +1160,177 @@ class StepHintsTest(unittest.TestCase):
         v = v[1:] + v[:1]
         want = "Befahrbar a: Fläche 2 ist nur zum Teil befahrbar (ein Teil ist steiler als 60°)."
         self.assertEqual([h for h in self.hints(entry("a", sq(3000, 1000, -100), v)) if "Teil" in h], [want])
-        self.assertEqual([h for h in self.hints(entry("a", v[1:] + v[:1])) if "Teil" in h], [])     # both too steep
+        steep = entry("a", sq(3000, 1000, -100), v[1:] + v[:1])                 # cut the other way: both too steep
+        self.assertEqual([h for h in self.hints(steep) if "Teil" in h], [])
 
     def test_box_no_partly_hint(self):
         self.assertEqual([h for h in self.hints(FacesTest().cube()) if "Teil" in h], [])
 
     def test_no_plane_no_hint(self):
         self.assertEqual(self.hints(entry("a", sq(21000, 1000, -900))), [])
+
+
+def ramp_up(z=TOP):
+    """From the ground at x 100 to height z at x 1000."""
+    return up([(100, 1000, GROUND), (1000, 1000, z), (1000, 1500, z), (100, 1500, GROUND)])
+
+
+def slab(x0=1000, x1=3000, z=TOP):
+    return up([(x0, 1000, z), (x1, 1000, z), (x1, 1500, z), (x0, 1500, z)])
+
+
+class BridgeTest(unittest.TestCase):
+    """Entries with "offen" and the drive over them (bridge.py): choice, error and hints."""
+    ROAD = {k: (0x20, 7 if k % 8 < 2 else 3, 0) for k in range(48)}      # 7 up to x 1047, then 3: another road
+    KILLED = ("Befahrbar %s: Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung "
+              "und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.")
+    LONELY = ("Befahrbar %s: Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. "
+              "Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+    FULL = ("Befahrbar %s: Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder "
+            "dicke verringern.")
+    THIN = "Befahrbar %s: dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
+    MISSED = ("Befahrbar %s: Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht "
+              "geprüft.")
+    CUT = ("Befahrbar %s: Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann "
+           "aus; Fläche verschieben oder teilen.")
+
+    def crossing(self, *secs):
+        return _section(0, cells2=self.ROAD, low=GROUND + 1000) + b"".join(secs)
+
+    def built(self, pay, *entries):
+        """(payload, [(section, where)], errors of check_bridges)"""
+        chosen, e = [], []
+        out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual(e, [])
+        drive.check_bridges(pay, chosen, PATTERNS, NODES, e)
+        return out, [f.section for f in chosen], e
+
+    def test_section_by_the_drive(self):
+        # the nearest grid names the road below as the ground does (part 13), the farther one goes on with 7
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD), _section(0, planes=(), cells2=(0, 7, 0),
+                                                                              low=GROUND + 200))
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True)]
+        self.assertEqual(self.built(pay, es[0], entry("p", slab()))[1:], ([1, 1], []))
+        out, secs, e = self.built(pay, *es)
+        self.assertEqual((secs, e), ([1, 2], []))
+        self.assertEqual([(o.section, 0x40 in o.trees) for o in new_objects(pay, out)], [(1, False), (2, True)])
+        # by hand it stays and is refused, a deadly face keeps the choice of part 13
+        self.assertEqual(self.built(pay, es[0], entry("p", slab(), offen=True, section=1))[1:],
+                         ([1, 1], [self.KILLED % "p"]))
+        with unittest.mock.patch.object(bridge, "choose", wraps=bridge.choose) as choose:
+            self.built(pay, es[0], entry("p", slab(), offen=True, spezial="toedlich"))
+        faces = choose.call_args[0][1]
+        self.assertEqual([(f.where, f.open, f.deadly, f.section) for f in faces],
+                         [("Befahrbar r", False, False, 1), ("Befahrbar p", True, True, 1)])
+
+    def test_only_with_open_entries(self):
+        with unittest.mock.patch.object(bridge, "choose", None), unittest.mock.patch.object(bridge, "verdict", None):
+            self.built(self.crossing(), entry("r", ramp_up()), entry("p", slab()))
+            pay, chosen, e = payload(), [], []
+            drive.apply(pay, [entry("p", slab(9000, 9500), offen=True)], 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual((e, chosen), (["Befahrbar p: liegt außerhalb der Strecke."], []))
+
+    def test_without_a_choice_the_first_one_stays(self):
+        # cannot happen (what _place takes is usable), but must not end in a traceback
+        with unittest.mock.patch.object(bridge, "choose", side_effect=lambda t, faces: [None] * len(faces)):
+            self.assertEqual(self.built(payload(), entry("p", slab(), offen=True))[1:], ([0], []))
+
+    def test_block_down_to_the_ground_of_its_section(self):
+        # floor polygons but no plane: the lower corners of the section that is taken in the end count
+        floor = up([(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)])
+        _, ground, e = run(entry("g", floor), pay=_section(0, planes=(), cells2=self.ROAD, low=GROUND + 1000))
+        self.assertEqual(e, [])
+        far = bytearray(_section(0, planes=(), cells2=(0, 7, 0), low=GROUND + 200))
+        for k in range(4, 8):
+            struct.pack_into("<h", far, 0x60 + 8 * k, 60)
+        pay = ground + _section(0, planes=(), cells2=self.ROAD) + bytes(far)
+        low = GROUND - 200
+        out, secs, e = self.built(pay, entry("r", ramp_up(low)), entry("p", slab(z=low), offen=True))
+        self.assertEqual((secs, e), ([1, 2], []))
+        self.assertEqual([(o.section, o.bbox[5], set(o.trees)) for o in new_objects(pay, out)],
+                         [(1, 35, {0x3C}), (2, 60, {0x3C})])
+
+    def test_error_once_per_open_entry(self):
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD))
+        pieces = [slab(1000, 2000), slab(2000, 3000)]
+        halves = [up([(1000, y, TOP), (3000, y, TOP), (3000, y + 250, TOP), (1000, y + 250, TOP)])
+                  for y in (1000, 1250)]
+        for faces in (pieces, halves):
+            got = self.built(pay, entry("r", ramp_up()), entry("p", *faces, offen=True))[2]
+            self.assertEqual(got, [self.KILLED % "p"])
+        self.assertEqual(self.built(pay, entry("p", *pieces, ramp_up(), offen=True))[2], [self.KILLED % "p"])
+        # solid at the same place: the hint of part 13 or none, never an error
+        self.assertEqual(self.built(pay, entry("p", *pieces, ramp_up()))[2], [])
+
+    def hints(self, pay, *entries):
+        return build_hints(make_gt(pay), {"befahrbar": list(entries)})
+
+    def test_hint_no_room(self):
+        low, high = slab(z=GROUND - 60), slab(3000, 4000)
+        self.assertEqual(self.hints(payload(), entry("p", low, offen=True)), [self.FULL % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", low)), [])
+        self.assertEqual(self.hints(payload(), entry("p", low, high, offen=True)), [self.LONELY % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", low, offen=True, dicke=20)),      # nothing there is thin
+                         [self.FULL % "p"])
+
+    def test_hint_thin(self):
+        def on(**kw):
+            return self.hints(payload(), entry("p", ramp_up(), slab(), slab(3000, 3500), **kw))
+        self.assertEqual(on(offen=True, dicke=99), [self.THIN % "p"])
+        self.assertEqual(on(offen=True, dicke=100), [])
+        self.assertNotIn(self.THIN % "p", on(dicke=99))
+
+    STEP = "Befahrbar p: Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand."
+
+    def test_hint_no_way_up(self):
+        def on(gap):
+            return self.hints(payload(), entry("r", ramp_up()),
+                              *(entry(n, slab(x + gap, x + 400), slab(x + 400, x + 800), offen=True)
+                                for n, x in (("p", 1000), ("q", 1800))))
+        self.assertEqual([h for h in on(8) if "Kante" not in h], [])
+        self.assertEqual([h for h in on(9) if "Kante" not in h], [self.LONELY % "p", self.LONELY % "q"])
+        self.assertEqual([h for h in self.hints(payload(), entry("p", slab())) if "Kante" not in h], [])
+
+    def test_hint_edge(self):
+        # a slab is no wall, a face that stays solid is one
+        self.assertEqual(self.hints(payload(), entry("p", slab(), offen=True)), [self.LONELY % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", slab())), [self.STEP % (2000, 1500, 400)])
+        low = slab(3100, 3900, GROUND - 100)
+        self.assertEqual(self.hints(payload(), entry("p", ramp_up(), slab(), low, offen=True)),
+                         [self.LONELY % "p", self.STEP % (3500, 1500, 100)])
+
+    def test_hint_shortcut_only_when_solid(self):
+        # the plate's only section names another node than the ground below, but the one that is brought along
+        pay = bytearray(self.crossing())
+        for k in range(8):                                              # its corners do not reach the plate
+            struct.pack_into("<h", pay, 0x5C + 8 * k, 400 * (k & 1))
+        near = _section(0, planes=(), cells2=(0x20, 7, 0))
+        got = [self.hints(bytes(pay) + near, entry("r", ramp_up()), entry("p", slab(), offen=o)) for o in (False, True)]
+        self.assertEqual([self.CUT % "p" in h for h in got], [True, False])
+
+    def test_hint_shortcut_by_the_drive(self):
+        # the solid end of a bridge: the ground below names its nodes too, only the drive shows it
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD), _section(0, planes=(), cells2=(0, 7, 0),
+                                                                              low=GROUND + 200))
+        es = entry("r", ramp_up()), entry("p", slab(1000, 2000), offen=True), entry("s", slab(2000, 3000))
+        got = self.hints(pay, *es)
+        self.assertEqual([h for h in got if "Kante" not in h], [self.CUT % "s"])
+
+    def test_hint_not_reached(self):
+        cells = {k: (0x20, 3, 0) for k in range(48)}
+        pay = _section(0, cells2=(0, 7, 0), low=GROUND + 1000) + _section(0, planes=(), cells2=cells)
+        es = [entry("r", ramp_up(), section=1), entry("p", slab(1000, 2000), slab(2000, 3000), offen=True, section=0)]
+        got = [h for h in self.hints(pay, *es) if "Kante" not in h]
+        self.assertEqual([h for h in got if "Abkürzung" not in h], [self.MISSED % ("p", "Befahrbar r")])
+        self.assertEqual(len(got), 2)                                       # and the one of the ramp itself
+        down = entry("s", up([(3000, 1000, TOP), (3900, 1000, GROUND), (3900, 1500, GROUND), (3000, 1500, TOP)]))
+        self.assertNotIn(self.MISSED % ("p", "Befahrbar r"), self.hints(pay, *es, dict(down, section=0)))
+        self.assertIn(self.MISSED % ("p", "Befahrbar r und Befahrbar s"), self.hints(pay, *es, dict(down, section=1)))
+
+    def test_limits_as_in_blender(self):
+        self.assertEqual((drive.THICK_MIN, drive.THICK_MAX, drive.THICK), (20, 1000, 100))
+        self.assertEqual((convert.THICK_MIN, convert.THICK_MAX, convert.THICK),
+                         (drive.THICK_MIN, drive.THICK_MAX, drive.THICK))
 
 
 class SectionsTest(unittest.TestCase):

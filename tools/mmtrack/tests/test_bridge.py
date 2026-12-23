@@ -3,6 +3,7 @@ import struct
 import subprocess
 import sys
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,9 +12,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 from mmtrack import bridge, gt, sections  # noqa: E402
 from mmtrack.bridge import Face  # noqa: E402
 import synth  # noqa: E402
-from test_drive import GROUND, PATTERNS, _section, entry, run, up  # noqa: E402
-
-TOP = GROUND - 400
+from test_drive import GROUND, PATTERNS, TOP, _section, entry, run, up  # noqa: E402
 
 
 def ring_line(n, at=lambda i: (0, 0, 0)):
@@ -60,8 +59,13 @@ def down_ramp(**kw):
     return flat(3000, 1000, 3900, 1500, TOP, GROUND, **kw)
 
 
-def verdict(t, faces):
-    return bridge.verdict(t, faces, [f.section for f in faces])
+def verdict(t, faces, chosen=None):
+    """(killed, lonely); the sections are those of the faces when not given."""
+    return bridge.verdict(t, faces, chosen or [f.section for f in faces])[:2]
+
+
+def missed(t, faces):
+    return bridge.verdict(t, faces, [f.section for f in faces])[2]
 
 
 class VerdictTest(unittest.TestCase):
@@ -171,7 +175,39 @@ class VerdictTest(unittest.TestCase):
 
     def test_no_section(self):
         t = track(_section(0, cells2=(0, 7, 0)), over((0x20, 9, 0)))
-        self.assertEqual(bridge.verdict(t, [up_ramp(), plate()], [None, 1]), (set(), set()))
+        self.assertEqual(verdict(t, [up_ramp(), plate()], [None, 1]), (set(), set()))
+
+
+class MissedTest(unittest.TestCase):
+    """Faces that nobody reaches, because the figure is eliminated on the way."""
+
+    def setUp(self):
+        self.t = track(_section(0, cells2=(0, 7, 0)), over((0, 7, 0)), over((0x20, 9, 0)))
+
+    def test_behind_a_deadly_drive(self):
+        faces = [up_ramp(section=2, open=False), flat(1000, 1000, 2000, 1500), flat(2000, 1000, 3000, 1500)]
+        self.assertEqual(verdict(self.t, faces), ({0}, set()))
+        self.assertEqual(missed(self.t, faces), {1: [0], 2: [0]})
+        self.assertEqual(missed(self.t, [up_ramp()] + faces[1:]), {})
+
+    def test_reached_from_the_other_side(self):
+        faces = [up_ramp(section=2, open=False), plate(), down_ramp()]
+        self.assertEqual(verdict(self.t, faces), ({0}, set()))
+        self.assertEqual(missed(self.t, faces), {})
+
+    def test_all_that_stop_it(self):
+        faces = [down_ramp(section=2, open=False), plate(), up_ramp(section=2, open=False)]
+        self.assertEqual(missed(self.t, faces), {1: [0, 2]})
+        # only the ones next to the faces that are not reached
+        faces = [up_ramp(section=2, open=False), flat(1000, 1000, 2000, 1500, section=2), flat(2000, 1000, 3000, 1500)]
+        self.assertEqual(missed(self.t, faces), {1: [0], 2: [0]})
+        faces = [up_ramp(section=2, open=False), plate(), flat(100, 1500, 1000, 2000, GROUND, TOP, section=2)]
+        self.assertEqual(verdict(self.t, faces), ({0, 2}, set()))
+        self.assertEqual(missed(self.t, faces), {1: [0]})
+
+    def test_lonely_deadly_and_without_section(self):
+        self.assertEqual(missed(self.t, [plate(), up_ramp(deadly=True)]), {})
+        self.assertEqual(bridge.verdict(self.t, [up_ramp(), plate()], [2, None])[2], {})
 
 
 class GroupsTest(unittest.TestCase):
@@ -198,6 +234,21 @@ class GroupsTest(unittest.TestCase):
         a = Face("a", [(0, 0, TOP), (1001, 333, TOP), (900, 900, TOP), (0, 700, TOP)], True, False, 1)
         b = Face("b", [(1000, 334, TOP), (-1, -1, TOP), (500, -900, TOP)], True, False, 1)
         self.assertEqual(bridge.groups([a, b]), [[0, 1]])
+
+    def test_common_without_reach(self):
+        # as the hint about edges takes it: on one line in x/y, and near enough in height all along
+        a, b = (0, 0, 0), (900, 300, 0)
+
+        def whole(c, d):
+            return bridge.common(a, b, c, d, 0, True)
+        self.assertEqual(whole((600, 200, 75), (300, 100, -75))[:2], (Fraction(1, 3), Fraction(2, 3)))
+        self.assertIsNone(whole((600, 200, 76), (300, 100, 0)))
+        self.assertIsNotNone(bridge.common(a, b, (600, 200, 76), (300, 100, 0), 0))
+        self.assertIsNotNone(whole((1800, 600, 175), (0, 0, -25)))              # 75 where the first one ends
+        self.assertIsNone(whole((1800, 600, 177), (0, 0, -25)))
+        self.assertIsNone(whole((600, 201, 0), (300, 100, 0)))
+        self.assertIsNone(whole((600, 100, 0), (300, 200, 0)))                  # they cross
+        self.assertIsNone(whole((1800, 600, 0), (900, 300, 0)))                 # only the ends touch
 
     def test_order(self):
         chain = [flat(1000 * k, 0, 1000 * k + 1000, 500) for k in (3, 0, 7, 1, 2, 8)]
@@ -291,7 +342,7 @@ class ChooseTest(unittest.TestCase):
     def test_choice_needs_search(self):
         for kw in ({}, {"open": False}):
             t, faces = self.needs_search(**kw)
-            self.assertEqual(bridge.verdict(t, faces, [1, 2, 4]), ({2}, set()))
+            self.assertEqual(verdict(t, faces, [1, 2, 4]), ({2}, set()))
             self.assertEqual(bridge.choose(t, faces), [1, 3, 4])
 
     def test_search_leaves_what_lies_behind(self):
@@ -302,8 +353,8 @@ class ChooseTest(unittest.TestCase):
             with mock.patch.object(bridge, "TRIES", tries):
                 got = bridge.choose(t, faces)
             self.assertEqual(got, [1, 3, 4, 3, 3, 3, 3])        # 6 goes on to 5; the nearest, 2, does not carry it
-            self.assertEqual(bridge.verdict(t, faces, got), (set(), set()))
-        self.assertEqual(bridge.verdict(t, faces, [1, 3, 4, 4, 4, 4, 4]), (set(), set()))
+            self.assertEqual(verdict(t, faces, got), (set(), set()))
+        self.assertEqual(verdict(t, faces, [1, 3, 4, 4, 4, 4, 4]), (set(), set()))
 
     def test_search_includes_the_place_itself(self):
         # from the left section 2 is good for the plate; 8, which comes from the right later on, ends there
@@ -313,7 +364,7 @@ class ChooseTest(unittest.TestCase):
         faces = [up_ramp(open=False), flat(1000, 1000, 2000, 1500, section=None),
                  flat(2000, 1000, 2500, 1500, section=4),
                  flat(2500, 1000, 3000, 1500, section=4), down_ramp(section=4)]
-        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4, 4, 4]), ({1}, set()))
+        self.assertEqual(verdict(t, faces, [1, 2, 4, 4, 4]), ({1}, set()))
         self.assertEqual(bridge.choose(t, faces), [1, 3, 4, 4, 4])
 
     def test_cause_behind_the_place(self):
@@ -324,7 +375,7 @@ class ChooseTest(unittest.TestCase):
                   over(columns(*[(0, 5, 0)] * 3, *[(0, 10, 0)] * 5), GROUND + 200), over((0, 6, 0), GROUND + 1100))
         faces = [up_ramp(open=False), plate(section=None), down_ramp(section=4, open=False)]
         self.assertEqual(bridge._Ride(t, faces).order([0, 1, 2]), [0, 2, 1])
-        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4]), ({0}, set()))
+        self.assertEqual(verdict(t, faces, [1, 2, 4]), ({0}, set()))
         self.assertEqual(bridge.choose(t, faces), [1, 3, 4])
 
     def test_search_goes_on_behind(self):
@@ -337,7 +388,7 @@ class ChooseTest(unittest.TestCase):
                  flat(2000, 1000, 2500, 1500, section=4),
                  flat(2500, 1000, 3000, 1500, section=None), flat(3000, 1000, 3500, 1500, section=5)]
         got = bridge.choose(t, faces)
-        self.assertEqual(bridge.verdict(t, faces, got), (set(), set()), got)
+        self.assertEqual(verdict(t, faces, got), (set(), set()), got)
         self.assertEqual(got[1], 3)
 
     def test_tries(self):
@@ -363,8 +414,10 @@ class ChooseTest(unittest.TestCase):
         faces += [flat(2000, y, 3000, y + 500, section=4, open=False) for y in (500, 1500)]
         with mock.patch.object(bridge, "usable", return_value=[2, 3]):
             self.assertEqual(bridge.choose(t, faces), [1, 3, 4, 4])
-        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4, 4])[0], {1})
-        self.assertEqual(bridge.verdict(t, faces, [1, 3, 4, 4])[0], {2, 3})
+        with mock.patch.object(bridge, "usable", return_value=[3, 2]):          # the best try, not the last one
+            self.assertEqual(bridge.choose(t, faces), [1, 3, 4, 4])
+        self.assertEqual(verdict(t, faces, [1, 2, 4, 4])[0], {1})
+        self.assertEqual(verdict(t, faces, [1, 3, 4, 4])[0], {2, 3})
 
     def test_from_the_ways_up_inwards(self):
         t = track(_section(0, cells2=(0, 7, 0)))

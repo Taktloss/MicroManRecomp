@@ -163,6 +163,24 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(rc, 0, text)
                 self.assertEqual("Befahrbar klotz: Kante bei" in text and "300 über dem Boden" in text, hint, text)
 
+    def test_bridge(self):
+        import test_trackdir as b
+        case = b.BridgeBuildTest()
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": b.crossing()})
+            folder, out = os.path.join(d, "a"), os.path.join(d, "x.GT")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            for entries, rc_, want in ((case.across(), 2, "Fehler: " + case.KILLED % "quer"),
+                                       (case.along(dicke=50), 0, "Befahrbar längs: dicke unter 100;")):
+                j = json.load(open(p))
+                j["befahrbar"] = entries
+                with open(p, "w") as fh:
+                    json.dump(j, fh)
+                rc, text = self.cli("build", cue, folder, "--out", out)
+                self.assertEqual((rc, text.count(want)), (rc_, 1), text)
+                self.assertEqual(os.path.exists(out), rc == 0)
+
     def test_line_command_bad_folder(self):
         with tempfile.TemporaryDirectory() as d:
             cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})

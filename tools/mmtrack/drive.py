@@ -15,13 +15,14 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
   falls through and bounces for ever): those corners are raised. Nor does it look for floors more
   than sections.CORNER_SIDE beside or sections.CORNER_BELOW under the section: such faces are errors.
-- The choice of the section: sections.py.
+- The choice of the section: sections.py; for entries open below by the drive over the whole bridge: bridge.py.
 """
 import math
 import struct
 from fractions import Fraction
+from typing import NamedTuple
 
-from . import decor, gt, insert, objects, spatial
+from . import bridge, decor, gt, insert, objects, sections, spatial
 from .gt import FormatError
 from .sections import STEP_WARN, _all, _corner_z, _deadly_beside, _ground, _normal, _place, _strays, _Track, _turn
 
@@ -36,6 +37,25 @@ THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, a
 
 SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
              "Fläche verschieben%s.")
+OTHER_ROAD = ("Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung und die Figur "
+              "scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.")
+NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
+           "verringern.")
+THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
+LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
+          "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."
+
+
+class Floor(NamedTuple):
+    """A face that was built. ring: undivided; open: whether its entry is open below; deadly: itself; slab: it has
+    an underside (its entry is open and there is room)."""
+    where: str
+    ring: list
+    section: int
+    open: bool
+    deadly: bool
+    slab: bool
 
 
 def surface_word(a, material):
@@ -252,20 +272,30 @@ def _underside(ring, z):
     return [(x, y, z) for x, y, _ in ring[:1] + ring[:0:-1]]
 
 
+def _choose(track, plan):
+    """The Floors of apply's plan, those of entries open below with the sections that bridge.choose finds."""
+    floors = [p[0] for p in plan]
+    if not any(f.open for f in floors):
+        return floors
+    got = bridge.choose(track, [bridge.Face(f.where, f.ring, f.open, f.deadly, f.section if settled else None)
+                                for f, settled, *_ in plan])
+    # None does not happen: a section that _place takes is usable. If it did, that one would stay
+    return [f if s is None else f._replace(section=s) for f, s in zip(floors, got)]
+
+
 def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
     """payload with every drivable face built in; problems go to errors ("Befahrbar <name>: ...")
     and leave the payload unchanged. materials: entries of the track's material table
     (chunk 14); patterns: its surface types (chunk 20); nodes: the racing line its grids name.
-    chosen: a list that gets (where, ring, section, whether the entry is open below, whether the face is
-    deadly itself) of every face built, in the order of track.json; nothing when there are errors."""
+    chosen: a list that gets a Floor for every face built, in the order of track.json; nothing when there
+    are errors."""
     if not drive and (drive is None or isinstance(drive, list)):
         return payload
     first = len(errors)
     entries = _entries(drive, errors)
     track = _Track(payload, patterns, nodes)
     secs, top = track.secs, min(63, materials - 1)
-    todo = {}       # {section: [(where, ring, surface word, ground z, z of the underside or None)]}
-    built = []
+    plan = []       # (Floor, whether its section is settled, surface word, ground z, z of the underside or None)
     for where, d, rings in entries:
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
         if not isinstance(spezial, str) or spezial not in SPEZIAL:
@@ -296,8 +326,10 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
                         errors.append("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
                                       "legen oder dicke verringern." % (where, below))
                         break
-            todo.setdefault(sec, []).append((where, ring, surface_word(SPEZIAL[spezial], material), ground, below))
-            built.append((where, ring, sec, is_open, spezial == "toedlich"))
+            deadly = spezial == "toedlich"
+            plan.append((Floor(where, ring, sec, is_open, deadly, below is not None),
+                         want is not None or not is_open or deadly, surface_word(SPEZIAL[spezial], material), ground,
+                         below))
     _check_overlaps(entries, errors)
     if len(errors) > first:
         return payload
@@ -305,6 +337,12 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
     if 0 not in templates:
         errors.append("Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage.")
         return payload
+    built = _choose(track, plan)
+    todo = {}       # {section: [(where, ring, surface word, ground z, z of the underside or None)]}
+    for f, (old, _, word, ground, below) in zip(built, plan):
+        if f.section != old.section:
+            ground = sections.bottom(track, f.section, f.ring)
+        todo.setdefault(f.section, []).append((f.where, f.ring, word, ground, below))
     out = payload
     for sec, faces in sorted(todo.items()):
         if 4 not in templates:                      # JETSKI has no invisible quad
@@ -354,19 +392,6 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
     return out
 
 
-def _joined(a, b, c, d):
-    """True when the edges a-b and c-d run along each other in x/y for a stretch and are nowhere
-    there more than STEP_WARN apart in height."""
-    if _turn(a, b, c) or _turn(a, b, d):
-        return False
-    k = 0 if a[0] != b[0] else 1
-    lo, hi = max(min(a[k], b[k]), min(c[k], d[k])), min(max(a[k], b[k]), max(c[k], d[k]))
-
-    def z(p, q, at):
-        return p[2] + Fraction((q[2] - p[2]) * (at - p[k]), q[k] - p[k])
-    return lo < hi and all(abs(z(a, b, at) - z(c, d, at)) <= STEP_WARN for at in (lo, hi))
-
-
 def _partly(face):
     """True when only some pieces of the face become floor because another one is too steep."""
     v = _corners(face)
@@ -374,44 +399,75 @@ def _partly(face):
     return any(map(_drivable, pieces)) and any(any(_normal(*p[:3])) and not _drivable(p) for p in pieces)
 
 
-def step_hints(original, j):
-    """Hints for the "befahrbar" entries of track.json j: every face of which only a part is floor, and one
-    per entry with a face the game may take for a shortcut, with deadly ground beside a face, and with an
-    outer edge (no other drivable face joins it) that lies more than STEP_WARN above the floor plane under
-    it. original: .GT bytes."""
-    entries = _entries(j.get("befahrbar"), [])
+def check_bridges(before, chosen, patterns, nodes, errors):
+    """Drives over the faces of apply's list chosen (bridge.verdict) and returns what that says; an error for every
+    entry open below on which the figure is eliminated. before: the payload apply was given, but its grids
+    name nodes, the racing line of the built track. Nothing to drive on when no entry is open below."""
+    if not any(f.open for f in chosen):
+        return set(), set(), {}
+    found = bridge.verdict(sections._Track(before, patterns, nodes),
+                           [bridge.Face(f.where, f.ring, f.open, f.deadly, f.section) for f in chosen],
+                           [f.section for f in chosen])
+    errors += ["%s: %s" % (where, OTHER_ROAD)
+               for where in dict.fromkeys(chosen[i].where for i in sorted(found[0]) if chosen[i].open)]
+    return found
+
+
+def step_hints(before, drive, chosen, patterns, nodes, found):
+    """{(entry, kind): hint} for the entries drive ("befahrbar") of a track that was built without errors: every
+    face of which only a part is floor, and at most one of each kind per entry. before, chosen, patterns, nodes:
+    as for check_bridges, found: its result.
+    - Open below: no face with enough room for a slab; a thin slab; faces without a way up (lonely) or behind a
+      solid face on which the figure is eliminated (missed).
+    - Solid: a face the game may take for a shortcut, by the ground below it or by the drive over a bridge.
+    - Both: deadly ground beside a face; an outer edge of a solid face (no other drivable face joins it) that lies
+      more than STEP_WARN above the floor plane under it."""
+    entries = _entries(drive, [])
     if not entries:
-        return []
-    t = gt.read(original)
-    track = _Track(objects.set_floors(t.chunk(0, 0).payload, j.get("floors", []), []), t.chunk(0, 20).payload,
-                   t.racing_line(0))
-    faces = [r for _, _, rings in entries for r in rings]
-    out = []
-    for where, d, rings in entries:
-        out += ["%s: Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°)." % (where, n, MAX_SLOPE)
-                for n, f in enumerate(d["faces"], 1) if _partly(f)]
-        want = d.get("section")
-        if d.get("spezial") != "toedlich" and (want is None or 0 <= want < len(track.secs)):
-            placed = [(s, r) for r in rings for s in [_place(track, r, want)[0]] if s is not None]
-            short = [r for s, r in placed if _strays(track, s, r)[0]]
-            if short:
+        return {}
+    track = _Track(before, patterns, nodes)
+    killed, lonely, missed = found
+    faces = [f.ring for f in chosen]
+    out, end = {}, 0
+    for n, (where, d, rings) in enumerate(entries):
+        first, end = end, end + len(rings)
+        numbers, own = range(first, end), chosen[first:end]
+
+        def hint(kind, text):
+            out[n, kind] = "%s: %s" % (where, text)
+        for k, f in enumerate(d["faces"], 1):
+            if _partly(f):
+                hint(("partly", k), "Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°)."
+                     % (k, MAX_SLOPE))
+        if d.get("offen"):
+            if not any(f.slab for f in own):
+                hint("room", NO_ROOM % CLEAR)
+            elif d.get("dicke", THICK) < THICK:
+                hint("thin", THIN % THICK)
+            if lonely.intersection(numbers):
+                hint("lonely", LONELY)
+            stops = sorted({k for i in numbers for k in missed.get(i, ()) if not chosen[k].open})
+            if stops:
+                hint("missed", MISSED % " und ".join(dict.fromkeys(chosen[k].where for k in stops)))
+        elif d.get("spezial") != "toedlich":
+            short = [f.ring for f in own if _strays(track, f.section, f.ring)[0]]
+            if short or killed.intersection(numbers):
                 # the automatic choice takes such a section only when there is no better one
-                best = [_place(track, r, None)[0] for r in short] if want is not None else []
+                best = [_place(track, r, None)[0] for r in short] if d.get("section") is not None else []
                 other = any(s is not None and not _strays(track, s, r)[0] for s, r in zip(best, short))
-                out.append("%s: %s" % (where, SHORT_CUT % (", teilen oder andere section angeben" if other
-                                                             else " oder teilen")))
-            if any(_deadly_beside(track, s, r, faces) for s, r in placed):
-                out.append("%s: Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
-                           "ausscheiden." % where)
-        for ring, i in ((r, i) for r in rings for i in range(len(r))):
+                hint("shortcut", SHORT_CUT % (", teilen oder andere section angeben" if other else " oder teilen"))
+        if d.get("spezial") != "toedlich" and any(_deadly_beside(track, f.section, f.ring, faces) for f in own):
+            hint("beside", "Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
+                           "ausscheiden.")
+        for ring, i in ((f.ring, i) for f in own if not f.slab for i in range(len(f.ring))):
             a, b = ring[i - 1], ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
             ground = _ground(track.floors, (x, y, low))
             if ground is None or ground[0] - low <= STEP_WARN:
                 continue
-            if any(_joined(a, b, r[k - 1], r[k]) for r in faces if r is not ring for k in range(len(r))):
+            if any(bridge.common(a, b, r[k - 1], r[k], 0, True)
+                   for r in faces if r is not ring for k in range(len(r))):
                 continue
-            out.append("%s: Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand."
-                       % (where, x, y, ground[0] - low))
+            hint("edge", "Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand." % (x, y, ground[0] - low))
             break
     return out
