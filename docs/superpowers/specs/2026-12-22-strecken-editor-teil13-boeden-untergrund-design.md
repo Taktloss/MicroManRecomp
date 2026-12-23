@@ -85,11 +85,22 @@ Je Fläche:
    2 Dreiecke teilen), Fläche > 0, zeigt nach oben (in Spielrichtung: kleineres z = höher), Neigung
    höchstens 60° (Grenze als Konstante; steilere Flächen sind Wände). Kanten ≤ 1024 wie Deko, wenn
    sichtbar.
-2. Sektion: wie bei Deko `decor.section_of(payload, Mittelpunkt)` (Sektion mit Zellen, deren Raster
-   den Punkt enthält, bei mehreren die passende Höhe); `section` von Hand möglich. Keine → Fehler
-   „liegt außerhalb der Strecke“. *(Entscheidung des Entwurfs: die Sektionsgrundrisse überlappen auf
-   fast allen Strecken, S0 ist meist eine Hülle; Deko wählt schon so.)* Die Ecken-Anhebung (5.) gilt
-   für diese Sektion.
+2. Sektion: Der Nutzer gibt normalerweise keine an; der Build wählt sie je Fläche (`drive._place`).
+   - Infrage kommen Sektionen mit Polygonlisten, in deren Prüfbereich die ganze Fläche liegt, in denen die
+     Figur überall auf der Fläche Bodenkontakt behält (zweites Raster `+0xB0`: das eigene deckt die Mitte,
+     jede andere Stelle das eigene oder ein höchstens 57 tieferes einer anderen Sektion) und deren Raster
+     unter der Fläche nicht tödlich ist. Bei `toedlich` zählen Raster und Knoten nicht.
+   - Vorrang, das Wichtigste zuerst: keine Wertung als Abkürzung; dieselben Knoten der Ideallinie wie der
+     echte Boden darunter, sonst benachbarte; keine andere Wirkung des Rasters (Wasser, Feder …); das nächste
+     Raster unter der Flächenmitte.
+   - Keine Sektion → Fehler. Bleibt nur eine, die als Abkürzung zählen kann → Hinweis. `section` von Hand wird
+     genauso geprüft und nie ersetzt. Die Ecken-Anhebung (5.) gilt für die gewählte Sektion.
+
+   *(Geändert am 2026-12-23 nach den Spieltests. Zuerst stand hier „wie bei Deko, `decor.section_of`“,
+   danach zeitweise „Sektion der nächsten Typ-3-Ebene“. Beides wählte Sektionen, in denen die Figur keinen
+   Bodenkontakt hatte (SCAFFOLD, GREENHOU), auf unsichtbar tödlichem Raster ausschied (WEBWARS, JAP) oder über
+   falsche Knoten als Abkürzung gewertet wurde (WEBWARS, FROZENPO). Belege: NOTES.md, „Strecken-Editor
+   Teil 13: Belege“.)*
 3. Trägerpolygon (unsichtbar, `insert.add_polys`) mit Ecken in Original-Reihenfolge der Vorlage und
    Oberflächenfeld `0xC000 | B<<6 | A` an `+0x1E`.
 4. Objekt Typ 1, Kopf `BOX_HEAD`, Rechteck (min x/y/z … max x/y/z) über die Fläche, z-max mindestens

@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 12:
+SLES-01921) und spielst sie als Mod. Stand Teil 13:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -13,9 +13,10 @@ SLES-01921) und spielst sie als Mod. Stand Teil 12:
 - den Startplatz verschieben (Teil 8),
 - frei modellierte Deko einbauen, nur sichtbar (Teil 9),
 - eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11) oder
-  einer Palette je Bildblock (Teil 12).
+  einer Palette je Bildblock (Teil 12),
+- eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13).
 
-Befahrbare neue Böden und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
+Brücken und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -382,6 +383,190 @@ sein.“ / „bloecke geht nur mit 16 Farben.“
 
 Ohne `bloecke` baut eine Strecke aus Teil 10 oder 11 bytegleich.
 
+## Befahrbare Böden und Untergrund (Teil 13)
+
+Eigene Plateaus, Rampen, Schanzen und Fallen: Auf diesen Flächen fahren die Figuren. Jede nach oben
+zeigende Fläche eines markierten Meshes wird Boden.
+
+### In Blender
+
+1. Ein Mesh modellieren: eine Ebene, einen Keil als Rampe, einen Quader als Podest. Die Unterkante
+   einer Rampe bündig auf den Boden der Strecke setzen.
+2. Auswählen und im Panel **Als befahrbar markieren** drücken. Es heißt dann `mm_drive_<name>`.
+3. Im Panel einstellen (gilt für das ganze Objekt; für einen anderen Untergrund ein eigenes Objekt
+   nehmen):
+   - **Untergrund:** Normal, Schanze klein, Schanze mittel, Schanze groß oder Tödlich;
+   - **Material:** Nummer in der Materialtabelle der Strecke, Standard 0;
+   - **Sichtbar:** 1 = gezeichnet, 0 = unsichtbar (befahrbar bleibt der Boden trotzdem).
+4. Das Aussehen kommt wie bei Deko aus dem Material jeder Fläche: `mm_tex_…`, `mm_farbe_rrggbb`,
+   `mm_beleuchtet` oder ein eigenes Bild `mm_bild_…`.
+5. **Mod bauen**. Dabei erscheinen auch die Hinweise aus der Tabelle unten; **In Streckenordner
+   schreiben** zeigt sie nicht.
+
+### In `track.json`
+
+```json
+"befahrbar": [
+  {"name": "rampe", "faces": [
+    {"v": [[11000, 9650, -4194], [11000, 10350, -4194], [11700, 10350, -4344], [11700, 9650, -4344]],
+     "style": "farbe:c07030"}]},
+  {"name": "plateau", "material": 2, "faces": [
+    {"v": [[11700, 9650, -4344], [11700, 10350, -4344], [12400, 10350, -4344], [12400, 9650, -4344]],
+     "style": "farbe:30a050"}]},
+  {"name": "sprung", "visible": false, "spezial": "schanze", "faces": [
+    {"v": [[13300, 9560, -4224], [13300, 10900, -4224], [13600, 10900, -4224], [13600, 9560, -4224]]}]}
+]
+```
+
+Das Beispiel gehört zu Mice N Easy (RATMAZE1, Boden z −4194; kleineres z = höher): eine Rampe auf ein
+Plateau 150 über dem Boden, dahinter eine unsichtbare Schanze.
+
+| Feld | Bedeutung |
+|---|---|
+| `name` | Name in den Meldungen |
+| `faces` | Flächen wie bei Deko: `v` mit 3 oder 4 Ecken [x, y, z] in ganzen Zahlen, dazu `style` und `uv` nach Wunsch. Die Reihenfolge der Ecken bestimmt, wo oben ist: wie im Beispiel; andersherum zeigt die Fläche nach unten. |
+| `visible` | `true` (Standard) oder `false` |
+| `spezial` | `normal` (Standard), `schanze`, `schanze2`, `schanze3` oder `toedlich` |
+| `material` | ganze Zahl, Standard 0 |
+| `section` | normalerweise weglassen, siehe „Welche Sektion?“ |
+
+Ohne `befahrbar` bleibt die Strecke bytegleich.
+
+### Untergrund und Material
+
+- **Schanze:** wirft die Figur beim Darüberfahren hoch, je schneller, desto höher; sehr langsam wirkt sie
+  nicht. Auf RATMAZE1 mit fast vollem Tempo flog die Figur etwa 100 (klein), 210 (mittel) und
+  350 (groß) hoch.
+- **Tödlich:** Die Figur scheidet bei der Berührung aus und startet kurz darauf neu. Lege tödliche
+  Flächen **nicht auf Start- oder Rücksetzpunkte**; der Build prüft das nicht.
+- **Material** ist ein Eintrag aus der Tabelle der Strecke (je nach Strecke 3 bis 25 Einträge). Er bestimmt
+  unter anderem das Höchsttempo. „Material 0“ heißt **Eintrag 0 dieser Tabelle**, nicht „wie der Boden
+  darunter“. Eine zu große Nummer lehnt der Build ab und nennt dabei die erlaubten. Die meisten Einträge ändern
+  das Tempo nicht (auf RATMAZE1 keiner). Diese bremsen (aus den Daten der Disc gerechnet, nicht gefahren):
+
+  | Höchsttempo etwa | Strecke und Material |
+  |---|---|
+  | 5 % | HANDHURD 17, RAMPSTEP 13, ROLLERCO 14, SK8BOARD 1, TRAIN1 10, WARGAME 13 |
+  | 44 % | GREENHOU 12, WEBWARS 2 |
+  | 75 % | RESTAURA 4, SCAFFOLD 11, STUDENT 22, TRAIN2 14, WARGAME 9 |
+  | 83 % | CROQUET 5, JAP 1 |
+
+- Neue Materialien gehen noch nicht, Sprungfedern auch nicht: Sie wirken beim Fahren nicht.
+
+### Regeln
+
+- **Was Boden wird:** Flächen, die nach oben zeigen und höchstens 60° steil sind. Alle anderen (Seiten und
+  Unterseite eines Quaders) werden nur gezeichnet, nicht befahren.
+- **Größe:** Sichtbare Flächen haben höchstens 1024 Einheiten je Kante. **Empfohlen sind höchstens etwa
+  700:** Größere können in der hinteren Ecke die Beine der Figur verdecken. Größere Flächen in Blender
+  unterteilen.
+- **Stufen:** Bis 75 Einheiten fährt die Figur hinauf, ab 90 wirkt die Kante als Wand (dazwischen nicht geprüft).
+- **Keine Brücken:** Jeder Boden ist ein Klotz bis hinunter zum Grund, niemand kann darunter durchfahren.
+  Zwei befahrbare Flächen dürfen in der Draufsicht nicht übereinanderliegen; an Kanten und Ecken berühren
+  dürfen sie sich.
+- **Unter dem Boden der Strecke** hat eine Fläche keine Wirkung, und der Build sagt dazu nichts. Genau auf
+  Bodenhöhe wirkt sie; so lässt sich ein Stück Boden tödlich machen (belegt auf waagrechten Bodenebenen).
+- **Hohe Böden** sind erlaubt; der Build passt die Höhengrenze der Strecke selbst an (3000 über dem Grund
+  gefahren).
+- **Die Computerfahrer kennen die Böden nicht:** Sie folgen ihrer Fahrlinie und bleiben an Kanten hängen, die
+  als Wand wirken.
+- Hindernisse und der Startplatz lassen sich nicht auf eigene Böden setzen. Extras der Strecke bleiben auf ihrer
+  alten Höhe und können in einem Boden stecken.
+
+### Vorsicht bei großen und langen Böden
+
+Das Spiel merkt sich, an welchem Punkt der Fahrlinie eine Figur ist. Passt die Fahrt über einen Boden nicht
+dazu, kann es sie **als Abkürzung werten: Die Figur scheidet dann aus**, auf der Fläche oder beim
+Landen dahinter. Der Build vermeidet das, so gut er kann, und warnt in einigen Fällen. **Selten passiert es
+trotzdem, oft ohne Hinweis.**
+
+Gerechnet auf geraden Bahnen, nicht gefahren:
+
+| Fläche | Bahnen | Ausscheiden auf der Fläche | danach |
+|---|---|---|---|
+| 400 × 400 | 1070 | 1 | 3 |
+| 1400 × 1400 (nur unsichtbar möglich) | 813 | 5 | 22 |
+
+Was hilft:
+
+- einzelne Flächen klein halten, lange Böden in mehrere Flächen teilen;
+- lange Böden immer selbst probefahren, auch das Stück dahinter;
+- scheidet die Figur grundlos aus: Fläche verschieben, weiter teilen oder `section` von Hand setzen.
+
+Auch der Hinweis auf tödlichen Boden neben einer Fläche hat Lücken: Schmale tödliche Streifen kann er
+übersehen.
+
+### Welche Sektion?
+
+Eine Strecke besteht aus Abschnitten, den Sektionen, die sich oft überlappen. Jeder Boden gehört zu einer davon,
+und das Spiel liest aus ihr, ob die Figur Halt hat, ob der Untergrund tödlich ist und wo auf der Runde sie
+ist. **Normalerweise gibst du nichts an.** Der Build wählt für jede Fläche selbst:
+
+1. Es kommen nur Sektionen infrage, in denen die Figur überall auf der Fläche Halt hat und deren Untergrund dort
+   nicht tödlich ist. Gibt es keine, bricht er mit einer Meldung ab.
+2. Davon nimmt er am liebsten eine, die zum selben Punkt der Fahrlinie gehört wie der echte Boden darunter.
+3. Sind danach mehrere gleich gut, gewinnt die, deren Bodenraster am nächsten unter der Fläche liegt.
+
+Von Hand geht es mit `"section": N` beim Eintrag; es gilt für alle seine Flächen. Der Build prüft auch
+diese Wahl, ersetzt sie aber nie. Die Nummern stehen in den Namen der Bodenebenen: `mm_floor_s4_o0` gehört zu
+Sektion 4. **Achtung:** Blender kennt `section` noch nicht. Der Eintrag geht verloren, sobald Blender den
+Ordner schreibt, auch bei **Mod bauen**. Trage ihn also nach dem letzten Export ein und baue mit `pack` auf der
+Kommandozeile.
+
+### Meldungen
+
+Vor jeder Meldung steht „Befahrbar <name>:“, bei einzelnen Flächen „Befahrbar <name>, Fläche <n>:“.
+Zahlen und Namen sind Beispiele.
+
+**Fehler** (der Build bricht ab):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „keine Fläche ist befahrbar (flacher als 60° und nach oben)“ | Alle Flächen sind zu steil oder zeigen nach unten. | Flacher bauen; in Blender die Flächen umdrehen (Normalen nach oben). |
+| „überdeckt sich selbst (Brücken gehen noch nicht).“ | Zwei Flächen des Objekts liegen in der Draufsicht übereinander. Auch bei eingebuchteten Vielecken mit mehr als 4 Ecken, etwa einem L. | Flächen trennen; Vielecke in Blender in Dreiecke oder Vierecke teilen. |
+| „überdeckt Befahrbar plateau (Brücken gehen noch nicht).“ | Zwei Objekte liegen übereinander. | Eines verschieben oder kürzen. |
+| „Die Kanten kreuzen sich.“ | Die Ecken eines Vierecks stehen in falscher Reihenfolge. | Ecken der Reihe nach um die Fläche herum angeben. |
+| „Der Untergrund der Strecke ist hier tödlich (Sektion 0); Fläche verschieben.“ | In jeder Sektion, die die Fläche tragen könnte, ist der Untergrund darunter tödlich. Eine normale Fläche oder Schanze würde das übernehmen. | Fläche verschieben. |
+| „… Fläche verschieben oder andere section angeben.“ | Nur die von Hand gewählte Sektion ist dort tödlich. | `section` weglassen oder ändern. |
+| „keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche teilen oder verschieben.“ | Auf einem Teil der Fläche könnte die Figur nicht Gas geben. | Fläche teilen oder verschieben. |
+| „Sektion 0 hat hier kein Bodenraster (die Figur hätte keinen Halt); andere section angeben oder Fläche verschieben.“ | Dasselbe für eine Sektion von Hand. | `section` weglassen oder ändern. |
+| „ragt über Sektion 1 hinaus; Fläche teilen oder section angeben.“ | Die Fläche reicht zu weit über den Rand der Sektion oder liegt zu tief unter ihr; die Figur fiele hindurch. | Fläche teilen; eine von Hand gesetzte `section` weglassen oder ändern. |
+| „liegt außerhalb der Strecke.“ | An der Mitte der Fläche gibt es keine Sektion. | Fläche auf die Strecke schieben. |
+| „Sektion 99 gibt es nicht oder sie hat keine Polygone.“ | Falsche Nummer bei `section`. | `section` weglassen oder ändern. |
+| „Sektion 1 hätte 1036 Objekte (Grenze 1000).“ | Zu viele Flächen in einer Sektion; Hindernisse und Originalwände zählen mit. | Weniger, dafür größere Flächen. |
+| „material 9 gibt es nicht (Strecke hat 0 bis 2).“ | Die Nummer steht nicht in der Tabelle. | Eine der genannten nehmen. |
+| „material muss eine ganze Zahl sein (1.5).“ | Falscher Wert in `track.json`. | Ganze Zahl eintragen. |
+| „spezial muss normal, schanze, schanze2, schanze3 oder toedlich sein.“ | Tippfehler, auch bei Großschreibung. | Einen der Namen eintragen. |
+| „visible muss true oder false sein ('ja').“ | Falscher Wert in `track.json`. | `true` oder `false` ohne Anführungszeichen. |
+| „section muss eine ganze Zahl sein ('1').“ | Falscher Wert in `track.json`. | Zahl ohne Anführungszeichen, oder weglassen. |
+| „v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben.“ | Ecke unvollständig, Kommazahl oder Wert außerhalb −32768..32767. | Ecken korrigieren. |
+| „Feld faces (Liste von Flächen) fehlt.“ / „befahrbar muss eine Liste sein.“ | Aufbau in `track.json` falsch. | Aufbau wie im Beispiel. |
+| „Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage.“ | Der Strecke fehlt die Vorlage für neue Böden. | Auf dieser Strecke gehen keine eigenen Böden. |
+| „Befahrbar: section 1: polygon at 0x… lies too far behind the polygon base (index over 0xFFFF)“ | Die Sektion hat zu viele Polygone. | Weniger Flächen, Deko oder sichtbare Hindernisse dort. |
+
+Bei sichtbaren Flächen kommen, sobald der Boden stimmt, die Meldungen zum Aussehen dazu, wie bei Deko. Die
+häufigste: „Kante 1500 Einheiten lang (Grenze 1024); die Fläche in Blender unterteilen.“
+Falsche Werte für `spezial` und `material` meldet Blender schon beim Import.
+
+**Hinweise** (der Build läuft durch):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „Kante bei (12050, 9650) liegt 150 über dem Boden und wirkt als Wand.“ | Eine freie Kante liegt mehr als 75 über der Bodenebene. Genannt wird je Eintrag nur die erste. Gemessen wird bis zur waagrechten **Bodenebene**, nicht bis zu Böden aus Polygonen: Auf Strecken mit solchen Böden ist die Zahl oft viel zu groß, ohne Bodenebene fehlt der Hinweis ganz. | An den Seiten eines Plateaus normal. Wo man hinauffahren soll: Rampe bündig ansetzen. |
+| „Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren ausscheiden.“ | Bis 400 Einheiten neben der Fläche ist der Boden der Strecke tödlich oder fehlt. | Probefahren; Fläche verschieben, wenn die Figur dort herunterfahren soll. Neben Streckenkanten ist der Hinweis normal, auch beim Beispiel oben. |
+| „Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; Fläche verschieben oder teilen.“ | Der Boden nennt einen anderen Abschnitt der Fahrlinie als der echte Boden darunter. | Ernst nehmen: Im Test schied die Figur wirklich aus. Fläche verschieben oder teilen. |
+| „… Fläche verschieben, teilen oder andere section angeben.“ | Dasselbe, aber die von Hand gewählte Sektion ist schuld. | `section` weglassen oder ändern. |
+| „Fläche 1 ist nur zum Teil befahrbar (ein Teil ist steiler als 60°).“ | Ein verbogenes Viereck wird in zwei Dreiecke geteilt, eines davon ist zu steil. | Ecken so verschieben, dass die Fläche flacher oder eben wird. |
+
+### Stand Teil 13
+
+Im Spiel gefahren (belegt): Rampen, Plateaus bis 3000 Höhe, alle drei Schanzen, tödliche Flächen und Material
+auf RATMAZE1, eine Rampe auf BARBEQUE, dazu einzelne Böden auf 14 weiteren Strecken, darunter 2800 lange
+durch Kurven (FROZENPO, TURBOTUR). Zweikampf im Netplay mit zwei Spielern auf RATMAZE1 und GREENHOU: kein Desync.
+
+Nicht gefahren: Netplay mit mehr als zwei Spielern und eigenen Böden, die übrigen Strecken. Einzelheiten:
+`NOTES.md`, „Strecken-Editor Teil 13: Belege“.
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
@@ -442,12 +627,14 @@ Der Build prüft und meldet Folgendes verständlich:
   Texel derselben Textur, das Bild selbst bleibt unverändert.
 - Fahrlinien mit Abzweigung (NURSERY, RATMAZE2): Punkte lassen sich nur verschieben, nicht
   hinzufügen oder löschen; die Automatik geht dort nicht.
-- Größer als das Original wird eine Strecke im Editor nur durch Hindernisse (Teil 4);
-  die Grenze prüft `pack`.
+- Größer als das Original wird eine Strecke im Editor durch Hindernisse, Deko, eigene Bilder und
+  befahrbare Böden; die Grenze prüft `pack`.
 
-Noch nicht möglich, weil die Bedeutung nicht belegt ist:
+Noch nicht möglich:
 
-- befahrbare neue Böden und Rampen (Deko aus Teil 9 ist nur sichtbar);
-- Oberflächentypen (Grip, Geräusch).
+- Brücken und Überhänge: Befahrbare Böden (Teil 13) reichen immer bis zum Grund;
+- Sprungfedern: Ihr Auslöser ist nicht geklärt;
+- neue Materialien (Grip, Geräusch); wählbar sind die Einträge der Strecke;
+- anderer Untergrund für die Originalböden (Ausweg: eine befahrbare Fläche darüberlegen).
 
 Belege und offene Fragen: `NOTES.md`, Abschnitt „Strecken-Editor – Belege“.
