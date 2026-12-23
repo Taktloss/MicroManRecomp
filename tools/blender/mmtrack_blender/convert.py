@@ -389,7 +389,7 @@ DRIVE_PREFIX = "mm_drive_"
 DRIVE_SPECIAL = ("normal", "schanze", "schanze2", "schanze3", "toedlich")      # = mmtrack/drive.py SPEZIAL
 DRIVE_SPECIAL_BAD = "%s: Untergrund %r unbekannt (normal, schanze, schanze2, schanze3 oder toedlich)."
 THICK_MIN, THICK_MAX, THICK = 20, 1000, 100       # "dicke" of a floor open below: limits and default
-THICK_BAD = "%s: %s muss eine ganze Zahl von 20 bis 1000 sein (%r)."
+THICK_BAD = "%%s: %%s muss eine ganze Zahl von %d bis %d sein" % (THICK_MIN, THICK_MAX)
 INT_MAX = 2 ** 31 - 1                   # of a Blender integer property
 
 
@@ -449,10 +449,11 @@ def drive_props(j, limit=NAME_BYTES):
                               % (name, section))
             out[own]["section"] = section
         offen, dicke = d.get("offen", False), d.get("dicke", THICK)
+        where = "Befahrbar %s" % (d["name"] if isinstance(d.get("name"), str) else i + 1)      # as in the build
         if not isinstance(offen, bool):
-            errors.append("%s: offen muss true oder false sein (%r)." % (name, offen))
+            errors.append("%s: offen muss true oder false sein." % where)
         if not _thick_ok(dicke):
-            errors.append(THICK_BAD % (name, "dicke", dicke))
+            errors.append(THICK_BAD % (where, "dicke") + ".")
         if offen:
             out[own]["offen"] = True
         if offen or "dicke" in d:
@@ -490,7 +491,7 @@ def drive_from_meshes(j, meshes, props):
         elif offen:
             dicke = THICK if p.get("dicke") is None else _whole(p["dicke"])
             if not _thick_ok(dicke):
-                errors.append(THICK_BAD % (m.name, "mm_dicke", p["dicke"]))
+                errors.append(THICK_BAD % (m.name, "mm_dicke") + " (%r)." % (p["dicke"],))
             out[-1].update({"offen": True, "dicke": dicke})
     if errors:
         raise ConvertError(errors)

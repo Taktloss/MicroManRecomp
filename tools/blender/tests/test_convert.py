@@ -397,16 +397,28 @@ class DriveTest(unittest.TestCase):
         for bad in (1, 0, 1.0, "ja", None, []):
             with self.assertRaises(convert.ConvertError) as c:
                 convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], offen=bad)]))
-            self.assertEqual(c.exception.messages, ["mm_drive_rampe: offen muss true oder false sein (%r)." % (bad,)])
+            self.assertEqual(c.exception.messages, ["Befahrbar rampe: offen muss true oder false sein."])
         for offen in ({"offen": True}, {"offen": False}, {}):               # checked without "offen", too
             for bad in (True, False, "100", 19, 1001, 100.0, 100.5, None, []):
                 with self.assertRaises(convert.ConvertError) as c:
                     convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], dicke=bad, **offen)]))
                 self.assertEqual(c.exception.messages,
-                                 ["mm_drive_rampe: dicke muss eine ganze Zahl von 20 bis 1000 sein (%r)." % (bad,)])
+                                 ["Befahrbar rampe: dicke muss eine ganze Zahl von 20 bis 1000 sein."])
         with self.assertRaises(convert.ConvertError) as c:
             convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], offen="ja", dicke=19)]))
         self.assertEqual(len(c.exception.messages), 2)
+
+    def test_drive_bad_open_named_as_in_the_build(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+        from mmtrack import drive
+        for name in ({}, {"name": None}, {"name": 5}, {"name": ""}, {"name": "x"}):
+            d = dict({"faces": DRIVE[0]["faces"], "offen": 1, "dicke": 19}, **name)
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_props(dict(self.j, befahrbar=[DRIVE[0], d]))
+            where = drive._where(2, d)
+            self.assertEqual(c.exception.messages, [where + ": offen muss true oder false sein.",
+                                                    where + ": dicke muss eine ganze Zahl von 20 bis 1000 sein."])
+        self.assertEqual(drive._where(2, {}), "Befahrbar 2")
 
     def test_drive_open_from_object(self):
         ms = convert.drive_to_meshes(self.j)

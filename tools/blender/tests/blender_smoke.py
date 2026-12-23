@@ -551,8 +551,10 @@ def open_smoke(tmp):
     for bad in ({"offen": 1}, {"offen": "ja"}, {"offen": None}, {"dicke": True}, {"dicke": "100"}, {"dicke": 19},
                 {"dicke": 1001}, {"dicke": 100.0}):
         _write(folder, dict(j, befahrbar=[dict(j["befahrbar"][0], **bad)]))
+        text = "Befahrbar a: " + ("offen muss true oder false sein." if "offen" in bad else
+                                  "dicke muss eine ganze Zahl von 20 bis 1000 sein.")
         r, msg = run(lambda: bpy.ops.mmtrack.import_folder(directory=folder))
-        check(r == {"CANCELLED"} and "mm_drive_a: %s muss" % list(bad)[0] in msg and "Traceback" not in msg
+        check(r == {"CANCELLED"} and text in msg and "Traceback" not in msg
               and "mmtrack" not in bpy.data.collections, "import refuses %s: %s" % (bad, msg))
     _write(folder, j)
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import open floor again")
