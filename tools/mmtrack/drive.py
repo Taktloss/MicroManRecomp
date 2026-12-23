@@ -190,11 +190,18 @@ def _bottom(ring, thickness):
 
 def clearance(track, ring, thickness):
     """Room between the underside of a slab of the face and the highest real ground there, or None without any
-    ground. Looked up at the corners, the centre and the _points of the face; ground that touches the face or
-    lies above it counts as well (no room, < 0)."""
-    points = [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring)
-    top = min((column[0][0] for column in (track.ground.column(x, y) for x, y in points) if column), default=None)
-    return None if top is None else top - _bottom(ring, thickness)
+    ground. Looked up at the corners, the centre and the _points of the face. Ground that touches the face or
+    lies less than CLEAR above it at the point counts as well (no room, < 0); higher ground is another storey,
+    a figure fits between."""
+    a, b, c = ring[0], ring[1], ring[-1]                        # the game's plane (_carrier)
+    n = _normal(a, b, c)
+    found = []
+    for x, y in [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring):
+        z = a[2] + -(n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]             # rounded up: to smaller z
+        ground = track.ground.under(x, y, z, CLEAR - 1)
+        if ground is not None:
+            found.append(ground[0])
+    return min(found) - _bottom(ring, thickness) if found else None
 
 
 def _templates(payload):
