@@ -1336,6 +1336,44 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 14: Versuche Brücken (2026-12-23, RATMAZE1 und FIGEIGHT, offscreen):**
+- Werkzeuge und Messwerte (git-ignoriert): `.superpowers/research/teil14-versuche.md`, `teil14-versuche/` (`bau.py` ändert
+  `drive.apply` nur im Speicher, `npsprung.py`, `t12.py`–`t16.py`, `logs/`), Code-Befunde `teil14-bruecken.md`. „Licht“ = Boden
+  minus z-max des Körpers. A = nur Oberseite (`+0x3C`), z-max = Unterkante. B = zusätzlich waagrechte Unterseite (`+0x40`).
+- **Ergebnis:** Variante B ist im Netplay ohne Desync und blockiert die Durchfahrt nicht. Freigabe für die Unterseite.
+- **Durchfahrt (belegt):** frei ab licht 246, Wand bei 245 und weniger, mit und ohne Unterseite.
+- **Sprung unter A (belegt):** Bis licht 840 hebt jeder Sprung aus dem Stand die Figur auf die Platte, bei 860 nicht mehr.
+- **Sprung unter B (belegt):** Kopfstoß (Kopf 255 über den Füßen), die Figur bleibt unten. 220 von 220 Sprüngen aus dem Stand
+  an Zufallsorten (Dicke 20 und 100) und 16 von 16 in Fahrt (Dicke 100). Je nach Höhe taucht der Kopf für wenige Bilder ein (bis 86 bei licht
+  440, 27 bei 800, 0 bei 500), auch bei ebenen Platten; er kam nie durch.
+- **Fuge genau getroffen (belegt):** Ein Sprung mit den Koordinaten **genau** auf der Fuge zweier Körper geht durch und landet oben.
+  Das gilt auch für die Diagonale zwischen den zwei Dreiecken eines Rampenstücks (2 von 2). 1 Einheit daneben hält es.
+- **Absprung vor der Platte (belegt):** Wer an der Kante schon hoch genug ist, landet oben, sonst stößt er an die Seite oder kommt
+  darunter. Danach fährt er weiter (36 von 36 an der Rampe, keiner hängt).
+- **Schräge Platte (belegt):** Rampe 0 → 900 (20,6°), zwei Stücke massiv, drei mit waagrechter Unterseite (licht 260, 440, 620), dazu
+  Vierecke mit Gefälle quer (licht 400). Quer in beide Richtungen, auch genau auf den Fugen: 22 von 22 frei, z bleibt −4194, immer
+  Kontakt. Grenze wie bei ebenen Platten (246 frei, 245 Wand). Längs frei bis zum massiven Stück, das als Wand wirkt.
+- **Innere Fugen ohne Sprung (belegt):** 132 Fahrten längs, quer, zurück und schräg, auch genau auf den Fugen, bei licht 400, 260 und
+  246: kein Anstoßen, immer Kontakt, keine Seitenabweichung. Tempoverluste gab es nur in den ersten 4 Bildern nach dem Versetzen
+  der Figur und an der Streckenwand dahinter, ohne Platte genauso (30 Vergleichsfahrten im Wechsel).
+- **Oben fahren (belegt):** Rampe → Platte → Rampe (600 hoch) in einem Zug, am Knick bis 44 abgehoben. Seitlich herunter: Landung
+  mit Kontakt. Rivalen fahren hinüber. Fall von oben: bis Fallschritt 300 hält jede Dicke, bei 350–400 fielen Dicke 0 und 50
+  vereinzelt durch, 100 nie.
+- **Über fremder Straße (FIGEIGHT, belegt):** Mit Bit 5 in den Zellen scheidet die Figur oben aus (3 von 3), Bit 5 im RAM gelöscht:
+  lebt (2 von 2). Unten passiert nichts.
+- **Bild (belegt):** Figur und Schatten oben richtig, unter der Platte verdeckt. `+0x0E` Bit 0 aus lassen, sonst fehlen Beine.
+- **Netplay (belegt, Zweikampf, 2 Teilnehmer, licht 500, Dicke 100):** Unterseiten auf beiden Seiten im RAM geprüft (18 von 18).
+  Einer oben auf der Platte, der andere gleichzeitig darunter, Tasten nur über das eigene Pad:
+
+  | Modus | Sprünge gegen die Unterseite | Prüfsummen gleich | davon während der Sprünge | `desync` / `core_desync` |
+  |---|---|---|---|---|
+  | Delay-Sync | 29 (Füße 245, Kopf 500) | 188 von 188 | 36 von 36 | 0 / 0 |
+  | Rollback | 28 (Füße 245, Kopf 500) | 173 von 173 | 34 von 34 | 0 / 0 |
+
+  Gegenprobe (Höhe einer Figur nur bei einem Teilnehmer geändert): Die Prüfsummen weichen sofort ab. Delay-Sync meldet den Desync und
+  bricht ab. Im Rollback blieben `desync` und `core_desync` trotzdem 0, dort zählen nur die Prüfsummen im Log. Variante A lief
+  vorher ebenfalls sauber (308 von 308).
+
 **Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
 `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
 - **Oberflächenwort** u16 `+0x1E` jedes Polygons: `0xC000 | B << 6 | A`. A = Wirkung (Sprungtabelle `0x80085268`), B =
@@ -1583,6 +1621,12 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 14 (Brücken):
+  - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, nur ebene Platten. Mehr Teilnehmer nicht gefahren.
+  - Warum bleiben im Rollback-Modus `desync`/`core_desync` 0, obwohl die Prüfsummen abweichen? Nicht untersucht (Framework).
+  - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
+  - Rücksetzen auf oder unter einer Brücke, Würfe und Extras, andere Figuren, Polygonboden unter der Platte: nicht gefahren.
+  - Durchfallen dünner Platten bei Fallschritt über 300: Erklärung (Schritt überspringt z-max + 245) ist nur Vermutung.
 - Strecken-Editor Teil 13 (befahrbare Böden):
   - ~~Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners~~ → behoben (2026-12-23):
     Objekteigenschaft `mm_section`, im Panel sichtbar, wenn gesetzt. Gleichnamige Einträge (Deko und befahrbar), von denen
