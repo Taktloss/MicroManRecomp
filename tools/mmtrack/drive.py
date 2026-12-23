@@ -11,7 +11,7 @@ Drawing the faces is decor's job. Messages are German.
   stores caps the other way round (counter-clockwise, normal z < 0): rings are reversed here.
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
   falls through and bounces for ever): those corners are raised. Nor does it look for floors more
-  than CORNER_SIDE beside the section: such faces are errors.
+  than CORNER_SIDE beside or CORNER_BELOW under the section: such faces are errors.
 - A face goes to the section of the floor plane under it, like an obstacle (proven in game).
 - No bridges: faces must not cover each other in x/y.
 - Whole numbers only: every machine must build the same bytes (netplay).
@@ -29,6 +29,7 @@ STEP_WARN = 75              # higher edges stop the drivers
 CORNER_REACH = 1960         # of the section's upper corners
 CORNER_RESERVE = 200
 CORNER_SIDE = 490           # the game tests a section this far around its corners in x/y
+CORNER_BELOW = 980          # and this far below its lower corners
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
@@ -198,11 +199,13 @@ def _place(payload, secs, floors, ring, want):
 
 
 def _within(payload, section, ring):
-    """True when the game tests the section wherever the face lies in x/y: from corner 0 - CORNER_SIDE
-    to corner 7 + CORNER_SIDE, both included (0x80088E70..0x80088EC8)."""
+    """True when the game tests the section wherever the face lies: in x/y from corner 0 - CORNER_SIDE
+    to corner 7 + CORNER_SIDE, down to corner 7 + CORNER_BELOW, all included (0x80088E70..0x80088EF4).
+    The upper limit is met by raising the corners (apply)."""
     at = section.offset + CORNERS
-    lo, hi = struct.unpack_from("<hh", payload, at), struct.unpack_from("<hh", payload, at + 8 * 7)
-    return all(lo[k] - CORNER_SIDE <= v[k] <= hi[k] + CORNER_SIDE for v in ring for k in (0, 1))
+    lo, hi = struct.unpack_from("<hh", payload, at), struct.unpack_from("<hhh", payload, at + 8 * 7)
+    return max(v[2] for v in ring) <= hi[2] + CORNER_BELOW and all(
+        lo[k] - CORNER_SIDE <= v[k] <= hi[k] + CORNER_SIDE for v in ring for k in (0, 1))
 
 
 def _corner_z(payload, section, k):
