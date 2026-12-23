@@ -446,7 +446,7 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
                 hint("thin", THIN % THICK)
             if lonely.intersection(numbers):
                 hint("lonely", LONELY)
-            stops = sorted({k for i in numbers for k in missed.get(i, ()) if not chosen[k].open})
+            stops = sorted({k for i in numbers for k in missed.get(i, ())})
             if stops:
                 hint("missed", MISSED % " und ".join(dict.fromkeys(chosen[k].where for k in stops)))
         elif d.get("spezial") != "toedlich":

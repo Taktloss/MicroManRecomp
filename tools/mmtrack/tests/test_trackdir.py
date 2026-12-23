@@ -745,16 +745,19 @@ class DriveBuildTest(unittest.TestCase):
         self.assertEqual(json.dumps(es), keep)
 
 
-def crossing():
+def crossing(*sections):
     """drivable() with a line that goes out along y 1000 (nodes 0-1-2) and back along y 3000 (3-4-5); the cells
-    of the second grid name it, all with bit 5."""
-    t = gt.read(drivable())
-    geo = bytearray(t.chunk(0, 0).payload)
-    at = struct.unpack_from("<I", geo, 0xB8)[0]
-    for k, node in enumerate((1, 1, 2, 5, 4, 4)):
-        geo[at + 8 * k], geo[at + 8 * k + 2] = 0x20, node
+    of the second grid name it, all with bit 5. sections: the nodes they name, for as many sections one over
+    the other."""
+    geo = b""
+    for cells in sections or [(1, 1, 2, 5, 4, 4)]:
+        sec = bytearray(gt.read(drivable()).chunk(0, 0).payload)
+        at = struct.unpack_from("<I", sec, 0xB8)[0]
+        for k, node in enumerate(cells):
+            sec[at + 8 * k], sec[at + 8 * k + 2] = 0x20, node
+        geo += sec
     points = [(0, 1000), (3000, 1000), (6000, 1000), (6000, 3000), (3000, 3000), (0, 3000)]
-    return synth.make_gt(geo=bytes(geo), nodes=[(x, y, 0, (i + 1) % 6) for i, (x, y) in enumerate(points)],
+    return synth.make_gt(geo=geo, nodes=[(x, y, 0, (i + 1) % 6) for i, (x, y) in enumerate(points)],
                          vram=own_tile(), tiles=[0x410],
                          extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
 
@@ -766,13 +769,15 @@ class BridgeBuildTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.dir = os.path.join(self.tmp.name, "t")
-        self.orig = crossing()
-        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+        self.export(crossing())
         self.line = trackdir.read_json(self.dir)["racing_line"]
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def export(self, orig):
+        self.orig, self.dir = orig, tempfile.mkdtemp(dir=self.tmp.name)
+        trackdir.export(gt.read(orig), "RATMAZE1", SHA, self.dir)
 
     def build(self, entries, hints=None, **kw):
         j = trackdir.read_json(self.dir)
@@ -844,6 +849,43 @@ class BridgeBuildTest(unittest.TestCase):
         # without the nodes 2 and 3 the line goes over the bridge, from 1 to 4
         line = self.line[:2] + self.line[4:]
         self.assertEqual(self.slabs(self.build(self.across(), racing_line=line)), [[False, True, True]] * 2)
+
+    def test_new_nodes_make_it_good(self):
+        # the ramp stands on 0. Without the nodes 2 and 3 the plate's cell names 3, now the last node before 0
+        self.export(crossing((0, 0, 2, 5, 5, 4)))
+        line = self.line[:2] + self.line[4:]
+        self.assertEqual(self.slabs(self.build(self.across(), racing_line=line)), [[False, True, True]] * 2)
+
+    def test_new_nodes_make_it_bad(self):
+        # one node more: the plate's cell names 5, which is no longer the last one
+        self.export(crossing((0, 0, 2, 4, 4, 4)))
+        line = self.line[:1] + [{"x": 1500, "y": 1000, "z": 0}] + self.line[1:]
+        self.assertEqual(self.build(self.across(), racing_line=line), [self.KILLED % "quer"])
+
+    def test_every_bad_entry_is_named(self):
+        ramp, plate = self.across()
+        left = [dict(e, name=e["name"] + " 2", faces=[{"v": [[x - 2100, y, z] for x, y, z in f["v"]]}
+                                                      for f in e["faces"]]) for e in (ramp, plate)]
+        self.assertEqual(self.build([ramp, plate] + left), [self.KILLED % "quer", self.KILLED % "quer 2"])
+
+    def solid_shortcut(self, node, line):
+        """Whether a solid face gets the hint about shortcuts; nothing is open below. The ground, section 0, names
+        the node 1 there, the face's section 1 the given one."""
+        self.export(crossing((1, 1, 1, 5, 4, 4), (1, 1, node, 5, 4, 4)))
+        solid = {"name": "klotz", "visible": False, "section": 1,
+                 "faces": [self.face(4300, 700, 5000, 1200, *[-60] * 4)]}
+        hints = []
+        self.assertIsInstance(self.build([solid], hints, racing_line=line), gt.Track)
+        return [h.split(":")[0] for h in hints if "Abkürzung" in h] == ["Befahrbar klotz"]
+
+    def test_new_line_brings_a_solid_hint(self):
+        self.assertFalse(self.solid_shortcut(2, self.line))
+        more = self.line[:2] + [{"x": 4500, "y": 1000, "z": 0}] + self.line[2:]
+        self.assertTrue(self.solid_shortcut(2, more))                       # 1 and 3 now
+
+    def test_new_line_takes_a_solid_hint_away(self):
+        self.assertTrue(self.solid_shortcut(3, self.line))
+        self.assertFalse(self.solid_shortcut(3, self.line[:2] + self.line[3:]))         # 1 and 2 now
 
     def test_hints_once(self):
         hints = []

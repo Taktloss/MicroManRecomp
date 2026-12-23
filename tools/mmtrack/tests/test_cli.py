@@ -211,20 +211,33 @@ class PackHintTest(unittest.TestCase):
                 f.write("{kaputt")
             self.assertFalse(cli._has_block_images(d))
 
-    def run_pack(self, d, fake_pack):
-        built = types.SimpleNamespace(lba=7)
+    def run_pack(self, d, fake_pack, **own):
+        """own: functions of cli to use in place of the mocks."""
+        fakes = dict({"_build": lambda *a: (types.SimpleNamespace(lba=7), None, b"new"), "_hints": mock.Mock()}, **own)
         args = types.SimpleNamespace(cue="x.cue", track="RATMAZE1", file=d, out=os.path.join(d, "out"),
                                      id="t.x", version="1.0.0", name=None)
         err, out = io.StringIO(), io.StringIO()
         with mock.patch.object(cli.disc, "image_sha256", return_value=pack.PAL_DISC_SHA256), \
                 mock.patch.object(cli, "_track", return_value=types.SimpleNamespace(lba=7, name="RATMAZE1.GT")), \
-                mock.patch.object(cli, "_build", return_value=(built, None, b"new")), \
-                mock.patch.object(cli, "_hints"), \
+                mock.patch.multiple(cli, **fakes), \
                 mock.patch.object(cli.disc, "read_file", return_value=b""), \
                 mock.patch.object(cli.pack, "pack", side_effect=fake_pack), \
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             rc = cli.cmd_pack(args)
         return rc, out.getvalue() + err.getvalue()
+
+    def test_pack_prints_every_hint_once(self):
+        def build(cue, folder, hints):
+            hints += ["Befahrbar a: eins", "Befahrbar b: zwei"]
+            return types.SimpleNamespace(lba=7), None, b"new"
+
+        def fake(new, f, orig, sha, out, *_):
+            os.makedirs(out, exist_ok=True)
+            open(os.path.join(out, "manifest.toml"), "w").close()
+            return out
+        with tempfile.TemporaryDirectory() as d:
+            rc, text = self.run_pack(folder_with(d, None), fake, _build=build, _hints=cli._hints)
+        self.assertEqual((rc, text.count("Befahrbar a: eins\n"), text.count("Befahrbar b: zwei\n")), (0, 1, 1), text)
 
     def test_pack_block_hint(self):
         def too_big(*a):
