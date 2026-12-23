@@ -1,0 +1,150 @@
+# Strecken-Editor Teil 14: Brücken – Entwurf
+
+Stand 2026-12-23. Grundlage: `.superpowers/research/teil14-bruecken.md` (Code gelesen) und `teil14-versuche.md`
+(im Spiel gemessen), beide git-ignoriert; die Belege daraus kommen mit diesem Teil in NOTES.md.
+Baut auf Teil 13 auf (`2026-12-22-strecken-editor-teil13-boeden-untergrund-design.md`).
+
+## Absicht
+
+Böden aus Teil 13 sind massiv bis zum Grund. Teil 14 macht sie auf Wunsch **unten offen**: Man fährt oben
+darüber und unten hindurch. Damit werden Brücken und Unterführungen möglich.
+
+## Ziele
+
+- Ein befahrbares Objekt bekommt in Blender den Schalter **„Unten offen“** und eine **Dicke**.
+- Wer darunter springt, stößt sich den Kopf und landet nicht auf der Brücke.
+- Der Build erkennt Brücken, auf denen die Figur wegen der Abkürzungsregel ausscheidet, und lehnt sie mit einer
+  Erklärung ab.
+- Netplay: Alles steht in der `.GT`; der vorhandene Paketabgleich erzwingt gleiche Daten.
+
+## Nicht-Ziele
+
+- **Kreuzungen über fremder Straße, wenn das Spiel sie als Abkürzung wertet.** Das braucht einen eigenen
+  Streckenabschnitt mit eigenem Raster (Vorlage TRAIN2, Sektion 27) und ist als Teil 15 vorgesehen.
+- Zwei eigene Böden übereinander (Brücke über Brücke, Brücke über eigenem Plateau): bleibt ein Fehler.
+- Hindernisse, Start oder Fahrlinie auf der Brücke. Computerfahrer lenken weiter nach der Fahrlinie; liegt die
+  Brücke darauf, fahren sie hinüber (belegt).
+- Eigene Unterführungen unter den Originalboden graben.
+
+## Anti-Ziele
+
+- Strecken ohne `offen` bauen nicht bytegleich zu Teil 13 → Fehlschlag.
+- Eine Brücke, auf der die Figur ohne Fehler des Builds sicher ausscheidet, oder durch die sie fällt → Fehlschlag.
+- Verschiedene Bytes auf verschiedenen Rechnern (Netplay) → Fehlschlag.
+
+## Belege
+
+Alle im Spiel gemessen (RATMAZE1, Kreuzung auf FIGEIGHT), außer wo „Code“ steht.
+
+- Ein Boden zählt nur, solange die Füße höher liegen als seine Unterkante z-max + 245. Durchfahrt darunter:
+  246 frei, 245 Wand.
+- Nur Oberseite (`+0x3C`): Jeder Sprung darunter hebt die Figur bei 260 bis 840 Platz auf die Platte. Mit
+  Unterseite (`+0x40`) stößt sie sich den Kopf (Kopfhöhe 255), geprüft bei 260 bis 860.
+- Mit Unterseite rutscht ein Sprung **genau** auf der Fuge zweier Körper noch durch und landet oben; eine Einheit
+  daneben nicht. Unten durchfahren und oben über Fugen fahren geht.
+- Rampe, Platte (600 hoch), Rampe: in einem Zug, am oberen Knick hebt die Figur bis 44 ab. Seitlich
+  herunterfallen: landet, lebt.
+- Fall von oben: bis 3500 Höhe hält jede Dicke; aus 5000 fiel sie bei Dicke 20 einmal durch. Dicke 100 hielt immer.
+- Kreuzung auf FIGEIGHT: Figur oben scheidet aus (3 von 3), weil die Zelle Bit 5 trägt und einen fremden Knoten
+  nennt. Dieselbe Fahrt ohne Bit 5: lebt (2 von 2).
+- Gerechnet: Auf 748 von 1210 Kanten der Fahrlinien hat jede vorhandene Sektion Bit 5 oder tödlichen Untergrund.
+- `+0x0E` Bit 0 bleibt aus: Mit dem Bit fehlen der Figur an etwa 7 von 24 Stellen die Beine.
+- Netplay, 2 Teilnehmer, einer oben, einer unten: desync 0. **Nur ohne Unterseite gemessen**; mit Unterseite ist
+  das der erste Schritt des Plans.
+
+## Ansätze
+
+1. **A, Platte nur mit Oberseite.** Kleinster Aufwand, aber Sprünge darunter heben die Figur auf die Brücke, außer
+   sie ist etwa 850 hoch.
+2. **B, Platte mit Unterseite (gewählt vom Nutzer).** Wie A, dazu Kopfstoß wie bei den Originalen. Rest: die Fugen.
+3. **C, B in eigener Sektion.** Löst auch fremde Kreuzungen, ist aber viel aufwendiger und ungetestet → Teil 15.
+
+## Entwurf
+
+### track.json
+
+```json
+"befahrbar": [
+  {"name": "bruecke", "offen": true, "dicke": 100, "faces": [{"v": [[x, y, z], ...]}]}
+]
+```
+
+- `offen`: true/false, Standard false = massiv wie in Teil 13.
+- `dicke`: ganze Zahl 0 … 1000, Standard 100. Zählt nur mit `offen`; ohne `offen` angegeben → wird geprüft, hat
+  aber keine Wirkung. Die Unterseite liegt `dicke` unter dem **tiefsten** Punkt der Fläche.
+- Alle übrigen Felder (`spezial`, `material`, `section`, `visible`, `style`, `uv`) wie bisher.
+
+### Bau (`tools/mmtrack/drive.py`)
+
+Die Entscheidung fällt **je Fläche** (nach dem Teilen in Stücke wie in Teil 13), damit man eine ganze Brücke samt
+Rampen als ein Objekt markieren kann:
+
+1. Unterkante = tiefster Punkt der Fläche + `dicke`. Platz = echter Boden darunter (`ground.py`, höchste Stelle
+   unter der Fläche) − Unterkante. Kein Boden darunter → offen.
+2. **Platz ≥ 246 → Platte:** z-max = Unterkante, `+0x3C` wie bisher, dazu `+0x40` mit einer Kantenkette
+   (Bauart wie die Wandkette in `objects.py`) über ein waagrechtes, nach unten zeigendes, unsichtbares Polygon auf
+   Höhe der Unterkante mit **demselben Grundriss** wie die Fläche. Kopf sonst wie `BOX_HEAD`, `+0x0E` Bit 0 aus.
+3. **Platz < 246 → massiv** wie in Teil 13. So werden die flachen Enden der Rampen von selbst zu Blöcken und
+   niemand gerät in einen Spalt.
+4. `spezial` und `material` gelten nur für die Oberseite.
+5. Sektionsecken heben, Prüfbereich und Überdeckung in der Draufsicht: unverändert.
+
+### Sektionswahl und Abkürzungsregel
+
+In Teil 13 ist der Vergleichsmaßstab der echte Boden unter der Fläche. Auf einer Brücke ist das der falsche: Dort
+zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
+
+- **Zusammenhang:** Befahrbare Flächen aller Einträge, die eine Kante oder ein Stück davon auf gleicher Höhe
+  (Unterschied ≤ 75) teilen, gehören zu einer Brücke.
+- **Auffahrt:** Stellen am Rand dieses Zusammenhangs, die höchstens 75 über dem echten Boden liegen. Der Boden dort
+  liefert die mitgebrachten Knoten. Auch die Abfahrt ist eine Auffahrt, denn man kann rückwärts fahren.
+- **Ausbreitung:** Von den Auffahrten aus wird Fläche für Fläche nachgerechnet, welche Knoten die Figur gemerkt
+  haben kann. Eine Zelle mit benachbartem Knoten ändert den gemerkten, eine fremde ohne Bit 5 lässt ihn stehen,
+  eine fremde mit Bit 5 heißt Ausscheiden (Regel `0x8008FA38`, wie `_strays`).
+- **Wahl für Platten:** Bedingungen wie bisher (Polygonlisten, Prüfbereich, Halt, nicht tödlich). Vorrang: kein
+  Ausscheiden bei irgendeinem mitgebrachten Knoten; dann Zellen, die den gemerkten Knoten weiterführen; dann wie bisher.
+- **Bleibt Ausscheiden möglich → Fehler**, auch bei `section` von Hand.
+- **Ohne Auffahrt** (nur im Sprung erreichbar) gilt der Boden darunter als Maßstab wie in Teil 13.
+- Massive Flächen ohne `offen` behalten die Wahl aus Teil 13, Bytes unverändert.
+
+### Meldungen
+
+| Art | Text |
+|---|---|
+| Fehler | „Befahrbar <name>: offen muss true oder false sein.“ |
+| Fehler | „Befahrbar <name>: dicke muss eine ganze Zahl von 0 bis 1000 sein.“ |
+| Fehler | „Befahrbar <name>: Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.“ |
+| Hinweis | „Befahrbar <name>: Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke verringern.“ |
+| Hinweis | „Befahrbar <name>: dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen.“ |
+
+- Der Hinweis „Kante … wirkt als Wand“ entfällt für Platten.
+- „überdeckt …“ nennt weiter Brücken über eigenen Böden als nicht möglich, der Text wird angepasst.
+
+### Blender
+
+- Panel bei befahrbaren Objekten: Schalter „Unten offen (Brücke)“ (`mm_offen`, 0/1) und, nur wenn er an ist,
+  „Dicke“ (`mm_dicke`, Standard 100). Beide werden nur geschrieben, wenn `offen` an ist.
+- Import und Export verlustfrei, auch bei Hin und Zurück; falsche Werte geben eine deutsche Meldung wie bei `mm_section`.
+- Alte Szenen ohne die Felder bleiben massiv.
+
+### Doku
+
+`docs/strecken-editor.md`: Brücke bauen Schritt für Schritt; Platz (246 zum Durchfahren, 600 hoch hat sich
+bewährt); schmale Brücken bevorzugen, weil eine große Platte die eigene Figur verdeckt; die Fuge; fremde Kreuzungen
+und Teil 15; Meldungen. NOTES.md: Befunde und Belege.
+
+## Prüfung
+
+- Tests zuerst: Platte und Block je Fläche, Grenze 245/246, Bytes der Unterseite gegen eine Originalkette
+  (TRAIN2 S0 O19), Auffahrt und Ausbreitung an künstlichen Strecken, FIGEIGHT-Kreuzung als Fehler, Rundreise in Blender.
+- Alle 41 Strecken: ohne `offen` bytegleich zu `master`; `check` bleibt `GT ok 41/41`, `tiles ok 184`.
+- Im Spiel, echter Weg Ordner → Build → Paket: oben, unten, Sprung darunter, Rampen, seitlich herunter, Rivalen,
+  eine Strecke mit Polygonboden, Durchfahrt unter einer schrägen Platte, Rücksetzen auf und unter der Brücke, eine
+  aus Blender gebaute Brücke, Netplay mit 2 Teilnehmern (oben/unten, dazu ein Sprung gegen die Unterseite).
+
+## Meine Festlegungen
+
+- Dicke als Zahl statt aus dem Mesh abgelesen: eindeutig, auch bei Brücken mit Pfeilern.
+- Standard 100, weil diese Dicke bei keinem Sturz durchließ.
+- Flächen mit zu wenig Platz werden massiv statt abgelehnt.
+- Ausscheiden ist bei Platten ein Fehler, bei massiven Böden bleibt es der Hinweis aus Teil 13.
