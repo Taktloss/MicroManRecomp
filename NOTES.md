@@ -1357,15 +1357,41 @@ auch Chunk 0.
   Rampen, deren Kontakt am Raster einer anderen Sektion hängt (GREENHOU, STUDENT, JAP; Reserve bis herab zu
   3–9 Einheiten), mit Tempo 1900–2450: kein Kontaktverlust auf der Rampe, die Figur lag höchstens 3 über
   der Fläche. Das Schweben um 20 trat nicht auf, der Fall „Schweben größer als die Reserve“ ist also nicht geprüft.
-- **Fehler: „normale“ Fläche kann tödlich sein (belegt, offen):** Bei A = 0 nimmt das Spiel A aus dem Raster der
-  Kontaktsektion (`0x80093470`: Zelle Byte 3 → Chunk 20). In Hüllsektionen steht dort oft „tödlich“. Automatische
+- **Fehler: „normale“ Fläche kann tödlich sein (belegt, tödlicher Untergrund behoben in 4844e2a, Knoten offen):**
+  Bei A = 0 nimmt das Spiel A aus dem Raster der Kontaktsektion (`0x80093470`: Zelle Byte 3 → Chunk 20). In Hüllsektionen steht dort oft „tödlich“. Automatische
   Wahl, ohne Meldung: WEBWARS Start (S0) und eine Rampe auf JAP (S2, abseits der Ideallinie) → Ausscheiden bei
   der ersten Berührung. Von Hand `"section": 0` auf RUNONCAR/OPERATIN ebenso. Auch andere Werte werden geerbt
   (STUDENT: A 34). Gerechnet (Boden 400 × 400, 60 über jedem Punkt der Ideallinie, **nicht gefahren**): 87 von 1210
   Punkten auf 17 Strecken (WEBWARS 19, SCALECTR 12, DOMESTIC 9, SK8BOARD 9 …), vor 1d5c830 314; bei 68 der 87
   gibt es eine andere, nicht tödliche Sektion. Versuch mit A = 36 statt 0 (im Spiel ohne eigene Aktion): Beide
   Flächen sind dann befahrbar, auf WEBWARS scheidet die Figur aber kurz nach dem Landen hinter dem Boden aus
-  (ohne Boden nicht). Vermutung: Sie steht bis dahin noch in S0. A ≠ 0 allein reicht also nicht, die Sektion zählt mit.
+  (ohne Boden nicht). Ursache ist nicht die tödliche Zelle von S0 (frühere Vermutung, widerlegt), sondern der
+  Knotensprung im übernächsten Punkt.
+- **Nachtest 4844e2a (belegt; Figur per RAM versetzt, Knoten/Zelle/Blickrichtung passend gesetzt, wo nötig; ohne `section`, Kontakt, lebt auf der Fläche und danach weiter):** WEBWARS Start (S4)
+  1973 → 2259, landet x 15491, lebt weiter bis x 5200 (dort neben der Strecke). JAP-Rampe (S0) 2454 → 2478, landet y 19620, lebt
+  bis y 32500; die Zellen nennen Knoten 4/30, ohne Bit 5, das stört nicht. STUDENT-Rampe (S0) 1894 → 2035, lebt 8000
+  weiter. Neu gewählt: SK8BOARD S16 1757 → 1917; SCALECTR S16 (Start im Stand auf der Fläche) 0 → 1994, landet in S26.
+  Nicht gelungen: SK8BOARD S14 (Figur kam nicht auf die Fläche).
+- **Ausscheiden durch Knotensprung (Code gelesen, im Spiel belegt, offen):** `0x8008FA38`: Nennt die Zelle (Byte 2) einen
+  Knoten, der dem gemerkten (`+0xCC`) nicht benachbart ist, bleibt der gemerkte stehen; mit Bodenkontakt und Byte 0
+  Bit 5 der Zelle scheidet die Figur aus (Bit 15 von `+0x31C`). Eine Fläche erbt Knoten und Bit 5 ihrer Sektion.
+  - **Schon auf der Fläche**, von der Länge unabhängig: WEBWARS x 7839–8439, y 2703–3703, 60 hoch, automatische Wahl S6
+    (nennt 5, Bit 5; der Boden S4 nennt 11): gemerkt 11, Bit 15 spätestens 120 hinter der Kante. Gegenprobe
+    `"section": 4`: fährt durch, lebt bis y 10200 (dort tödlicher Originalboden). Der Build meldet das nicht (nur den Hinweis zum
+    Untergrund daneben, auch bei der Gegenprobe).
+  - **Beim Landen:** FROZENPO ab x 12302, y 7094, Rampe 400 + n × 500, Wahl S0 (nennt immer 24, kein Bit 5). Gesamtlänge
+    900, 1400, 1900: lebt. 2400: landet x 15034 auf Knoten 26, gemerkt 24, Bit 15. Gegenprobe letzte zwei Flächen
+    `"section": 1`: lebt. Maßgeblich ist, ob dabei ein ganzer Knotenbereich übersprungen wird, nicht eine feste Länge.
+  - Gerechnet (gerade Bahnen, 60 hoch, 600 breit, Stücke von 500, **nicht gefahren** außer den beiden): Tod auf der Fläche bei
+    9 von 953 Bahnen mit Länge 500 (FLUME, WEBWARS), 7–11 bei 1000–3000; beim Landen erst ab 1500 (2 von 766), 2500: 5 von 585.
+- **Hinweis „Neben der Fläche ist der Untergrund tödlich“ (belegt):** Er liest das Raster der Flächen-Sektion, nicht den
+  echten Boden daneben. Fehlalarm: SCALECTR seitlich herunter über die gemeldeten Zellen (S16 A 44, echter Boden S26
+  A 60): nichts passiert. Zu Recht: TRAIN2 Ende bei x 14000 (Boden S14 A 1): scheidet beim Landen aus
+  (gemeldet wird aber A 44 aus S0). **Fehlt:**
+  JAP-Rampe: Hinter ihr ist der Originalboden (S2) bis y 19460 tödlich; mit 1793 landet die Figur bei y 19360 und scheidet
+  aus, mit 2478 springt sie darüber; der Build meldet nichts. Gerechnet je Punkt der Ideallinie (400 × 400, 60 hoch):
+  173 Hinweise ohne tödlichen echten Boden, 36 mit, 10 Stellen ohne Hinweis trotz tödlichem Boden (JAP, NURSERY, TRAIN2;
+  5 der 10 sind die Abgrundebene von JAP).
 - **Letzte Stufe der Sektionswahl:** An 31 Punkten von TRAIN1 (und STUDENT 11) liegt die Fläche unter dem echten
   Boden: TRAIN1 z −60 bei Ebene −131. Sie wirkt nicht, stört nicht und der Build sagt nichts (belegt, je ein Punkt).
   60 über dem echten Boden (TRAIN1 z −191, S0): Kontakt, 2164 → 2208 (belegt). JAP S20 (nicht abgesucht): Kontakt,
