@@ -352,6 +352,18 @@ def drive_smoke(tmp):
           "drive re-imported")
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export re-imported drive")
     check(open(path, encoding="utf-8").read() == before, "drive json unchanged")
+    # values edited by hand that the scene cannot hold: a message, no traceback, no half-loaded track
+    _reset_scene()
+    for bad in ({"spezial": "schanzee"}, {"spezial": 5}, {"material": 1.5}, {"material": -1}, {"material": 2 ** 40}):
+        j = json.loads(before)
+        j["befahrbar"][0].update(bad)
+        trackdir.write_json(path, j)
+        r, msg = run(lambda: bpy.ops.mmtrack.import_folder(directory=folder))
+        check(r == {"CANCELLED"} and "mm_drive_Quader" in msg and "Traceback" not in msg
+              and "mmtrack" not in bpy.data.collections, "import refuses %s: %s" % (bad, msg))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(before)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import works again")
 
 
 def _reset_scene():

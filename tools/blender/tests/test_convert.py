@@ -308,6 +308,18 @@ class DriveTest(unittest.TestCase):
         from mmtrack import drive
         self.assertEqual(sorted(convert.DRIVE_SPECIAL), sorted(drive.SPEZIAL))
 
+    def test_drive_props_bad_values(self):
+        for bad in ({"spezial": "schanzee"}, {"spezial": 5}, {"spezial": None}, {"spezial": []}, {"material": "2"},
+                    {"material": -1}, {"material": True}, {"material": 1.5}, {"material": None}, {"material": 2 ** 31}):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], name="gut"), dict(DRIVE[0], **bad)])
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_props(j)
+            self.assertEqual(len(c.exception.messages), 1)
+            self.assertTrue(c.exception.messages[0].startswith("mm_drive_rampe: "), c.exception.messages)
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], spezial="x", material=-1)]))
+        self.assertEqual(len(c.exception.messages), 2)
+
     def test_drive_defaults(self):
         j = dict(track(), befahrbar=[{"faces": copy.deepcopy(DRIVE[0]["faces"])}])
         ms = blenderize(convert.drive_to_meshes(j))
