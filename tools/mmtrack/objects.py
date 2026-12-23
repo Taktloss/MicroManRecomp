@@ -292,27 +292,31 @@ def _chain_tree(chain, base):
 
 def add_box(payload, section, chain, bbox):
     """payload with one more type-1 wall box in the section: head BOX_HEAD, box bbox (min x,y,z,
-    max x,y,z), a chain tree over chain = [(polygon offset, kind 4 or 0, edge k in its ring)],
-    appended behind the last object (a new object table when the section has none)."""
-    secs = spatial.sections(payload)
-    s = secs[section]
-    hdr = s.offset
-    cnt = struct.unpack_from("<H", payload, hdr + 0x9E)[0]
-    if cnt >= MAX_OBJECTS:
-        raise _error("section %d already holds %d objects (limit %d)" % (section, cnt, MAX_OBJECTS))
+    max x,y,z), a chain tree over chain = [(polygon offset, kind 4 or 0, edge k in its ring)]."""
     if len(chain) < 3:
         raise _error("a wall needs at least 3 edges")
     if any(not -32768 <= v <= 32767 for v in bbox):
         raise _error("wall box %r leaves the s16 range" % (tuple(bbox),))
-    base = _base(s)
+    base = _base(spatial.sections(payload)[section])
     if base is None:
         raise _error("section %d has no polygon lists" % section)
-    tree = _chain_tree(chain, base)
     head = bytearray(BOX_HEAD)
     struct.pack_into("<hhh", head, 0, *bbox[:3])
     struct.pack_into("<hhh", head, 8, *bbox[3:])
-    struct.pack_into("<I", head, 0x40, 0x44)
-    obj = bytes(head) + b"".join(struct.pack("<HHhh", *t) for t in tree)
+    struct.pack_into("<I", head, 0x40, len(head))
+    return add_object(payload, section, head, _chain_tree(chain, base))
+
+
+def add_object(payload, section, head, nodes):
+    """payload with one more object in the section: head (its tree offsets already set; the tree
+    starts right behind it), then the tree nodes [(poly, flags, a, b)], appended behind the last
+    object (a new object table when the section has none)."""
+    s = spatial.sections(payload)[section]
+    hdr = s.offset
+    cnt = struct.unpack_from("<H", payload, hdr + 0x9E)[0]
+    if cnt >= MAX_OBJECTS:
+        raise _error("section %d already holds %d objects (limit %d)" % (section, cnt, MAX_OBJECTS))
+    obj = bytes(head) + b"".join(struct.pack("<HHhh", *t) for t in nodes)
 
     ac = struct.unpack_from("<I", payload, hdr + 0xAC)[0]
     b8 = struct.unpack_from("<I", payload, hdr + 0xB8)[0]
