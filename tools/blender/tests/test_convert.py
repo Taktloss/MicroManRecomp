@@ -279,9 +279,183 @@ DECOR = [{"name": "bogen", "faces": [
     {"v": [[100, 0, -100], [500, 0, -100], [500, 400, -100], [100, 400, -100]], "style": "0008_21a0"}]}]
 
 
+DRIVE = [{"name": "rampe", "faces": [
+    {"v": [[0, 0, -100], [400, 0, -100], [400, 400, -300], [0, 400, -300]], "style": "0008_21a0",
+     "uv": [[0, 128], [63, 128], [63, 191], [0, 191]]},
+    {"v": [[400, 0, -100], [800, 0, -100], [800, 400, -100]], "style": "farbe:c05030"}],
+    "visible": False, "spezial": "schanze", "material": 3}]
+
+
+class DriveTest(unittest.TestCase):
+    def setUp(self):
+        self.j = dict(track(), befahrbar=copy.deepcopy(DRIVE))
+
+    def test_drive_roundtrip(self):
+        ms = blenderize(convert.drive_to_meshes(self.j))
+        self.assertEqual([m.name for m in ms], ["mm_drive_rampe"])
+        props = convert.drive_props(self.j)
+        self.assertEqual(props, {"mm_drive_rampe": {"spezial": "schanze", "material": 3, "visible": False}})
+        self.assertEqual(convert.drive_from_meshes(self.j, ms, props), DRIVE)
+
+    def test_drive_roundtrip_every_special(self):
+        for s in ("normal", "schanze", "schanze2", "schanze3", "toedlich"):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], spezial=s)])
+            ms = blenderize(convert.drive_to_meshes(j))
+            self.assertEqual(convert.drive_from_meshes(j, ms, convert.drive_props(j)), j["befahrbar"])
+
+    def test_drive_special_as_in_the_build(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+        from mmtrack import drive
+        self.assertEqual(sorted(convert.DRIVE_SPECIAL), sorted(drive.SPEZIAL))
+
+    def test_drive_props_bad_values(self):
+        for bad in ({"spezial": "schanzee"}, {"spezial": 5}, {"spezial": None}, {"spezial": []}, {"material": "2"},
+                    {"material": -1}, {"material": True}, {"material": 1.5}, {"material": None}, {"material": 2 ** 31}):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], name="gut"), dict(DRIVE[0], **bad)])
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_props(j)
+            self.assertEqual(len(c.exception.messages), 1)
+            self.assertTrue(c.exception.messages[0].startswith("mm_drive_rampe: "), c.exception.messages)
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], spezial="x", material=-1)]))
+        self.assertEqual(len(c.exception.messages), 2)
+
+    def test_drive_defaults(self):
+        j = dict(track(), befahrbar=[{"faces": copy.deepcopy(DRIVE[0]["faces"])}])
+        ms = blenderize(convert.drive_to_meshes(j))
+        self.assertEqual(ms[0].name, "mm_drive_000")
+        out = convert.drive_from_meshes(j, ms, convert.drive_props(j))
+        self.assertEqual((out[0]["visible"], out[0]["spezial"], out[0]["material"]), (True, "normal", 0))
+        out = convert.drive_from_meshes(j, ms, {})
+        self.assertEqual((out[0]["visible"], out[0]["spezial"], out[0]["material"]), (True, "normal", 0))
+
+    def test_drive_bad_props(self):
+        ms = convert.drive_to_meshes(self.j)
+        for bad in ({"spezial": "schanzee"}, {"material": -1}, {"material": True}, {"material": 1.5}):
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_from_meshes(self.j, ms, {"mm_drive_rampe": bad})
+            self.assertIn("mm_drive_rampe", " ".join(c.exception.messages))
+
+    def test_drive_section_roundtrip(self):
+        for n in (0, 4):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], section=n), dict(DRIVE[0], name="zwei")])
+            ms = blenderize(convert.drive_to_meshes(j))
+            self.assertEqual(convert.drive_from_meshes(j, ms, convert.drive_props(j)), j["befahrbar"])
+
+    def test_drive_section_only_when_set(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], section=None)])          # null: as without it, like the build
+        props = convert.drive_props(j)
+        self.assertNotIn("section", props["mm_drive_rampe"])
+        self.assertNotIn("section", convert.drive_from_meshes(j, convert.drive_to_meshes(j), props)[0])
+
+    def test_drive_bad_section(self):
+        for bad in (True, False, 1.5, 1.0, "1", [], -1, 2 ** 31):
+            j = dict(self.j, befahrbar=[dict(DRIVE[0], section=bad)])
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_props(j)
+            self.assertEqual(c.exception.messages, ["mm_drive_rampe: section muss eine ganze Zahl ab 0 sein, die Nummer "
+                                                    "einer Sektion, oder fehlen (%r)." % (bad,)])
+
+    def test_drive_section_from_object(self):
+        ms = convert.drive_to_meshes(self.j)
+        out = convert.drive_from_meshes(self.j, ms, {"mm_drive_rampe": {"section": 2.0}})   # added in Blender: float
+        self.assertEqual((out[0]["section"], type(out[0]["section"])), (2, int))
+        for bad in (True, False, 1.5, "1", -1, float("nan")):
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_from_meshes(self.j, ms, {"mm_drive_rampe": {"section": bad}})
+            self.assertEqual(c.exception.messages, ["mm_drive_rampe: mm_section muss eine ganze Zahl ab 0 sein (%r)." % bad])
+
+    def test_drive_same_names(self):
+        es = [dict(DRIVE[0], name=n, material=i, section=i) for i, n in enumerate(("a", "a.001", "a", "a"))]
+        j = dict(self.j, befahrbar=es)
+        ms, props = convert.drive_to_meshes(j), convert.drive_props(j)
+        names = ["mm_drive_a", "mm_drive_a.001", "mm_drive_a.002", "mm_drive_a.003"]
+        self.assertEqual([m.name for m in ms], names)
+        self.assertEqual([props[n]["material"] for n in names], [0, 1, 2, 3])
+        out = convert.drive_from_meshes(j, ms, props)
+        self.assertEqual(out, [dict(e, name=n) for e, n in zip(es, ("a", "a.001", "a.002", "a.003"))])
+        j = dict(j, befahrbar=out)                                          # and then stays as it is
+        self.assertEqual(convert.drive_from_meshes(j, convert.drive_to_meshes(j), convert.drive_props(j)), out)
+
+    def test_drive_name_like_a_missing_one(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], name="001"), dict(DRIVE[0], name="")])
+        self.assertEqual([m.name for m in convert.drive_to_meshes(j)], ["mm_drive_001", "mm_drive_001.001"])
+        self.assertEqual(len(convert.drive_props(j)), 2)
+
+    def test_drive_same_name_in_messages(self):
+        j = dict(self.j, befahrbar=[DRIVE[0], dict(DRIVE[0], spezial="x")])
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.drive_props(j)
+        self.assertTrue(c.exception.messages[0].startswith("mm_drive_rampe: "))   # as in track.json
+
+    def test_drive_unprefixed_object_of_the_same_name(self):
+        """Renamed in Blender: "aplateau" beside "mm_drive_aplateau"; the prefixed one keeps the name."""
+        a = convert.drive_to_meshes(dict(self.j, befahrbar=[dict(DRIVE[0], name="aplateau")]))[0]
+        b = copy.deepcopy(a)
+        b.name = "aplateau"
+        out = convert.drive_from_meshes(self.j, [a, b], {a.name: {"material": 1}, b.name: {"material": 2}})
+        self.assertEqual([(d["name"], d["material"]) for d in out], [("aplateau.001", 2), ("aplateau", 1)])
+
+    def test_from_meshes_drive_none_keeps(self):
+        out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})))
+        self.assertEqual(out["befahrbar"], DRIVE)
+
+    def test_from_meshes_drive_set(self):
+        ms = blenderize(convert.drive_to_meshes(self.j))
+        out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})), drive=(ms, convert.drive_props(self.j)))
+        self.assertEqual(out["befahrbar"], DRIVE)
+        out = convert.from_meshes(self.j, blenderize(convert.to_meshes(self.j, set(), {})), drive=([], {}))
+        self.assertEqual(out["befahrbar"], [])
+
+    def test_from_meshes_empty_drive_no_key(self):
+        j = track()
+        out = convert.from_meshes(j, blenderize(convert.to_meshes(j, set(), {})), drive=([], {}))
+        self.assertNotIn("befahrbar", out)
+
+
+class UniqueNamesTest(unittest.TestCase):
+    def test_unique_names_stay(self):
+        for names in ([], ["b", "a", "a.001", "A"], ["x" * 300, "ä"]):
+            self.assertEqual(convert.unique_names(names), names)
+
+    def test_number_free_in_the_whole_list(self):
+        self.assertEqual(convert.unique_names(["a", "a", "a.001", "a"]), ["a", "a.002", "a.001", "a.003"])
+        self.assertEqual(convert.unique_names(["a.001", "a.001"]), ["a.001", "a.002"])
+
+    def test_limit_in_bytes(self):
+        u = "ä" * 40                                                        # 80 bytes
+        got = convert.unique_names([u, u, "x" * 63, "x" * 64], 63)
+        self.assertEqual(got, ["ä" * 31, "ä" * 29 + ".001", "x" * 63, "x" * 59 + ".001"])
+        self.assertTrue(all(len(n.encode()) <= 63 for n in got))
+
+    def test_name_that_fits_keeps_it(self):
+        self.assertEqual(convert.unique_names(["x" * 70, "x" * 63], 63), ["x" * 59 + ".001", "x" * 63])
+
+
 class DecorTest(unittest.TestCase):
     def setUp(self):
         self.j = dict(track(), decor=copy.deepcopy(DECOR))
+
+    def test_decor_same_names(self):
+        es = [dict(DECOR[0], faces=[f]) for f in DECOR[0]["faces"][:3]]
+        ms = blenderize(convert.decor_to_meshes(dict(self.j, decor=es)))
+        self.assertEqual([m.name for m in ms], ["mm_decor_bogen", "mm_decor_bogen.001", "mm_decor_bogen.002"])
+        self.assertEqual(convert.decor_from_meshes(self.j, ms),
+                         [dict(e, name=n) for e, n in zip(es, ("bogen", "bogen.001", "bogen.002"))])
+
+    def test_decor_unprefixed_object_of_the_same_name(self):
+        a = convert.decor_to_meshes(self.j)[0]
+        b = copy.deepcopy(a)
+        b.name = "bogen"
+        self.assertEqual([d["name"] for d in convert.decor_from_meshes(self.j, [a, b])], ["bogen.001", "bogen"])
+
+    def test_long_names_same_for_mesh_and_props(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], name="x" * 80, material=i) for i in range(2)])
+        for limit in (63, 255):
+            names = [m.name for m in convert.drive_to_meshes(j, limit)]
+            self.assertEqual(names, list(convert.drive_props(j, limit)))
+            self.assertEqual(len(set(names)), 2)
+            self.assertTrue(all(len(n) <= limit for n in names))
 
     def test_decor_roundtrip(self):
         ms = blenderize(convert.decor_to_meshes(self.j))

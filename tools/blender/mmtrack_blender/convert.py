@@ -223,6 +223,40 @@ def image_name_ok(name):
     return bool(_IMAGE_NAME.match(name))
 
 
+NAME_BYTES = 63                         # of an object name in Blender before 5.0
+
+
+def _cut_name(name, limit):
+    return name if limit is None else name.encode()[:limit].decode(errors="ignore")
+
+
+def unique_names(names, limit=None, last=()):
+    """The names, repeats numbered like Blender's own (a, a.001, ...) with numbers that no other name of the
+    list has, all cut to limit bytes. The first of equal names stays as it is; names that had to be cut and
+    those at the indices last only do when no other one has theirs."""
+    out = [_cut_name(n, limit) for n in names]
+    taken, used = set(out), set()
+    for i in sorted(range(len(out)), key=lambda i: out[i] != names[i] or i in last):
+        name, k = out[i], 0
+        if name in used:
+            stem = re.sub(r"\.[0-9]{3,}\Z", "", name)
+            while name in taken:
+                k += 1
+                end = ".%03d" % k
+                name = _cut_name(stem, None if limit is None else limit - len(end)) + end
+            taken.add(name)
+        used.add(name)
+        out[i] = name
+    return out
+
+
+def _entry_names(meshes, prefix):
+    """track.json names of the objects: without the prefix. Beside "<prefix>a" an object renamed to "a" gets
+    a number, or the next import would find two entries of one name."""
+    return unique_names([m.name[len(prefix):] if m.name.startswith(prefix) else m.name for m in meshes],
+                        last={i for i, m in enumerate(meshes) if not m.name.startswith(prefix)})
+
+
 DECOR_PREFIX = "mm_decor_"
 LIT = "beleuchtet"
 LIT_MATERIAL = "mm_beleuchtet"
@@ -266,12 +300,14 @@ def _default_uv(rect, n):
     return [[u0, v0], [u0 + w - 1, v0], [u0 + w - 1, v0 + h - 1], [u0, v0 + h - 1]][:n]
 
 
-def decor_to_meshes(j):
-    """One mesh per decor entry; corners shared by position, a material name (or None) and
-    UVs (in the texture's rect, the default rect when the face has none) per face."""
+def decor_to_meshes(j, limit=NAME_BYTES):
+    """One mesh per decor entry, each with a name of its own (unique_names, at most limit bytes);
+    corners shared by position, a material name (or None) and UVs (in the texture's rect, the
+    default rect when the face has none) per face."""
     out = []
-    for i, d in enumerate(j.get("decor", [])):
-        m = MeshData(decor_name(d, i))
+    entries = j.get("decor", [])
+    for d, name in zip(entries, unique_names([decor_name(d, i) for i, d in enumerate(entries)], limit)):
+        m = MeshData(name)
         shared = {}
         for f in d.get("faces", []):
             face = []
@@ -308,36 +344,118 @@ def _planar(pts):
     return ln == 0 or abs(sum(n[k] * (d[k] - a[k]) for k in range(3))) / ln <= 1.0
 
 
+def _faces_from_mesh(j, m, errors):
+    """Faces of one decor-style mesh: polygons with more than four corners and bent quads become
+    triangle fans; material = style, UVs only when not the default rect."""
+    faces = []
+    for fi, face in enumerate(m.faces):
+        where = "%s, Fläche %d" % (m.name, fi + 1)
+        pts = [from_blender(m.verts[k], m.name, errors) for k in face]
+        style = _style_of(m.material[fi], errors, where)
+        tex = style if style and style != LIT and not style.startswith(COLOR) else None
+        uv = None
+        if tex and m.uv[fi] is not None:
+            uv = [_uv_from_clamped(u, _rect(j, tex)) for u in m.uv[fi]]
+        if len(pts) > 4 or (len(pts) == 4 and not _planar(pts)):
+            parts = [(0, k, k + 1) for k in range(1, len(pts) - 1)]
+        else:
+            parts = [tuple(range(len(pts)))]
+        for part in parts:
+            f = {"v": [pts[k] for k in part]}
+            if style is not None:
+                f["style"] = style
+            if uv is not None:
+                puv = [uv[k] for k in part]
+                if puv != _default_uv(_rect(j, tex), len(part)):
+                    f["uv"] = puv
+            faces.append(f)
+    return faces
+
+
 def decor_from_meshes(j, meshes):
     """track.json decor from the decor meshes (MeshData in world coordinates): polygons with more
     than four corners and bent quads become triangle fans."""
     errors = []
     out = []
-    for m in sorted(meshes, key=lambda m: m.name):
-        name = m.name[len(DECOR_PREFIX):] if m.name.startswith(DECOR_PREFIX) else m.name
-        faces = []
-        for fi, face in enumerate(m.faces):
-            where = "%s, Fläche %d" % (m.name, fi + 1)
-            pts = [from_blender(m.verts[k], m.name, errors) for k in face]
-            style = _style_of(m.material[fi], errors, where)
-            tex = style if style and style != LIT and not style.startswith(COLOR) else None
-            uv = None
-            if tex and m.uv[fi] is not None:
-                uv = [_uv_from_clamped(u, _rect(j, tex)) for u in m.uv[fi]]
-            if len(pts) > 4 or (len(pts) == 4 and not _planar(pts)):
-                parts = [(0, k, k + 1) for k in range(1, len(pts) - 1)]
-            else:
-                parts = [tuple(range(len(pts)))]
-            for part in parts:
-                f = {"v": [pts[k] for k in part]}
-                if style is not None:
-                    f["style"] = style
-                if uv is not None:
-                    puv = [uv[k] for k in part]
-                    if puv != _default_uv(_rect(j, tex), len(part)):
-                        f["uv"] = puv
-                faces.append(f)
-        out.append({"name": name, "faces": faces})
+    meshes = sorted(meshes, key=lambda m: m.name)
+    for m, name in zip(meshes, _entry_names(meshes, DECOR_PREFIX)):
+        out.append({"name": name, "faces": _faces_from_mesh(j, m, errors)})
+    if errors:
+        raise ConvertError(errors)
+    return out
+
+
+DRIVE_PREFIX = "mm_drive_"
+DRIVE_SPECIAL = ("normal", "schanze", "schanze2", "schanze3", "toedlich")      # = mmtrack/drive.py SPEZIAL
+DRIVE_SPECIAL_BAD = "%s: Untergrund %r unbekannt (normal, schanze, schanze2, schanze3 oder toedlich)."
+INT_MAX = 2 ** 31 - 1                   # of a Blender integer property
+
+
+def drive_name(d, i):
+    n = d.get("name") if isinstance(d, dict) else None
+    return DRIVE_PREFIX + (n if isinstance(n, str) and n else "%03d" % i)
+
+
+def _drive_names(j, limit):
+    """The object names of the "befahrbar" entries, the same for the meshes and their properties."""
+    return unique_names([drive_name(d, i) for i, d in enumerate(j.get("befahrbar", []))], limit)
+
+
+def drive_to_meshes(j, limit=NAME_BYTES):
+    """One mesh per "befahrbar" entry, built like a decor mesh from its faces."""
+    ms = decor_to_meshes(dict(j, decor=j.get("befahrbar", [])), limit)
+    for m, name in zip(ms, _drive_names(j, limit)):
+        m.name = name
+    return ms
+
+
+def drive_props(j, limit=NAME_BYTES):
+    """{mesh name: {"spezial", "material", "visible"[, "section"]}} of the entries, defaults filled in but for
+    the section. ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
+    out, errors = {}, []
+    for i, (d, own) in enumerate(zip(j.get("befahrbar", []), _drive_names(j, limit))):
+        name = drive_name(d, i)                     # for the messages: as in track.json
+        spezial, material = d.get("spezial", "normal"), d.get("material", 0)
+        if spezial not in DRIVE_SPECIAL:
+            errors.append(DRIVE_SPECIAL_BAD % (name, spezial))
+        if isinstance(material, bool) or not isinstance(material, int) or not 0 <= material <= INT_MAX:
+            errors.append("%s: material muss eine ganze Zahl ab 0 sein, wie in der Materialtabelle der Strecke (%r)."
+                          % (name, material))
+        out[own] = {"spezial": spezial, "material": material, "visible": d.get("visible", True) is not False}
+        section = d.get("section")
+        if section is not None:
+            if isinstance(section, bool) or not isinstance(section, int) or not 0 <= section <= INT_MAX:
+                errors.append("%s: section muss eine ganze Zahl ab 0 sein, die Nummer einer Sektion, oder fehlen (%r)."
+                              % (name, section))
+            out[own]["section"] = section
+    if errors:
+        raise ConvertError(errors)
+    return out
+
+
+def drive_from_meshes(j, meshes, props):
+    """track.json "befahrbar" from the drivable meshes (MeshData in world coordinates) and their
+    object properties props = {mesh name: {"spezial", "material", "visible", "section"}} (missing = defaults;
+    without a section the entry has none: the build chooses it)."""
+    errors = []
+    out = []
+    meshes = sorted(meshes, key=lambda m: m.name)
+    for m, name in zip(meshes, _entry_names(meshes, DRIVE_PREFIX)):
+        p = props.get(m.name) or {}
+        spezial, material, visible = p.get("spezial", "normal"), p.get("material", 0), p.get("visible", True)
+        if spezial not in DRIVE_SPECIAL:
+            errors.append(DRIVE_SPECIAL_BAD % (m.name, spezial))
+        if isinstance(material, bool) or not isinstance(material, int) or material < 0:
+            errors.append("%s: mm_material muss eine ganze Zahl ab 0 sein (%r)." % (m.name, material))
+        out.append({"name": name, "faces": _faces_from_mesh(j, m, errors), "visible": bool(visible),
+                    "spezial": spezial, "material": material})
+        section = p.get("section")
+        if isinstance(section, float) and section.is_integer():
+            section = int(section)                  # Blender makes new custom properties float
+        if section is not None:
+            if isinstance(section, bool) or not isinstance(section, int) or section < 0:
+                errors.append("%s: mm_section muss eine ganze Zahl ab 0 sein (%r)." % (m.name, section))
+            out[-1]["section"] = section
     if errors:
         raise ConvertError(errors)
     return out
@@ -472,18 +590,20 @@ def _apply_mesh(j, lst, m, tex_of, errors):
 
 
 def _used_images(j):
-    styles = [f.get("style") for d in j.get("decor") or [] for f in d.get("faces", [])]
+    styles = [f.get("style") for d in (j.get("decor") or []) + (j.get("befahrbar") or [])
+              for f in d.get("faces", [])]
     styles += [b.get("style") for b in j.get("blocks") or []]
     return sorted({s[len(IMAGE_STYLE):] for s in styles if isinstance(s, str) and s.startswith(IMAGE_STYLE)})
 
 
 def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None,
-                decor=None, images=None):
+                decor=None, images=None, drive=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
     blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
     start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
     decor: MeshData of the decor meshes, None = keep j["decor"];
+    drive: (MeshData list, props) of the drivable meshes, None = keep j["befahrbar"];
     images: {name: (width, height, level)} of the scene's mm_bild_ material images (level one of
     IMAGE_LEVELS), None = keep
     j["images"]; else "images" lists exactly the images decor and blocks use.
@@ -535,6 +655,13 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             out["decor"] = decor_from_meshes(out, decor)
         except ConvertError as e:
             errors.extend(e.messages)
+    if drive is not None:
+        try:
+            out["befahrbar"] = drive_from_meshes(out, drive[0], drive[1])
+        except ConvertError as e:
+            errors.extend(e.messages)
+        if not out.get("befahrbar") and "befahrbar" not in j:
+            out.pop("befahrbar", None)
     if images is not None:
         used = _used_images(out)
         errors.extend("Bild %s: Material %s%s mit Bild fehlt." % (n, IMAGE_PREFIX, n)

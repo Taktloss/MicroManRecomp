@@ -75,17 +75,32 @@ class Poly:
 
     @property
     def surface_flags(self):
-        return struct.unpack_from("<H", self.raw, 8 * self.nv + 6)[0]
+        """Surface word, u16 at +0x1E for every kind (the padding of vertex 3)."""
+        return struct.unpack_from("<H", self.raw, 0x1E)[0]
 
     @surface_flags.setter
     def surface_flags(self, v):
-        struct.pack_into("<H", self.raw, 8 * self.nv + 6, v)
+        struct.pack_into("<H", self.raw, 0x1E, v)
+
+    @property
+    def surface(self):
+        """(A, B): A = bits 0-5, B = bits 6-11 of surface_flags (bits 12-15 kept on write)."""
+        f = self.surface_flags
+        return (f & 63, (f >> 6) & 63)
+
+    @surface.setter
+    def surface(self, ab):
+        a, b = ab
+        if not (0 <= a < 64 and 0 <= b < 64):
+            raise ValueError("surface A and B must be 0..63")
+        self.surface_flags = (self.surface_flags & 0xF000) | (b << 6) | a
 
     @property
     def surface_group(self):
         """bits 14-15 * 64 + bits 6-11 of surface_flags, as tools/mm_model.py groups them.
-        Meaning not confirmed (NOTES.md): quads always hold 0, triangles 0xC000 plus,
-        on some, bits 6-11 and 0-5."""
+        Meaning not confirmed (NOTES.md). The word sits at +0x1E for triangles and quads
+        alike (earlier code read quads at +0x26 and so always saw 0); bits 0-5 and
+        6-11 are set on some polygons, 0xC000 on most."""
         f = self.surface_flags
         return (f >> 14) * 64 + ((f >> 6) & 63)
 

@@ -96,7 +96,13 @@ gerastert, 256). Belege unter „Teil 11: Spike 8-Bit-Bilder“ und „Teil 11: 
 gepusht (2026-12-21).
 Strecken-Editor Teil 12 (Branch strecken-editor-teil12, 2026-12-21): Block-Paletten (je Block
 64 × 64 eine 16-Farben-Palette, Flächen werden an Blockgrenzen geschnitten). Belege unter „Teil 12:
-Spike Block-Paletten“ und „Teil 12: Belege“. Noch nicht gemergt.
+Spike Block-Paletten“ und „Teil 12: Belege“. Gemergt und gepusht (2026-12-22, 9bcf892).
+Strecken-Editor Teil 13 (Branch strecken-editor-teil13, 2026-12-23): befahrbare Böden und Untergrund.
+Teil 13 fertig auf Zweig, noch nicht gemergt. Blender „Als befahrbar markieren“ → `track.json` `befahrbar` →
+`drive.py`: je nach oben zeigender Fläche (≤ 60°) ein unsichtbares Trägerpolygon und ein Typ-1-Objekt; `spezial`
+(normal, 3 Schanzen, tödlich) und `material` stehen im Oberflächenwort; die Sektion wählt der Build. Ohne
+`befahrbar` bytegleich. Befunde und Belege unter „Teil 13: Befunde im Code“, „Teil 13: Belege“ und „Teil 13:
+Spike Nähte“, Reste unter „Offene Fragen“. Anleitung docs/strecken-editor.md.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -755,7 +761,11 @@ auch Chunk 0.
   (genau der Datenzuwachs). 4000 Flächen in Sektion 1: Formatgrenze der Baumindizes (`insert`
   meldet „Polygon 65557 … Grenze 65534“).
 
-**„Oberflächen-Flags“ in Chunk 0 (Bedeutung offen, Strukturbefund 2026-12-14):**
+**„Oberflächen-Flags“ in Chunk 0 (Strukturbefund 2026-12-14; berichtigt 2026-12-22, Teil 13):**
+- **Berichtigung:** „Bei Vierecken immer 0“ war ein Lesefehler: gelesen wurde `+0x26`. Das Oberflächenwort liegt
+  bei Dreiecken **und** Vierecken an `+0x1E` (bei Vierecken das Pad der 4. Ecke) und ist nie 0. Aufbau und
+  Bedeutung: „Teil 13: Befunde im Code“. `gt.py` ist berichtigt (62921e9), `tools/mm_model.py` liest noch `+0x26`.
+  Die folgenden Punkte sind der alte Stand.
 - Das u16 hinter der Normalen ist bei allen Vierecken (Arten 4/12/20/28) auf allen 41
   Strecken 0.
 - Bei allen Dreiecken (Arten 0/8/16/24) ist es `0xC000`, bei einem Teil zusätzlich mit
@@ -1181,7 +1191,10 @@ auch Chunk 0.
   - **Konvexes Achteck als ein Quader:** Kette über 8 Randkanten, verteilt auf 3 Vierecke (Fächer). Figur trifft die schräge Seite bei x ≈ 12548 (berechnet ≈ 12546), gleitet nach −y. Ketten über mehrere Polygone gehen also, im Original kommen sie nicht vor.
 - **Treffer-Grenze:**
   - Jeder Quader, in dessen Vorfilter die Figur steht, belegt einen Treffer (Array `0x800C0928`, je 0x38 Bytes, Zähler `0x800C1098`), auch ohne Kontakt.
-  - Das Spiel nimmt höchstens 34 (`sltiu 0x22`); weitere Quader werden still übergangen.
+  - Das Spiel nimmt höchstens 34 (`sltiu 0x22`). **Berichtigt 2026-12-22 (Teil 13):** Die Grenze gilt je Objekt, nicht
+    für alle Quader zusammen; der Zähler wird vor jedem Objekt auf 0 gesetzt (`0x8008A358`). Belegt: 41 Objekte an einem
+    Punkt, das zuletzt geprüfte wirkt noch (Versuch E6, `.superpowers/research/teil13-versuche.md`). Die Build-Grenze von
+    16 überlappenden Vorfiltern für Hindernisse ist damit vorsichtiger als nötig; sie bleibt vorerst.
   - Originale: höchstens 14 überlappende Vorfilter-Rechtecke an einem Punkt (STUDENT), Median 7 (z nicht berücksichtigt).
 - **Objektzahl und Speicher** (Einzelrennen, 10 s Gas, `perf` und Heap-Tail):
   - ohne Mod: p50 20,0 ms, 29,7 fps, Tail 325 832;
@@ -1323,6 +1336,164 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
+`.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
+- **Oberflächenwort** u16 `+0x1E` jedes Polygons: `0xC000 | B << 6 | A`. A = Wirkung (Sprungtabelle `0x80085268`), B =
+  Material. Bedeutung der Bits 14–15 offen.
+- **Fahrer-Felder:** Position s32 `+0x184/+0x188/+0x18C` (Welt × 32), Kontaktsektion `+0x1F0`, Bodenpolygon `+0x1F4` (0 auf
+  Ebenen), Rasterzelle `+0x2E0`, `+0x31C` (Bit 3 Bodenkontakt, Bit 15 ausgeschieden), Sprung `+0x35C`, A `+0x374`,
+  B `+0x375`, gemerkter Knoten `+0xCC`.
+- **Material:** Chunk 14, 16 Bytes je Eintrag, Index B, vom Spiel nicht geprüft. Byte 7 = Höchsttempo-Faktor
+  (256 − b)/128, 0xFF = unverändert (im Spiel belegt: 0xC0 halbiert). Byte 6 ist ein Faktor auf `+0x128/+0x144`, geradeaus
+  ohne Wirkung. Mit Bodenpolygon gilt immer dessen B, auch 0 (`0x800935B4`): „Material 0“ ist Eintrag 0.
+- **Zweites Raster je Sektion** (`+0xB0…+0xC2`, Zellen zu 8 Bytes): Byte 0 Bit 5 = Abkürzung zählt, Byte 2 = Knoten der
+  Ideallinie, Byte 3 → Chunk 20 = A, Byte 7 → Chunk 21 = B, je 8 × 8 Teile.
+- **Kontakt:** `0x80094010` sucht die Zelle in der Kontaktsektion, sonst in allen (`0x800278AC`, höchstes Raster unter dem
+  Punkt z − 40). Mehr als 57 darüber verliert die Figur den Kontakt, ohne Raster scheidet sie aus (`0x800940D4`).
+- **Tödliche Werte:** `0x80093470` nimmt A aus der Fläche, bei 0 aus der Zelle. Nur mit Kontakt: 1, 15, 20, 51, 53; auch in
+  der Luft: 11, 44, 52, 54, 63; 30 nur bei `+0x210` ≠ 0; 48 wirkt nur vom Polygon.
+- **Knoten der Ideallinie:** `0x8008FA38` folgt nur zu benachbarten Knoten. Nennt die Zelle einen anderen und hat Bit 5,
+  scheidet eine Figur mit Kontakt aus; ohne Bit 5 bleibt der gemerkte stehen und kann beim Landen zu alt sein.
+- **Sektionsflag (nur Code gelesen, nicht gemessen):** Hat die Kontaktsektion in `+0xAA` den Wert 2 gesetzt, ersetzt
+  `0x8008BDB8…0x8008BDDC` sie durch die Sektion des nächsten Bodens. Auf der Disc tragen es 82 von 796 Sektionen auf 18
+  Strecken. `drive.py` berücksichtigt das nicht.
+- **Ausscheiden bei großen Flächen (gerechnet, gerade Bahnen, nicht gefahren; Reste nach 8f043c7):** 400 × 400: 1 auf der
+  Fläche und 3 danach von 1070 Bahnen; 1400 × 1400: 5 und 22 von 813. Oft ohne Hinweis; steht so in der Anleitung.
+
+**Strecken-Editor Teil 13: Belege (2026-12-23, offscreen, echter Weg Ordner → `build`/`pack` → Spiel):**
+- Werkzeuge (git-ignoriert): `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/game/`
+  (`gen.py`, `game.sh`, `fahr.py`, `raster.py`, `np.sh`, `bl.py`, `grid2.py`), Bericht `task-6-report.md`.
+  Alle Strecken außer RATMAZE1 (und GREENHOU im Zweikampf) nur über `allto.py` erreicht (Streckentabelle im RAM, nur Messung).
+- **RATMAZE1 ohne `section` (belegt):** sichtbare Rampe 0→300 aus 4 Dreiecken mit eigenem Bild, Plateau 300,
+  Material 2 (`+0x375` = 2), unsichtbares Plateau 60, tödliche Fläche (Ausscheiden, Neustart). Plateau 3000
+  (Ecken angehoben, Teleport): steht und fährt auf z −7194 ohne Hüpfen. Unter dem Plateau kommt niemand
+  durch, auch die KI nicht: Der Boden ist ein Klotz bis zum Grund (der Kanten-Hinweis sagt es).
+- **Schanzen (belegt):** `schanze`/`schanze2`/`schanze3` mit `+0x35C` = 0,5/0,75/1,0 × Tempo, Scheitel
+  103/209/353 über Grund.
+- **Fläche genau auf der Typ-3-Ebene (belegt):** Die Fläche gewinnt, Mindesthöhe 0. Material, Schanze und
+  tödlich wirken bei Höhe 0, Material und tödlich auch beim Landen. Bei Höhe 0 bis 6 bleibt z auf der
+  Ebene, ab 8 (gemessen) liegt es auf der Fläche.
+- **BARBEQUE (belegt):** sichtbare Rampe 0→200 befahrbar, Tempo steigt. Nahe der unteren Ecken scheint der
+  Fleck des Originalbodens etwas durch (Bildsortierung).
+- **Blender-Weg (belegt):** Quader und Rampenkeil (Skalierung y = −1) headless markiert, „Mod bauen“, gefahren:
+  Oberseiten sind Boden, Seiten gezeichnet.
+- **Geteilte Fläche (belegt):** Kerbe gezeichnet = befahren (in der Kerbe z −4194, dahinter −4254); geknicktes
+  Viereck 1000 × 1000 mit Schnittlinie 1414: gefahrene Höhe folgt der gezeichneten Diagonale, Figur nicht
+  schlechter sichtbar als auf ganzen Flächen. Aber: Eine **ganze** Fläche 1000 × 1000 verdeckt in der
+  kamerafernen Ecke die Beine, 850 auch noch, 512 und 700 nicht. Die Schnittlinie konkaver Vierecke ist nie
+  länger als die Kanten.
+- **Boden ohne Bodenkontakt (belegt, behoben in 1d5c830):** Lag der Boden in einer Sektion, deren grid2
+  (`+0xB0…+0xC2`) den Punkt nicht deckt, trug er, aber Bit 3 von `+0x31C` fehlte: Gas wirkte nicht. Code:
+  `0x80094010` sucht die Zelle in der Sektion des Kontakts (`0x800276AC`), sonst über alle Sektionen
+  (`0x800278AC`); liegt der Fahrerpunkt (z − 40) mehr als 57 darüber, löscht es das Bit (`0x800940E8…0x80094108`).
+  Jetzt ohne `section`: SCAFFOLD S4 (vorher S0: 950 → 30; jetzt 1224 → 1810, mit Material 2 1012 → 1791),
+  GREENHOU S2 (vorher S0: 1642 → 1002; jetzt 1643 → 2078). Beide `.GT` sind bytegleich mit den vorher mit
+  `section` gefahrenen; GREENHOU ist zusätzlich neu im Zweikampf gefahren.
+- **Nachtest 1d5c830 (belegt):** RUNONCAR S3 (1561 → 1813) und OPERATIN S5 (1584 → 1816) mit Kontakt. Dieselben
+  Flächen in S0, der alten Wahl: Kontakt ja, aber die Figur scheidet sofort aus (Ursache im nächsten Punkt).
+  Rampen, deren Kontakt am Raster einer anderen Sektion hängt (GREENHOU, STUDENT, JAP; Reserve bis herab zu
+  3–9 Einheiten), mit Tempo 1900–2450: kein Kontaktverlust auf der Rampe, die Figur lag höchstens 3 über
+  der Fläche. Das Schweben um 20 trat nicht auf, der Fall „Schweben größer als die Reserve“ ist also nicht geprüft.
+- **Fehler: „normale“ Fläche kann tödlich sein (belegt, tödlicher Untergrund behoben in 4844e2a, Knotenwahl in 8f043c7):**
+  Bei A = 0 nimmt das Spiel A aus dem Raster der Kontaktsektion (`0x80093470`: Zelle Byte 3 → Chunk 20). In Hüllsektionen steht dort oft „tödlich“. Automatische
+  Wahl, ohne Meldung: WEBWARS Start (S0) und eine Rampe auf JAP (S2, abseits der Ideallinie) → Ausscheiden bei
+  der ersten Berührung. Von Hand `"section": 0` auf RUNONCAR/OPERATIN ebenso. Auch andere Werte werden geerbt
+  (STUDENT: A 34). Gerechnet (Boden 400 × 400, 60 über jedem Punkt der Ideallinie, **nicht gefahren**): 87 von 1210
+  Punkten auf 17 Strecken (WEBWARS 19, SCALECTR 12, DOMESTIC 9, SK8BOARD 9 …), vor 1d5c830 314; bei 68 der 87
+  gibt es eine andere, nicht tödliche Sektion. Versuch mit A = 36 statt 0 (im Spiel ohne eigene Aktion): Beide
+  Flächen sind dann befahrbar, auf WEBWARS scheidet die Figur aber kurz nach dem Landen hinter dem Boden aus
+  (ohne Boden nicht). Ursache ist nicht die tödliche Zelle von S0 (frühere Vermutung, widerlegt), sondern der
+  Knotensprung im übernächsten Punkt.
+- **Nachtest 4844e2a (belegt; Figur per RAM versetzt, Knoten/Zelle/Blickrichtung passend gesetzt, wo nötig; ohne `section`, Kontakt, lebt auf der Fläche und danach weiter):** WEBWARS Start (S4)
+  1973 → 2259, landet x 15491, lebt weiter bis x 5200 (dort neben der Strecke). JAP-Rampe (S0) 2454 → 2478, landet y 19620, lebt
+  bis y 32500; die Zellen nennen Knoten 4/30, ohne Bit 5, das stört nicht. STUDENT-Rampe (S0) 1894 → 2035, lebt 8000
+  weiter. Neu gewählt: SK8BOARD S16 1757 → 1917; SCALECTR S16 (Start im Stand auf der Fläche) 0 → 1994, landet in S26.
+  Nicht gelungen: SK8BOARD S14 (Figur kam nicht auf die Fläche).
+- **Ausscheiden durch Knotensprung (Code gelesen, im Spiel belegt; Wahl geändert in 8f043c7, Reste siehe Nachtest):** `0x8008FA38`: Nennt die Zelle (Byte 2) einen
+  Knoten, der dem gemerkten (`+0xCC`) nicht benachbart ist, bleibt der gemerkte stehen; mit Bodenkontakt und Byte 0
+  Bit 5 der Zelle scheidet die Figur aus (Bit 15 von `+0x31C`). Eine Fläche erbt Knoten und Bit 5 ihrer Sektion.
+  - **Schon auf der Fläche**, von der Länge unabhängig: WEBWARS x 7839–8439, y 2703–3703, 60 hoch, Wahl vor 8f043c7 S6
+    (nennt 5, Bit 5; der Boden S4 nennt 11): gemerkt 11, Bit 15 spätestens 120 hinter der Kante. Gegenprobe
+    `"section": 4`: fährt durch, lebt bis y 10200 (dort tödlicher Originalboden). Der Build meldete das nicht (nur den Hinweis zum
+    Untergrund daneben, auch bei der Gegenprobe).
+  - **Beim Landen:** FROZENPO ab x 12302, y 7094, Rampe 400 + n × 500, Wahl vor 8f043c7 S0 (nennt immer 24, kein Bit 5). Gesamtlänge
+    900, 1400, 1900: lebt. 2400: landet x 15034 auf Knoten 26, gemerkt 24, Bit 15. Gegenprobe letzte zwei Flächen
+    `"section": 1`: lebt. Maßgeblich ist, ob dabei ein ganzer Knotenbereich übersprungen wird, nicht eine feste Länge.
+  - Gerechnet (gerade Bahnen, 60 hoch, 600 breit, Stücke von 500, **nicht gefahren** außer den beiden): Tod auf der Fläche bei
+    9 von 953 Bahnen mit Länge 500 (FLUME, WEBWARS), 7–11 bei 1000–3000; beim Landen erst ab 1500 (2 von 766), 2500: 5 von 585.
+- **Nachtest 8f043c7 (Endstand der Sektionswahl, Knoten der Ideallinie zählen mit; belegt, wo nicht anders vermerkt):**
+  - WEBWARS x 7839–8439 (jetzt S4) und FROZENPO 2400 (letzte zwei Flächen jetzt S1) bauen bytegleich zu den oben gefahrenen
+    Gegenproben, die leben; nicht neu gefahren. RATMAZE1-Hauptszene ebenfalls bytegleich zur gefahrenen.
+  - Neu gewählt und gefahren: FROZENPO x 6782–5882, y 13897 (S0 → S1), zweimal: Kontakt, landet bei x 5586/5633, Knoten 8 → 9, lebt bis
+    x ≈ 2700 (tödlicher Originalboden). SLICDICE x 8671–7571, y 4420 (S0 → S2): Kontakt, 2043 → 2160, lebt auf der Fläche; dahinter fällt
+    die Figur über die Streckenkante (die Straße biegt ab), Landen dort also nicht gezeigt.
+  - Lange Böden durch Kurven, je 2800, entlang der Ideallinie: FROZENPO (115°, S1, Knoten 14–17) 0 → 2192 und TURBOTUR (81°, S10/S3/S9)
+    0 → 2391 und 0 → 2420: Kontakt, landen, leben danach weiter.
+  - Neuer Hinweis „als Abkürzung werten“: SK8BOARD x 14199–14799, y 10719–9319 (S0 nennt 6 mit Bit 5, Boden S32 nennt 8/9): Die Figur
+    scheidet dort wirklich aus (zweimal, Bit 15 bei y 10577/10574, rund 140 hinter dem Rampenanfang). Ohne Boden auf derselben Spur lebt sie.
+  - Zweikampf 2 Peers auf GREENHOU: beide Figuren mit Kontakt über den Boden, `desync 0`, `core_desync 0`, 314 von 314 Prüfsummen
+    (core und RAM) gleich, davon 19 im Rennen.
+  - Gerechnet, nicht gefahren: Bei Länge 3000 bleiben 14 Bahnen mit Tod auf der Fläche und 4 beim Landen von 987 (vorher 20 und 34).
+- **Hinweis „Neben der Fläche ist der Untergrund tödlich“ (belegt; seit 8f043c7 auch für die JAP-Rampe, TRAIN2 weiterhin; der Rest des Punkts
+  beschreibt den Stand davor):** Er las das Raster der Flächen-Sektion, nicht den
+  echten Boden daneben. Fehlalarm: SCALECTR seitlich herunter über die gemeldeten Zellen (S16 A 44, echter Boden S26
+  A 60): nichts passiert. Zu Recht: TRAIN2 Ende bei x 14000 (Boden S14 A 1): scheidet beim Landen aus
+  (gemeldet wird aber A 44 aus S0). **Fehlte:**
+  JAP-Rampe: Hinter ihr ist der Originalboden (S2) bis y 19460 tödlich; mit 1793 landet die Figur bei y 19360 und scheidet
+  aus, mit 2478 springt sie darüber; der Build meldete nichts. Gerechnet je Punkt der Ideallinie (400 × 400, 60 hoch):
+  173 Hinweise ohne tödlichen echten Boden, 36 mit, 10 Stellen ohne Hinweis trotz tödlichem Boden (JAP, NURSERY, TRAIN2;
+  5 der 10 sind die Abgrundebene von JAP).
+- **Letzte Stufe der Sektionswahl:** An 31 Punkten von TRAIN1 (und STUDENT 11) liegt die Fläche unter dem echten
+  Boden: TRAIN1 z −60 bei Ebene −131. Sie wirkt nicht, stört nicht und der Build sagt nichts (belegt, je ein Punkt).
+  60 über dem echten Boden (TRAIN1 z −191, S0): Kontakt, 2164 → 2208 (belegt). JAP S20 (nicht abgesucht): Kontakt,
+  1296 → 1529 (belegt).
+- **Zweikampf 2 Peers auf GREENHOU (belegt, über das normale Menü):** beide Figuren mit Kontakt über den Boden,
+  1463 → 2061; `desync 0`, `core_desync 0`, 168 von 168 Prüfsummen gleich.
+- **Zweikampf 2 Peers (belegt):** beide über Material, Rampe, Plateau und tödliche Fläche; `desync 0`,
+  `core_desync 0`, 209 von 209 Prüfsummen (core und RAM, alle 32 Bilder) in beiden Logs gleich.
+
+**Strecken-Editor Teil 13: Spike Nähte (2026-12-22, RATMAZE1 Sektion 1 und BARBEQUE Sektion 0, offscreen):**
+- Werkzeuge (git-ignoriert, `.superpowers/research/teil13-versuche/`): `cap_chain`/`add_face` in
+  `common.py`, `gen13.py` (n1, n1y, n2, n3), `genb.py` (n4), `runb.sh` (BARBEQUE über Herausforderung
+  plus `allto.py 31`, nur Messung), `m13b.py`, `ana13.py`, `scan3c.py`/`scanwind.py` (Originale).
+  Bericht: `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-1-report.md`.
+- **Kettenregel (belegt aus allen 41 Strecken):** 1806 `+0x3C`-Bäume, davon 74 Viereck- und 14
+  Dreieck-Deckel mit genau einem Polygon. Knoten k prüft Kante e (Dreieck e = k, Viereck e = 4 + k),
+  Flags `(e & 3) | ((e & 4) << 4) | 0x04`, a = −1, b = k + 1; letzter Knoten `| 0x08`, b = Polygonindex.
+  Zierbits wie Original: erster Knoten `0x100` (Original teils ohne), letzter `0x20`, beim Viereck
+  zusätzlich `0x100`. Alle Originale gegen den Uhrzeigersinn in x/y, Normale z < 0.
+
+  | Knoten | Viereck (Polygon, Flag, a, b) | Dreieck (Polygon, Flag, a, b) |
+  |---|---|---|
+  | 0 | (i, `0x144`, −1, 1) | (i, `0x104`, −1, 1) |
+  | 1 | (i, `0x45`, −1, 2) | (i, `0x05`, −1, 2) |
+  | 2 | (i, `0x46`, −1, 3) | (i, `0x2E`, −1, i) |
+  | 3 | (i, `0x16F`, −1, i) | – |
+- **n1** Rampe 0→300 über 2000 (8,5°) aus 4 Dreiecks-Objekten (Streifen y 9000–10500/10500–11500),
+  Plateau 300 aus 2 Viereck-Objekten (Naht x 14000): z monoton; Wechsel über die Diagonale zwischen
+  zwei Objekten bei x ≈ 11700 (`+0x1F4` wechselt), danach bis 19,6 über der Ebene, sonst ≤ 10,8
+  darunter; Tempo 1810 → 1816 an der Naht. Naht x 14000: z −4494 gleich, nur `+0x1F4` wechselt, Tempo
+  steigt (1676 → 1692). Oberkante x 13000 (Dreieck → Viereck = Knick): Hüpfer 13 über das Plateau,
+  2 Proben ohne Boden. **belegt** (`logs/n1.json`). Vergleich E2 (Original-Vorlage, ein Objekt mit
+  BSP): bis 12,2 über und 14,2 unter der Ebene, gleicher Sprung an der Diagonale → Nähte zwischen
+  Objekten verhalten sich wie die Original-Diagonale. **belegt**.
+- **n1y** wie n1, Streifengrenze y 10000, Figur fährt 9 daneben (y 9991): kein Wechsel, kein Ruck,
+  z ≤ 13,2 über der Ebene. **belegt**. Einzelbild-Flackern zwischen den Proben (≈ 2,5 Bilder) nicht
+  ausgeschlossen.
+- Tempoabfall −11 % bei x ≈ 13500 mit y-Versatz 9991 → 9846 in n1 und E2: tritt auch ohne Boden auf
+  dem Grund auf (E1a, x 13600) → Strecke/Eingabe, nicht die Naht. **belegt**.
+- **n2** ein Dreieck-Objekt 60 hoch: z −4254 von x 11548 bis zur Kante (Soll 12844, Probe 12883).
+  **belegt**: Dreieckskette befahrbar.
+- **n3** Plateau 60 mit A = 46: `+0x35C` = −1299 bei Tempo 1732 (= −0,75 v), Scheitel 230 über
+  Grund, Landung ≈ 900 weiter. A = 47: −1858 bei 1858 (= −v), Scheitel 388, Landung ≈ 1300 weiter.
+  Mit A = 45 (−v/2) gilt: 45/46/47 = 0,5/0,75/1,0 × Tempo. **belegt**.
+- **n4** BARBEQUE Sektion 0 (keine Typ-3-Ebene, Grund z 0 aus Typ-2-Ebene): Rampe 0→200 über 1200
+  aus 2 Dreiecks-Objekten, Rechteck z-max = 35 = größtes z der unteren Sektionsecken (`+0x80…+0x98`).
+  Figur fährt hoch, z monoton, bis 14,7 unter der Ebene, Diagonalwechsel ohne Ruck, Tempo steigt.
+  **belegt**. Dass ein anderes z-max scheitern würde: nicht geprüft.
+- Vermutung: Die Abweichung unter der Ebene (10–15) ist Nachlauf um etwa ein Bild, kein Nahtfehler.
+- Tor: Nähte ok, Dreieckskette ok, A 46 ok, A 47 ok.
+
 **Strecken-Editor Teil 12: Belege (2026-12-22, offscreen):**
 - Testordner per Skript (`.superpowers/sdd/2026-12-21-strecken-editor-teil12-block-paletten/gen.py`,
   git-ignoriert): RATMAZE1 mit Schildern `blk` (16B, Testbild 256 × 256), `blkr` (16BR), `flach` (16)
@@ -1412,6 +1583,20 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 13 (befahrbare Böden):
+  - ~~Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners~~ → behoben (2026-12-23):
+    Objekteigenschaft `mm_section`, im Panel sichtbar, wenn gesetzt. Gleichnamige Einträge (Deko und befahrbar), von denen
+    der Import nur einen behielt, werden jetzt nummeriert (`convert.unique_names`). Test: `blender_smoke.py`.
+  - Die Sektionswahl nutzt die Fahrlinie vor dem Umlegen (`drive.apply` läuft vor dem Einbau der neuen Linie, passend zu den
+    Rastern zu diesem Zeitpunkt). Eigene Böden mit verlegter Fahrlinie: nicht gefahren.
+  - Wirkt das Sektionsflag `+0xAA` (Wert 2) auf eigene Böden? Nur Code gelesen; es könnte die gewählte Sektion ersetzen.
+  - Wie oft scheidet die Figur bei großen oder langen Böden wirklich aus? Nur gerechnet, Kurven fehlen in der Rechnung.
+  - Schmale tödliche Streifen neben einer Fläche kann der Hinweis übersehen (Proben alle 50 Einheiten).
+  - Schwebt die Figur auf einer Rampe weiter über der Fläche, als das Ersatzraster reicht (57)? Trat nie auf, nicht geprüft.
+  - Fläche genau auf Bodenhöhe: nur auf Typ-3-Ebenen gefahren, nicht auf Polygonböden. Stufen zwischen 75 und 90 ungeprüft.
+  - Verdeckung großer Flächen (Empfehlung 700): nur RATMAZE1, eine Kamerarichtung.
+  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)? Welche Chunk-11-Knoten sind Rücksetzpunkte?
+  - Netplay mit mehr als 2 Peers auf eigenen Böden nicht gefahren.
 - Strecken-Editor Teil 10 (eigene Texturen):
   - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
     Belegt für RATMAZE1 mit voller Ladung (Einzelrennen, Zweikampf 8 Peers); SCALECTR nur gebaut.
@@ -1435,7 +1620,8 @@ auch Chunk 0.
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
-  - Welche anderen Objekte Treffer belegen (Ebenen Typ 2/3?), ist nicht geprüft; deshalb Reserve unter 34.
+  - ~~Welche anderen Objekte Treffer belegen, deshalb Reserve unter 34~~ → Die Grenze gilt je Objekt (Teil 13). Offen: die
+    Build-Grenze von 16 Vorfiltern lockern?
 - Strecken-Editor Teil 5 (Spike):
   - Neue Liste in einer Zelle, die vor der bisherigen Polygonbasis liegt: Regel hergeleitet, nicht im Spiel getestet.
   - Flackern/Tiefe nur auf Standbildern geprüft, nicht im Video.
@@ -1454,13 +1640,13 @@ auch Chunk 0.
   - Netplay-Desync bei 8 Peers (nur `clk`/`tim` verschieden, sim 138 658): Ursache? Einmalig, nicht wiederholt.
 - Strecken-Editor:
   - Wo stehen die Startplätze?
-  - Wo liegt das Material (Grip, Wand, Geräusch)?
+  - ~~Wo liegt das Material (Grip, Wand, Geräusch)?~~ → Oberflächenwort und Chunk 14 (Teil 13); Grip-Byte offen.
   - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
   - Sind die `.TT` Time-Trial-Geister?
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
   - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße
     auffüllt? Getestet wurde nur eine gleich große Datei.
-  - Wofür stehen die `+0x3C`-Bäume (1806 Stück, Boden/Rampen?) und die Objekttypen 4 und 5?
+  - ~~Wofür stehen die `+0x3C`-Bäume?~~ → Böden und Rampen (Teil 13). Offen: Objekttypen 4 und 5.
   - Rasterzellen: Eine verschobene Liste darf nicht in eine belegte Zelle (2048er-Raster) fallen.
     Darf der Build neue Zellen belegen oder Listen teilen, ohne dass das Spiel etwas verliert?
     Nicht getestet.
