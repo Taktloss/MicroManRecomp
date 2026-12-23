@@ -24,8 +24,10 @@ def _flagged(raw, flags):
     return bytes(raw)
 
 
-def _section(x0, quads=True, planes=None):
-    """Grid of 3 x 2 x 2 cells from (x0, 0) to (x0 + 6144, 4096), z -4096..0; plane at GROUND under x0..x0 + 4096."""
+def _section(x0, quads=True, planes=None, grid2=(-1000, -1000, 1024, 1024, 8, 6), low=GROUND, search=1):
+    """Grid of 3 x 2 x 2 cells from (x0, 0) to (x0 + 6144, 4096), z -4096..0; plane at GROUND under x0..x0 + 4096.
+    grid2: second grid (x, y from x0, cell width, height, columns, rows) at height low; search: +0xC2,
+    whether the game's search over all sections looks at it."""
     cells = {7: [_flagged(synth.poly0([(x0 + 2100 + x, y, z) for x, y, z in CAP[:3]]), 0x5041)]}
     if quads:
         cells[6] = [_flagged(synth.poly4([(x0 + x, y, z) for x, y, z in CAP]), 0x5041)]
@@ -34,6 +36,8 @@ def _section(x0, quads=True, planes=None):
     p = bytearray(synth.section((3, 2, 2), cells, translation=(-x0, 0, 4096), objects=planes))
     for k, z in enumerate(UPPER + LOWER):
         struct.pack_into("<hhh", p, 0x5C + 8 * k, x0 + 6144 * (k & 1), 2048 * (k & 2), z)
+    struct.pack_into("<4H", p, 0xB0, *grid2[2:])
+    struct.pack_into("<4h", p, 0xBC, -grid2[0], -grid2[1], -4096 - low, search)
     return bytes(p)
 
 
@@ -358,7 +362,7 @@ class ApplyTest(unittest.TestCase):
             self.assertEqual((e, o.section, o.bbox[5]), ([], sec, GROUND))      # ground: planes of every section
 
     def test_section_of_the_plane_below(self):
-        pay = _section(0, planes=()) + _section(0)              # hull without a plane, floor section
+        pay = _section(0, planes=(), low=0) + _section(0)       # hull without a plane, floor section
         _, out, e = run(entry("a", sq(1000, 1000, GROUND - 3000)), pay=pay)
         o, = new_objects(pay, out)
         self.assertEqual((e, o.section, o.bbox[5]), ([], 1, GROUND))
@@ -366,9 +370,9 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(out[:n], pay[:n])
         self.assertEqual(corners(out, 1)[:4], (GROUND - 1240, GROUND - 1240, -2000, GROUND - 1240))
 
-    def test_nearest_plane_decides_the_section(self):
+    def test_nearest_grid_below_decides_the_section(self):
         planes = [[synth.plane(z, (0, 0, 4096, 4096))] for z in (GROUND, -1000, -3000, -1000)]
-        pay = b"".join(_section(0, planes=p) for p in planes)
+        pay = b"".join(_section(0, planes=p, low=z) for p, z in zip(planes, (GROUND, -1000, -3000, -1000)))
         for z, want in ((-500, (0, GROUND)), (-2000, (1, -1000)), (-1000, (1, -999))):      # equal: lowest number
             _, out, e = run(entry("a", sq(1000, 1000, z)), pay=pay)
             o, = new_objects(pay, out)
@@ -391,6 +395,99 @@ class ApplyTest(unittest.TestCase):
         for r in ((-491, 0, 1000, 1000), (0, -491, 1000, 1000), (5000, 0, 6635, 1000), (0, 3000, 1000, 4587)):
             self.assertEqual(e(*r), msg)
         self.assertEqual(e(1000, 1000, 2000, 2000, section=1), [msg[0].replace("0 h", "1 h")])
+
+    NO_GRID = ("Befahrbar a: Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere section "
+               "angeben oder Fläche verschieben.")
+    NOWHERE = ("Befahrbar a: keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche teilen "
+               "oder verschieben.")
+
+    def chosen(self, pay, ring, **kw):
+        """Section of the only new floor, or the messages."""
+        _, out, e = run(entry("a", ring, **kw), pay=pay)
+        return e or [o.section for o in new_objects(pay, out)][0]
+
+    def test_grid2_ends(self):
+        # 0x800276AC: 0 <= local < cell size * cells, the end is outside
+        pay = _section(0, grid2=(1000, 500, 500, 300, 4, 5))            # x 1000..2999, y 500..1999
+        def rect(x0, y0, x1, y1):
+            return up([(x0, y0, -160), (x1, y0, -160), (x1, y1, -160), (x0, y1, -160)])
+        self.assertEqual(self.chosen(pay, rect(1000, 500, 2999, 1999)), 0)
+        self.assertEqual(self.chosen(pay, rect(1000, 500, 2999, 1999), section=0), 0)
+        for r in ((999, 500, 2999, 1999), (1000, 499, 2999, 1999), (1000, 500, 3000, 1999), (1000, 500, 2999, 2000)):
+            self.assertEqual(self.chosen(pay, rect(*r)), [self.NOWHERE])
+            self.assertEqual(self.chosen(pay, rect(*r), section=0), [self.NO_GRID % 0])
+
+    def test_grid2_turned(self):
+        # local (x, y) = world (y, -z): the height counts, 40 above the face (0x80094070)
+        p = bytearray(_section(0, grid2=(0, 0, 1000, 100, 3, 2)))
+        struct.pack_into("<9h", p, 0x3C, 0, 4096, 0, 0, 0, -4096, 4096, 0, 0)
+        struct.pack_into("<3i", p, 0x50, 0, 0, 0)
+        for z, ok in ((41, False), (40, True), (-159, True), (-160, False)):
+            self.assertEqual(self.chosen(bytes(p), sq(1000, 1000, z), section=0), 0 if ok else [self.NO_GRID % 0])
+
+    HALF = (-1000, -1000, 520, 1024, 5, 6)               # x -1000..1599: ends in the face x 1000..2000
+
+    def test_fallback_grid(self):
+        # beside its own grid the game takes the highest grid at or below the figure's point: contact
+        # stays down to 57 under it (0x800940F0), the point is 40 above the face
+        def e(z, low=GROUND, **kw):
+            pay = _section(0, grid2=self.HALF) + _section(0, planes=(), low=low, **kw)
+            return self.chosen(pay, sq(1000, 1000, z), section=0)
+        self.assertEqual(e(GROUND - 17), 0)
+        self.assertEqual(e(GROUND - 18), [self.NO_GRID % 0])
+        self.assertEqual(e(-200, low=-240), 0)                          # level with the point
+        self.assertEqual(e(-200, low=-241), [self.NO_GRID % 0])         # above it: not looked at
+        self.assertEqual(e(GROUND - 17, search=0), [self.NO_GRID % 0])  # +0xC2 = 0: not looked at
+        self.assertEqual(e(GROUND - 17, grid2=(1600, 0, 1024, 1024, 4, 4)), 0)          # meets the first grid
+        self.assertEqual(e(GROUND - 17, grid2=(1601, 0, 1024, 1024, 4, 4)), [self.NO_GRID % 0])     # x 1600 left
+
+    def test_fallback_of_several_grids(self):
+        def pay(*grids):
+            return b"".join([_section(0, grid2=self.HALF)] + [_section(0, planes=(), grid2=g) for g in grids])
+        left, right = (1600, 0, 1024, 1500, 4, 1), (1600, 1500, 1024, 1500, 4, 1)
+        self.assertEqual(self.chosen(pay(left, right), sq(1000, 1000, -110), section=0), 0)
+        self.assertEqual(self.chosen(pay(left), sq(1000, 1000, -110), section=0), [self.NO_GRID % 0])
+
+    def test_slope_loses_contact_at_one_end(self):
+        def ramp(top):
+            return up([(1000, 1000, GROUND), (2000, 1000, top), (2000, 2000, top), (1000, 2000, GROUND)])
+        pay = _section(0, grid2=self.HALF) + _section(0, planes=())
+        # on a slope the rounded point may lie up to 2 + slope units off: refused that much early
+        self.assertEqual(self.chosen(pay, ramp(GROUND - 14), section=0), 0)
+        self.assertEqual(self.chosen(pay, ramp(GROUND - 60), section=0), [self.NO_GRID % 0])
+        down = up([(1000, 1000, GROUND - 60), (2000, 1000, GROUND), (2000, 2000, GROUND), (1000, 2000, GROUND - 60)])
+        self.assertEqual(self.chosen(pay, down, section=0), [self.NO_GRID % 0])        # 24 up where the grid ends
+        self.assertEqual(self.chosen(pay, ramp(GROUND - 60)), 1)                       # by itself: the whole grid
+
+    def test_section_by_hand_not_replaced(self):
+        far = (9000, 0, 1024, 1024, 6, 4)
+        pay = _section(0, grid2=far) + _section(0)
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, -160), section=0), [self.NO_GRID % 0])
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, -160)), 1)
+        # contact by the other grid, but its own does not reach the face at all
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, GROUND), section=0), [self.NO_GRID % 0])
+
+    def test_nearest_grid_below(self):
+        # SCAFFOLD: of several grids under the face the highest wins (0x800279D0), equal: the first section
+        pay = b"".join(_section(0, planes=(), low=z, search=k) for z, k in
+                       ((3000, 1), (0, 1), (-150, 0), (-100, 1), (-100, 1), (-900, 1)))
+        self.assertEqual(self.chosen(pay, sq(1000, 1000, -160)), 3)
+
+    def test_plane_section_without_grid2(self):
+        far = (9000, 0, 1024, 1024, 6, 4)
+        pay = _section(0, planes=()) + _section(0, grid2=far)
+        _, out, e = run(entry("a", sq(1000, 1000, -160)), pay=pay)
+        o, = new_objects(pay, out)
+        self.assertEqual((e, o.section, o.bbox[5]), ([], 0, GROUND))        # the ground stays the plane
+
+    def test_small_first_section_does_not_refuse(self):
+        # JAP: decor.section_of finds a small section, a larger one behind it holds the face
+        small = bytearray(_section(0, planes=()))
+        for k in range(8):
+            struct.pack_into("<hh", small, 0x5C + 8 * k, 1500 * (k & 1), 750 * (k & 2))
+        pay = bytes(small) + _section(0, planes=())
+        _, out, e = run(entry("a", sq(1000, 1000, -160)), pay=pay)
+        self.assertEqual((e, [o.section for o in new_objects(pay, out)]), ([], [1]))
 
     def test_below_section(self):
         # down to corner 7 (z 30) + 980, included (0x80088EE8); the lowest point of the face counts
