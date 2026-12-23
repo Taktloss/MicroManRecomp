@@ -365,6 +365,69 @@ class DriveTest(unittest.TestCase):
                 convert.drive_from_meshes(self.j, ms, {"mm_drive_rampe": {"section": bad}})
             self.assertEqual(c.exception.messages, ["mm_drive_rampe: mm_section muss eine ganze Zahl ab 0 sein (%r)." % bad])
 
+    def test_drive_open_roundtrip(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], offen=True, dicke=150), dict(DRIVE[0], name="zwei", section=2, offen=True, dicke=20),
+                                    dict(DRIVE[0], name="drei")])
+        props = convert.drive_props(j)
+        self.assertEqual((props["mm_drive_rampe"]["offen"], props["mm_drive_rampe"]["dicke"]), (True, 150))
+        self.assertFalse({"offen", "dicke"} & set(props["mm_drive_drei"]))
+        out = convert.drive_from_meshes(j, blenderize(convert.drive_to_meshes(j)), props)
+        by = {d["name"]: d for d in out}
+        self.assertEqual([by[d["name"]] for d in j["befahrbar"]], j["befahrbar"])
+        self.assertIs(by["rampe"]["offen"], True)
+
+    def test_drive_open_default_thickness(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], offen=True)])
+        self.assertEqual(convert.drive_props(j)["mm_drive_rampe"]["dicke"], 100)
+        out = convert.drive_from_meshes(j, convert.drive_to_meshes(j), {"mm_drive_rampe": {"offen": 1}})
+        self.assertEqual((out[0]["offen"], out[0]["dicke"]), (True, 100))
+
+    def test_drive_closed_writes_neither(self):
+        j = dict(self.j, befahrbar=[dict(DRIVE[0], offen=False, dicke=150)])
+        props = convert.drive_props(j)
+        self.assertEqual(props["mm_drive_rampe"]["dicke"], 150)             # kept on the object for switching on
+        ms = convert.drive_to_meshes(j)
+        self.assertEqual(convert.drive_from_meshes(j, ms, props), DRIVE)
+        for off in (None, 0, 0.0, False):
+            for dicke in (None, 150, True, "x", 19, float("nan")):          # off: not checked, not written
+                out = convert.drive_from_meshes(j, ms, {"mm_drive_rampe": {"offen": off, "dicke": dicke}})
+                self.assertFalse({"offen", "dicke"} & set(out[0]))
+
+    def test_drive_bad_open_in_the_json(self):
+        for bad in (1, 0, 1.0, "ja", None, []):
+            with self.assertRaises(convert.ConvertError) as c:
+                convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], offen=bad)]))
+            self.assertEqual(c.exception.messages, ["mm_drive_rampe: offen muss true oder false sein (%r)." % (bad,)])
+        for offen in ({"offen": True}, {"offen": False}, {}):               # checked without "offen", too
+            for bad in (True, False, "100", 19, 1001, 100.0, 100.5, None, []):
+                with self.assertRaises(convert.ConvertError) as c:
+                    convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], dicke=bad, **offen)]))
+                self.assertEqual(c.exception.messages,
+                                 ["mm_drive_rampe: dicke muss eine ganze Zahl von 20 bis 1000 sein (%r)." % (bad,)])
+        with self.assertRaises(convert.ConvertError) as c:
+            convert.drive_props(dict(self.j, befahrbar=[dict(DRIVE[0], offen="ja", dicke=19)]))
+        self.assertEqual(len(c.exception.messages), 2)
+
+    def test_drive_open_from_object(self):
+        ms = convert.drive_to_meshes(self.j)
+
+        def export(**p):
+            return convert.drive_from_meshes(self.j, ms, {"mm_drive_rampe": p})[0]
+        for on in (1, 1.0, True):
+            for dicke, want in ((20, 20), (150.0, 150), (100.0, 100), (1000, 1000)):
+                e = export(offen=on, dicke=dicke)
+                self.assertIs(e["offen"], True)
+                self.assertEqual((e["dicke"], type(e["dicke"])), (want, int))
+        for bad in (2, -1, 0.5, "ja", "1", "", [], float("nan")):
+            with self.assertRaises(convert.ConvertError) as c:
+                export(offen=bad)
+            self.assertEqual(c.exception.messages, ["mm_drive_rampe: mm_offen muss 0 oder 1 sein (%r)." % (bad,)])
+        for bad in (True, False, "100", 19, 19.0, 1001, 100.5, [], float("nan"), float("inf")):
+            with self.assertRaises(convert.ConvertError) as c:
+                export(offen=1, dicke=bad)
+            self.assertEqual(c.exception.messages,
+                             ["mm_drive_rampe: mm_dicke muss eine ganze Zahl von 20 bis 1000 sein (%r)." % (bad,)])
+
     def test_drive_same_names(self):
         es = [dict(DRIVE[0], name=n, material=i, section=i) for i, n in enumerate(("a", "a.001", "a", "a"))]
         j = dict(self.j, befahrbar=es)

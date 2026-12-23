@@ -143,6 +143,7 @@ def main():
     decor_smoke(tmp)
     drive_smoke(tmp)
     section_smoke(tmp)
+    open_smoke(tmp)
     names_smoke(tmp)
     build_reports_smoke(tmp)
     image_smoke(tmp)
@@ -498,6 +499,63 @@ def section_smoke(tmp):
     check(bpy.ops.mmtrack.clear_section() == {"FINISHED"} and "mm_section" not in a, "section removed")
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}
           and not any("section" in d for d in _json(folder)["befahrbar"]), "no section in the json")
+
+
+def open_smoke(tmp):
+    """"offen" and "dicke" of a drivable entry: kept, switched in the panel, refused when wrong."""
+    folder, _ = _drive_track(tmp, "off", befahrbar=[_floor("a", 100, offen=True, dicke=150), _floor("b", 300)])
+    before = _text(folder)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import open floor")
+    a, b = (bpy.data.objects["mm_drive_" + n] for n in "ab")
+    check((a.get("mm_offen"), a.get("mm_dicke")) == (1, 150) and not {"mm_offen", "mm_dicke"} & set(b.keys()),
+          "open on its object only")
+    ui = a.id_properties_ui("mm_dicke").as_dict()
+    check((ui["min"], ui["max"], ui["default"]) == (20, 1000, 100), "limits of the thickness: %s" % ui)
+    check('["mm_dicke"]' in _panel(a), "panel shows the thickness")
+    check("mmtrack.toggle_open" in _panel(b) and '["mm_dicke"]' not in _panel(b), "panel without thickness when closed")
+    check(not {"mm_offen", "mm_dicke"} & set(b.keys()), "drawing changes nothing")
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _text(folder) == before, "open floor survives")
+
+    def entry(n):
+        r, msg = run(bpy.ops.mmtrack.export_folder)
+        check(r == {"FINISHED"}, "export open floor: %s" % msg)
+        d = _json(folder)["befahrbar"][n]
+        return d.get("offen"), d.get("dicke")
+    from mmtrack_blender import ops
+    check("UNDO" in ops.MMTRACK_OT_toggle_open.bl_options, "the switch can be undone")
+    bpy.context.view_layer.objects.active = b
+    check(bpy.ops.mmtrack.toggle_open() == {"FINISHED"} and '["mm_dicke"]' in _panel(b)
+          and entry(1) == (True, 100), "switched on: thickness 100")
+    b["mm_dicke"] = 250.0
+    check(entry(1) == (True, 250), "whole float as thickness")
+    check(bpy.ops.mmtrack.toggle_open() == {"FINISHED"} and '["mm_dicke"]' not in _panel(b)
+          and entry(1) == (None, None), "switched off: neither in the json")
+    check(bpy.ops.mmtrack.toggle_open() == {"FINISHED"} and entry(1) == (True, 250), "switched on again: thickness kept")
+    del b["mm_dicke"]
+    check('["mm_dicke"]' not in _panel(b) and "mm_dicke" not in b and entry(1) == (True, 100), "open without a thickness")
+    b["mm_offen"] = True
+    check(entry(1) == (True, 100), "a real boolean")
+    for key, bads, text in (("mm_offen", (2, 0.5, "ja", [1, 2]), "mm_offen muss 0 oder 1 sein"),
+                            ("mm_dicke", (True, "100", 19, 1001, 100.5, [1, 2]),
+                             "mm_dicke muss eine ganze Zahl von 20 bis 1000 sein")):
+        for bad in bads:
+            b["mm_offen"] = 1
+            b[key] = bad
+            _panel(b)
+            r, msg = run(bpy.ops.mmtrack.export_folder)
+            check(r == {"CANCELLED"} and text in msg and "Traceback" not in msg, "export refuses %s %s: %s" % (key, bad, msg))
+    b["mm_offen"] = 0
+    check(entry(1) == (None, None), "closed: a wrong thickness does not matter")
+    j = _json(folder)
+    _reset_scene()
+    for bad in ({"offen": 1}, {"offen": "ja"}, {"offen": None}, {"dicke": True}, {"dicke": "100"}, {"dicke": 19},
+                {"dicke": 1001}, {"dicke": 100.0}):
+        _write(folder, dict(j, befahrbar=[dict(j["befahrbar"][0], **bad)]))
+        r, msg = run(lambda: bpy.ops.mmtrack.import_folder(directory=folder))
+        check(r == {"CANCELLED"} and "mm_drive_a: %s muss" % list(bad)[0] in msg and "Traceback" not in msg
+              and "mmtrack" not in bpy.data.collections, "import refuses %s: %s" % (bad, msg))
+    _write(folder, j)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import open floor again")
 
 
 def names_smoke(tmp):
