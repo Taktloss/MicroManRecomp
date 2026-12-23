@@ -1,7 +1,7 @@
 """The ground of a track as the figures stand on it, by point: floor polygons (the leaves of the edge trees
 behind +0x3C, all 41 tracks), horizontal planes (type 3) and endless horizontal planes (type 2: normal 4096 up,
 z = -(s32 at +8), as far as the game tests the section, 0x80088E70). Planes that stand upright or slope are walls
-or not known. Whole numbers only (drive.py uses this for the build)."""
+or not known. Whole numbers only (sections.py uses this for the build)."""
 import struct
 
 from . import blocks, gt, objects, spatial

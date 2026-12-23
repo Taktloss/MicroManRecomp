@@ -7,7 +7,7 @@ from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import decor, drive, gt, ground, objects, spatial  # noqa: E402
+from mmtrack import decor, drive, gt, ground, objects, sections, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
 import test_decor  # noqa: E402
@@ -160,7 +160,7 @@ class FacesTest(unittest.TestCase):
         for k in range(4):              # wherever the ring starts, a quad's corners lie on its stored plane
             for r in self.rings(ring[k:] + ring[:k])[0]:
                 if len(r) == 4:
-                    n = drive._normal(r[0], r[1], r[3])
+                    n = sections._normal(r[0], r[1], r[3])
                     off = sum(n[i] * (r[2][i] - r[0][i]) for i in range(3))
                     self.assertLessEqual(off * off, sum(v * v for v in n))
 
@@ -202,10 +202,10 @@ class FacesTest(unittest.TestCase):
 def height(tri, x, y):
     """z of the triangle at (x, y) (exact), None beside it."""
     a, b, c = tri
-    area = drive._turn(a, b, c)
+    area = sections._turn(a, b, c)
     if not area:
         return None
-    w = [Fraction(drive._turn(p, q, (x, y)), area) for p, q in ((b, c), (c, a), (a, b))]
+    w = [Fraction(sections._turn(p, q, (x, y)), area) for p, q in ((b, c), (c, a), (a, b))]
     return sum(k * p[2] for k, p in zip(w, tri)) if min(w) >= 0 else None
 
 
@@ -586,7 +586,7 @@ class ApplyTest(unittest.TestCase):
     def test_neighbours_both_ways(self):
         nodes = [gt.RacingNode(0, 0, 0, 0, n, b, 0, 0, 0)
                  for n, b in ((1, 4), (2, -1), (0, -1), (0, -1), (5, -1), (4, -1))]
-        t = drive._Track(payload(), PATTERNS, nodes)
+        t = sections._Track(payload(), PATTERNS, nodes)
         self.assertEqual([[b for b in range(8) if t.neighbours(a, b)] for a in range(6)],
                          [[0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2], [0, 3], [0, 4, 5], [4, 5]])
 
@@ -811,6 +811,17 @@ class StepHintsTest(unittest.TestCase):
         self.assertEqual(self.hints(entry("a", sq(21000, 1000, -900))), [])
 
 
+class SectionsTest(unittest.TestCase):
+    def test_usable_order(self):
+        def usable(*secs):
+            return sections.usable(sections._Track(b"".join(secs), PATTERNS, NODES), sq(1000, 1000, -160))
+        far, near = _section(0, planes=(), low=GROUND + 500), _section(0, planes=(), low=GROUND + 100)
+        deadly = _section(0, planes=(), cells2=1)                       # the nearest of the three
+        self.assertEqual(usable(far, deadly, near), [2, 0])
+        self.assertEqual(usable(near, deadly, far, near), [0, 3, 2])    # equal: lowest number
+        self.assertEqual(usable(deadly, _section(20000), _section(0, grid2=(9000, 0, 1024, 1024, 6, 4))), [])
+
+
 class GroundTest(unittest.TestCase):
     def test_planes_and_polygons(self):
         cap = up([(1000, 1000, -300), (2000, 1000, -500), (2000, 2000, -500), (1000, 2000, -300)])
@@ -830,10 +841,10 @@ class GroundTest(unittest.TestCase):
         pay = _section(0, grid2=far) + b"".join(
             _section(0, low=z, search=k, cells2=(0x20, n, n))
             for n, (z, k) in enumerate(((0, 1), (-100, 1), (-100, 0), (-900, 1))))
-        t = drive._Track(pay, PATTERNS, NODES)
-        self.assertEqual(drive._cell(t, 0, (1000, 1000, -160)), (0x20, 1, 1))       # the highest at or below
-        self.assertEqual(drive._cell(t, 1, (1000, 1000, -160)), (0x20, 0, 0))       # its own first
-        self.assertIsNone(drive._cell(t, 0, (8000, 1000, -160)))
+        t = sections._Track(pay, PATTERNS, NODES)
+        self.assertEqual(sections._cell(t, 0, (1000, 1000, -160)), (0x20, 1, 1))       # the highest at or below
+        self.assertEqual(sections._cell(t, 1, (1000, 1000, -160)), (0x20, 0, 0))       # its own first
+        self.assertIsNone(sections._cell(t, 0, (8000, 1000, -160)))
 
     def test_endless_plane(self):
         def plane(*normal):
