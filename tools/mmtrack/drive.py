@@ -4,7 +4,7 @@ track.json "befahrbar": [{"name", "faces": [{"v": [[x, y, z]] * 3|4, ...}], "vis
 "material"?, "section"?}]. Every face that shows upwards and is at most MAX_SLOPE steep becomes an
 invisible carrier polygon and a type-1 object of its own, built like the game's one-polygon caps: an
 edge chain at +0x3C (cap_chain), no wall tree, box from the highest point down to the ground.
-Drawing the faces is decor's job. Messages are German.
+Drawing the faces of the visible entries (drawn) is decor's job. Messages are German.
 
 - Up: Blender exports faces turning outwards, and convert.py only rotates; a face seen from above so
   turns clockwise in the game's x/y (its right-hand normal has z < 0, z grows downwards). The game
@@ -111,6 +111,18 @@ def drivable_faces(entry, where, errors):
     return out
 
 
+def _where(n, d):
+    """How messages name entry d, the n-th of "befahrbar"."""
+    return "Befahrbar %s" % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n)
+
+
+def drawn(drive):
+    """[(where, entry)] of the entries to draw: all but "visible": false. For decor.apply (drawn) and the
+    images they use; malformed entries are left out, apply reports them."""
+    return [(_where(n, d), d) for n, d in enumerate(drive if isinstance(drive, list) else [], 1)
+            if isinstance(d, dict) and isinstance(d.get("faces"), list) and d.get("visible") is not False]
+
+
 def _entries(drive, errors):
     """[(where, entry, rings)] of the well-formed entries."""
     if drive is None:
@@ -120,8 +132,7 @@ def _entries(drive, errors):
         return []
     out = []
     for n, d in enumerate(drive, 1):
-        name = d.get("name") if isinstance(d, dict) and isinstance(d.get("name"), str) else str(n)
-        where = "Befahrbar %s" % name
+        where = _where(n, d)
         if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
             errors.append("%s: Feld faces (Liste von Flächen) fehlt." % where)
             continue

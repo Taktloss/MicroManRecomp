@@ -21,7 +21,7 @@ import sys
 
 import os
 
-from . import disc, gt, images, line, pack, start, trackdir, vram
+from . import disc, drive, gt, images, line, pack, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -136,6 +136,8 @@ def _hints(folder, orig):
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
         print(m)
     for m in start.problems(orig, j)[1]:
+        print(m)
+    for m in drive.step_hints(orig, j):
         print(m)
 
 
