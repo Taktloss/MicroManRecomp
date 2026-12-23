@@ -1323,6 +1323,40 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Strecken-Editor Teil 13: Belege (2026-12-23, offscreen, echter Weg Ordner → `build`/`pack` → Spiel):**
+- Werkzeuge (git-ignoriert): `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/game/`
+  (`gen.py`, `game.sh`, `fahr.py`, `raster.py`, `np.sh`, `bl.py`, `grid2.py`), Bericht `task-6-report.md`.
+  JAP, SCAFFOLD, GREENHOU, BARBEQUE nur über `allto.py` erreicht (Streckentabelle im RAM, nur Messung).
+- **RATMAZE1 ohne `section` (belegt):** sichtbare Rampe 0→300 aus 4 Dreiecken mit eigenem Bild, Plateau 300,
+  Material 2 (`+0x375` = 2), unsichtbares Plateau 60, tödliche Fläche (Ausscheiden, Neustart). Plateau 3000
+  (Ecken angehoben, Teleport): steht und fährt auf z −7194 ohne Hüpfen. Unter dem Plateau kommt niemand
+  durch, auch die KI nicht: Der Boden ist ein Klotz bis zum Grund (der Kanten-Hinweis sagt es).
+- **Schanzen (belegt):** `schanze`/`schanze2`/`schanze3` mit `+0x35C` = 0,5/0,75/1,0 × Tempo, Scheitel
+  103/209/353 über Grund.
+- **Fläche genau auf der Typ-3-Ebene (belegt):** Die Fläche gewinnt, Mindesthöhe 0. Material, Schanze und
+  tödlich wirken bei Höhe 0, Material und tödlich auch beim Landen. Bei Höhe 0 bis 6 bleibt z auf der
+  Ebene, ab 8 (gemessen) liegt es auf der Fläche.
+- **BARBEQUE (belegt):** sichtbare Rampe 0→200 befahrbar, Tempo steigt. Nahe der unteren Ecken scheint der
+  Fleck des Originalbodens etwas durch (Bildsortierung).
+- **Blender-Weg (belegt):** Quader und Rampenkeil (Skalierung y = −1) headless markiert, „Mod bauen“, gefahren:
+  Oberseiten sind Boden, Seiten gezeichnet.
+- **Geteilte Fläche (belegt):** Kerbe gezeichnet = befahren (in der Kerbe z −4194, dahinter −4254); geknicktes
+  Viereck 1000 × 1000 mit Schnittlinie 1414: gefahrene Höhe folgt der gezeichneten Diagonale, Figur nicht
+  schlechter sichtbar als auf ganzen Flächen. Aber: Eine **ganze** Fläche 1000 × 1000 verdeckt in der
+  kamerafernen Ecke die Beine, 850 auch noch, 512 und 700 nicht. Die Schnittlinie konkaver Vierecke ist nie
+  länger als die Kanten.
+- **Fehler: Boden ohne Bodenkontakt (belegt, offen):** Liegt der Boden in einer Sektion, deren grid2
+  (`+0xB0…+0xC2`) den Punkt nicht deckt, trägt er, aber Bit 3 von `+0x31C` fehlt: Gas wirkt nicht, das Tempo
+  fällt. SCAFFOLD Start, automatisch S0: 950 → 30; mit `"section": 4`: 1224 → 1810. GREENHOU Start, automatisch
+  S0: 1642 → 1002; mit `"section": 2`: 1643 → 2078. Ursache im Code: `0x80094010` sucht die Zelle in der
+  Sektion des Kontakts (`0x800276AC`), sonst über alle Sektionen (`0x800278AC`); liegt der Fahrerpunkt (z − 40)
+  dann mehr als 57 über der gefundenen Sektion, löscht es das Bit (`0x800940E8…0x80094108`).
+  Ausweich-Sektionen mit grid2-Deckung gehen (JAP S8, BARBEQUE S0).
+- Rechnung dazu (`grid2.py`, Boden 60 über jedem Punkt der Ideallinie, **nicht gefahren**): betroffen GREENHOU 24
+  von 30 Punkten, SCAFFOLD 4/16, JAP 4/33, TURBOTUR 4/25, DOMESTIC, LASER, RESTAURA, WARGAME je 1.
+- **Zweikampf 2 Peers (belegt):** beide über Material, Rampe, Plateau und tödliche Fläche; `desync 0`,
+  `core_desync 0`, 209 von 209 Prüfsummen (core und RAM, alle 32 Bilder) in beiden Logs gleich.
+
 **Strecken-Editor Teil 13: Spike Nähte (2026-12-22, RATMAZE1 Sektion 1 und BARBEQUE Sektion 0, offscreen):**
 - Werkzeuge (git-ignoriert, `.superpowers/research/teil13-versuche/`): `cap_chain`/`add_face` in
   `common.py`, `gen13.py` (n1, n1y, n2, n3), `genb.py` (n4), `runb.sh` (BARBEQUE über Herausforderung
