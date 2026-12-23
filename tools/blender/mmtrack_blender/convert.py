@@ -388,6 +388,8 @@ def decor_from_meshes(j, meshes):
 DRIVE_PREFIX = "mm_drive_"
 DRIVE_SPECIAL = ("normal", "schanze", "schanze2", "schanze3", "toedlich")      # = mmtrack/drive.py SPEZIAL
 DRIVE_SPECIAL_BAD = "%s: Untergrund %r unbekannt (normal, schanze, schanze2, schanze3 oder toedlich)."
+THICK_MIN, THICK_MAX, THICK = 20, 1000, 100       # "dicke" of a floor open below: limits and default
+THICK_BAD = "%s: %s muss eine ganze Zahl von 20 bis 1000 sein (%r)."
 INT_MAX = 2 ** 31 - 1                   # of a Blender integer property
 
 
@@ -409,9 +411,27 @@ def drive_to_meshes(j, limit=NAME_BYTES):
     return ms
 
 
+def _whole(v):
+    """A whole float as int (Blender makes new custom properties float), anything else as it is."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def _thick_ok(v):
+    return isinstance(v, int) and not isinstance(v, bool) and THICK_MIN <= v <= THICK_MAX
+
+
+def drive_open(v):
+    """An object's mm_offen: True for 1, False for 0 or missing (None), None for any other value."""
+    v = _whole(v)
+    if v is None:
+        return False
+    return bool(v) if isinstance(v, int) and v in (0, 1) else None
+
+
 def drive_props(j, limit=NAME_BYTES):
-    """{mesh name: {"spezial", "material", "visible"[, "section"]}} of the entries, defaults filled in but for
-    the section. ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
+    """{mesh name: {"spezial", "material", "visible"[, "section"][, "offen"][, "dicke"]}} of the entries,
+    defaults filled in but for the section; "offen" only when true, "dicke" with it or when given.
+    ConvertError lists the values (edited by hand) that a Blender object cannot hold."""
     out, errors = {}, []
     for i, (d, own) in enumerate(zip(j.get("befahrbar", []), _drive_names(j, limit))):
         name = drive_name(d, i)                     # for the messages: as in track.json
@@ -428,6 +448,15 @@ def drive_props(j, limit=NAME_BYTES):
                 errors.append("%s: section muss eine ganze Zahl ab 0 sein, die Nummer einer Sektion, oder fehlen (%r)."
                               % (name, section))
             out[own]["section"] = section
+        offen, dicke = d.get("offen", False), d.get("dicke", THICK)
+        if not isinstance(offen, bool):
+            errors.append("%s: offen muss true oder false sein (%r)." % (name, offen))
+        if not _thick_ok(dicke):
+            errors.append(THICK_BAD % (name, "dicke", dicke))
+        if offen:
+            out[own]["offen"] = True
+        if offen or "dicke" in d:
+            out[own]["dicke"] = dicke
     if errors:
         raise ConvertError(errors)
     return out
@@ -435,8 +464,9 @@ def drive_props(j, limit=NAME_BYTES):
 
 def drive_from_meshes(j, meshes, props):
     """track.json "befahrbar" from the drivable meshes (MeshData in world coordinates) and their
-    object properties props = {mesh name: {"spezial", "material", "visible", "section"}} (missing = defaults;
-    without a section the entry has none: the build chooses it)."""
+    object properties props = {mesh name: {"spezial", "material", "visible", "section", "offen", "dicke"}}
+    (missing = defaults; without a section the entry has none: the build chooses it; "offen" and "dicke"
+    are written only when the mesh is open below, else "dicke" is not even checked)."""
     errors = []
     out = []
     meshes = sorted(meshes, key=lambda m: m.name)
@@ -449,13 +479,19 @@ def drive_from_meshes(j, meshes, props):
             errors.append("%s: mm_material muss eine ganze Zahl ab 0 sein (%r)." % (m.name, material))
         out.append({"name": name, "faces": _faces_from_mesh(j, m, errors), "visible": bool(visible),
                     "spezial": spezial, "material": material})
-        section = p.get("section")
-        if isinstance(section, float) and section.is_integer():
-            section = int(section)                  # Blender makes new custom properties float
+        section = _whole(p.get("section"))
         if section is not None:
             if isinstance(section, bool) or not isinstance(section, int) or section < 0:
                 errors.append("%s: mm_section muss eine ganze Zahl ab 0 sein (%r)." % (m.name, section))
             out[-1]["section"] = section
+        offen = drive_open(p.get("offen"))
+        if offen is None:
+            errors.append("%s: mm_offen muss 0 oder 1 sein (%r)." % (m.name, p["offen"]))
+        elif offen:
+            dicke = THICK if p.get("dicke") is None else _whole(p["dicke"])
+            if not _thick_ok(dicke):
+                errors.append(THICK_BAD % (m.name, "mm_dicke", p["dicke"]))
+            out[-1].update({"offen": True, "dicke": dicke})
     if errors:
         raise ConvertError(errors)
     return out
