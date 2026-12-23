@@ -69,12 +69,24 @@ def choose(track, faces):
 
 
 def verdict(track, faces, chosen):
-    """(killed, lonely): the faces on which, or on whose way down, a figure that drives there is eliminated,
-    and those in groups without a way up, where nothing can be said. Faces without a section are not driven
-    on. A face that is only reached over one in killed is in neither."""
+    """(killed, lonely, missed): the faces on which, or on whose way down, a figure that drives there is
+    eliminated; those in groups without a way up, where nothing can be said; and those nobody reaches because the
+    figure is eliminated before, {face: [the faces in killed that part it from the ways up]}. Faces without a
+    section are not driven on and in none of them."""
     ride = _Ride(track, faces)
     lonely = {i for g in ride.groups if not any(ride.starts[i] for i in g) for i in g if not faces[i].deadly}
-    return ride.drive(dict(enumerate(chosen))).killed, lonely
+    state = ride.drive(dict(enumerate(chosen)))
+    reached = {i for i, _ in state.seen} | state.killed
+    missed = {}
+    for i, f in enumerate(faces):
+        if i in reached or i in lonely or f.deadly or chosen[i] is None:
+            continue
+        found = [i]
+        for k in found:
+            if k not in reached:
+                found += sorted({j for _, j, _ in ride.ports[k]} - set(found))
+        missed[i] = sorted(state.killed.intersection(found))
+    return state.killed, lonely, missed
 
 
 def _search(ride, group, options, fixed):
@@ -164,32 +176,38 @@ def _joints(faces):
                 continue
             for m in range(len(a.ring)):
                 for n in range(len(b.ring)):
-                    s = _stretch(a.ring[m - 1], a.ring[m], b.ring[n - 1], b.ring[n])
+                    s = common(a.ring[m - 1], a.ring[m], b.ring[n - 1], b.ring[n])
                     if s:
                         out.append((i, m, j, n, s))
     return out
 
 
-def _stretch(a, b, c, d):
-    """(lo, hi, tc, td) when the edges a-b and c-d of two rings run opposite ways and a piece of them lies at
-    most JOIN apart in x/y and STEP_WARN in height, else None: the piece in parts of a-b, and where c and d
-    lie on it. drive._joined does the same without the tolerance in x/y."""
+def common(a, b, c, d, reach=JOIN, whole=False):
+    """(lo, hi, tc, td) when the edges a-b and c-d of two rings run opposite ways (as those of faces side by side
+    do) and a piece of them lies at most reach apart in x/y and STEP_WARN in height, else None: the piece in
+    parts of a-b, and where c and d lie on it. whole: the height must fit all along the piece that is near
+    enough in x/y (for drive.step_hints)."""
     u = b[0] - a[0], b[1] - a[1]
     size = u[0] * u[0] + u[1] * u[1]
     if u[0] * (d[0] - c[0]) + u[1] * (d[1] - c[1]) >= 0:
         return None
+    # distances of c and d to a-b, times its length
+    beside, most = [u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0]) for p in (c, d)], math.isqrt(reach * reach * size)
+    if min(beside) > most or max(beside) < -most:               # most edges, and quickly
+        return None
     tc, td = (Fraction(u[0] * (p[0] - a[0]) + u[1] * (p[1] - a[1]), size) for p in (c, d))
     lo, hi = max(td, 0), min(tc, 1)
-    # both are linear between c and d: the distance to a-b, times its length, and the height over it
-    for at_c, at_d, most in ((*(u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0]) for p in (c, d)),
-                              math.isqrt(JOIN * JOIN * size)),
-                             (*(p[2] - a[2] - t * (b[2] - a[2]) for p, t in ((c, tc), (d, td))), STEP_WARN)):
+    # both are linear between c and d: the distance and the height over a-b
+    over = [p[2] - a[2] - t * (b[2] - a[2]) for p, t in ((c, tc), (d, td))]
+    for (at_c, at_d), most, all_of_it in ((beside, most, False), (over, STEP_WARN, whole)):
         slope = Fraction(at_d - at_c) / (td - tc)
         if not slope:
             if abs(at_c) > most:
                 return None
             continue
         ends = sorted(tc + (v - at_c) / slope for v in (-most, most))
+        if all_of_it and not ends[0] <= lo <= hi <= ends[1]:
+            return None
         lo, hi = max(lo, ends[0]), min(hi, ends[1])
     return (lo, hi, tc, td) if lo < hi else None
 
