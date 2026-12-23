@@ -104,7 +104,8 @@ Je Fläche:
 3. Trägerpolygon (unsichtbar, `insert.add_polys`) mit Ecken in Original-Reihenfolge der Vorlage und
    Oberflächenfeld `0xC000 | B<<6 | A` an `+0x1E`.
 4. Objekt Typ 1, Kopf `BOX_HEAD`, Rechteck (min x/y/z … max x/y/z) über die Fläche, z-max mindestens
-   bis zum Boden darunter (Typ-3-Ebene, wenn vorhanden, sonst unterste Ecke + 1), Baum am `+0x3C`
+   bis zum Boden darunter (Typ-3-Ebene, wenn vorhanden, sonst die tiefste der unteren Sektionsecken), mindestens
+   1 unter der höchsten Stelle *(geändert am 2026-12-23, vorher „sonst unterste Ecke + 1“)*, Baum am `+0x3C`
    (`+0x40` = 0): Kantenkette wie die Original-Deckel (Knoten a = −1, b = nächster; Flags wie die
    Vorlage). Dreieckskette: im Spiel zu belegen (Plan), sonst Dreiecke über die BARBEQUE-Vorlage.
 5. Sektionsecken: liegt die höchste Stelle über Ecke-z − 1960 + 200 Reserve, die oberen Ecken der
@@ -112,8 +113,10 @@ Je Fläche:
 6. Sichtbar: dieselbe Fläche über den Deko-Weg zeichnen (`decor`-Code wiederverwenden, beide Seiten).
 
 Meldungen (Deutsch, Stil wie Hindernisse), u. a.: „zeigt nicht nach oben“, „zu steil (über 60°)“,
-„liegt in keiner Sektion“ / „über mehreren Sektionen“, „material N gibt es nicht (Strecke hat M)“,
-„spezial muss normal, schanze oder toedlich sein“. Hinweis (kein Fehler) auf stdout, wenn eine
+„liegt außerhalb der Strecke“, „keine Sektion trägt die ganze Fläche“, „ragt über Sektion N hinaus“, „Der
+Untergrund der Strecke ist hier tödlich“ *(geändert am 2026-12-23 mit der Sektionswahl, vorher „liegt in keiner
+Sektion“ / „über mehreren Sektionen“; alle Meldungen: `docs/strecken-editor.md`)*, „material N gibt es nicht
+(Strecke hat M)“, „spezial muss normal, schanze oder toedlich sein“. Hinweis (kein Fehler) auf stdout, wenn eine
 Außenkante einer befahrbaren Fläche mehr als 75 über der Typ-3-Ebene darunter liegt und keine
 andere befahrbare Fläche anschließt: „Kante … hoch: wirkt als Wand“.
 

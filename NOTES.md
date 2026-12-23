@@ -1584,8 +1584,11 @@ auch Chunk 0.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 13 (befahrbare Böden):
-  - **Fehler, nicht behoben:** Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners, auch bei
-    „Mod bauen“ (`convert.drive_from_meshes`; nachgeprüft 2026-12-23). Die Anleitung nennt den Umweg.
+  - ~~Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners~~ → behoben (2026-12-23):
+    Objekteigenschaft `mm_section`, im Panel sichtbar, wenn gesetzt. Gleichnamige Einträge (Deko und befahrbar), von denen
+    der Import nur einen behielt, werden jetzt nummeriert (`convert.unique_names`). Test: `blender_smoke.py`.
+  - Die Sektionswahl nutzt die Fahrlinie vor dem Umlegen (`drive.apply` läuft vor dem Einbau der neuen Linie, passend zu den
+    Rastern zu diesem Zeitpunkt). Eigene Böden mit verlegter Fahrlinie: nicht gefahren.
   - Wirkt das Sektionsflag `+0xAA` (Wert 2) auf eigene Böden? Nur Code gelesen; es könnte die gewählte Sektion ersetzen.
   - Wie oft scheidet die Figur bei großen oder langen Böden wirklich aus? Nur gerechnet, Kurven fehlen in der Rechnung.
   - Schmale tödliche Streifen neben einer Fläche kann der Hinweis übersehen (Proben alle 50 Einheiten).
