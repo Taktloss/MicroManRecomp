@@ -76,16 +76,18 @@ def _drivable(ring):
 
 def _pieces(ring):
     """(the ring, or two triangles when it is a bent or not strictly convex quad; whether its edges
-    cross in x/y). Bent by up to 1 unit still counts as flat (rounding), as in Blender's export; both
-    c against the plane a-b-d, from which the game takes the height (_carrier stores a, d, b first),
-    and d against a-b-c. On long thin planes the two differ a lot."""
+    cross in x/y). A flat upright quad stays whole, it is no floor anyway. Bent by up to 1 unit still
+    counts as flat (rounding), as in Blender's export; both c against the plane a-b-d, from which the
+    game takes the height (_carrier stores a, d, b first), and d against a-b-c. On long thin planes the
+    two differ a lot."""
     if len(ring) == 3:
         return [ring], False
     a, b, c, d = ring
     turns = [_turn(ring[i - 1], ring[i], ring[(i + 1) % 4]) for i in range(4)]
     n, m = _normal(a, b, c), _normal(a, b, d)
     off = sum(n[k] * (d[k] - a[k]) for k in range(3))           # the same for c and m, but for the sign
-    if off * off <= min(sum(v * v for v in n), sum(v * v for v in m)) and (min(turns) > 0 or max(turns) < 0):
+    if off * off <= min(sum(v * v for v in n), sum(v * v for v in m)) and (
+            min(turns) > 0 or max(turns) < 0 or not any(turns)):
         return [ring], False
     crossed = sum(t > 0 for t in turns) == 2 == sum(t < 0 for t in turns)
     area = turns[1] + turns[3]
@@ -94,16 +96,30 @@ def _pieces(ring):
     return [[a, b, c], [a, c, d]], crossed                      # as decor
 
 
+def cut(v):
+    """Corner numbers of the pieces of a face with the corners v, cut as its floor is: for decor.apply,
+    which so draws the surface that is driven on."""
+    return [[p[3] for p in piece] for piece in _pieces([tuple(p) + (i,) for i, p in enumerate(v)])[0]]
+
+
+def _corners(f):
+    """Corners of a face of track.json as tuples, None when malformed."""
+    v = f.get("v") if isinstance(f, dict) else None
+    if not isinstance(v, list) or len(v) not in (3, 4) or not all(decor._int3(p) for p in v):
+        return None
+    return [tuple(p) for p in v]
+
+
 def drivable_faces(entry, where, errors):
     """Rings (3 or 4 corners, counter-clockwise in the game's x/y) of the entry's faces that become
     floor. Faces that show down or sideways or are too steep are left out; none left is an error."""
     out, first = [], len(errors)
     for i, f in enumerate(entry["faces"], 1):
-        v = f.get("v") if isinstance(f, dict) else None
-        if not isinstance(v, list) or len(v) not in (3, 4) or not all(decor._int3(p) for p in v):
+        v = _corners(f)
+        if v is None:
             errors.append("%s, Fläche %d: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben." % (where, i))
             continue
-        pieces, crossed = _pieces([tuple(p) for p in v])
+        pieces, crossed = _pieces(v)
         rings = [r[:1] + r[:0:-1] for r in pieces if _drivable(r)]
         if rings and crossed:
             errors.append("%s, Fläche %d: Die Kanten kreuzen sich." % (where, i))
@@ -315,16 +331,26 @@ def _joined(a, b, c, d):
     return lo < hi and all(abs(z(a, b, at) - z(c, d, at)) <= STEP_WARN for at in (lo, hi))
 
 
+def _partly(face):
+    """True when only some pieces of the face become floor because another one is too steep."""
+    v = _corners(face)
+    pieces = _pieces(v)[0] if v else []
+    return any(map(_drivable, pieces)) and any(any(_normal(*p[:3])) and not _drivable(p) for p in pieces)
+
+
 def step_hints(original, j):
-    """One hint per "befahrbar" entry of track.json j with an outer edge (no other drivable face
-    joins it) that lies more than STEP_WARN above the floor plane under it. original: .GT bytes."""
+    """Hints for the "befahrbar" entries of track.json j: every face of which only a part is floor, and
+    one per entry with an outer edge (no other drivable face joins it) that lies more than STEP_WARN
+    above the floor plane under it. original: .GT bytes."""
     entries = _entries(j.get("befahrbar"), [])
     if not entries:
         return []
     floors, _ = line.context(original, j)
     faces = [r for _, _, rings in entries for r in rings]
     out = []
-    for where, _, rings in entries:
+    for where, d, rings in entries:
+        out += ["%s: Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°)." % (where, n, MAX_SLOPE)
+                for n, f in enumerate(d["faces"], 1) if _partly(f)]
         for ring, i in ((r, i) for r in rings for i in range(len(r))):
             a, b = ring[i - 1], ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
