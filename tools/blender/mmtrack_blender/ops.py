@@ -804,8 +804,12 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Object.mm_spezial = EnumProperty(
         name="Untergrund", default="NORMAL",
-        items=[("NORMAL", "Normal", "Gewöhnlicher Boden"), ("SCHANZE", "Schanze", "Katapultiert die Figur"),
-               ("TOEDLICH", "Tödlich", "Die Figur stirbt beim Berühren")])
+        # numbers: what a .blend stores
+        items=[("NORMAL", "Normal", "Gewöhnlicher Boden", 0),
+               ("SCHANZE", "Schanze klein", "Katapultiert die Figur", 1),
+               ("SCHANZE2", "Schanze mittel", "Katapultiert die Figur stärker", 3),
+               ("SCHANZE3", "Schanze groß", "Katapultiert die Figur am stärksten", 4),
+               ("TOEDLICH", "Tödlich", "Die Figur stirbt beim Berühren", 2)])
     bpy.types.Object.mm_material = IntProperty(
         name="Material", default=0, min=0, description="Material der Strecke (Index in der Materialtabelle)")
     bpy.types.Material.mm_farben = EnumProperty(
