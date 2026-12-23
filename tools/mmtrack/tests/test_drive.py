@@ -416,7 +416,10 @@ class ApplyTest(unittest.TestCase):
         msg = ["Befahrbar a: ragt über Sektion 0 hinaus; Fläche teilen oder section angeben."]
         for r in ((-491, 0, 1000, 1000), (0, -491, 1000, 1000), (5000, 0, 6635, 1000), (0, 3000, 1000, 4587)):
             self.assertEqual(e(*r), msg)
-        self.assertEqual(e(1000, 1000, 2000, 2000, section=1), [msg[0].replace("0 h", "1 h")])
+        # by hand: "section angeben" would be no advice
+        self.assertEqual(e(1000, 1000, 2000, 2000, section=1),
+                         ["Befahrbar a: ragt über Sektion 1 hinaus; Fläche teilen, andere section angeben oder "
+                          "weglassen."])
 
     NO_GRID = ("Befahrbar a: Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere section "
                "angeben oder Fläche verschieben.")
