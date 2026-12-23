@@ -29,7 +29,7 @@ darüber und unten hindurch. Damit werden Brücken und Unterführungen möglich.
 ## Anti-Ziele
 
 - Strecken ohne `offen` bauen nicht bytegleich zu Teil 13 → Fehlschlag.
-- Eine Brücke, auf der die Figur ohne Fehler des Builds sicher ausscheidet, oder durch die sie fällt → Fehlschlag.
+- Eine Brücke, auf der die Figur beim normalen Überfahren ohne Fehler des Builds ausscheidet, oder durch die sie fällt → Fehlschlag.
 - Verschiedene Bytes auf verschiedenen Rechnern (Netplay) → Fehlschlag.
 
 ## Belege
@@ -106,8 +106,9 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
   abgelehnt, je Punkt 5.
 - **Abfahrt:** An jeder Auffahrt wird auch geprüft, ob die Figur mit dem gemerkten Knoten auf dem echten Boden dort
   ausscheiden würde.
-- **Vergleich mit der Strecke:** Dieselbe Ausbreitung läuft auf dem echten Boden unter der Brücke. Ausscheiden, das
-  dort mit denselben Startknoten ebenso vorkommt, verursacht nicht die Brücke; es zählt nicht als Fehler.
+- **Kein Vergleich mit dem Boden darunter.** Er würde die FIGEIGHT-Kreuzung entschuldigen, denn Platte und Straße
+  darunter teilen sich dort die Zellen. Preis: Einige gewöhnliche Brücken (gerechnet etwa 4 von 259, z. B. CROQUET 32,
+  wo sich die Zellen 33 und 35 seitlich berühren) werden abgelehnt.
 - **Wahl:** Bedingungen wie bisher (Polygonlisten, Prüfbereich, Halt, nicht tödlich). Vorrang: kein Ausscheiden auf
   der Brücke und an den Abfahrten; dann Zellen, die den gemerkten Knoten weiterführen; dann wie bisher.
   Reihenfolge fest: Breitensuche von den Auffahrten, bei Gleichstand nach Eintrag und Fläche; danach eine Prüfung über
@@ -115,7 +116,7 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
   durchprobiert, erst dann kommt der Fehler.
 - **Welche Flächen:** alle eines Eintrags mit `offen`, auch die wegen Platzmangel massiven. Einträge ohne `offen`
   behalten Wahl und Bytes aus Teil 13, nehmen aber an der Ausbreitung teil; Ausscheiden auf ihnen bleibt ein Hinweis.
-- **Bleibt verursachtes Ausscheiden → Fehler**, auch bei `section` von Hand.
+- **Bleibt Ausscheiden → Fehler**, auch bei `section` von Hand.
 - **Ohne Auffahrt** (nur im Sprung erreichbar oder Lücke in der Brücke): Wahl wie in Teil 13 und ein Hinweis, dass die
   Abkürzungsregel nicht geprüft werden konnte.
 - **Geänderte Fahrlinie:** Die Sektionen werden wie bisher mit der alten Linie gewählt; die Prüfung auf Ausscheiden
@@ -166,7 +167,7 @@ und Teil 15; Meldungen. NOTES.md: Befunde und Belege.
 - Dicke als Zahl statt aus dem Mesh abgelesen: eindeutig, auch bei Brücken mit Pfeilern.
 - Standard 100, weil diese Dicke bei keinem Sturz durchließ. Mindestens 20, weil dünner mit Unterseite nicht geprüft ist.
 - Flächen mit zu wenig Platz werden massiv statt abgelehnt.
-- Ausscheiden, das die Brücke verursacht, ist bei Einträgen mit `offen` ein Fehler; ohne `offen` bleibt es der Hinweis
+- Mögliches Ausscheiden ist bei Einträgen mit `offen` ein Fehler; ohne `offen` bleibt es der Hinweis
   aus Teil 13.
-- Punktweise Ausbreitung, Vergleich mit dem echten Boden, Kantentoleranz 8 und die Prüfung der Abfahrt kamen nach
+- Punktweise Ausbreitung, Kantentoleranz 8 und die Prüfung der Abfahrt kamen nach
   dem Gegenlesen am 2026-12-23 dazu.
