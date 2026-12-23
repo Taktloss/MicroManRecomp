@@ -125,6 +125,25 @@ class FacesTest(unittest.TestCase):
         got, _ = self.rings(up([(0, 0, 0), (1000, 0, -100), (1000, 1000, -101), (0, 1000, 0)]))
         self.assertEqual([len(r) for r in got], [4])
 
+    def test_tapered_quad_split(self):
+        # flat on corners 1-2-3, but the game takes the height from the corners 1, 2, 4: 100 off at corner 3
+        ring = [[0, 10, 1], [1000, 1000, 0], [1000, 0, 0], [0, 0, 0]]
+        self.assertEqual([len(r) for r in self.rings(ring)[0]], [3, 3])
+        for k in range(4):              # wherever the ring starts, a quad's corners lie on its stored plane
+            for r in self.rings(ring[k:] + ring[:k])[0]:
+                if len(r) == 4:
+                    n = drive._normal(r[0], r[1], r[3])
+                    off = sum(n[i] * (r[2][i] - r[0][i]) for i in range(3))
+                    self.assertLessEqual(off * off, sum(v * v for v in n))
+
+    def test_rounded_rectangles_stay_quads(self):
+        for i in range(4):
+            for d in (-1, 1):
+                for slope in (0, -500):
+                    p = [[0, 0, 0], [1000, 0, slope], [1000, 700, slope], [0, 700, 0]]
+                    p[i][2] += d
+                    self.assertEqual([len(r) for r in self.rings(up(p))[0]], [4], p)
+
     def test_concave_quad_covers_only_itself(self):
         for k in range(4):              # the reflex corner at every place of the ring
             ring = up([(0, 0, 0), (1000, 0, 0), (300, 300, 0), (0, 1000, 0)])
