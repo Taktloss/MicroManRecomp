@@ -2,6 +2,7 @@ import os
 import struct
 import sys
 import unittest
+import unittest.mock
 from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -757,12 +758,47 @@ class OpenTest(unittest.TestCase):
         self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=deep), 800)
         part = pay((GROUND, (0, 0, 1100, 4096)))                                    # under a part of the face only
         self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=part), 800)
-        for x, y in ((1000, 1000), (1999, 1999), (1510, 1510)):                     # one corner or the centre alone
-            small = pay((GROUND, (x - 10, y - 10, 11, 11)))
-            ring = up([(1000, 1000, -1000), (1999, 1000, -1000), (1999, 1999, -1000), (1000, 1999, -1000)])
-            if x == 1510:
-                small = pay((GROUND, (1499, 1499, 1, 1)))
-            self.assertEqual(self.clear(ring, pay=small), 800, (x, y))
+
+    def planes(self, *rects):
+        """Payload with the floor planes (z, (x, y, width, depth)) over the usual one."""
+        return payload(planes=[synth.plane(z, r) for z, r in rects] + [synth.plane(GROUND, (0, 0, 4096, 4096))])
+
+    def test_clearance_flush_ground(self):
+        """Ground that only touches the outline does not count: a bridge that joins a plateau stays open."""
+        face = sq(1000, 1000, -1000)
+        for rect in ((0, 0, 1000, 4096), (2000, 0, 500, 4096), (0, 0, 4096, 1000), (0, 2000, 4096, 500)):
+            self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), 800, rect)
+        for x in (0, 2000):                                                         # corners
+            for y in (0, 2000):
+                self.assertEqual(self.clear(face, pay=self.planes((-1000, (x, y, 1000, 1000)))), 800, (x, y))
+        r = sq(1000, 1000, -500)                                                    # a slanting edge, a floor polygon
+        pay = run(entry("g", [r[0], r[2], r[3]]))[1]
+        self.assertEqual(self.clear([p[:2] + [-500] for p in r[:3]], pay=pay), 300)
+        out, o = self.one(face, pay=self.planes((-1000, (0, 0, 1000, 4096))))
+        self.assert_slab(out, o, self.rings(face)[0], -900)
+
+    def test_clearance_overlap_of_one(self):
+        face = sq(1000, 1000, -1000)
+        for rect in ((0, 0, 1001, 4096), (1999, 0, 500, 4096), (0, 0, 1001, 1001), (1999, 1999, 500, 500)):
+            self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), -100, rect)
+
+    def test_clearance_narrow_ground(self):
+        face = sq(1000, 1000, -1000)
+        for rect in ((1505, 0, 40, 4096), (1555, 1555, 40, 40), (1777, 1333, 1, 1)):
+            self.assertEqual(self.clear(face, pay=self.planes((-700, rect))), 200, rect)
+
+    def test_clearance_slope_over_slope(self):
+        face = up([(1000, 1030, -1000), (2000, 1030, -700), (2000, 1900, -700), (1000, 1900, -1000)])
+        floor = up([(900, 1010, -500), (2100, 1010, -500), (2100, 1990, -207), (900, 1990, -207)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(face, pay=pay), 105)                # -494.02 at y 1030: the smaller room
+
+    def test_clearance_storey_limit_across_the_face(self):
+        floor = up([(1000, 900, -1100), (2000, 900, -1500), (2000, 2100, -1500), (1000, 2100, -1100)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), -346)          # up to 246 above, at x 1365
+        self.assertEqual(self.clear(sq(1365, 1000, -1000, 600), pay=pay), 800)      # exactly from there on
+        self.assertEqual(self.clear(sq(1364, 1000, -1000, 600), pay=pay), -346)
 
     def test_clearance_ground_at_or_above_the_face(self):
         self.assertEqual(self.clear(sq(1000, 1000, GROUND)), -100)
@@ -884,17 +920,34 @@ class OpenTest(unittest.TestCase):
             self.assertEqual((e, [o.bbox[5] for o in new_objects(pay, out)]), ([], [bottom] * 2))
 
     def test_chosen(self):
-        a, b, c = sq(21000, 1000, -160), sq(1000, 1000, -160), sq(2000, 1000, -1000)
+        a, b, c, d = sq(21000, 1000, -160), sq(1000, 1000, -160), sq(2000, 1000, -1000), sq(3000, 1000, -160)
         chosen, e = [], []
-        es = [entry("a", a, b), entry("b", c, offen=True, spezial="toedlich")]
-        drive.apply(payload(), es, 3, e, PATTERNS, NODES, chosen)
-        (ra, rb), (rc,) = self.rings(a, b), self.rings(c)
+        es = [entry("a", a, b), entry("b", c, d, offen=True, spezial="toedlich")]
+        pay = payload()
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+        (ra, rb), (rc, rd) = self.rings(a, b), self.rings(c, d)
+        self.assertEqual({o.bbox[0]: 0x40 in o.trees for o in new_objects(pay, out)},
+                         {21000: False, 1000: False, 2000: True, 3000: False})
         self.assertEqual(e, [])
         self.assertEqual(chosen, [("Befahrbar a", ra, 1, False, False), ("Befahrbar a", rb, 0, False, False),
-                                  ("Befahrbar b", rc, 0, True, True)])
+                                  ("Befahrbar b", rc, 0, True, True), ("Befahrbar b", rd, 0, True, True)])
         chosen = []
         drive.apply(payload(), es + [entry("c", c)], 3, e, PATTERNS, NODES, chosen)
         self.assertEqual((len(e), chosen), (1, []))                                 # nothing built
+
+    def test_format_error_changes_nothing(self):
+        add, calls = objects.add_object, []
+
+        def fail(*args):
+            calls.append(args)
+            if len(calls) == 2:                                                     # section 0 is built already
+                raise gt.FormatError("voll")
+            return add(*args)
+        pay, chosen, e = payload(), ["alt"], []
+        es = [entry("a", sq(1000, 1000, -1000), sq(21000, 1000, -1000), offen=True)]
+        with unittest.mock.patch.object(objects, "add_object", fail):
+            out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual((len(calls), out, chosen, e), (2, pay, ["alt"], ["Befahrbar: voll"]))
 
     OPEN = "Befahrbar a: offen muss true oder false sein."
     THICK = "Befahrbar a: dicke muss eine ganze Zahl von 20 bis 1000 sein."
