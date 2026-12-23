@@ -7,8 +7,9 @@ game eliminates it there, and the sections of the faces that avoid it. Whole num
   their cells, so the ground below a face is no excuse here (sections._strays compares with it).
 - Faces that share a piece of an edge (JOIN, STEP_WARN) form a group. Ways up are the places on its outer
   edges at most STEP_WARN above or below the real ground; that ground gives the nodes a figure comes with,
-  if they belong to the nearest stretch of the line. Every way up is a way down as well: there the cells of
-  the real ground must not eliminate the figure either.
+  if they are the ends of the nearest stretch of the line or neighbours of these (near a node the ground often
+  names the next one already). Every way up is a way down as well: there the cells of the real ground must
+  not eliminate the figure either.
 - _Ride follows (face, point, remembered node) from point to point. The points are those of the 50 grid, the
   corners, the centre and all places where an edge crosses a line of that grid: points of one square of the
   grid are neighbours, and squares side by side share points. So the points of a face always hang together,
@@ -77,14 +78,50 @@ def verdict(track, faces, chosen):
 
 
 def _search(ride, group, options, fixed):
-    """{face: section or None} for the faces of options, a group's faces with their sections to choose from."""
+    """{face: section or None} for the faces of options, a group's faces with their sections to choose from.
+    First one by one (_one_by_one). If a figure is eliminated then, all combinations of the faces up to the last
+    one in killed, by order from the ways up, in lexicographic order; the faces behind are chosen one by one
+    again each time, as other nodes may get there now. Then the same with one face more, and so on: a figure
+    may then end further behind, and a node may also come back from there. At most TRIES combinations in all;
+    if none is free of it, the first with the fewest open faces in killed."""
     order = ride.order(group)
-    chosen = {i: fixed[i] for i in order if i not in options}
-    # one by one from the ways up, each with what comes from the faces before it
+    place = {i: n for n, i in enumerate(order)}
+
+    def attempt(front):
+        pick = _one_by_one(ride, order, options, fixed, front)
+        killed = ride.drive(pick).killed
+        rate = sum(ride.faces[i].open for i in killed), len(killed)
+        return (rate, pick), max((place[i] for i in killed), default=-1)
+
+    best, last = attempt({})
+    if last < 0:                                                # nobody is eliminated
+        return {i: best[1][i] for i in options}
+    left, before = TRIES, []
+    for end in range(last + 1, len(order) + 1):
+        loose = [i for i in order[:end] if len(options.get(i, ())) > 1]
+        if loose == before:
+            continue
+        before = loose
+        for sections in product(*(options[i] for i in loose)):
+            if not left:
+                return {i: best[1][i] for i in options}
+            left -= 1
+            got, last = attempt(dict(zip(loose, sections)))
+            best = min(best, got, key=lambda v: v[0])
+            if last < 0:
+                return {i: got[1][i] for i in options}
+    return {i: best[1][i] for i in options}
+
+
+def _one_by_one(ride, order, options, fixed, front):
+    """{face: section or None}: those in front as given there, the others from the ways up inwards, each by what
+    comes from the faces before it: not eliminated there, then the node carried on, then the order of options."""
     known, done = _State(), {}
     for i in order:
-        if i in options:
-            best = None
+        best = None
+        if i in front or i not in options:
+            best = None, front.get(i, fixed[i])
+        else:
             for s in options[i]:
                 got = ride.spread({i: s}, ride.arrivals(i, s, done, known))
                 key = i in got.killed, i in got.stale
@@ -92,25 +129,10 @@ def _search(ride, group, options, fixed):
                     best = key, s
                 if not any(key):
                     break
-            chosen[i] = best and best[1]
-        done[i] = chosen[i]
+        done[i] = best and best[1]
         if done[i] is not None:
             ride.spread(done, ride.arrivals(i, done[i], done, known), known)
-
-    def bad(pick):
-        killed = ride.drive(pick).killed
-        return sum(ride.faces[i].open for i in killed), len(killed)
-
-    best = bad(chosen), chosen
-    loose = [i for i in order if options.get(i)]
-    for n, sections in enumerate(product(*(options[i] for i in loose))):
-        if best[0] == (0, 0) or n == TRIES:
-            break
-        pick = {**chosen, **dict(zip(loose, sections))}
-        now = bad(pick)
-        if now < best[0]:
-            best = now, pick
-    return {i: best[1][i] for i in options}
+    return done
 
 
 # ---- common edges ----
@@ -294,7 +316,7 @@ class _Ride:
         if cell is None or (ground[2] or cell[2]) in DEADLY:
             return
         exits[p] = cell[1], bool(cell[0] & SHORTCUT)
-        if cell[1] in _nearest(track.nodes, (*p, ground[0])):
+        if any(track.neighbours(n, cell[1]) for n in _nearest(track.nodes, (*p, ground[0]))):
             starts[p] = cell[1]
 
     def order(self, group):

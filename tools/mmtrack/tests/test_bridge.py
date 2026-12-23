@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 from mmtrack import bridge, gt, sections  # noqa: E402
 from mmtrack.bridge import Face  # noqa: E402
 import synth  # noqa: E402
-from test_drive import GROUND, PATTERNS, _section  # noqa: E402
+from test_drive import GROUND, PATTERNS, _section, entry, run, up  # noqa: E402
 
 TOP = GROUND - 400
 
@@ -19,6 +19,13 @@ TOP = GROUND - 400
 def ring_line(n, at=lambda i: (0, 0, 0)):
     """A closed racing line of n nodes; all on one point (the default) every stretch is the nearest."""
     return [gt.RacingNode(*at(i), 0, (i + 1) % n, -1, 0, 0, 0) for i in range(n)]
+
+
+def straight_line():
+    """Nodes 1000 apart along y 1250 from x -1000, without the way back from the last to the first."""
+    nodes = ring_line(12, lambda i: (-1000 + 1000 * i, 1250, GROUND))
+    nodes[-1].next = -1
+    return nodes
 
 
 def track(*secs, nodes=None):
@@ -80,10 +87,25 @@ class VerdictTest(unittest.TestCase):
         t = track(_section(0, cells2=(0, 1, 0)), over(road))
         self.assertEqual(verdict(t, [flat(100, 1000, 3000, 1500, GROUND)]), ({0}, set()))
 
+    def test_from_cell_to_cell_of_one_face(self):
+        # the plate is only reached at its near end; what kills lies in a cell further on
+        def on(*cells):
+            t = track(_section(0, cells2=(0, cells[0][1], 0)), over((0, cells[0][1], 0)),
+                      over(columns(cells[0], cells[0], *cells[1:], *[cells[-1]] * (7 - len(cells)))))
+            return verdict(t, [up_ramp(), plate(section=2)])
+        self.assertEqual(on((0, 7, 0), (0x20, 9, 0)), ({1}, set()))
+        self.assertEqual(on((0x20, 5, 0), (0x20, 6, 0), (0x20, 7, 0)), (set(), set()))
+        self.assertEqual(on((0x20, 5, 0), (0x20, 7, 0), (0x20, 8, 0)), ({1}, set()))
+
     def test_exit_kills(self):
+        # the line runs along the bridge: the far foot lies on the stretch 4-5, so nobody starts there with 9
+        nodes = straight_line()
+
         def on(flags):
             c = (0, 2, 0)
-            t = track(_section(0, cells2=columns(c, c, c, c, (flags, 9, 0), (flags, 9, 0), c, c)), over(c))
+            t = track(_section(0, cells2=columns(c, c, c, c, (flags, 9, 0), (flags, 9, 0), c, c)), over(c),
+                      nodes=nodes)
+            self.assertEqual(bridge._Ride(t, [down_ramp()]).starts, [{}])
             return verdict(t, [up_ramp(), plate(), down_ramp()])
         self.assertEqual(on(0x20), ({2}, set()))
         self.assertEqual(on(0), (set(), set()))
@@ -106,18 +128,29 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(verdict(t, [up_ramp(), plate()]), (set(), {0, 1}))
 
     def test_start_node_of_nearest_stretch(self):
-        # nodes 1024 apart along y 1250; the ground under the ramp's foot lies on the stretch 1-2
-        nodes = ring_line(12, lambda i: (-1000 + 1000 * i, 1250, GROUND))
-        for named, want in ((1, {0}), (2, {0}), (6, set())):
-            t = track(_section(0, cells2=(0, named, 0)), over((0x20, 9, 0)), nodes=nodes)
+        # the ramp's foot lies on the stretch 1-2. Its ends and their neighbours count
+        nodes = straight_line()
+        for named, want in ((0, {0}), (1, {0}), (2, {0}), (3, {0}), (4, set()), (6, set()), (11, set()), (255, set())):
+            t = track(_section(0, cells2=(0, named, 0)), over((0x20, 8, 0)), nodes=nodes)
             self.assertEqual(verdict(t, [up_ramp(), plate()]), (want, set() if want else {0, 1}), named)
 
     def test_nearest_stretch_counts_the_height(self):
-        # stretch 0-1 right above, 2-3 beside on the ground
-        nodes = ring_line(4, lambda i: [(0, 1250, -3000), (4000, 1250, -3000), (4000, 2500, GROUND),
-                                        (0, 2500, GROUND)][i])
-        t = track(_section(0, cells2=(0, 3, 0)), over((0x20, 1, 0)), nodes=nodes)
-        self.assertEqual(verdict(t, [up_ramp(), plate()]), ({0}, set()))
+        # stretch 0-1 right above the foot, 5-6 beside it on the ground, the others far away
+        far = (30000, 30000, GROUND)
+        nodes = ring_line(10, lambda i: {0: (0, 1250, -3000), 1: (4000, 1250, -3000), 5: (0, 2500, GROUND),
+                                         6: (4000, 2500, GROUND)}.get(i, far))
+        nodes[1].next = nodes[4].next = nodes[6].next = nodes[9].next = -1
+        for named, want in ((6, ({0}, set())), (1, (set(), {0, 1}))):
+            t = track(_section(0, cells2=(0, named, 0)), over((0x20, 3, 0)), nodes=nodes)
+            self.assertEqual(verdict(t, [up_ramp(), plate()]), want, named)
+
+    def test_deadly_ground_polygon_is_no_entry(self):
+        # a floor polygon under the ramp's foot, as the game has them; the cell itself is harmless
+        foot = up([(50, 950, GROUND - 10), (600, 950, GROUND - 10), (600, 1550, GROUND - 10), (50, 1550, GROUND - 10)])
+        for kind, want in (("normal", ({0}, set())), ("toedlich", (set(), {0}))):
+            _, ground, errors = run(entry("a", foot, spezial=kind), pay=_section(0, cells2=(0, 7, 0)))
+            self.assertEqual(errors, [])
+            self.assertEqual(verdict(track(ground, over((0x20, 9, 0))), [up_ramp()]), want)
 
     def test_deadly_face(self):
         t = track(_section(0, cells2=(0, 7, 0)), over((0x20, 9, 0)))
@@ -260,6 +293,86 @@ class ChooseTest(unittest.TestCase):
             t, faces = self.needs_search(**kw)
             self.assertEqual(bridge.verdict(t, faces, [1, 2, 4]), ({2}, set()))
             self.assertEqual(bridge.choose(t, faces), [1, 3, 4])
+
+    def test_search_leaves_what_lies_behind(self):
+        # four more faces to choose for behind the place that needs the search
+        t, faces = self.needs_search()
+        faces += [flat(3000 + 100 * k, 1000, 3100 + 100 * k, 1500, section=None) for k in range(4)]
+        for tries in (2, bridge.TRIES):
+            with mock.patch.object(bridge, "TRIES", tries):
+                got = bridge.choose(t, faces)
+            self.assertEqual(got, [1, 3, 4, 3, 3, 3, 3])        # 6 goes on to 5; the nearest, 2, does not carry it
+            self.assertEqual(bridge.verdict(t, faces, got), (set(), set()))
+        self.assertEqual(bridge.verdict(t, faces, [1, 3, 4, 4, 4, 4, 4]), (set(), set()))
+
+    def test_search_includes_the_place_itself(self):
+        # from the left section 2 is good for the plate; 8, which comes from the right later on, ends there
+        ground = columns(*[(0, 4, 0)] * 4, *[(0, 8, 0)] * 4)
+        t = track(_section(0, cells2=ground, low=GROUND + 1000), over((0, 4, 0), GROUND + 900),
+                  over((0x20, 4, 0), GROUND + 100), over((0, 4, 0), GROUND + 200), over((0, 8, 0), GROUND + 1100))
+        faces = [up_ramp(open=False), flat(1000, 1000, 2000, 1500, section=None),
+                 flat(2000, 1000, 2500, 1500, section=4),
+                 flat(2500, 1000, 3000, 1500, section=4), down_ramp(section=4)]
+        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4, 4, 4]), ({1}, set()))
+        self.assertEqual(bridge.choose(t, faces), [1, 3, 4, 4, 4])
+
+    def test_cause_behind_the_place(self):
+        # FROZENPO 21-22: 6 from the right crosses the plate back to the first ramp and ends there; only a
+        # section of the plate (3) that leads it to 5 helps, though the plate comes later in the order
+        t = track(_section(0, cells2=columns(*[(0, 4, 0)] * 4, *[(0, 6, 0)] * 4), low=GROUND + 1000),
+                  over((0x20, 4, 0), GROUND + 900), over((0, 10, 0), GROUND + 100),
+                  over(columns(*[(0, 5, 0)] * 3, *[(0, 10, 0)] * 5), GROUND + 200), over((0, 6, 0), GROUND + 1100))
+        faces = [up_ramp(open=False), plate(section=None), down_ramp(section=4, open=False)]
+        self.assertEqual(bridge._Ride(t, faces).order([0, 1, 2]), [0, 2, 1])
+        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4]), ({0}, set()))
+        self.assertEqual(bridge.choose(t, faces), [1, 3, 4])
+
+    def test_search_goes_on_behind(self):
+        # section 2 (names 3) ends on face 2; 3 (names 5) leads past it. Behind it 3 looks best again, but ends on
+        # face 4 (names 7): the search aims at the faces up to 2 first and then has to include face 3
+        t = track(_section(0, cells2=(0, 4, 0), low=GROUND + 1000), over((0, 4, 0), GROUND + 900),
+                  over((0, 3, 0), GROUND + 100), over((0, 5, 0), GROUND + 200), over((0x20, 6, 0), GROUND + 1100),
+                  over((0x20, 7, 0), GROUND + 1200))
+        faces = [up_ramp(open=False), flat(1000, 1000, 2000, 1500, section=None),
+                 flat(2000, 1000, 2500, 1500, section=4),
+                 flat(2500, 1000, 3000, 1500, section=None), flat(3000, 1000, 3500, 1500, section=5)]
+        got = bridge.choose(t, faces)
+        self.assertEqual(bridge.verdict(t, faces, got), (set(), set()), got)
+        self.assertEqual(got[1], 3)
+
+    def test_tries(self):
+        t, faces = self.needs_search()
+        for tries, want in ((0, 2), (1, 2), (2, 3)):                    # the first combination is the greedy one
+            with mock.patch.object(bridge, "TRIES", tries):
+                self.assertEqual(bridge.choose(t, faces), [1, want, 4])
+        # nothing helps: every combination of 9 faces with 2 sections each would be 512
+        t = track(_section(0, cells2=(0, 7, 0), low=GROUND + 1000), over((0, 7, 0), GROUND + 9), over((0x20, 11, 0)))
+        faces = [flat(100, 1000, 1000, 1500, GROUND, TOP, section=1, open=False)]
+        faces += [flat(1000 + 100 * k, 1000, 1100 + 100 * k, 1500, section=None) for k in range(9)]
+        faces.append(flat(1900, 1000, 2900, 1500, section=2))
+        with mock.patch.object(bridge, "TRIES", 20), \
+                mock.patch.object(bridge._Ride, "drive", autospec=True, side_effect=bridge._Ride.drive) as drive:
+            bridge.choose(t, faces)
+        self.assertEqual(drive.call_count, 21)                          # and the greedy one
+
+    def test_open_faces_before_the_others(self):
+        # section 2 ends on the open plate; 3 leads on to 8, which ends on both faces beside it that are not open
+        t = track(_section(0, cells2=(0, 7, 0), low=GROUND + 1000), over((0, 7, 0), GROUND + 900),
+                  over((0x20, 9, 0), GROUND + 100), over((0, 8, 0), GROUND + 200), over((0x20, 10, 0), GROUND + 1100))
+        faces = [up_ramp(open=False), plate(section=None)]
+        faces += [flat(2000, y, 3000, y + 500, section=4, open=False) for y in (500, 1500)]
+        with mock.patch.object(bridge, "usable", return_value=[2, 3]):
+            self.assertEqual(bridge.choose(t, faces), [1, 3, 4, 4])
+        self.assertEqual(bridge.verdict(t, faces, [1, 2, 4, 4])[0], {1})
+        self.assertEqual(bridge.verdict(t, faces, [1, 3, 4, 4])[0], {2, 3})
+
+    def test_from_the_ways_up_inwards(self):
+        t = track(_section(0, cells2=(0, 7, 0)))
+        faces = [flat(2000, 1000, 3000, 1500), flat(1000, 1500, 2000, 1900), flat(1000, 1000, 2000, 1500), up_ramp(),
+                 flat(3000, 1000, 3500, 1500)]
+        ride = bridge._Ride(t, faces)
+        self.assertEqual(ride.groups, [[0, 1, 2, 3, 4]])
+        self.assertEqual(ride.order(ride.groups[0]), [3, 2, 0, 1, 4])
 
     def test_nothing_works(self):
         t = track(_section(0, cells2=(0, 7, 0), low=GROUND + 1000), over((0x20, 9, 0)), over((0x20, 10, 0), GROUND + 9))
