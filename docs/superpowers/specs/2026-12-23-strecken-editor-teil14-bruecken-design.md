@@ -70,7 +70,7 @@ Alle im Spiel gemessen (RATMAZE1, Kreuzung auf FIGEIGHT), außer wo „Code“ s
 ```
 
 - `offen`: true/false, Standard false = massiv wie in Teil 13.
-- `dicke`: ganze Zahl 0 … 1000, Standard 100. Zählt nur mit `offen`; ohne `offen` angegeben → wird geprüft, hat
+- `dicke`: ganze Zahl 20 … 1000, Standard 100. Zählt nur mit `offen`; ohne `offen` angegeben → wird geprüft, hat
   aber keine Wirkung. Die Unterseite liegt `dicke` unter dem **tiefsten** Punkt der Fläche.
 - Alle übrigen Felder (`spezial`, `material`, `section`, `visible`, `style`, `uv`) wie bisher.
 
@@ -83,7 +83,7 @@ Rampen als ein Objekt markieren kann:
    unter der Fläche) − Unterkante. Kein Boden darunter → offen.
 2. **Platz ≥ 246 → Platte:** z-max = Unterkante, `+0x3C` wie bisher, dazu `+0x40` mit einer Kantenkette
    (Bauart wie die Wandkette in `objects.py`) über ein waagrechtes, nach unten zeigendes, unsichtbares Polygon auf
-   Höhe der Unterkante mit **demselben Grundriss** wie die Fläche. Kopf sonst wie `BOX_HEAD`, `+0x0E` Bit 0 aus.
+ Höhe der Unterkante mit **demselben Grundriss** wie die Fläche, aber umgekehrter Drehrichtung. Kopf sonst wie `BOX_HEAD`, `+0x0E` Bit 0 aus.
 3. **Platz < 246 → massiv** wie in Teil 13. So werden die flachen Enden der Rampen von selbst zu Blöcken und
    niemand gerät in einen Spalt.
 4. `spezial` und `material` gelten nur für die Oberseite.
@@ -94,27 +94,44 @@ Rampen als ein Objekt markieren kann:
 In Teil 13 ist der Vergleichsmaßstab der echte Boden unter der Fläche. Auf einer Brücke ist das der falsche: Dort
 zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
 
-- **Zusammenhang:** Befahrbare Flächen aller Einträge, die eine Kante oder ein Stück davon auf gleicher Höhe
-  (Unterschied ≤ 75) teilen, gehören zu einer Brücke.
+- **Zusammenhang:** Befahrbare Flächen aller Einträge, die ein Stück Kante teilen (Abstand in x/y höchstens 8,
+  Höhenunterschied höchstens 75), gehören zu einer Brücke. Die Toleranz fängt gerundete schräge Kanten ab.
 - **Auffahrt:** Stellen am Rand dieses Zusammenhangs, die höchstens 75 über dem echten Boden liegen. Der Boden dort
-  liefert die mitgebrachten Knoten. Auch die Abfahrt ist eine Auffahrt, denn man kann rückwärts fahren.
-- **Ausbreitung:** Von den Auffahrten aus wird Fläche für Fläche nachgerechnet, welche Knoten die Figur gemerkt
-  haben kann. Eine Zelle mit benachbartem Knoten ändert den gemerkten, eine fremde ohne Bit 5 lässt ihn stehen,
-  eine fremde mit Bit 5 heißt Ausscheiden (Regel `0x8008FA38`, wie `_strays`).
-- **Wahl für Platten:** Bedingungen wie bisher (Polygonlisten, Prüfbereich, Halt, nicht tödlich). Vorrang: kein
-  Ausscheiden bei irgendeinem mitgebrachten Knoten; dann Zellen, die den gemerkten Knoten weiterführen; dann wie bisher.
-- **Bleibt Ausscheiden möglich → Fehler**, auch bei `section` von Hand.
-- **Ohne Auffahrt** (nur im Sprung erreichbar) gilt der Boden darunter als Maßstab wie in Teil 13.
-- Massive Flächen ohne `offen` behalten die Wahl aus Teil 13, Bytes unverändert.
+  liefert die mitgebrachten Knoten, aber nur solche, die zum nächstgelegenen Stück der Fahrlinie gehören. Auch die
+  Abfahrt ist eine Auffahrt, denn man kann rückwärts fahren.
+- **Ausbreitung je Punkt, nicht je Fläche:** Zustand ist (Punkt im 50er-Raster, gemerkter Knoten). Von den Auffahrten
+  aus wird Punkt für Punkt weitergegangen, von Fläche zu Fläche nur über geteilte Kanten. Eine Zelle mit
+  benachbartem Knoten ändert den gemerkten, eine fremde ohne Bit 5 lässt ihn stehen, eine fremde mit Bit 5 heißt
+  Ausscheiden (Regel `0x8008FA38`). Je Fläche gerechnet, würden 33 von 259 gewöhnlichen Probebrücken entlang der Fahrlinie
+  abgelehnt, je Punkt 5.
+- **Abfahrt:** An jeder Auffahrt wird auch geprüft, ob die Figur mit dem gemerkten Knoten auf dem echten Boden dort
+  ausscheiden würde.
+- **Vergleich mit der Strecke:** Dieselbe Ausbreitung läuft auf dem echten Boden unter der Brücke. Ausscheiden, das
+  dort mit denselben Startknoten ebenso vorkommt, verursacht nicht die Brücke; es zählt nicht als Fehler.
+- **Wahl:** Bedingungen wie bisher (Polygonlisten, Prüfbereich, Halt, nicht tödlich). Vorrang: kein Ausscheiden auf
+  der Brücke und an den Abfahrten; dann Zellen, die den gemerkten Knoten weiterführen; dann wie bisher.
+  Reihenfolge fest: Breitensuche von den Auffahrten, bei Gleichstand nach Eintrag und Fläche; danach eine Prüfung über
+  die ganze Brücke. Scheitert sie, werden die übrigen Kandidaten in fester Reihenfolge und mit fester Obergrenze
+  durchprobiert, erst dann kommt der Fehler.
+- **Welche Flächen:** alle eines Eintrags mit `offen`, auch die wegen Platzmangel massiven. Einträge ohne `offen`
+  behalten Wahl und Bytes aus Teil 13, nehmen aber an der Ausbreitung teil; Ausscheiden auf ihnen bleibt ein Hinweis.
+- **Bleibt verursachtes Ausscheiden → Fehler**, auch bei `section` von Hand.
+- **Ohne Auffahrt** (nur im Sprung erreichbar oder Lücke in der Brücke): Wahl wie in Teil 13 und ein Hinweis, dass die
+  Abkürzungsregel nicht geprüft werden konnte.
+- **Geänderte Fahrlinie:** Die Sektionen werden wie bisher mit der alten Linie gewählt; die Prüfung auf Ausscheiden
+  läuft nach dem Umlegen (`line.retag`) mit den neuen Knoten und den gewählten Sektionen. Kein zweites Wählen.
+- **Nicht nachgerechnet:** Sprünge über eine Zelle hinweg und Herunterfallen auf eine fremde Straße. Beides steht in der
+  Doku; der Sprung an der Rampenkante gehört in den Spieltest.
 
 ### Meldungen
 
 | Art | Text |
 |---|---|
 | Fehler | „Befahrbar <name>: offen muss true oder false sein.“ |
-| Fehler | „Befahrbar <name>: dicke muss eine ganze Zahl von 0 bis 1000 sein.“ |
+| Fehler | „Befahrbar <name>: dicke muss eine ganze Zahl von 20 bis 1000 sein.“ |
 | Fehler | „Befahrbar <name>: Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.“ |
 | Hinweis | „Befahrbar <name>: Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke verringern.“ |
+| Hinweis | „Befahrbar <name>: Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.“ |
 | Hinweis | „Befahrbar <name>: dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen.“ |
 
 - Der Hinweis „Kante … wirkt als Wand“ entfällt für Platten.
@@ -135,16 +152,21 @@ und Teil 15; Meldungen. NOTES.md: Befunde und Belege.
 
 ## Prüfung
 
-- Tests zuerst: Platte und Block je Fläche, Grenze 245/246, Bytes der Unterseite gegen eine Originalkette
-  (TRAIN2 S0 O19), Auffahrt und Ausbreitung an künstlichen Strecken, FIGEIGHT-Kreuzung als Fehler, Rundreise in Blender.
+- Tests zuerst: Platte und Block je Fläche, Grenze 245/246, Bytes der Unterseite gegen eine der 118
+  Originalketten mit den Flags 48/49/4A/DF (TRAIN2 S0 O19 trägt C8 und passt dafür nicht), Auffahrt und Ausbreitung an künstlichen Strecken, FIGEIGHT-Kreuzung als Fehler, gewöhnliche
+  Brücken entlang der Fahrlinie aller Strecken fast immer angenommen (Ablehnungen einzeln begründet), Rundreise in Blender.
 - Alle 41 Strecken: ohne `offen` bytegleich zu `master`; `check` bleibt `GT ok 41/41`, `tiles ok 184`.
 - Im Spiel, echter Weg Ordner → Build → Paket: oben, unten, Sprung darunter, Rampen, seitlich herunter, Rivalen,
-  eine Strecke mit Polygonboden, Durchfahrt unter einer schrägen Platte, Rücksetzen auf und unter der Brücke, eine
+  schneller Sprung über die
+  Rampenkante auf eine Kreuzung, eine Strecke mit Polygonboden, Durchfahrt unter einer schrägen Platte, Rücksetzen auf und unter der Brücke, eine
   aus Blender gebaute Brücke, Netplay mit 2 Teilnehmern (oben/unten, dazu ein Sprung gegen die Unterseite).
 
 ## Meine Festlegungen
 
 - Dicke als Zahl statt aus dem Mesh abgelesen: eindeutig, auch bei Brücken mit Pfeilern.
-- Standard 100, weil diese Dicke bei keinem Sturz durchließ.
+- Standard 100, weil diese Dicke bei keinem Sturz durchließ. Mindestens 20, weil dünner mit Unterseite nicht geprüft ist.
 - Flächen mit zu wenig Platz werden massiv statt abgelehnt.
-- Ausscheiden ist bei Platten ein Fehler, bei massiven Böden bleibt es der Hinweis aus Teil 13.
+- Ausscheiden, das die Brücke verursacht, ist bei Einträgen mit `offen` ein Fehler; ohne `offen` bleibt es der Hinweis
+  aus Teil 13.
+- Punktweise Ausbreitung, Vergleich mit dem echten Boden, Kantentoleranz 8 und die Prüfung der Abfahrt kamen nach
+  dem Gegenlesen am 2026-12-23 dazu.
