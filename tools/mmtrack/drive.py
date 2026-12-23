@@ -23,8 +23,7 @@ from fractions import Fraction
 
 from . import decor, gt, insert, objects, spatial
 from .gt import FormatError
-from .sections import (STEP_WARN, _centre, _corner_z, _deadly_beside, _ground, _normal, _place, _points, _strays,
-                       _Track, _turn)
+from .sections import STEP_WARN, _all, _corner_z, _deadly_beside, _ground, _normal, _place, _strays, _Track, _turn
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
 MAX_SLOPE = 60              # degrees; steeper faces are walls
@@ -188,20 +187,33 @@ def _bottom(ring, thickness):
     return max(v[2] for v in ring) + thickness
 
 
+def _plane(point, n):
+    """(a, b, c): z = a * x + b * y + c on the plane through the point with the normal n."""
+    a, b = Fraction(-n[0], n[2]), Fraction(-n[1], n[2])
+    return a, b, point[2] - a * point[0] - b * point[1]
+
+
 def clearance(track, ring, thickness):
     """Room between the underside of a slab of the face and the highest real ground there, or None without any
-    ground. Looked up at the corners, the centre and the _points of the face. Ground that touches the face or
-    lies less than CLEAR above it at the point counts as well (no room, < 0); higher ground is another storey,
-    a figure fits between."""
-    a, b, c = ring[0], ring[1], ring[-1]                        # the game's plane (_carrier)
-    n = _normal(a, b, c)
-    found = []
-    for x, y in [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring):
-        z = a[2] + -(n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]             # rounded up: to smaller z
-        ground = track.ground.under(x, y, z, CLEAR - 1)
-        if ground is not None:
-            found.append(ground[0])
-    return min(found) - _bottom(ring, thickness) if found else None
+    ground; a whole number, rounded down. Exact: every floor is cut with the face and counts where they share
+    an area (an edge or a corner is none) and it lies less than CLEAR above the face. So ground just over the
+    face counts (no room, < 0), but not another storey, where a figure fits between."""
+    face = _plane(ring[0], _normal(ring[0], ring[1], ring[-1]))                     # as the game's, see _carrier
+    lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
+    top = None
+    for floor, n in track.ground.over(lo, hi):
+        z = _plane(floor[0], n)
+        edges = [(q[1] - p[1], p[0] - q[0], p[1] * q[0] - p[0] * q[1])
+                 for p, q in zip(floor[-1:] + floor[:-1], floor) if p[:2] != q[:2]]
+        side = -1 if sum(e[2] for e in edges) < 0 else 1                            # the sum: -2 * area
+        inside = [tuple(side * v for v in e) for e in edges]
+        near = z[0] - face[0], z[1] - face[1], z[2] - face[2] + CLEAR
+        # all conditions are strict: what is left has an area
+        part = _all(([p[:2] for p in ring], []), [(f, False) for f in inside + [near]])
+        if part:
+            high = min(z[0] * x + z[1] * y + z[2] for x, y in part[0])
+            top = high if top is None else min(top, high)
+    return None if top is None else math.floor(top) - _bottom(ring, thickness)
 
 
 def _templates(payload):
