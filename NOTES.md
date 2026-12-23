@@ -1326,7 +1326,7 @@ auch Chunk 0.
 **Strecken-Editor Teil 13: Belege (2026-12-23, offscreen, echter Weg Ordner → `build`/`pack` → Spiel):**
 - Werkzeuge (git-ignoriert): `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/game/`
   (`gen.py`, `game.sh`, `fahr.py`, `raster.py`, `np.sh`, `bl.py`, `grid2.py`), Bericht `task-6-report.md`.
-  JAP, SCAFFOLD, GREENHOU, BARBEQUE nur über `allto.py` erreicht (Streckentabelle im RAM, nur Messung).
+  Alle Strecken außer RATMAZE1 (und GREENHOU im Zweikampf) nur über `allto.py` erreicht (Streckentabelle im RAM, nur Messung).
 - **RATMAZE1 ohne `section` (belegt):** sichtbare Rampe 0→300 aus 4 Dreiecken mit eigenem Bild, Plateau 300,
   Material 2 (`+0x375` = 2), unsichtbares Plateau 60, tödliche Fläche (Ausscheiden, Neustart). Plateau 3000
   (Ecken angehoben, Teleport): steht und fährt auf z −7194 ohne Hüpfen. Unter dem Plateau kommt niemand
@@ -1345,15 +1345,33 @@ auch Chunk 0.
   schlechter sichtbar als auf ganzen Flächen. Aber: Eine **ganze** Fläche 1000 × 1000 verdeckt in der
   kamerafernen Ecke die Beine, 850 auch noch, 512 und 700 nicht. Die Schnittlinie konkaver Vierecke ist nie
   länger als die Kanten.
-- **Fehler: Boden ohne Bodenkontakt (belegt, offen):** Liegt der Boden in einer Sektion, deren grid2
-  (`+0xB0…+0xC2`) den Punkt nicht deckt, trägt er, aber Bit 3 von `+0x31C` fehlt: Gas wirkt nicht, das Tempo
-  fällt. SCAFFOLD Start, automatisch S0: 950 → 30; mit `"section": 4`: 1224 → 1810. GREENHOU Start, automatisch
-  S0: 1642 → 1002; mit `"section": 2`: 1643 → 2078. Ursache im Code: `0x80094010` sucht die Zelle in der
-  Sektion des Kontakts (`0x800276AC`), sonst über alle Sektionen (`0x800278AC`); liegt der Fahrerpunkt (z − 40)
-  dann mehr als 57 über der gefundenen Sektion, löscht es das Bit (`0x800940E8…0x80094108`).
-  Ausweich-Sektionen mit grid2-Deckung gehen (JAP S8, BARBEQUE S0).
-- Rechnung dazu (`grid2.py`, Boden 60 über jedem Punkt der Ideallinie, **nicht gefahren**): betroffen GREENHOU 24
-  von 30 Punkten, SCAFFOLD 4/16, JAP 4/33, TURBOTUR 4/25, DOMESTIC, LASER, RESTAURA, WARGAME je 1.
+- **Boden ohne Bodenkontakt (belegt, behoben in 1d5c830):** Lag der Boden in einer Sektion, deren grid2
+  (`+0xB0…+0xC2`) den Punkt nicht deckt, trug er, aber Bit 3 von `+0x31C` fehlte: Gas wirkte nicht. Code:
+  `0x80094010` sucht die Zelle in der Sektion des Kontakts (`0x800276AC`), sonst über alle Sektionen
+  (`0x800278AC`); liegt der Fahrerpunkt (z − 40) mehr als 57 darüber, löscht es das Bit (`0x800940E8…0x80094108`).
+  Jetzt ohne `section`: SCAFFOLD S4 (vorher S0: 950 → 30; jetzt 1224 → 1810, mit Material 2 1012 → 1791),
+  GREENHOU S2 (vorher S0: 1642 → 1002; jetzt 1643 → 2078). Beide `.GT` sind bytegleich mit den vorher mit
+  `section` gefahrenen; GREENHOU ist zusätzlich neu im Zweikampf gefahren.
+- **Nachtest 1d5c830 (belegt):** RUNONCAR S3 (1561 → 1813) und OPERATIN S5 (1584 → 1816) mit Kontakt. Dieselben
+  Flächen in S0, der alten Wahl: Kontakt ja, aber die Figur scheidet sofort aus (Ursache im nächsten Punkt).
+  Rampen, deren Kontakt am Raster einer anderen Sektion hängt (GREENHOU, STUDENT, JAP; Reserve bis herab zu
+  3–9 Einheiten), mit Tempo 1900–2450: kein Kontaktverlust auf der Rampe, die Figur lag höchstens 3 über
+  der Fläche. Das Schweben um 20 trat nicht auf, der Fall „Schweben größer als die Reserve“ ist also nicht geprüft.
+- **Fehler: „normale“ Fläche kann tödlich sein (belegt, offen):** Bei A = 0 nimmt das Spiel A aus dem Raster der
+  Kontaktsektion (`0x80093470`: Zelle Byte 3 → Chunk 20). In Hüllsektionen steht dort oft „tödlich“. Automatische
+  Wahl, ohne Meldung: WEBWARS Start (S0) und eine Rampe auf JAP (S2, abseits der Ideallinie) → Ausscheiden bei
+  der ersten Berührung. Von Hand `"section": 0` auf RUNONCAR/OPERATIN ebenso. Auch andere Werte werden geerbt
+  (STUDENT: A 34). Gerechnet (Boden 400 × 400, 60 über jedem Punkt der Ideallinie, **nicht gefahren**): 87 von 1210
+  Punkten auf 17 Strecken (WEBWARS 19, SCALECTR 12, DOMESTIC 9, SK8BOARD 9 …), vor 1d5c830 314; bei 68 der 87
+  gibt es eine andere, nicht tödliche Sektion. Versuch mit A = 36 statt 0 (im Spiel ohne eigene Aktion): Beide
+  Flächen sind dann befahrbar, auf WEBWARS scheidet die Figur aber kurz nach dem Landen hinter dem Boden aus
+  (ohne Boden nicht). Vermutung: Sie steht bis dahin noch in S0. A ≠ 0 allein reicht also nicht, die Sektion zählt mit.
+- **Letzte Stufe der Sektionswahl:** An 31 Punkten von TRAIN1 (und STUDENT 11) liegt die Fläche unter dem echten
+  Boden: TRAIN1 z −60 bei Ebene −131. Sie wirkt nicht, stört nicht und der Build sagt nichts (belegt, je ein Punkt).
+  60 über dem echten Boden (TRAIN1 z −191, S0): Kontakt, 2164 → 2208 (belegt). JAP S20 (nicht abgesucht): Kontakt,
+  1296 → 1529 (belegt).
+- **Zweikampf 2 Peers auf GREENHOU (belegt, über das normale Menü):** beide Figuren mit Kontakt über den Boden,
+  1463 → 2061; `desync 0`, `core_desync 0`, 168 von 168 Prüfsummen gleich.
 - **Zweikampf 2 Peers (belegt):** beide über Material, Rampe, Plateau und tödliche Fläche; `desync 0`,
   `core_desync 0`, 209 von 209 Prüfsummen (core und RAM, alle 32 Bilder) in beiden Logs gleich.
 
