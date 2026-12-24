@@ -15,9 +15,9 @@ from typing import NamedTuple
 
 from . import line
 from .bridge import _foot
+from .ownsection import CELL
 from .sections import CLEAR, _found
 
-CELL = 512                  # side of a cell of the section's second grid
 SPARED = 500                # a bridge that spares no more than this is no shortcut
 SPARED_AT_PLACE = 1500      # the same between two ways up at one place
 BESIDE = 50                 # the line runs over a bridge where it passes a point of it at most this far away in x/y

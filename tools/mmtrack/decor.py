@@ -77,12 +77,12 @@ def texture_templates(geo):
     return out
 
 
-def section_of(payload, point):
-    """Section with a grid whose cells contain the point in x/y; of several, the first that also
-    contains its height, else the nearest in height (the grid ends at wall height: decor above
-    it hangs in the top cell of its column, cell_of clamps). None outside every grid."""
+def section_of(payload, point, count=None):
+    """Section (of the first count ones, if given) with a grid whose cells contain the point in x/y; of
+    several, the first that also contains its height, else the nearest in height (the grid ends at wall
+    height: decor above it hangs in the top cell of its column, cell_of clamps). None outside every grid."""
     best = None
-    for i, s in enumerate(spatial.sections(payload)):
+    for i, s in enumerate(spatial.sections(payload)[:count]):
         if not s.cells:
             continue
         loc = s.to_local(point)
@@ -177,12 +177,14 @@ def _check_face(where, f, errors):
     return True
 
 
-def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None):
+def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, into=None, count=None):
     """payload with every decor face hung in; problems go to errors ("Deko <name>, Fläche <i>:")
     and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>.
     drawn: [(where, entry)] drawn after the decor in the same way, where = their name in messages
     (the visible drivable floors, drive.drawn); cut(corners) = the corner numbers of the pieces to draw
-    of such a face (drive.cut: the picture then lies on the floor whatever the template's kind)."""
+    of such a face (drive.cut: the picture then lies on the floor whatever the template's kind).
+    into: {(k, i): section} for face i of entry k of drawn, both from 0, that go into a certain section
+    (drive.drawn_into); all others go into one of the first count sections (section_of)."""
     if decor is None or decor == []:
         if not drawn:
             return payload
@@ -268,7 +270,9 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None):
                                   % (where, key, u0, u0 + w - 1, v0, v0 + h - 1))
                     continue
             centre = tuple(sum(v[k] for v in ring) / len(ring) for k in range(3))
-            sec = section_of(payload, centre)
+            sec = (into or {}).get((k - len(entries), i - 1))
+            if sec is None:
+                sec = section_of(payload, centre, count)
             if sec is None:
                 errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
                 continue
