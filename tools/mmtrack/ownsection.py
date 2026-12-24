@@ -1,7 +1,9 @@
 """A section of its own for a bridge over another part of the track (docs/superpowers/specs, part 15).
 
 append puts it behind the last section of chunk 0, so that all section numbers stay valid; the caller raises the
-chunk's count. It is empty but for one invisible triangle: drive.apply needs a section with a polygon list.
+chunk's count. It is empty but for one triangle of kind 0, because drive.apply needs a section with a polygon list.
+All three corners of it are the same: the game does draw kinds 0 and 4 when a grid cell holds them (NOTES.md,
+"Teil 5: Spike"), and a whole triangle showed up grey on the bridge. Without an area there is nothing to see.
 Then drive.apply and decor.apply work on it as on any other. The cells of its second grid name no node until
 label, which has to come after line.retag. Easy to get wrong:
 
@@ -13,7 +15,7 @@ label, which has to come after line.retag. Easy to get wrong:
 import struct
 
 from . import insert, spatial
-from .gt import FormatError
+from .gt import FormatError, Poly
 from .line import NO_NODE
 
 CELL = 512                  # of the second grid
@@ -70,15 +72,18 @@ def _empty(rings):
     return bytes(head) + table + BLANK * (nx * ny)
 
 
-def append(payload, rings, first):
-    """(payload with a new last section around the rings, its number). first: the invisible triangle that becomes
-    its first polygon list, in the grid cell of its centre. FormatError when there would be more than MOST."""
+def append(payload, rings, template):
+    """(payload with a new last section around the rings, its number). template: the raw record of a triangle of
+    kind 0 of the track (drive._templates); with all corners on one of the first ring it becomes the section's
+    first polygon list (see above). FormatError when there would be more than MOST sections."""
     secs = spatial.sections(payload)
     if len(secs) >= MOST:
         raise FormatError("Die Strecke hätte mehr als %d Abschnitte; weniger Kreuzungen bauen." % MOST)
     out = bytearray(payload)
     struct.pack_into("<I", out, secs[-1].offset, secs[-1].end - secs[-1].offset)
-    return insert.add_to_cell(bytes(out) + _empty(rings), len(secs), [first])[0], len(secs)
+    point = Poly(0, template)
+    point.vertices = [rings[0][2]] * 3
+    return insert.add_to_cell(bytes(out) + _empty(rings), len(secs), [point])[0], len(secs)
 
 
 def label(payload, section, nodes, camera, material):
