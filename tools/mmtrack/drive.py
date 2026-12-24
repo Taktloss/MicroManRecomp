@@ -15,23 +15,22 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
   falls through and bounces for ever): those corners are raised. Nor does it look for floors more
   than sections.CORNER_SIDE beside or sections.CORNER_BELOW under the section: such faces are errors.
+- Open below: what hangs too low over a face is an error (headroom.py).
 - The choice of the section: sections.py; for entries open below by the drive over the whole bridge: bridge.py.
 """
 import math
 import struct
-from fractions import Fraction
 from typing import NamedTuple
 
-from . import bridge, decor, gt, insert, objects, sections, spatial
+from . import bridge, decor, gt, headroom, insert, objects, sections, spatial
 from .gt import FormatError
-from .sections import STEP_WARN, _all, _corner_z, _deadly_beside, _ground, _normal, _place, _strays, _Track, _turn
+from .sections import (CLEAR, EDGE, STEP_WARN, _all, _corner_z, _deadly_beside, _edge, _ground, _normal, _outline,
+                       _place, _plane, _strays, _Track, _turn)
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
 MAX_SLOPE = 60              # degrees; steeper faces are walls
 CORNER_REACH = 1960         # of the section's upper corners
 CORNER_RESERVE = 200
-CLEAR = 246                 # room under a slab: a floor holds feet up to 245 below its box (Z_ABOVE)
-EDGE = 2                    # ground this far inside a face's outline is only beside it (rounded corners)
 THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, as in Blender's convert.py
 
 
@@ -44,18 +43,23 @@ NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. B
 THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
 LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
           "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt tiefer als %d Einheiten über der Fläche, die "
+       "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
+IN_THE_WAY = "Auf der Brücke steht ein Hindernis der Strecke im Weg."
 MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."
 
 
 class Floor(NamedTuple):
     """A face that was built. ring: undivided; open: whether its entry is open below; deadly: itself; slab: it has
-    an underside (its entry is open and there is room)."""
+    an underside (its entry is open and there is room); blocked: its entry is open and a part of the track that
+    stands on the ground is in the way on it (headroom.py)."""
     where: str
     ring: list
     section: int
     open: bool
     deadly: bool
     slab: bool
+    blocked: bool = False
 
 
 def surface_word(a, material):
@@ -208,20 +212,6 @@ def _bottom(ring, thickness):
     return max(v[2] for v in ring) + thickness
 
 
-def _plane(point, n):
-    """(a, b, c): z = a * x + b * y + c on the plane through the point with the normal n."""
-    a, b = Fraction(-n[0], n[2]), Fraction(-n[1], n[2])
-    return a, b, point[2] - a * point[0] - b * point[1]
-
-
-def _edge(p, q, margin=0):
-    """(a, b, c): a * x + b * y + c is > 0 left of the edge p-q (inside a counter-clockwise ring), more than
-    margin units away from it (up to 1.5 times that on very short slanting edges, exact on upright ones)."""
-    dx, dy = q[0] - p[0], q[1] - p[1]
-    length = math.isqrt(dx * dx + dy * dy - 1) + 1              # rounded up
-    return -dy, dx, dy * p[0] - dx * p[1] - margin * length
-
-
 def clearance(track, ring, thickness):
     """Room between the underside of a slab of the face and the highest real ground there, or None without any
     ground; a whole number, rounded down. Exact: every floor is cut with the face. It counts where it lies less
@@ -236,10 +226,8 @@ def clearance(track, ring, thickness):
     top = None
     for floor, n in track.ground.over(lo, hi):
         z = _plane(floor[0], n)
-        edges = [_edge(p, q) for p, q in zip(floor, floor[1:] + floor[:1]) if p[:2] != q[:2]]
-        side = 1 if sum(e[2] for e in edges) > 0 else -1                            # the sum: 2 * area
         near = z[0] - face[0], z[1] - face[1], z[2] - face[2] + CLEAR
-        conditions = [(f, False) for f in [tuple(side * v for v in e) for e in edges] + [near]]
+        conditions = [(f, False) for f in _outline(floor) + [near]]
         if _all(inner, conditions):
             high = min(z[0] * x + z[1] * y + z[2] for x, y in _all(whole, conditions)[0])
             top = high if top is None else min(top, high)
@@ -295,6 +283,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
     entries = _entries(drive, errors)
     track = _Track(payload, patterns, nodes)
     secs, top = track.secs, min(63, materials - 1)
+    bodies = headroom.Bodies(track) if any(d.get("offen") for _, d, _ in entries) else None
     plan = []       # (Floor, whether its section is settled, surface word, ground z, z of the underside or None)
     for where, d, rings in entries:
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
@@ -316,7 +305,11 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
             errors.extend("%s: %s" % (where, p) for p in problems)
             continue
         is_open, thick = d.get("offen", False), d.get("dicke", THICK)
-        for (sec, ground, _), ring in zip(found, rings):
+        over = [bodies.over(r) if is_open else None for r in rings]
+        if headroom.HANGS in over:
+            errors.append("%s: %s" % (where, LOW % headroom.HEAD))
+            continue
+        for (sec, ground, _), ring, body in zip(found, rings, over):
             below = None
             if is_open:
                 room = clearance(track, ring, thick)
@@ -327,7 +320,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None):
                                       "legen oder dicke verringern." % (where, below))
                         break
             deadly = spezial == "toedlich"
-            plan.append((Floor(where, ring, sec, is_open, deadly, below is not None),
+            plan.append((Floor(where, ring, sec, is_open, deadly, below is not None, body is not None),
                          want is not None or not is_open or deadly, surface_word(SPEZIAL[spezial], material), ground,
                          below))
     _check_overlaps(entries, errors)
@@ -418,7 +411,7 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
     face of which only a part is floor, and at most one of each kind per entry. before, chosen, patterns, nodes:
     as for check_bridges, found: its result.
     - Open below: no face with enough room for a slab; a thin slab; faces without a way up (lonely) or behind a
-      solid face on which the figure is eliminated (missed).
+      solid face on which the figure is eliminated (missed); a part of the track in the way.
     - Solid: a face the game may take for a shortcut, by the ground below it or by the drive over a bridge.
     - Both: deadly ground beside a face; an outer edge of a solid face (no other drivable face joins it) that lies
       more than STEP_WARN above the floor plane under it."""
@@ -444,6 +437,8 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
                 hint("room", NO_ROOM % CLEAR)
             elif d.get("dicke", THICK) < THICK:
                 hint("thin", THIN % THICK)
+            if any(f.blocked for f in own):
+                hint("blocked", IN_THE_WAY)
             if lonely.intersection(numbers):
                 hint("lonely", LONELY)
             stops = sorted({k for i in numbers for k in missed.get(i, ())})
