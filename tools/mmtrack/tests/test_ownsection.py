@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import drive, gt, line, objects, ownsection, sections, spatial  # noqa: E402
+from mmtrack import gt, line, objects, ownsection, sections, spatial  # noqa: E402
 import synth  # noqa: E402
 import test_drive  # noqa: E402
 
@@ -19,13 +19,11 @@ def ring(x0, y0, x1, y1, z=-500, z1=None):
     return [(x0, y0, z), (x1, y0, z1), (x1, y1, z1), (x0, y1, z)]
 
 
-def first(r):
-    raw = synth.poly0([(0, 0, 0), (1, 0, 0), (0, 1, 0)])
-    return drive._carrier(r[:3], raw, drive.surface_word(0, 0))
+TEMPLATE = test_drive._flagged(synth.poly0([(1, 2, 3), (400, 5, 6), (7, 800, 9)]), 0x5041)
 
 
 def append(pay, *rings):
-    return ownsection.append(pay, list(rings), first(rings[0]))
+    return ownsection.append(pay, list(rings), TEMPLATE)
 
 
 def header(pay, section):
@@ -73,6 +71,21 @@ class OwnSectionTest(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<I", pay, last.offset)[0], last.end - last.offset)
             self.assertEqual(pay[:len(whole)], whole)
             self.assertEqual(header(pay, n)("I", 0)[0], len(pay) - len(whole))
+
+    def test_first_list_shows_nothing(self):
+        template, r = bytearray(TEMPLATE), ring(1000, 1000, 2000, 5000, -400, -700)
+        for rings in ([r], [r[:3], r]):
+            pay, n = ownsection.append(test_drive.payload(), rings, template)
+            self.assertEqual(template, TEMPLATE)
+            s = spatial.sections(pay)[n]
+            start, = s.list_starts()
+            found, = [pl for pl in gt.Geometry(pay).lists() if pl.start >= s.offset]
+            self.assertEqual(found.start, start)
+            (kind, (p,)), = found.groups
+            self.assertEqual((kind, p.vertices), (0, [(2000, 5000, -700)] * 3))      # no area, a corner of the hull
+            self.assertEqual((p.normal, p.surface_flags), ((0, 0, 4096), 0x5041))
+            self.assertEqual(s.table + s.cells[s.cell_of(p.vertices[0])], start)
+            self.assertEqual(spatial.build(gt.Geometry(pay)), pay)
 
     def test_lattice(self):
         self.assertEqual(ownsection.lattice([ring(1000, 1000, 2000, 1500), ring(2000, 1200, 3000, 1500)]),
