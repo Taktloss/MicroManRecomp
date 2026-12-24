@@ -302,18 +302,23 @@ def clearance(track, ring, thickness):
 
 
 def _block_bottom(track, ring, thickness):
-    """How far down a solid face in a section of its own has to reach at least, so that nobody fits under it: its
-    lowest point, the thickness and CLEAR (the highest ground is nearer than that, see clearance), or the lowest
-    ground below if that slopes or has steps. The ground is the upper one at every point (sections._points), not
-    a road under it."""
+    """How far down a solid face in a section of its own reaches: its lowest point, or the lowest ground below. The
+    ground is the upper one at each of its points: the _points, the centre and the corners, all at least EDGE
+    inside. Ground more than the thickness and CLEAR below the lowest point does not count: it is another road, or
+    a slope with room under the face anyway."""
+    low = max(v[2] for v in ring)
+    deepest = _bottom(ring, thickness) + CLEAR
+    inside = [_edge(p, q, EDGE) for p, q in zip(ring, ring[1:] + ring[:1])]
+    inner = _all(([p[:2] for p in ring], []), [(f, True) for f in inside])
     a, n = ring[0], _normal(ring[0], ring[1], ring[-1])
-    low = [_bottom(ring, thickness) + CLEAR]
-    for x, y in [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring):
+    for x, y in (inner[0] if inner else []) + [_centre(ring)[:2]] + _points(ring):
+        if any(f[0] * x + f[1] * y + f[2] < 0 for f in inside):
+            continue
         z = a[2] - (n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]
         ground = track.ground.under(x, y, z, CLEAR - 1)
-        if ground is not None:
-            low.append(ground[0])
-    return min(32767, max(low))
+        if ground is not None and ground[0] <= deepest:
+            low = max(low, ground[0])
+    return low
 
 
 def _templates(payload):
@@ -370,7 +375,6 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
     secs, top = track.secs, min(63, materials - 1)
     bodies = headroom.Bodies(track) if any(d.get("offen") for _, d, _ in entries) else None
     settled = own.sections if own else {}
-    own_track = _Track(own.payload, patterns, nodes) if own else None
     plan = []       # (Floor, whether its section is settled, surface word, ground z, z of the underside or None)
     gone, end = {}, 0
     for where, d, rings in entries:
@@ -390,7 +394,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
             errors.append("%s: Sektion %d gibt es nicht oder sie hat keine Polygone." % (where, want))
             continue
         is_open, thick = d.get("offen", False), d.get("dicke", THICK)
-        found = [(settled[i], sections.bottom(own_track, settled[i], r), None) if i in settled else
+        found = [(settled[i], None, None) if i in settled else
                  _place(track, r, want, spezial == "toedlich") for i, r in zip(numbers, rings)]
         problems = list(dict.fromkeys(p for _, _, p in found if p))
         if lost is not None and is_open and want is None and spezial != "toedlich":
@@ -415,7 +419,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                                       "legen oder dicke verringern." % (where, below))
                         break
             if i in settled and below is None:
-                ground = max(ground, _block_bottom(track, ring, thick))
+                ground = _block_bottom(track, ring, thick)
             deadly = spezial == "toedlich"
             plan.append((Floor(where, ring, sec, is_open, deadly, below is not None, body is not None),
                          want is not None or not is_open or deadly or i in settled,
@@ -436,7 +440,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
             ground = sections.bottom(track, f.section, f.ring)
         todo.setdefault(f.section, []).append((f.where, f.ring, word, ground, below))
     out = own.payload if own else payload
-    counts = [struct.unpack_from("<H", out, s.offset + 0x9E)[0] for s in (own_track or track).secs]
+    counts = [struct.unpack_from("<H", out, s.offset + 0x9E)[0] for s in spatial.sections(out)]
     for sec, faces in sorted(todo.items()):
         if 4 not in templates:                      # JETSKI has no invisible quad
             faces = [(w, t, *rest) for w, r, *rest in faces

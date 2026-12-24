@@ -1734,28 +1734,56 @@ class OwnTest(unittest.TestCase):
         return [o.bbox[5] for o in got]
 
     def test_block_in_its_own_section(self):
-        """A solid face leaves no gap to a ground that lies lower than the whole bridge."""
-        def level(z):
-            return [(0, 0, z), (4000, 0, z), (4000, 4000, z), (0, 4000, z)]
-        # at least thickness and CLEAR under the lowest point of the face: a solid one has ground nearer than that
-        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 345)), [GROUND + 1])
-        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 265), dicke=20), [GROUND + 1])
-        # each face by its own lowest point
-        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 60), ramp_up(GROUND - 60)),
-                         [GROUND + 286, GROUND + 346])
+        """A solid face reaches down to the ground, also to one that lies lower than the whole bridge."""
+        level = [(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)]
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 345)), [GROUND])
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 265), dicke=20), [GROUND])
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 60), ramp_up(GROUND - 60)), [GROUND] * 2)
 
     def test_block_over_sloping_ground(self):
-        # it is solid for the ground at x 1000; at x 3000 that lies 600 lower
-        floor = [(0, 0, GROUND - 300), (4000, 0, GROUND + 900), (4000, 4000, GROUND + 900), (0, 4000, GROUND - 300)]
-        self.assertEqual(self.blocks(floor, slab(z=GROUND - 60)), [GROUND + 600])
+        def slope(z0, z1):
+            return [(0, 0, z0), (4000, 0, z1), (4000, 4000, z1), (0, 4000, z0)]
+        # 200 lower under the far end, all of it at most thickness and CLEAR under the face: no gap
+        bottom, = self.blocks(slope(GROUND - 100, GROUND + 300), slab(z=GROUND - 60))
+        self.assertIn(bottom, (GROUND + 199, GROUND + 200))
+        # 600 lower: the last point near enough, at x 1950, counts; behind it there is room below
+        self.assertEqual(self.blocks(slope(GROUND - 300, GROUND + 900), slab(z=GROUND - 60)), [GROUND + 285])
+
+    def over_two_roads(self, apart, thick, beside, *faces):
+        """Bottoms of the boxes over a road that ends at x 3000 - beside, with another one below it."""
+        pay = _section(0, planes=[synth.plane(GROUND, (0, 0, 3000 - beside, 4096)),
+                                  synth.plane(GROUND + apart, (0, 0, 4096, 4096))])
+        faces = faces or (slab(z=GROUND - 60),)
+        es, e = [entry("p", *faces, offen=True, dicke=thick)], []
+        numbers = list(range(len(faces)))
+        own = drive.own_sections(pay, drive.faces(es), [(numbers, numbers)], e)
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
+        self.assertEqual(e, [])
+        self.assertTrue(all(set(o.trees) == {0x3C} for o in new_objects(own.payload, out)))
+        return [o.bbox[5] for o in new_objects(own.payload, out)]
 
     def test_block_stops_at_the_upper_storey(self):
-        # another road far below the ground is not filled up
-        pay = _section(0, planes=[synth.plane(z, (0, 0, 4096, 4096)) for z in (GROUND, GROUND + 900)])
-        es, e = [entry("p", slab(z=GROUND - 60), offen=True)], []
-        own = drive.own_sections(pay, drive.faces(es), [([0], [0])], e)
-        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
-        self.assertEqual((e, [o.bbox[5] for o in new_objects(own.payload, out)]), ([], [GROUND + 286]))
+        """The road below stays free, though the face reaches a bit over the edge of the upper one."""
+        for apart in (300, 400, 500, 900):
+            for thick in (100, 400):
+                for beside in (0, 1, 2):
+                    self.assertEqual(self.over_two_roads(apart, thick, beside), [GROUND], (apart, thick, beside))
+                # far over the edge the lower road counts where a slab would leave no room above it
+                want = GROUND + apart if 60 + apart <= thick + 246 else GROUND
+                self.assertEqual(self.over_two_roads(apart, thick, 200), [want], (apart, thick))
+        self.assertEqual(self.over_two_roads(286, 100, 200), [GROUND + 286])
+        self.assertEqual(self.over_two_roads(287, 100, 200), [GROUND])
+
+    def test_block_without_a_point_inside(self):
+        # nothing of it lies EDGE inside: it ends at its lowest point, or 1 below when it is level
+        narrow = up([(1000, 1000, GROUND - 60), (1003, 1000, GROUND - 60), (1003, 1500, GROUND - 30),
+                     (1000, 1500, GROUND - 30)])
+        self.assertEqual(self.over_two_roads(400, 100, 0, narrow), [GROUND - 30])
+        level = up([(x, y, GROUND - 60) for x, y in ((1000, 1000), (1003, 1000), (1003, 1500), (1000, 1500))])
+        self.assertEqual(self.over_two_roads(400, 100, 0, level), [GROUND - 59])
+        # one that is narrower than the grid of points has some all the same
+        wide = up([(x, y, GROUND - 60) for x, y in ((1001, 1001), (1009, 1001), (1009, 1040), (1001, 1040))])
+        self.assertEqual(self.over_two_roads(400, 100, 0, wide), [GROUND])
 
     def test_check_bridges(self):
         """An elimination is lost where a section of its own may help, else an error, there on solid faces too."""
