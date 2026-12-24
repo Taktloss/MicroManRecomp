@@ -1648,5 +1648,116 @@ class GroundTest(unittest.TestCase):
         self.assertEqual(ground.Ground(_section(0, planes=[plane(0, 4096, 0)])).column(0, 0), [])
 
 
+class OwnTest(unittest.TestCase):
+    """What trackdir needs from drive for bridges with a section of their own (part 15)."""
+    ROAD = BridgeTest.ROAD
+    KILLED = BridgeTest.KILLED
+
+    def road(self):
+        """Section 0 has the ground; over the plate its cells and those of section 1 name another road."""
+        return _section(0, cells2=self.ROAD, low=GROUND + 1000) + _section(0, planes=(), cells2=self.ROAD)
+
+    def test_faces_are_numbered_as_built(self):
+        bent = up([(0, 3000, TOP), (900, 3000, TOP), (900, 3900, TOP - 300), (0, 3900, TOP)])
+        wall = [[0, 0, 0], [0, 0, -500], [500, 0, -500], [500, 0, 0]]
+        es = [entry("a", wall, bent, slab()), entry("t", slab(4000, 5000), offen=True, spezial="toedlich"),
+              entry("b", ramp_up(), offen=True, section=1)]
+        chosen, e = [], []
+        drive.apply(self.road(), es, 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual(e, [])
+        self.assertEqual([(f.where, f.ring, f.open, f.deadly) for f in drive.faces(es)],
+                         [(f.where, f.ring, f.open, f.deadly) for f in chosen])
+        self.assertEqual([f.section for f in drive.faces(es)], [None] * 4 + [1])
+
+    def test_bridges(self):
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True), entry("q", slab(4500, 5000), offen=True),
+              entry("t", slab(3000, 3500), offen=True, spezial="toedlich")]
+        self.assertEqual(drive.bridges(es, {1: "x"}), [([0, 1], [1], None)])
+        self.assertEqual(drive.bridges(es, [2, 1]), [([0, 1], [1], None), ([2], [2], None)])
+        es[1]["section"] = 0
+        self.assertEqual(drive.bridges(es, [1]), [([0, 1], [1], "Befahrbar p: Diese Brücke braucht einen eigenen "
+                                                   "Streckenabschnitt; dafür section weglassen.")])
+
+    def test_drawn_into(self):
+        bent = up([(0, 3000, TOP), (900, 3000, TOP), (900, 3900, TOP - 300), (0, 3900, TOP)])       # two pieces
+        wall = [[0, 0, 0], [0, 0, -500], [500, 0, -500], [500, 0, 0]]
+        es = [entry("u", slab(), visible=False), entry("a", wall, bent, slab()), entry("b", slab())]
+        self.assertEqual(drive.drawn_into(es, {0: 7, 1: 8, 2: 8, 4: 9}), {(0, 1): 8, (1, 0): 9})
+        self.assertEqual(drive.drawn_into(es, {}), {})
+
+    def test_lost(self):
+        """Faces that no section holds: by number, unless they are solid, deadly, by hand or beside the track."""
+        far = up([(1000, 4200, TOP), (1500, 4200, TOP), (1500, 4900, TOP), (1000, 4900, TOP)])
+        pay, held = payload(), "ragt über Sektion 0 hinaus; Fläche teilen oder section angeben."
+
+        def on(*entries):
+            chosen, e, lost = [], [], {}
+            out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen, lost=lost)
+            self.assertEqual((out, chosen), (pay, []))
+            return e, lost
+        solid = entry("s", slab())
+        self.assertEqual(on(solid, entry("a", slab(1000, 2000), far, offen=True)),
+                         (["Befahrbar a: überdeckt Befahrbar s (zwei eigene Böden übereinander gehen nicht)."],
+                          {2: "Befahrbar a: " + held}))
+        self.assertEqual(on(solid, entry("a", far, offen=True)), ([], {1: "Befahrbar a: " + held}))
+        for kw in ({}, {"offen": True, "spezial": "toedlich"}):
+            self.assertEqual(on(entry("a", far, **kw)), (["Befahrbar a: " + held], {}))
+        e, lost = on(entry("a", far, offen=True, section=0))
+        self.assertEqual((len(e), lost), (1, {}))
+        self.assertEqual(on(entry("a", slab(9000, 9500), offen=True)),
+                         (["Befahrbar a: liegt außerhalb der Strecke."], {}))
+
+    def test_own_section(self):
+        """The plate is built in the new section; the other bridge is chosen as without it."""
+        pay = self.road()
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True), entry("q", slab(4500, 5000), offen=True)]
+        plain, chosen, e = [], [], []
+        drive.apply(pay, es, 3, e, PATTERNS, NODES, plain)
+        own = drive.own_sections(pay, drive.faces(es), [([0, 1], [1])], e)
+        self.assertEqual((e, own.sections, own.payload[4:len(pay)]), ([], {1: 2}, pay[4:]))
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen, own)
+        self.assertEqual(e, [])
+        self.assertEqual([f.section for f in chosen], [plain[0].section, 2, plain[2].section])
+        self.assertEqual([o.section for o in new_objects(own.payload, out)], sorted(f.section for f in chosen))
+        gt.Geometry(out)
+
+    def test_block_in_its_own_section(self):
+        # floor polygons but no plane: a solid foot reaches down to the lowest point of the bridge
+        floor = up([(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)])
+        _, pay, e = run(entry("g", floor), pay=_section(0, planes=(), low=GROUND + 1000))
+        low = GROUND - 200
+        es = [entry("p", ramp_up(low), slab(z=low), offen=True)]
+        own = drive.own_sections(pay, drive.faces(es), [([0, 1], [0, 1])], e)
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
+        self.assertEqual(e, [])
+        self.assertEqual([(o.section, o.bbox[5], set(o.trees)) for o in new_objects(own.payload, out)],
+                         [(1, GROUND, {0x3C})] * 2)
+
+    def test_check_bridges(self):
+        """An elimination is lost where a section of its own may help, else an error, there on solid faces too."""
+        pay = self.road()
+        es = [entry("r", ramp_up()), entry("p", slab(1000, 2000), slab(2000, 3000), offen=True),
+              entry("s", slab(3000, 3500))]
+        chosen, e = [], []
+        drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+
+        def on(**kw):
+            e = []
+            return drive.check_bridges(pay, chosen, PATTERNS, NODES, e, **kw)[0], e
+        killed, said = on()
+        self.assertEqual((killed, said), ({1}, [self.KILLED % "p"]))
+        lost = {}
+        self.assertEqual(on(lost=lost), (killed, []))
+        self.assertEqual(lost, {1: self.KILLED % "p"})
+        lost = {}
+        self.assertEqual(on(own={0, 1, 2, 3}, lost=lost), (killed, [self.KILLED % "p"]))
+        self.assertEqual(lost, {})
+        with unittest.mock.patch.object(bridge, "verdict", lambda *_: ({0, 3}, set(), {}, set())):
+            self.assertEqual(on(own={0, 1, 2, 3}, lost=lost)[1], [
+                "Befahrbar p: Auf Befahrbar %s scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten "
+                "offen sein." % n for n in "rs"])
+            self.assertEqual((on(lost=lost)[1], lost), ([], {}))
+
+
 if __name__ == "__main__":
     unittest.main()

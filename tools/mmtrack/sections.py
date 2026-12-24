@@ -42,6 +42,7 @@ ABYSS = 1000                # ground further below a face than this is none to c
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
+OUTSIDE = "liegt außerhalb der Strecke."
 DEADLY_GROUND = "Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
 BEYOND = "ragt über Sektion %d hinaus; Fläche teilen%s."
 
@@ -132,7 +133,7 @@ def _place(track, ring, want, deadly=False):
             sec = decor.section_of(payload, centre)
             near = near or [sec] * (sec is not None)
             if not near:
-                return None, None, "liegt außerhalb der Strecke."
+                return None, None, OUTSIDE
             if len(near) == 1 and not _within(payload, secs[near[0]], ring):
                 return None, None, BEYOND % (near[0], " oder section angeben")
             return None, None, ("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
