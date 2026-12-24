@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import decor, drive, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
+from test_drive import level, with_body  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
 SHA = "ab" * 32
@@ -743,6 +744,197 @@ class DriveBuildTest(unittest.TestCase):
         self.assertEqual([(w, d is e) for (w, d), e in zip(drive.drawn(es), es)],
                          [("Befahrbar plateau", True), ("Befahrbar rampe", True)])
         self.assertEqual(json.dumps(es), keep)
+
+
+def crossing(*sections):
+    """drivable() with a line that goes out along y 1000 (nodes 0-1-2) and back along y 3000 (3-4-5); the cells
+    of the second grid name it, all with bit 5. sections: the nodes they name, for as many sections one over
+    the other."""
+    geo = b""
+    for cells in sections or [(1, 1, 2, 5, 4, 4)]:
+        sec = bytearray(gt.read(drivable()).chunk(0, 0).payload)
+        at = struct.unpack_from("<I", sec, 0xB8)[0]
+        for k, node in enumerate(cells):
+            sec[at + 8 * k], sec[at + 8 * k + 2] = 0x20, node
+        geo += sec
+    points = [(0, 1000), (3000, 1000), (6000, 1000), (6000, 3000), (3000, 3000), (0, 3000)]
+    return synth.make_gt(geo=geo, nodes=[(x, y, 0, (i + 1) % 6) for i, (x, y) in enumerate(points)],
+                         vram=own_tile(), tiles=[0x410],
+                         extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
+
+
+class BridgeBuildTest(unittest.TestCase):
+    """Folder to .GT with entries that are open below."""
+    KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
+              "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.export(crossing())
+        self.line = trackdir.read_json(self.dir)["racing_line"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def export(self, orig):
+        self.orig, self.dir = orig, tempfile.mkdtemp(dir=self.tmp.name)
+        trackdir.export(gt.read(orig), "RATMAZE1", SHA, self.dir)
+
+    def build(self, entries, hints=None, **kw):
+        j = trackdir.read_json(self.dir)
+        j.update(befahrbar=entries, **kw)
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        try:
+            return gt.read(trackdir.build(self.orig, self.dir, hints))
+        except trackdir.BuildError as e:
+            return e.messages
+
+    @staticmethod
+    def face(x0, y0, x1, y1, *z):
+        return {"v": [[x, y, h] for (x, y), h in zip(((x0, y0), (x0, y1), (x1, y1), (x1, y0)), z)]}
+
+    def along(self, **kw):
+        """Ramp, plate and ramp along the first road."""
+        faces = [self.face(500, 700, 1500, 1200, 0, 0, -400, -400), self.face(1500, 700, 3000, 1200, *[-400] * 4),
+                 self.face(3000, 700, 4000, 1200, -400, -400, 0, 0)]
+        return [dict({"name": "längs", "visible": False, "offen": True, "faces": faces}, **kw)]
+
+    def across(self, **kw):
+        """Ramp from the first road and plate over the second one."""
+        return [{"name": "rampe", "visible": False, "faces": [self.face(2200, 700, 2800, 1700, 0, -400, -400, 0)]},
+                dict({"name": "quer", "visible": False, "offen": True,
+                      "faces": [self.face(2200, 1700, 2800, 2600, *[-400] * 4),
+                                self.face(2200, 2600, 2800, 3500, *[-400] * 4)]}, **kw)]
+
+    def slabs(self, t):
+        return [[0x40 in o.trees for o in objects.read(t.chunk(e, 0).payload) if o.type == 1] for e in range(2)]
+
+    def test_along_the_line(self):
+        t = self.build(self.along())
+        self.assertEqual(self.slabs(t), [[False, True, False]] * 2)
+        self.assertEqual(gt.write(t), gt.write(self.build(self.along())))
+
+    def test_crossing_refused(self):
+        for kw in ({}, {"section": 0}):
+            self.assertEqual(self.build(self.across(**kw)), [self.KILLED % "quer"])
+        second = dict(self.across()[1], name="weiter", faces=[self.face(2200, 3500, 2800, 3900, *[-400] * 4)])
+        self.assertEqual(self.build(self.across() + [second]), [self.KILLED % "quer"])        # nobody gets there
+
+    def test_solid_crossing_is_a_hint_at_most(self):
+        hints = []
+        t = self.build(self.across(offen=False), hints)
+        self.assertEqual(self.slabs(t), [[False] * 3] * 2)
+        self.assertFalse([h for h in hints if "Brücke" in h], hints)
+
+    def test_only_one_entry_of_the_file_refuses(self):
+        t = gt.read(crossing())
+        good = bytearray(t.chunk(0, 0).payload)
+        at = struct.unpack_from("<I", good, 0xB8)[0]
+        for k in range(6):
+            good[at + 8 * k] = 0                                            # no bit 5
+        for e in range(2):
+            t = gt.read(crossing())
+            t.chunk(e, 0).payload = bytes(good)
+            self.orig = gt.write(t)
+            hints = []                                                      # and none from the other one
+            self.assertEqual(self.build(self.across(dicke=50), hints), [self.KILLED % "quer"], e)
+            self.assertEqual(hints, [])
+
+    def test_new_line_makes_it_bad(self):
+        # five nodes more on the first stretch: the first cell names 2, the next one 6
+        line = self.line[:1] + self.MORE + self.line[1:]
+        self.assertEqual(self.build(self.along(), racing_line=line), [self.KILLED % "längs"])
+        self.assertIsInstance(self.build(self.along(offen=False), racing_line=line), gt.Track)
+
+    def test_new_line_makes_it_good(self):
+        # without the nodes 2 and 3 the line goes over the bridge, from 1 to 4
+        line = self.line[:2] + self.line[4:]
+        self.assertEqual(self.slabs(self.build(self.across(), racing_line=line)), [[False, True, True]] * 2)
+
+    def test_new_nodes_make_it_good(self):
+        # the ramp stands on 0. Without the nodes 2 and 3 the plate's cell names 3, now the last node before 0
+        self.export(crossing((0, 0, 2, 5, 5, 4)))
+        line = self.line[:2] + self.line[4:]
+        self.assertEqual(self.slabs(self.build(self.across(), racing_line=line)), [[False, True, True]] * 2)
+
+    def test_new_nodes_make_it_bad(self):
+        # one node more: the plate's cell names 5, which is no longer the last one
+        self.export(crossing((0, 0, 2, 4, 4, 4)))
+        line = self.line[:1] + [{"x": 1500, "y": 1000, "z": 0}] + self.line[1:]
+        self.assertEqual(self.build(self.across(), racing_line=line), [self.KILLED % "quer"])
+
+    def test_every_bad_entry_is_named(self):
+        ramp, plate = self.across()
+        left = [dict(e, name=e["name"] + " 2", faces=[{"v": [[x - 2100, y, z] for x, y, z in f["v"]]}
+                                                      for f in e["faces"]]) for e in (ramp, plate)]
+        self.assertEqual(self.build([ramp, plate] + left), [self.KILLED % "quer", self.KILLED % "quer 2"])
+
+    def solid_shortcut(self, node, line):
+        """Whether a solid face gets the hint about shortcuts; nothing is open below. The ground, section 0, names
+        the node 1 there, the face's section 1 the given one."""
+        self.export(crossing((1, 1, 1, 5, 4, 4), (1, 1, node, 5, 4, 4)))
+        solid = {"name": "klotz", "visible": False, "section": 1,
+                 "faces": [self.face(4300, 700, 5000, 1200, *[-60] * 4)]}
+        hints = []
+        self.assertIsInstance(self.build([solid], hints, racing_line=line), gt.Track)
+        return [h.split(":")[0] for h in hints if "Abkürzung" in h] == ["Befahrbar klotz"]
+
+    def test_new_line_brings_a_solid_hint(self):
+        self.assertFalse(self.solid_shortcut(2, self.line))
+        more = self.line[:2] + [{"x": 4500, "y": 1000, "z": 0}] + self.line[2:]
+        self.assertTrue(self.solid_shortcut(2, more))                       # 1 and 3 now
+
+    def test_new_line_takes_a_solid_hint_away(self):
+        self.assertTrue(self.solid_shortcut(3, self.line))
+        self.assertFalse(self.solid_shortcut(3, self.line[:2] + self.line[3:]))         # 1 and 2 now
+
+    def test_original_over_the_bridge(self):
+        """Both entries of the file have it: one message."""
+        for under, entries, want in ((-500, self.along(), "Über der Brücke ist zu wenig Platz"),
+                                     (0, self.along(), "Auf der Brücke steht ein Hindernis im Weg."),
+                                     (-500, self.along(offen=False), None)):
+            t = gt.read(crossing())
+            for e in range(2):
+                pay = t.chunk(e, 0).payload
+                t.chunk(e, 0).payload = with_body(pay, level(1600, 800, 2900, 3400, under), high=-900)
+            self.export(gt.write(t))
+            hints = []
+            got = self.build(entries, hints)
+            said = [m for m in (got if isinstance(got, list) else []) + hints if "Auf der" in m or "Über der" in m]
+            self.assertEqual([m.split(": ")[1].split(";")[0] for m in said], [want] if want else [])
+            self.assertEqual(isinstance(got, list), bool(want and "Platz" in want))
+
+    def test_hints_once(self):
+        hints = []
+        plate = self.along()[0]["faces"][1:2]
+        low = [self.face(100, 3000, 600, 3500, *[-60] * 4)]
+        t = self.build([dict(self.along()[0], faces=plate, dicke=50), dict(self.across()[1], name="tief", faces=low)],
+                       hints)
+        self.assertIsInstance(t, gt.Track)
+        self.assertEqual(len(set(hints)), len(hints), hints)
+        self.assertEqual([[h.split(" ")[1][:-1] for h in hints if word in h] for word in
+                          ("dicke unter 100", "keine Auffahrt", "Unter keiner Fläche", "Kante")],
+                         [["längs"], ["längs"], ["tief"], []], hints)
+
+    MORE = [{"x": x, "y": 1000, "z": 0} for x in (800, 1200, 1600, 2000, 2400)]
+
+    def test_hints_with_the_new_line(self):
+        # a solid ramp from the first cell into the next one, where the new line eliminates (as above)
+        es = [{"name": "rampe", "visible": False, "faces": [self.face(500, 700, 2500, 1200, 0, 0, -400, -400)]},
+              dict(self.along()[0], faces=[self.face(2500, 700, 3500, 1200, *[-400] * 4)])]
+        for line, want in ((self.line, []), (self.line[:1] + self.MORE + self.line[1:], [
+                "Befahrbar rampe: Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet "
+                "dann aus; Fläche verschieben oder teilen.",
+                "Befahrbar längs: Vor dieser Brücke kann die Figur auf Befahrbar rampe ausscheiden; die Flächen "
+                "dahinter sind nicht geprüft."])):
+            hints = []
+            self.assertIsInstance(self.build(es, hints, racing_line=line), gt.Track)
+            self.assertEqual(hints, want)
+
+    def test_failed_build_gives_no_hints(self):
+        hints = []
+        self.build(self.across(), hints)
+        self.assertEqual(hints, [])
 
 
 class ImagesTest(unittest.TestCase):

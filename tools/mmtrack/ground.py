@@ -1,7 +1,7 @@
 """The ground of a track as the figures stand on it, by point: floor polygons (the leaves of the edge trees
 behind +0x3C, all 41 tracks), horizontal planes (type 3) and endless horizontal planes (type 2: normal 4096 up,
 z = -(s32 at +8), as far as the game tests the section, 0x80088E70). Planes that stand upright or slope are walls
-or not known. Whole numbers only (drive.py uses this for the build)."""
+or not known. Whole numbers only (sections.py uses this for the build)."""
 import struct
 
 from . import blocks, gt, objects, spatial
@@ -61,6 +61,18 @@ class Ground:
             out.sort()
             self.columns[x, y] = out
         return out
+
+    def over(self, lo, hi):
+        """[(ring, normal)] of the floors that may share an area with the rectangle lo..hi (x, y): corners in
+        their order around the floor (either way), and a normal of the plane from which column takes the height
+        (it goes through the first corner)."""
+        out = [([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, 1))
+               for z, _, x0, y0, x1, y1 in self.planes]
+        found = {id(f): f for i in range(lo[0] // BUCKET, hi[0] // BUCKET + 1)
+                 for j in range(lo[1] // BUCKET, hi[1] // BUCKET + 1) for f in self.buckets.get((i, j), ())}
+        out += [(ring, n) for ring, n, _, _ in found.values()]
+        return [(ring, n) for ring, n in out if all(
+            min(p[k] for p in ring) < hi[k] and max(p[k] for p in ring) > lo[k] for k in (0, 1))]
 
     def under(self, x, y, z, above):
         """(z, section, surface type) of the highest ground at most above over height z, or None."""

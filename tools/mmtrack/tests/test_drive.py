@@ -2,17 +2,19 @@ import os
 import struct
 import sys
 import unittest
+import unittest.mock
 from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import decor, drive, gt, ground, objects, spatial  # noqa: E402
+from mmtrack import bridge, decor, drive, gt, ground, headroom, insert, objects, sections, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
 import test_decor  # noqa: E402
 
 GROUND = -100
+TOP = GROUND - 400
 UPPER = (-1000, -1000, -2000, -1000)        # z of the section corners 0-3
 LOWER = (10, 20, 35, 30)                    # z of the section corners 4-7
 CAP = [(100, 100, -100), (300, 100, -100), (100, 300, -100), (300, 300, -100)]    # as the game stores a cap
@@ -89,6 +91,17 @@ def make_gt(geo):
                          extra_chunks=[synth.chunk(20, len(PATTERNS) // 64, PATTERNS)])
 
 
+def build_hints(gtb, j):
+    """The hints of a build of the .GT bytes with the "befahrbar" and "floors" of track.json j."""
+    t, chosen, errors = gt.read(gtb), [], []
+    pay, patterns, nodes = t.chunk(0, 0).payload, t.chunk(0, 20).payload, t.racing_line(0)
+    pay = objects.set_floors(pay, j.get("floors", []), errors)
+    drive.apply(pay, j.get("befahrbar"), 3, errors, patterns, nodes, chosen)
+    found = drive.check_bridges(pay, chosen, patterns, nodes, errors)
+    assert not errors, errors
+    return list(drive.step_hints(pay, j.get("befahrbar"), chosen, patterns, nodes, found).values())
+
+
 def new_objects(before, after):
     old = {(o.section, o.index) for o in objects.read(before)}
     return [o for o in objects.read(after) if (o.section, o.index) not in old]
@@ -160,7 +173,7 @@ class FacesTest(unittest.TestCase):
         for k in range(4):              # wherever the ring starts, a quad's corners lie on its stored plane
             for r in self.rings(ring[k:] + ring[:k])[0]:
                 if len(r) == 4:
-                    n = drive._normal(r[0], r[1], r[3])
+                    n = sections._normal(r[0], r[1], r[3])
                     off = sum(n[i] * (r[2][i] - r[0][i]) for i in range(3))
                     self.assertLessEqual(off * off, sum(v * v for v in n))
 
@@ -202,10 +215,10 @@ class FacesTest(unittest.TestCase):
 def height(tri, x, y):
     """z of the triangle at (x, y) (exact), None beside it."""
     a, b, c = tri
-    area = drive._turn(a, b, c)
+    area = sections._turn(a, b, c)
     if not area:
         return None
-    w = [Fraction(drive._turn(p, q, (x, y)), area) for p, q in ((b, c), (c, a), (a, b))]
+    w = [Fraction(sections._turn(p, q, (x, y)), area) for p, q in ((b, c), (c, a), (a, b))]
     return sum(k * p[2] for k, p in zip(w, tri)) if min(w) >= 0 else None
 
 
@@ -340,11 +353,11 @@ class ApplyTest(unittest.TestCase):
 
     def test_overlap_error(self):
         pay, out, e = run(entry("a", sq(1000, 1000, -160)), entry("b", sq(1500, 1000, -900)))
-        self.assertEqual(e, ["Befahrbar b: überdeckt Befahrbar a (Brücken gehen noch nicht)."])
+        self.assertEqual(e, ["Befahrbar b: überdeckt Befahrbar a (zwei eigene Böden übereinander gehen nicht)."])
         self.assertEqual(out, pay)
         self.assertEqual(run(entry("a", sq(1000, 1000, -160)), entry("b", sq(1200, 1200, -160, 100)))[2], e)  # inside
         self.assertEqual(run(entry("a", sq(1000, 1000, -160), sq(1500, 1000, -900)))[2],
-                         ["Befahrbar a: überdeckt sich selbst (Brücken gehen noch nicht)."])
+                         ["Befahrbar a: überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht)."])
 
     def test_material_errors(self):
         def one(**kw):
@@ -586,7 +599,7 @@ class ApplyTest(unittest.TestCase):
     def test_neighbours_both_ways(self):
         nodes = [gt.RacingNode(0, 0, 0, 0, n, b, 0, 0, 0)
                  for n, b in ((1, 4), (2, -1), (0, -1), (0, -1), (5, -1), (4, -1))]
-        t = drive._Track(payload(), PATTERNS, nodes)
+        t = sections._Track(payload(), PATTERNS, nodes)
         self.assertEqual([[b for b in range(8) if t.neighbours(a, b)] for a in range(6)],
                          [[0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2], [0, 3], [0, 4, 5], [4, 5]])
 
@@ -687,9 +700,354 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(run(*es)[1], run(*es)[1])
 
 
+class OpenTest(unittest.TestCase):
+    """Entries with "offen": slabs with an underside where there is room below, else blocks."""
+    ROOM = GROUND - 246 - 100           # height of a level face of the standard thickness with just enough room
+
+    def one(self, ring, pay=None, **kw):
+        pay, out, e = run(entry("a", ring, **dict({"offen": True}, **kw)), pay=pay)
+        self.assertEqual(e, [])
+        o, = new_objects(pay, out)
+        return out, o
+
+    def polys(self, out, o):
+        """(top, underside) polygons of an object."""
+        at, base = objects._poly_at(gt.Geometry(out)), objects._base(spatial.sections(out)[o.section])
+        return [at[base + 4 * o.trees[f][0][0]] for f in (0x3C, 0x40)]
+
+    def assert_slab(self, out, o, ring, bottom, word=0xC000):
+        """The object is the slab of the ring (counter-clockwise, as drivable_faces gives it)."""
+        n = len(ring)
+        self.assertEqual(o.type, 1)
+        self.assertEqual(o.bbox, tuple(min(v[k] for v in ring) for k in range(3))
+                         + (max(v[0] for v in ring), max(v[1] for v in ring), bottom))
+        self.assertEqual(struct.unpack_from("<II", out, o.offset + 0x3C), (0x44, 0x44 + 8 * n))
+        self.assertEqual(struct.unpack_from("<H", out, o.offset + 0x0E)[0], 0)
+        base = objects._base(spatial.sections(out)[o.section])
+        self.assertEqual(len(o.refs), 2)
+        top, below = self.polys(out, o)
+        i, k = o.trees[0x3C][0][0], o.trees[0x40][0][0]
+        self.assertEqual(o.trees[0x3C], drive.cap_chain(i, n))
+        flags = (0x48, 0x49, 0x4A, 0xDF) if n == 4 else (0x08, 0x09, 0x1E)
+        self.assertEqual(o.trees[0x40], [(k, f, k if j == n - 1 else j + 1, -1) for j, f in enumerate(flags)])
+        self.assertEqual({base + 4 * i, base + 4 * k}, set(o.refs))
+
+        def walked(p):
+            return [p.vertices[j] for j in ((0, 1, 3, 2) if n == 4 else (0, 1, 2))]
+        self.assertEqual(walked(top), list(ring))
+        self.assertEqual(walked(below), [(x, y, bottom) for x, y, _ in ring[:1] + ring[:0:-1]])
+        self.assertEqual((top.kind, below.kind), (4 if n == 4 else 0,) * 2)
+        self.assertEqual((top.surface_flags, below.surface_flags), (word, 0xC000))
+        self.assertEqual(below.surface[0], 0)
+        self.assertEqual(below.normal, (0, 0, 4096))
+        self.assertLess(top.normal[2], 0)
+
+    def rings(self, *faces):
+        e = []
+        out = drive.drivable_faces(entry("x", *faces), "x", e)
+        self.assertEqual(e, [])
+        return out
+
+    def clear(self, ring, thickness=100, pay=None):
+        track = sections._Track(payload() if pay is None else pay, PATTERNS, NODES)
+        r, = self.rings(ring)
+        return drive.clearance(track, r, thickness)
+
+    def test_clearance(self):
+        self.assertEqual(drive.CLEAR, 246)
+        self.assertEqual(self.clear(sq(1000, 1000, -1000)), 800)
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), 20), 880)
+        slope = up([(1000, 1000, -1000), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -1000)])
+        self.assertEqual(self.clear(slope), 500)                                    # from its lowest point
+        self.assertIsNone(self.clear(sq(5000, 1000, -1000)))                        # beside the plane
+
+    def test_clearance_highest_ground(self):
+        def pay(*rects):
+            return payload(planes=[synth.plane(z, r) for z, r in rects])
+        step = pay((GROUND, (0, 0, 4096, 4096)), (-400, (1500, 1500, 100, 100)))    # between the corners
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=step), 500)
+        deep = pay((GROUND, (0, 0, 4096, 4096)), (600, (1500, 1500, 100, 100)))     # the lower floor is hidden
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=deep), 800)
+        part = pay((GROUND, (0, 0, 1100, 4096)))                                    # under a part of the face only
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=part), 800)
+
+    def planes(self, *rects):
+        """Payload with the floor planes (z, (x, y, width, depth)) over the usual one."""
+        return payload(planes=[synth.plane(z, r) for z, r in rects] + [synth.plane(GROUND, (0, 0, 4096, 4096))])
+
+    def test_clearance_flush_ground(self):
+        """Ground that only touches the outline does not count: a bridge that joins a plateau stays open."""
+        face = sq(1000, 1000, -1000)
+        for rect in ((0, 0, 1000, 4096), (2000, 0, 500, 4096), (0, 0, 4096, 1000), (0, 2000, 4096, 500)):
+            self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), 800, rect)
+        for x in (0, 2000):                                                         # corners
+            for y in (0, 2000):
+                self.assertEqual(self.clear(face, pay=self.planes((-1000, (x, y, 1000, 1000)))), 800, (x, y))
+        r = sq(1000, 1000, -500)                                                    # a slanting edge, a floor polygon
+        pay = run(entry("g", [r[0], r[2], r[3]]))[1]
+        self.assertEqual(self.clear([p[:2] + [-500] for p in r[:3]], pay=pay), 300)
+        out, o = self.one(face, pay=self.planes((-1000, (0, 0, 1000, 4096))))
+        self.assert_slab(out, o, self.rings(face)[0], -900)
+
+    def test_clearance_overlap_at_the_edge(self):
+        """Ground counts when it reaches more than EDGE units into the face, at right angles to the edge."""
+        face = sq(1000, 1000, -1000)
+        for d, want in ((1, 800), (2, 800), (3, -100)):
+            for rect in ((0, 0, 1000 + d, 4096), (2000 - d, 0, 500, 4096), (0, 0, 4096, 1000 + d),
+                         (0, 2000 - d, 4096, 500), (0, 0, 1000 + d, 1000 + d), (2000 - d, 2000 - d, 500, 500),
+                         (2000 - d, 0, 500, 1000 + d), (0, 2000 - d, 1000 + d, 500), (0, 0, 1000 + d, 1500)):
+                self.assertEqual(self.clear(face, pay=self.planes((-1000, rect))), want, rect)
+        out, o = self.one(face, pay=self.planes((-1000, (0, 0, 1002, 4096))))
+        self.assert_slab(out, o, self.rings(face)[0], -900)
+
+    def test_clearance_slanting_edge_rounded(self):
+        """A corner on a slanting edge of the ground (y 1083.25 at x 1250), rounded into it."""
+        floor = up([(1000, 1000, -500), (2000, 1333, -500), (2000, 2000, -500), (1000, 2000, -500)])
+        pay = run(entry("g", floor))[1]
+        for y, want in ((1083, 300), (1084, 300), (1085, 300), (1090, -100)):
+            face = up([(1250, y, -500), (2000, 1333, -500), (2000, 600, -500), (1250, 600, -500)])
+            self.assertEqual(self.clear(face, pay=pay), want, y)
+
+    def test_clearance_edge_of_short_slants(self):
+        """The margin is 2 to under 3 units on edges of any length, exactly 2 on upright ones."""
+        for dx, dy in ((1, 0), (0, 7), (100, 0), (1, 1), (2, 1), (3, 1), (3, 4), (7, 5), (300, 299)):
+            p, q = (1000, 1000), (1000 + dx, 1000 + dy)
+            f = drive._edge(p, q, drive.EDGE)
+            at = Fraction(-(f[0] * p[0] + f[1] * p[1] + f[2])) ** 2 / (dx * dx + dy * dy)       # distance squared
+            self.assertTrue(at == 4 if 0 in (dx, dy) else 4 <= at < 9, (dx, dy, at))
+
+    def test_clearance_narrow_face(self):
+        """A face without anything inside the margin counts as a whole."""
+        for w, x0, want in ((4, 1000, -100), (4, 1003, -100), (3, 1000, -100), (1, 1000, -100), (5, 1003, 800),
+                            (5, 1002, -100)):
+            face = up([(1000, 1000, -1000), (1000 + w, 1000, -1000), (1000 + w, 2000, -1000), (1000, 2000, -1000)])
+            self.assertEqual(self.clear(face, pay=self.planes((-1000, (x0, 0, 500, 4096)))), want, (w, x0))
+        face = up([(1000, 1000, -160), (1004, 1000, -160), (1004, 2000, -160), (1000, 2000, -160)])
+        self.assertEqual(set(self.one(face)[1].trees), {0x3C})
+
+    def test_clearance_highest_place_up_to_the_edge(self):
+        """The margin decides only whether ground counts, not how high it is."""
+        floor = up([(900, 900, -600), (2100, 900, 0), (2100, 2100, 0), (900, 2100, -600)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), 350)           # -550 at x 1000
+
+    def test_clearance_narrow_ground(self):
+        face = sq(1000, 1000, -1000)
+        for rect in ((1505, 0, 40, 4096), (1555, 1555, 40, 40), (1777, 1333, 1, 1)):
+            self.assertEqual(self.clear(face, pay=self.planes((-700, rect))), 200, rect)
+
+    def test_clearance_slope_over_slope(self):
+        face = up([(1000, 1030, -1000), (2000, 1030, -700), (2000, 1900, -700), (1000, 1900, -1000)])
+        floor = up([(900, 1010, -500), (2100, 1010, -500), (2100, 1990, -207), (900, 1990, -207)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(face, pay=pay), 105)                # -494.02 at y 1030: the smaller room
+
+    def test_clearance_storey_limit_across_the_face(self):
+        floor = up([(1000, 900, -1100), (2000, 900, -1500), (2000, 2100, -1500), (1000, 2100, -1100)])
+        pay = run(entry("g", floor))[1]
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), -346)          # up to 246 above, at x 1365
+        self.assertEqual(self.clear(sq(1365, 1000, -1000, 600), pay=pay), 800)      # exactly from there on
+        self.assertEqual(self.clear(sq(1363, 1000, -1000, 600), pay=pay), 800)      # only in the margin
+        self.assertEqual(self.clear(sq(1362, 1000, -1000, 600), pay=pay), -346)
+
+    def test_clearance_ground_at_or_above_the_face(self):
+        self.assertEqual(self.clear(sq(1000, 1000, GROUND)), -100)
+        self.assertEqual(self.clear(sq(1000, 1000, GROUND + 50)), -150)
+        self.assertEqual(self.clear(sq(1000, 1000, GROUND + 245)), -345)
+        foot = up([(1000, 1000, GROUND + 20), (2000, 1000, -900), (2000, 2000, -900), (1000, 2000, GROUND + 20)])
+        self.assertLess(self.clear(foot), 0)
+
+    def test_clearance_other_storey(self):
+        """Ground CLEAR or more above the face is another storey: a figure fits between."""
+        def pay(z, x0=0, x1=4096, low=True):
+            return payload(planes=[synth.plane(z, (x0, 0, x1 - x0, 4096))]
+                           + [synth.plane(GROUND, (0, 0, 4096, 4096))] * low)
+        face = sq(1000, 1000, -1000)
+        self.assertEqual(self.clear(face, pay=pay(-1246)), 800)                     # the ground far below counts
+        self.assertEqual(self.clear(face, pay=pay(-1245)), -345)
+        self.assertIsNone(self.clear(face, pay=pay(-1246, low=False)))
+        self.assertEqual(self.clear(face, pay=pay(-1246, low=False), thickness=20), None)
+        slope = up([(1000, 1000, -1000), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -1000)])
+        self.assertEqual(self.clear(slope, pay=pay(-1246)), 500)
+        self.assertEqual(self.clear(slope, pay=pay(-1245)), -645)                   # near at the high end only
+        self.assertEqual(self.clear(slope, pay=pay(-1000, 1000, 1100)), -400)       # touches the high end
+        self.assertEqual(self.clear(slope, pay=pay(-1000, 1900, 2000)), 500)        # as high, over the low end
+        # between whole numbers: the face is at -1000 + 1/3 there, the storey 245 1/3 above it
+        third = up([(1000, 1000, -1000), (1150, 1000, -999), (1150, 1300, -999), (1000, 1300, -1000)])
+        self.assertLess(self.clear(third, pay=pay(-1245, 1050, 1051)), 0)
+
+    def test_storey_builds_a_slab(self):
+        ring = sq(1000, 1000, -1000)
+        for z, bottom in ((-1246, -900), (-1245, GROUND)):
+            pay = payload(planes=[synth.plane(h, (0, 0, 4096, 4096)) for h in (z, GROUND)])
+            out, o = self.one(ring, pay=pay)
+            self.assertEqual((o.bbox[5], 0x40 in o.trees), (bottom, bottom == -900))
+            if bottom == -900:
+                self.assert_slab(out, o, self.rings(ring)[0], bottom)
+
+    def test_clearance_on_floor_polygons(self):
+        pay = run(entry("g", sq(1200, 1200, -500, 300)))[1]                         # a floor like the game's
+        self.assertEqual(self.clear(sq(1000, 1000, -1000), pay=pay), 400)
+
+    def test_limit(self):
+        ring = sq(1000, 1000, self.ROOM)
+        out, o = self.one(ring)
+        self.assert_slab(out, o, self.rings(ring)[0], self.ROOM + 100)
+        out, o = self.one(sq(1000, 1000, self.ROOM + 1))
+        self.assertEqual((o.bbox[5], set(o.trees)), (GROUND, {0x3C}))
+        out, o = self.one(sq(1000, 1000, self.ROOM + 1), dicke=99)
+        self.assertEqual((o.bbox[5], set(o.trees)), (self.ROOM + 100, {0x3C, 0x40}))
+
+    def test_slope_and_triangle(self):
+        slope = up([(1000, 1000, -1000), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -1000)])
+        for ring in (slope, slope[:3]):
+            out, o = self.one(ring, dicke=150, spezial="schanze", material=2)
+            self.assert_slab(out, o, self.rings(ring)[0], -550, 0xC000 | 2 << 6 | 45)
+        at = self.ROOM + 1                      # the lowest point decides, the middle has room
+        out, o = self.one(up([(1000, 1000, -900), (2000, 1000, at), (2000, 2000, at), (1000, 2000, -900)]))
+        self.assertEqual(set(o.trees), {0x3C})
+
+    def test_no_ground_is_open(self):
+        ring = sq(5000, 1000, -160)
+        out, o = self.one(ring)
+        self.assert_slab(out, o, self.rings(ring)[0], -60)
+
+    def test_block_as_without(self):
+        foot = up([(1000, 1000, -100), (2000, 1000, -400), (2000, 2000, -400), (1000, 2000, -100)])
+        for rings in ([sq(1000, 1000, self.ROOM + 1)], [foot], [foot[:3], sq(2000, 1000, -400)]):
+            self.assertEqual(run(entry("a", *rings, offen=True))[1:], run(entry("a", *rings))[1:])
+
+    def test_closed_is_the_default(self):
+        ring = sq(1000, 1000, -1000)
+        want = run(entry("a", ring))[1]
+        for kw in ({"offen": False}, {"dicke": 20}, {"offen": False, "dicke": 1000}):
+            self.assertEqual(run(entry("a", ring, **kw))[1:], (want, []))
+
+    def test_closed_asks_nothing_new(self):
+        old, drive.clearance = drive.clearance, None
+        try:
+            self.assertEqual(run(entry("a", sq(1000, 1000, -1000), dicke=20))[2], [])
+        finally:
+            drive.clearance = old
+
+    def test_several_in_a_section(self):
+        """Quads, triangles, slabs and blocks mixed: every object finds its own polygons."""
+        q, t = sq(1000, 1000, -1000), sq(2000, 1000, -900)[:3]
+        low, q2 = sq(3000, 1000, -160), sq(1000, 2000, -1100)
+        entries = [entry("c", sq(2000, 2000, -700)), entry("a", t, low, q, offen=True, material=1),
+                   entry("b", q2, offen=True, dicke=20)]
+        pay, out, e = run(*entries)
+        self.assertEqual(e, [])
+        got = {o.bbox[:3]: o for o in new_objects(pay, out)}
+        self.assertEqual(len(got), 5)
+        for ring, bottom, word in ((t, -800, 0xC040), (q, -900, 0xC040), (q2, -1080, 0xC000)):
+            r, = self.rings(ring)
+            self.assert_slab(out, got[tuple(min(v[k] for v in r) for k in range(3))], r, bottom, word)
+        for at in ((3000, 1000, -160), (2000, 2000, -700)):
+            self.assertEqual((set(got[at].trees), got[at].bbox[5]), ({0x3C}, GROUND))
+            self.assertEqual(carrier(out, got[at]).vertices[0][2], at[2])
+        self.assertEqual(run(*entries)[1], out)
+
+    def test_track_without_quad_template(self):
+        ring = sq(1000, 1000, -1000)
+        pay = _section(0, quads=False)
+        chosen, e = [], []
+        out = drive.apply(pay, [entry("a", ring, offen=True)], 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual(e, [])
+        r, = self.rings(ring)
+        for o, t in zip(new_objects(pay, out), ([r[0], r[1], r[2]], [r[0], r[2], r[3]]), strict=True):
+            self.assert_slab(out, o, t, -900)
+        self.assertEqual(chosen, [("Befahrbar a", r, 0, True, False, True, False)])        # the undivided ring
+
+    def test_undivided_ring_decides(self):
+        """Without a quad template both halves of a quad become the same, by its lowest point."""
+        at = self.ROOM + 1
+        slope = up([(1000, 1000, -900), (2000, 1000, -900), (2000, 2000, at), (1000, 2000, at)])
+        corner = up([(1000, 1000, -1000), (2000, 1000, -900), (2000, 2000, -800), (1000, 2000, -900)])
+        pay = _section(0, quads=False)
+        for ring, bottom in ((slope, GROUND), (corner, -700)):
+            _, out, e = run(entry("a", ring, offen=True), pay=pay)
+            self.assertEqual((e, [o.bbox[5] for o in new_objects(pay, out)]), ([], [bottom] * 2))
+
+    def test_chosen(self):
+        a, b, c, d = sq(21000, 1000, -160), sq(1000, 1000, -160), sq(2000, 1000, -1000), sq(3000, 1000, -160)
+        chosen, e = [], []
+        es = [entry("a", a, b), entry("b", c, d, offen=True, spezial="toedlich")]
+        pay = payload()
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+        (ra, rb), (rc, rd) = self.rings(a, b), self.rings(c, d)
+        self.assertEqual({o.bbox[0]: 0x40 in o.trees for o in new_objects(pay, out)},
+                         {21000: False, 1000: False, 2000: True, 3000: False})
+        self.assertEqual(e, [])
+        self.assertEqual(chosen, [
+            ("Befahrbar a", ra, 1, False, False, False, False), ("Befahrbar a", rb, 0, False, False, False, False),
+            ("Befahrbar b", rc, 0, True, True, True, False), ("Befahrbar b", rd, 0, True, True, False, False)])
+        chosen = []
+        drive.apply(payload(), es + [entry("c", c)], 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual((len(e), chosen), (1, []))                                 # nothing built
+
+    def test_format_error_changes_nothing(self):
+        add, calls = objects.add_object, []
+
+        def fail(*args):
+            calls.append(args)
+            if len(calls) == 2:                                                     # section 0 is built already
+                raise gt.FormatError("voll")
+            return add(*args)
+        pay, chosen, e = payload(), ["alt"], []
+        es = [entry("a", sq(1000, 1000, -1000), sq(21000, 1000, -1000), offen=True)]
+        with unittest.mock.patch.object(objects, "add_object", fail):
+            out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual((len(calls), out, chosen, e), (2, pay, ["alt"], ["Befahrbar: voll"]))
+
+    OPEN = "Befahrbar a: offen muss true oder false sein."
+    THICK = "Befahrbar a: dicke muss eine ganze Zahl von 20 bis 1000 sein."
+
+    def test_bad_values(self):
+        def errors(**kw):
+            pay, out, e = run(entry("a", sq(1000, 1000, -1000), **kw))
+            self.assertEqual(out, pay)
+            with self.assertRaises(convert.ConvertError) as c:                      # the same words in Blender
+                convert.drive_props({"befahrbar": [entry("a", sq(1000, 1000, -1000), **kw)]})
+            self.assertEqual(c.exception.messages, e)
+            return e
+        for bad in (1, 0, "ja", None, [], 1.0):
+            self.assertEqual(errors(offen=bad), [self.OPEN])
+        for bad in (100.0, True, "100", 19, 1001, None, [], -100):
+            for kw in ({"offen": True}, {"offen": False}, {}):
+                self.assertEqual(errors(dicke=bad, **kw), [self.THICK])
+        self.assertEqual(errors(offen=1, dicke=19), [self.OPEN, self.THICK])
+        for good in (20, 1000):
+            self.assertEqual(run(entry("a", sq(5000, 1000, -1000), offen=True, dicke=good))[2], [])
+
+    def test_underside_out_of_range(self):
+        pay = bytearray(payload())
+        for k in range(4, 8):
+            struct.pack_into("<h", pay, 0x60 + 8 * k, 32700)
+        pay = bytes(pay)
+        ring = sq(5000, 1000, 32000)
+        self.assertEqual(run(entry("a", ring, offen=True, dicke=767), pay=pay)[2], [])
+        other = sq(5000, 2000, 32000)
+        _, out, e = run(entry("a", ring, other, offen=True, dicke=768), pay=pay)
+        self.assertEqual((out, e), (pay, ["Befahrbar a: Die Unterseite läge mit z 32768 außerhalb -32768..32767; "
+                                          "Fläche höher legen oder dicke verringern."]))
+        self.assertEqual(run(entry("a", ring, other, dicke=768), pay=pay)[2], [])
+
+    def test_limits_still_hold(self):
+        pay = payload(planes=[synth.plane(GROUND, (0, 0, 4096, 4096))] * (objects.MAX_OBJECTS - 1))
+        a, b = (entry(n, sq(x, 1000, -1000), offen=True) for n, x in (("a", 1000), ("b", 2000)))
+        self.assertEqual(run(a, pay=pay)[2], [])                                    # a slab is one object
+        self.assertEqual(run(a, b, pay=pay)[2], ["Befahrbar b: Sektion 0 hätte 1001 Objekte (Grenze 1000)."])
+        self.assertEqual(run(a, entry("b", sq(1500, 1000, -160)))[2],
+                         ["Befahrbar b: überdeckt Befahrbar a (zwei eigene Böden übereinander gehen nicht)."])
+        z = -1000 - 1960 + 200
+        self.assertEqual(corners(run(entry("a", sq(1000, 1000, z - 1), offen=True))[1], 0)[:4],
+                         (-1001, -1001, -2000, -1001))
+
+
 class StepHintsTest(unittest.TestCase):
     def hints(self, *entries, **j):
-        return drive.step_hints(make_gt(payload()), dict(j, befahrbar=list(entries)))
+        return build_hints(make_gt(payload()), dict(j, befahrbar=list(entries)))
 
     def test_step_hints(self):
         h = self.hints(entry("a", sq(1000, 1000, GROUND - 300)))
@@ -698,7 +1056,7 @@ class StepHintsTest(unittest.TestCase):
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 60))), [])
         self.assertEqual(self.hints(entry("a", sq(1000, 1000, GROUND - 75))), [])
         self.assertEqual(len(self.hints(entry("a", sq(1000, 1000, GROUND - 76)))), 1)
-        self.assertEqual(drive.step_hints(make_gt(payload()), {}), [])
+        self.assertEqual(build_hints(make_gt(payload()), {}), [])
 
     def test_shared_edge_no_hint(self):
         # the plateau's first edge is the one the ramp meets
@@ -710,6 +1068,10 @@ class StepHintsTest(unittest.TestCase):
         self.assertNotIn("(1000, 1500)", h[0])
         low = [[x, y, z + 100 * (z == -400)] for x, y, z in ramp]       # ends 100 under the plateau
         self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", low))[0])
+        aside = up([(0, 1000, -400), (1000, 1000, -400), (1000, 2000, -100), (0, 2000, -100)])  # falls along the edge
+        self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", aside))[0])
+        gap = up([(0, 1000, -400), (999, 1000, -400), (999, 2000, -400), (0, 2000, -400)])
+        self.assertIn("(1000, 1500)", self.hints(entry("a", r), entry("r", gap))[0])
 
     def test_moved_floor_counts(self):
         a = entry("a", sq(1000, 1000, GROUND - 60))
@@ -718,14 +1080,14 @@ class StepHintsTest(unittest.TestCase):
     def test_plane_of_another_section_counts(self):
         # RATMAZE1: faces go to the hull section 0, the floor plane belongs to section 1
         geo = _section(0, planes=()) + _section(0)
-        h = drive.step_hints(make_gt(geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
+        h = build_hints(make_gt(geo), {"befahrbar": [entry("a", sq(1000, 1000, GROUND - 300))]})
         self.assertEqual(len(h), 1)
 
     BESIDE = "Befahrbar a: Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren ausscheiden."
 
     def beside(self, *faces, pay=None, **kw):
         pay = _section(0, cells2=ApplyTest.STRIPE) if pay is None else pay
-        return drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", *faces, **kw)]})
+        return build_hints(make_gt(pay), {"befahrbar": [entry("a", *faces, **kw)]})
 
     def test_deadly_beside_hint(self):
         def rect(x0, x1):
@@ -757,7 +1119,7 @@ class StepHintsTest(unittest.TestCase):
         for y1, want in ((2500, []), (2200, [self.BESIDE])):
             cover = entry("b", up([(2000, 500, -160), (2500, 500, -160), (2500, y1, -160), (2000, y1, -160)]),
                           spezial="toedlich")
-            self.assertEqual(drive.step_hints(make_gt(pay), {"befahrbar": [entry("a", face), cover]}), want)
+            self.assertEqual(build_hints(make_gt(pay), {"befahrbar": [entry("a", face), cover]}), want)
 
     def test_beside_deadly_polygon(self):
         pay = run(entry("x", sq(2100, 1000, GROUND - 10), spezial="toedlich"))[1]      # as the game's own floors
@@ -781,10 +1143,6 @@ class StepHintsTest(unittest.TestCase):
         stays = _section(0, planes=(), cells2=ApplyTest.STAYS)
         self.assertEqual(self.beside(face, pay=half + stays), [])
 
-    def test_section_that_does_not_exist(self):
-        for sec in (-1, 1, 99):
-            self.assertEqual(self.beside(sq(1000, 1000, -160), section=sec), [])
-
     def test_unknown_pattern_beside(self):
         cells = {k: 4 for k in range(48) if k % 8 == 3}
         pay = _section(0, low=GROUND + 500) + _section(0, planes=(), cells2=cells)
@@ -802,13 +1160,458 @@ class StepHintsTest(unittest.TestCase):
         v = v[1:] + v[:1]
         want = "Befahrbar a: Fläche 2 ist nur zum Teil befahrbar (ein Teil ist steiler als 60°)."
         self.assertEqual([h for h in self.hints(entry("a", sq(3000, 1000, -100), v)) if "Teil" in h], [want])
-        self.assertEqual([h for h in self.hints(entry("a", v[1:] + v[:1])) if "Teil" in h], [])     # both too steep
+        steep = entry("a", sq(3000, 1000, -100), v[1:] + v[:1])                 # cut the other way: both too steep
+        self.assertEqual([h for h in self.hints(steep) if "Teil" in h], [])
 
     def test_box_no_partly_hint(self):
         self.assertEqual([h for h in self.hints(FacesTest().cube()) if "Teil" in h], [])
 
     def test_no_plane_no_hint(self):
         self.assertEqual(self.hints(entry("a", sq(21000, 1000, -900))), [])
+
+
+def ramp_up(z=TOP):
+    """From the ground at x 100 to height z at x 1000."""
+    return up([(100, 1000, GROUND), (1000, 1000, z), (1000, 1500, z), (100, 1500, GROUND)])
+
+
+def slab(x0=1000, x1=3000, z=TOP):
+    return up([(x0, 1000, z), (x1, 1000, z), (x1, 1500, z), (x0, 1500, z)])
+
+
+class BridgeTest(unittest.TestCase):
+    """Entries with "offen" and the drive over them (bridge.py): choice, error and hints."""
+    ROAD = {k: (0x20, 7 if k % 8 < 2 else 3, 0) for k in range(48)}      # 7 up to x 1047, then 3: another road
+    KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
+              "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
+    LONELY = ("Befahrbar %s: Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. "
+              "Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+    FULL = ("Befahrbar %s: Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder "
+            "dicke verringern.")
+    THIN = "Befahrbar %s: dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
+    MISSED = ("Befahrbar %s: Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht "
+              "geprüft.")
+    CUT = ("Befahrbar %s: Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann "
+           "aus; Fläche verschieben oder teilen.")
+
+    def crossing(self, *secs):
+        return _section(0, cells2=self.ROAD, low=GROUND + 1000) + b"".join(secs)
+
+    def built(self, pay, *entries):
+        """(payload, [(section, where)], errors of check_bridges)"""
+        chosen, e = [], []
+        out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual(e, [])
+        drive.check_bridges(pay, chosen, PATTERNS, NODES, e)
+        return out, [f.section for f in chosen], e
+
+    def test_section_by_the_drive(self):
+        # the nearest grid names the road below as the ground does (part 13), the farther one goes on with 7
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD), _section(0, planes=(), cells2=(0, 7, 0),
+                                                                              low=GROUND + 200))
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True)]
+        self.assertEqual(self.built(pay, es[0], entry("p", slab()))[1:], ([1, 1], []))
+        out, secs, e = self.built(pay, *es)
+        self.assertEqual((secs, e), ([1, 2], []))
+        self.assertEqual([(o.section, 0x40 in o.trees) for o in new_objects(pay, out)], [(1, False), (2, True)])
+        # by hand it stays and is refused, a deadly face keeps the choice of part 13
+        self.assertEqual(self.built(pay, es[0], entry("p", slab(), offen=True, section=1))[1:],
+                         ([1, 1], [self.KILLED % "p"]))
+        with unittest.mock.patch.object(bridge, "choose", wraps=bridge.choose) as choose:
+            self.built(pay, es[0], entry("p", slab(), offen=True, spezial="toedlich"))
+        faces = choose.call_args[0][1]
+        self.assertEqual([(f.where, f.open, f.deadly, f.section) for f in faces],
+                         [("Befahrbar r", False, False, 1), ("Befahrbar p", True, True, 1)])
+
+    def test_only_with_open_entries(self):
+        with unittest.mock.patch.object(bridge, "choose", None), unittest.mock.patch.object(bridge, "verdict", None):
+            self.built(self.crossing(), entry("r", ramp_up()), entry("p", slab()))
+            pay, chosen, e = payload(), [], []
+            drive.apply(pay, [entry("p", slab(9000, 9500), offen=True)], 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual((e, chosen), (["Befahrbar p: liegt außerhalb der Strecke."], []))
+
+    def test_without_a_choice_the_first_one_stays(self):
+        # cannot happen (what _place takes is usable), but must not end in a traceback
+        with unittest.mock.patch.object(bridge, "choose", side_effect=lambda t, faces: [None] * len(faces)):
+            self.assertEqual(self.built(payload(), entry("p", slab(), offen=True))[1:], ([0], []))
+
+    def test_block_down_to_the_ground_of_its_section(self):
+        # floor polygons but no plane: the lower corners of the section that is taken in the end count
+        floor = up([(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)])
+        _, ground, e = run(entry("g", floor), pay=_section(0, planes=(), cells2=self.ROAD, low=GROUND + 1000))
+        self.assertEqual(e, [])
+        far = bytearray(_section(0, planes=(), cells2=(0, 7, 0), low=GROUND + 200))
+        for k in range(4, 8):
+            struct.pack_into("<h", far, 0x60 + 8 * k, 60)
+        pay = ground + _section(0, planes=(), cells2=self.ROAD) + bytes(far)
+        low = GROUND - 200
+        out, secs, e = self.built(pay, entry("r", ramp_up(low)), entry("p", slab(z=low), offen=True))
+        self.assertEqual((secs, e), ([1, 2], []))
+        self.assertEqual([(o.section, o.bbox[5], set(o.trees)) for o in new_objects(pay, out)],
+                         [(1, 35, {0x3C}), (2, 60, {0x3C})])
+
+    def test_error_once_per_open_entry(self):
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD))
+        pieces = [slab(1000, 2000), slab(2000, 3000)]
+        halves = [up([(1000, y, TOP), (3000, y, TOP), (3000, y + 250, TOP), (1000, y + 250, TOP)])
+                  for y in (1000, 1250)]
+        for faces in (pieces, halves):
+            got = self.built(pay, entry("r", ramp_up()), entry("p", *faces, offen=True))[2]
+            self.assertEqual(got, [self.KILLED % "p"])
+        self.assertEqual(self.built(pay, entry("p", *pieces, ramp_up(), offen=True))[2], [self.KILLED % "p"])
+        # solid at the same place: the hint of part 13 or none, never an error
+        self.assertEqual(self.built(pay, entry("p", *pieces, ramp_up()))[2], [])
+
+    def hints(self, pay, *entries):
+        return build_hints(make_gt(pay), {"befahrbar": list(entries)})
+
+    def test_hint_no_room(self):
+        low, high = slab(z=GROUND - 60), slab(3000, 4000)
+        self.assertEqual(self.hints(payload(), entry("p", low, offen=True)), [self.FULL % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", low)), [])
+        self.assertEqual(self.hints(payload(), entry("p", low, high, offen=True)), [self.LONELY % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", low, offen=True, dicke=20)),      # nothing there is thin
+                         [self.FULL % "p"])
+
+    def test_hint_thin(self):
+        def on(**kw):
+            return self.hints(payload(), entry("p", ramp_up(), slab(), slab(3000, 3500), **kw))
+        self.assertEqual(on(offen=True, dicke=99), [self.THIN % "p"])
+        self.assertEqual(on(offen=True, dicke=100), [])
+        self.assertNotIn(self.THIN % "p", on(dicke=99))
+
+    STEP = "Befahrbar p: Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand."
+
+    def test_hint_no_way_up(self):
+        def on(gap):
+            return self.hints(payload(), entry("r", ramp_up()),
+                              *(entry(n, slab(x + gap, x + 400), slab(x + 400, x + 800), offen=True)
+                                for n, x in (("p", 1000), ("q", 1800))))
+        self.assertEqual([h for h in on(8) if "Kante" not in h], [])
+        self.assertEqual([h for h in on(9) if "Kante" not in h], [self.LONELY % "p", self.LONELY % "q"])
+        self.assertEqual([h for h in self.hints(payload(), entry("p", slab())) if "Kante" not in h], [])
+
+    BLIND = ("Befahrbar %s: Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur "
+             "ausscheiden. Die Stelle von dieser Seite zur Probe fahren.")
+
+    def test_hint_one_side_not_checked(self):
+        down = up([(3000, 1000, TOP), (3900, 1000, GROUND), (3900, 1500, GROUND), (3000, 1500, TOP)])
+
+        def on(near, far, *entries):
+            cells = {k: (0, near if k % 8 < 4 else far, 0) for k in range(48)}      # they change at x 3096
+            pay = _section(0, cells2=cells) + _section(0, planes=(), cells2=(0, 7, 0), low=GROUND - 1)
+            return [h for h in self.hints(pay, *entries) if "Kante" not in h]
+        one = entry("p", ramp_up(), slab(), down, offen=True)
+        self.assertEqual(on(7, 7, one), [])
+        self.assertEqual(on(7, 20, one), [self.BLIND % "p"])                # the line has 8 nodes
+        self.assertEqual(on(20, 7, one), [self.BLIND % "p"])
+        self.assertEqual(on(20, 20, one), [self.LONELY % "p"])
+        self.assertEqual(on(7, 20, entry("p", ramp_up(), slab(), down)), [])
+        parts = [entry("r", ramp_up()), entry("p", slab(1000, 2000), offen=True),
+                 entry("q", slab(2000, 3000), offen=True), entry("s", down)]
+        other = entry("x", up([(100, 2000, GROUND), (1000, 2000, TOP), (1000, 2500, TOP), (100, 2500, GROUND)]),
+                      offen=True)
+        got = on(7, 20, *parts, other)                              # a ramp of its own; it stays solid at its foot
+        self.assertEqual([h for h in got if "Seite" in h], [self.BLIND % "p", self.BLIND % "q"])
+
+    def test_hint_edge_joined(self):
+        """An edge that the drive takes for joined (JOIN) is no wall; between solid entries it stays as it was."""
+        low = GROUND - 100
+
+        def on(gap, other=False, **kw):
+            ramp = up([(100, 1000, GROUND), (1000, 1000, low), (1000, 1500, low), (100, 1500, GROUND)])
+            es = [entry("p", ramp, **kw)]
+            es.append(entry("q", up([(1000 + gap, 1000, low), (2000, 1000, low), (2000, 1500, low),
+                                     (1000 + gap, 1500, low)]), offen=other))
+            return self.STEP % (1000, 1250, 100) in self.hints(payload(), *es)
+        self.assertEqual([on(g, offen=True) for g in (0, 1, 8, 9)], [False, False, False, True])
+        self.assertEqual([on(g, True) for g in (0, 1, 8, 9)], [False, False, False, True])
+        self.assertEqual([on(g) for g in (0, 1, 8, 9)], [False, True, True, True])
+
+    def test_hint_edge(self):
+        # a slab is no wall, a face that stays solid is one
+        self.assertEqual(self.hints(payload(), entry("p", slab(), offen=True)), [self.LONELY % "p"])
+        self.assertEqual(self.hints(payload(), entry("p", slab())), [self.STEP % (2000, 1500, 400)])
+        low = slab(3100, 3900, GROUND - 100)
+        self.assertEqual(self.hints(payload(), entry("p", ramp_up(), slab(), low, offen=True)),
+                         [self.LONELY % "p", self.STEP % (3500, 1500, 100)])
+
+    def test_hint_shortcut_only_when_solid(self):
+        # the plate's only section names another node than the ground below, but the one that is brought along
+        pay = bytearray(self.crossing())
+        for k in range(8):                                              # its corners do not reach the plate
+            struct.pack_into("<h", pay, 0x5C + 8 * k, 400 * (k & 1))
+        near = _section(0, planes=(), cells2=(0x20, 7, 0))
+        got = [self.hints(bytes(pay) + near, entry("r", ramp_up()), entry("p", slab(), offen=o)) for o in (False, True)]
+        self.assertEqual([self.CUT % "p" in h for h in got], [True, False])
+
+    def test_hint_shortcut_by_the_drive(self):
+        # the solid end of a bridge: the ground below names its nodes too, only the drive shows it
+        pay = self.crossing(_section(0, planes=(), cells2=self.ROAD), _section(0, planes=(), cells2=(0, 7, 0),
+                                                                              low=GROUND + 200))
+        es = entry("r", ramp_up()), entry("p", slab(1000, 2000), offen=True), entry("s", slab(2000, 3000))
+        got = self.hints(pay, *es)
+        self.assertEqual([h for h in got if "Kante" not in h], [self.CUT % "s"])
+
+    def test_hint_not_reached(self):
+        cells = {k: (0x20, 3, 0) for k in range(48)}
+        pay = _section(0, cells2=(0, 7, 0), low=GROUND + 1000) + _section(0, planes=(), cells2=cells)
+        es = [entry("r", ramp_up(), section=1), entry("p", slab(1000, 2000), slab(2000, 3000), offen=True, section=0)]
+        got = [h for h in self.hints(pay, *es) if "Kante" not in h]
+        self.assertEqual([h for h in got if "Abkürzung" not in h], [self.MISSED % ("p", "Befahrbar r")])
+        self.assertEqual(len(got), 2)                                       # and the one of the ramp itself
+        down = entry("s", up([(3000, 1000, TOP), (3900, 1000, GROUND), (3900, 1500, GROUND), (3000, 1500, TOP)]))
+        self.assertNotIn(self.MISSED % ("p", "Befahrbar r"), self.hints(pay, *es, dict(down, section=0)))
+        self.assertIn(self.MISSED % ("p", "Befahrbar r und Befahrbar s"), self.hints(pay, *es, dict(down, section=1)))
+
+    def test_limits_as_in_blender(self):
+        self.assertEqual((drive.THICK_MIN, drive.THICK_MAX, drive.THICK), (20, 1000, 100))
+        self.assertEqual((convert.THICK_MIN, convert.THICK_MAX, convert.THICK),
+                         (drive.THICK_MIN, drive.THICK_MAX, drive.THICK))
+
+
+def with_body(pay, under, top=None, high=None, section=0):
+    """pay with one more original object: under: ring (x, y, z) of its underside, which shows down (+0x40); top:
+    ring of its cap (+0x3C) or None; high: z of the top of its box."""
+    raw = [synth.poly0(r[:3]) if len(r) == 3 else synth.poly4([r[0], r[1], r[3], r[2]]) for r in (under, top or under)]
+    polys = [drive._carrier(under[:1] + under[:0:-1], raw[0], 0xC000)]
+    polys += [drive._carrier(top, raw[1], 0xC000)] if top else []
+    out, offs = insert.add_polys(pay, section, polys)
+    base, ring = objects._base(spatial.sections(out)[section]), under + (top or [])
+    cap = drive.cap_chain((offs[1] - base) // 4, len(top)) if top else []
+    head = bytearray(objects.BOX_HEAD)
+    struct.pack_into("<hhh", head, 0, min(p[0] for p in ring), min(p[1] for p in ring),
+                     min(p[2] for p in ring) if high is None else high)
+    struct.pack_into("<hhh", head, 8, *(max(p[k] for p in ring) for k in range(3)))
+    if top:
+        struct.pack_into("<I", head, 0x3C, len(head))
+    struct.pack_into("<I", head, 0x40, len(head) + 8 * len(cap))
+    chain = objects._chain_tree([(offs[0], 4 if len(under) == 4 else 0, k) for k in range(len(under))], base)
+    return objects.add_object(out, section, head, cap + chain)
+
+
+def level(x0, y0, x1, y1, z, z1=None):
+    """Counter-clockwise rectangle, from height z at x0 to z1 at x1."""
+    z1 = z if z1 is None else z1
+    return [(x0, y0, z), (x1, y0, z1), (x1, y1, z1), (x0, y1, z)]
+
+
+class HeadroomTest(unittest.TestCase):
+    """Parts of the original track in the room a figure needs over the faces of entries open below."""
+    HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder "
+             "weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger "
+             "bauen.")
+    STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis im Weg."
+    Z = GROUND - 400                    # height of the face, 1000..2000 in x and y
+
+    def said(self, pay, *entries, **kw):
+        """(errors, hints about obstacles)"""
+        entries = entries or (entry("a", sq(1000, 1000, self.Z), **dict({"offen": True}, **kw)),)
+        chosen, e = [], []
+        out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen)
+        if e:
+            self.assertEqual((out, chosen), (pay, []))
+            return e, []
+        found = drive.check_bridges(pay, chosen, PATTERNS, NODES, e)
+        self.assertEqual(e, [])
+        hints = drive.step_hints(pay, list(entries), chosen, PATTERNS, NODES, found).values()
+        return [], [h for h in hints if "Hindernis" in h]
+
+    def hanging(self, under, rect=(1200, 1200, 1400, 1400), thick=800, **kw):
+        """A body with a cap over the rectangle, its underside at height under."""
+        return with_body(payload(**kw), level(*rect, under), level(*rect, under - thick))
+
+    def test_head(self):
+        self.assertEqual(headroom.HEAD, 255)
+        self.assertEqual(self.said(payload()), ([], []))
+        self.assertEqual(self.said(self.hanging(self.Z - 256)), ([], []))
+        self.assertEqual(self.said(self.hanging(self.Z - 255)), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(self.hanging(self.Z + 100)), ([self.HANGS % "a"], []))       # through the face
+
+    def test_step(self):
+        """What ends at most STEP_WARN over the face is driven over: the top is that of the cap over the point."""
+        for top, want in ((self.Z, []), (self.Z - 75, []), (self.Z - 76, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), level(1200, 1200, 1400, 1400, top))
+            self.assertEqual(self.said(pay), (want, []), top)
+            # the box reaches far up elsewhere
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300),
+                            level(1200, 1200, 1400, 1400, top), high=-2000)
+            self.assertEqual(self.said(pay), (want, []), top)
+            # standing
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND), level(1200, 1200, 1400, 1400, top))
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"] if want else []), top)
+
+    def test_step_at_the_point(self):
+        """On a ramp the step is measured over the face at the same place, not over its lowest point."""
+        ramp = entry("a", up([(1000, 1000, -300), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -300)]),
+                     offen=True)
+        for x0, x1, want in ((1800, 1900, []), (1000, 1100, [self.HANGS % "a"]), (1000, 1900, [self.HANGS % "a"])):
+            for cap in (True, False):                           # 390 over the low end, 70 at x 1800
+                pay = with_body(payload(), level(x0, 1200, x1, 1400, GROUND - 246),
+                                level(x0, 1200, x1, 1400, -690) if cap else None, -2000 if cap else -690)
+                self.assertEqual(self.said(pay, ramp), (want, []), (x0, x1, cap))
+
+    def test_no_cap_over_the_point(self):
+        """Walls: the body reaches up to the top of its box."""
+        for high, want in ((self.Z - 75, []), (self.Z - 76, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), high=high)
+            self.assertEqual(self.said(pay), (want, []), high)
+        # the cap lies beside the face
+        pay = with_body(payload(), level(1900, 1200, 2400, 1400, GROUND - 300), level(2100, 1200, 2400, 1400, -450),
+                        high=-900)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_cap_under_the_underside(self):
+        """A lower storey of the same object is not the top of the body over it."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100),
+                        level(1200, 1200, 1400, 1400, GROUND - 50), high=-1500)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_sheet(self):
+        """The body's own cap lies on its underside, or by rounding up to SKIN under it: it is not the ground below."""
+        rect = (1200, 1200, 1400, 1400)
+        for dz in (-1, 0, 1, 13, 14):                               # 14: a storey of its own
+            pay = with_body(payload(), level(*rect, self.Z - 100), level(*rect, self.Z - 100 + dz), high=-1500)
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"]) if dz > 13 else ([self.HANGS % "a"], []), dz)
+        # it stands on real ground all the same, that of another object at the height of the underside too
+        for floor in (self.Z - 100, self.Z - 90, self.Z + 145):
+            planes = [synth.plane(z, (0, 0, 4096, 4096)) for z in (GROUND, floor)]
+            pay = with_body(payload(planes=planes), level(*rect, self.Z - 100), level(*rect, self.Z - 100), high=-1500)
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"]), floor)
+
+    def test_sheet_under_the_face(self):
+        """Such a cap is the top of the body, not the top of the box: nothing reaches over the face."""
+        rect = (1200, 1200, 1400, 1400)
+        for dz, want in ((0, []), (1, []), (13, []), (14, [self.STANDS % "a"])):    # 14: a storey, which holds it up
+            pay = with_body(payload(), level(*rect, self.Z + 50), level(*rect, self.Z + 50 + dz), high=-1500)
+            self.assertEqual(self.said(pay), ([], want), dz)
+
+    def test_lower_storey_is_ground(self):
+        """A cap of the same object further down is ground: less than CLEAR below the body stands."""
+        rect = (1200, 1200, 1400, 1400)
+        for gap, want in ((245, ([], [self.STANDS % "a"])), (246, ([self.HANGS % "a"], []))):
+            pay = with_body(payload(), level(*rect, self.Z - 100), level(*rect, self.Z - 100 + gap), high=-1500)
+            self.assertEqual(self.said(pay), want, gap)
+
+    def test_bent_quad(self):
+        """The game takes the plane from the corners 0, 1 and 2 as stored, the ring's 0, 1 and 3."""
+        for bent in (-796, -754):
+            under = [(1200, 1200, -756), (1400, 1200, -756), (1400, 1400, bent), (1200, 1400, -756)]
+            pay = with_body(payload(), under, high=-1500)
+            v = headroom.Bodies(sections._Track(pay, PATTERNS, NODES)).all[0][1][0]
+            p = objects._poly_at(gt.Geometry(pay))[objects.read(pay)[-1].refs[0]].vertices
+            self.assertTrue(all(v[1][0] * x + v[1][1] * y + v[1][2] == z for x, y, z in p[:3]), bent)
+
+    def test_shows_up(self):
+        """A polygon behind +0x40 that shows up is no underside."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100)[::-1], high=-1500)
+        self.assertEqual(self.said(pay), ([], []))
+
+    def test_every_face_and_object(self):
+        a = entry("a", sq(1000, 1000, self.Z), sq(2000, 1000, self.Z), offen=True)
+        self.assertEqual(self.said(self.hanging(self.Z - 100, (2200, 1200, 2400, 1400)), a),
+                         ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(self.hanging(GROUND, (2200, 1200, 2400, 1400)), a), ([], [self.STANDS % "a"]))
+        low = with_body(self.hanging(GROUND), level(1600, 1600, 1800, 1800, GROUND - 100),
+                        level(1600, 1600, 1800, 1800, GROUND - 200), high=-1500)
+        self.assertEqual(self.said(low), ([], [self.STANDS % "a"]))
+
+    def test_hangs_or_stands(self):
+        for gap, want in ((0, ([], [self.STANDS % "a"])), (245, ([], [self.STANDS % "a"])),
+                          (246, ([self.HANGS % "a"], []))):
+            self.assertEqual(self.said(self.hanging(GROUND - gap)), want, gap)
+
+    def test_ground_right_below(self):
+        """The highest ground under the body counts, not the one over it or far below."""
+        def pay(*floors):
+            return self.hanging(GROUND - 300, planes=[synth.plane(z, (0, 0, 4096, 4096)) for z in floors])
+        self.assertEqual(self.said(pay(GROUND)), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(pay(GROUND, GROUND - 100)), ([], [self.STANDS % "a"]))
+        self.assertEqual(self.said(pay(GROUND + 1500)), ([self.HANGS % "a"], []))
+
+    def test_ground_under_a_part(self):
+        """It hangs where nothing is under it, though it stands beside that."""
+        pay = with_body(payload(), level(1200, 1200, 1600, 1400, GROUND, GROUND - 300),
+                        level(1200, 1200, 1600, 1400, -900))
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_margin(self):
+        """As for the ground: more than EDGE units into the face."""
+        for d, want in ((0, []), (2, []), (3, [self.HANGS % "a"])):
+            for rect in ((500, 1200, 1000 + d, 1400), (2000 - d, 1200, 2500, 1400), (1200, 500, 1400, 1000 + d),
+                         (1200, 2000 - d, 1400, 2500), (500, 500, 1000 + d, 1000 + d)):
+                self.assertEqual(self.said(self.hanging(self.Z - 100, rect)), (want, []), (d, rect))
+
+    def test_height_at_the_point(self):
+        """On a slope and under a slanting underside the heights over each other count."""
+        slope = up([(1000, 1000, -300), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -300)])
+        ramp = entry("a", slope, offen=True)
+        for x, under, want in ((1000, -600, []), (1700, -600, [self.HANGS % "a"]), (1700, -900, [])):
+            self.assertEqual(self.said(self.hanging(under, (x, 1200, x + 100, 1400)), ramp), (want, []), (x, under))
+        for z0, z1, want in ((-1000, -756, []), (-1000, -754, [self.HANGS % "a"]), (-754, -1000, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, z0, z1), level(1200, 1200, 1400, 1400, -1500))
+            self.assertEqual(self.said(pay), (want, []), (z0, z1))
+
+    def test_triangle(self):
+        """The outline of the underside, not its box."""
+        under = [(1900, 1900, self.Z - 100), (2600, 1900, self.Z - 100), (1900, 2600, self.Z - 100)]
+        self.assertEqual(self.said(with_body(payload(), under, high=-1500)), ([self.HANGS % "a"], []))
+        under = [(2600, 1900, self.Z - 100), (2600, 2600, self.Z - 100), (1900, 2600, self.Z - 100)]
+        self.assertEqual(self.said(with_body(payload(), under, high=-1500)), ([], []))
+
+    def test_only_open_entries(self):
+        for pay in (self.hanging(self.Z - 100), self.hanging(GROUND)):
+            self.assertEqual(self.said(pay, offen=False), ([], []))
+            face = entry("a", sq(1000, 1000, self.Z))
+            self.assertEqual(self.said(pay, face, entry("b", sq(2500, 1000, self.Z), offen=True)), ([], []))
+
+    def test_solid_ramp_of_an_open_entry(self):
+        ramp = up([(1000, 1000, GROUND), (1300, 1000, -200), (1300, 2000, -200), (1000, 2000, GROUND)])
+        pay = self.hanging(-400, (1100, 1200, 1200, 1400))
+        self.assertEqual(self.said(pay, entry("a", ramp, offen=True)), ([self.HANGS % "a"], []))
+
+    def test_once_per_entry(self):
+        def two(under):
+            pay = self.hanging(under)
+            return with_body(pay, level(1600, 1600, 1800, 1800, under), level(1600, 1600, 1800, 1800, under - 800))
+        a = entry("a", sq(1000, 1000, self.Z), sq(2000, 1000, self.Z), offen=True)
+        b = entry("b", sq(1000, 2000, self.Z), offen=True)
+        self.assertEqual(self.said(two(self.Z - 100), a, b), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(two(GROUND), a, b), ([], [self.STANDS % "a"]))
+        both = with_body(two(GROUND), level(1200, 2200, 1400, 2400, self.Z - 100), high=-1500)
+        self.assertEqual(self.said(both, a, b), ([self.HANGS % "b"], []))
+        # hanging and standing over the same entry: the error
+        both = with_body(self.hanging(GROUND), level(1600, 1600, 1800, 1800, self.Z - 100), high=-1500)
+        self.assertEqual(self.said(both), ([self.HANGS % "a"], []))
+
+    def test_other_section(self):
+        """The game tests the objects of every section."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100), high=-1500, section=1)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_no_underside(self):
+        """Objects with only a cap are left out."""
+        _, pay, e = run(entry("o", sq(1200, 1200, self.Z - 100)))
+        self.assertEqual(e, [])
+        self.assertEqual(self.said(pay), ([], []))
+
+
+class SectionsTest(unittest.TestCase):
+    def test_usable_order(self):
+        def usable(*secs):
+            return sections.usable(sections._Track(b"".join(secs), PATTERNS, NODES), sq(1000, 1000, -160))
+        far, near = _section(0, planes=(), low=GROUND + 500), _section(0, planes=(), low=GROUND + 100)
+        deadly = _section(0, planes=(), cells2=1)                       # the nearest of the three
+        self.assertEqual(usable(far, deadly, near), [2, 0])
+        self.assertEqual(usable(near, deadly, far, near), [0, 3, 2])    # equal: lowest number
+        self.assertEqual(usable(deadly, _section(20000), _section(0, grid2=(9000, 0, 1024, 1024, 6, 4))), [])
+        # its grid holds the face up to x 2000, but the game tests the section only up to reach + 490
+        for reach, want in ((1510, [0, 1]), (1509, [1])):
+            short = bytearray(near)
+            for k in range(8):
+                struct.pack_into("<hh", short, 0x5C + 8 * k, reach * (k & 1), 2048 * (k & 2))
+            self.assertEqual(usable(bytes(short), far), want)
+        self.assertEqual(usable(far, _section(0, planes=(), low=GROUND + 100, cells2=3)), [1, 0])       # acts, holds
 
 
 class GroundTest(unittest.TestCase):
@@ -830,10 +1633,10 @@ class GroundTest(unittest.TestCase):
         pay = _section(0, grid2=far) + b"".join(
             _section(0, low=z, search=k, cells2=(0x20, n, n))
             for n, (z, k) in enumerate(((0, 1), (-100, 1), (-100, 0), (-900, 1))))
-        t = drive._Track(pay, PATTERNS, NODES)
-        self.assertEqual(drive._cell(t, 0, (1000, 1000, -160)), (0x20, 1, 1))       # the highest at or below
-        self.assertEqual(drive._cell(t, 1, (1000, 1000, -160)), (0x20, 0, 0))       # its own first
-        self.assertIsNone(drive._cell(t, 0, (8000, 1000, -160)))
+        t = sections._Track(pay, PATTERNS, NODES)
+        self.assertEqual(sections._cell(t, 0, (1000, 1000, -160)), (0x20, 1, 1))       # the highest at or below
+        self.assertEqual(sections._cell(t, 1, (1000, 1000, -160)), (0x20, 0, 0))       # its own first
+        self.assertIsNone(sections._cell(t, 0, (8000, 1000, -160)))
 
     def test_endless_plane(self):
         def plane(*normal):

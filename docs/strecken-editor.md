@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 13:
+SLES-01921) und spielst sie als Mod. Stand Teil 14:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -14,9 +14,10 @@ SLES-01921) und spielst sie als Mod. Stand Teil 13:
 - frei modellierte Deko einbauen, nur sichtbar (Teil 9),
 - eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11) oder
   einer Palette je Bildblock (Teil 12),
-- eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13).
+- eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13),
+- Brücken bauen: oben fahren, unten hindurch (Teil 14).
 
-Brücken und ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
+Ganz neue Strecken und Kreuzungen über einen fremden Teil der Strecke sind noch nicht möglich (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -437,6 +438,8 @@ Plateau 150 über dem Boden, dahinter eine unsichtbare Schanze.
 | `spezial` | `normal` (Standard), `schanze`, `schanze2`, `schanze3` oder `toedlich` |
 | `material` | ganze Zahl, Standard 0 |
 | `section` | normalerweise weglassen, siehe „Welche Sektion?“ |
+| `offen` | `true` = unten offen (Brücke), `false` (Standard) = massiv bis zum Grund; siehe „Brücken (Teil 14)“ |
+| `dicke` | ganze Zahl von 20 bis 1000, Standard 100; wirkt nur mit `offen: true` |
 
 Ohne `befahrbar` bleibt die Strecke bytegleich.
 
@@ -459,6 +462,10 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
   | 75 % | RESTAURA 4, SCAFFOLD 11, STUDENT 22, TRAIN2 14, WARGAME 9 |
   | 83 % | CROQUET 5, JAP 1 |
 
+- **Bienen-Strecke (FLYONBEE):** Hier braucht ein eigener Boden ein **Material ungleich 0**, sonst fliegt die Biene
+  weiter, als wäre er nicht da. Mit Material 3 stieg sie im Test über ein 600 hohes Plateau. Die Höhe hält das Spiel
+  selbst, rund 1000 bis 1700 über dem Boden. Geflogen wird nur auf dem Platz dieser Strecke. Nicht geprüft: Rivalen
+  über eigenen Böden, Rampen im Flug, unsichtbare Böden, Netplay.
 - Neue Materialien gehen noch nicht, Sprungfedern auch nicht: Sie wirken beim Fahren nicht.
 
 ### Regeln
@@ -469,8 +476,9 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
   700:** Größere können in der hinteren Ecke die Beine der Figur verdecken. Größere Flächen in Blender
   unterteilen.
 - **Stufen:** Bis 75 Einheiten fährt die Figur hinauf, ab 90 wirkt die Kante als Wand (dazwischen nicht geprüft).
-- **Keine Brücken:** Jeder Boden ist ein Klotz bis hinunter zum Grund, niemand kann darunter durchfahren.
-  Zwei befahrbare Flächen dürfen in der Draufsicht nicht übereinanderliegen; an Kanten und Ecken berühren
+- **Massiv:** Ohne `offen` ist jeder Boden ein Klotz bis hinunter zum Grund, niemand kann darunter durchfahren.
+  Unten offen geht es mit „Brücken (Teil 14)“.
+- **Nicht übereinander:** Zwei befahrbare Flächen dürfen in der Draufsicht nicht übereinanderliegen; an Kanten und Ecken berühren
   dürfen sie sich.
 - **Unter dem Boden der Strecke** hat eine Fläche keine Wirkung, und der Build sagt dazu nichts. Genau auf
   Bodenhöhe wirkt sie; so lässt sich ein Stück Boden tödlich machen (belegt auf waagrechten Bodenebenen).
@@ -504,9 +512,11 @@ Was hilft:
 Auch der Hinweis auf tödlichen Boden neben einer Fläche hat Lücken: Schmale tödliche Streifen kann er
 übersehen.
 
-**Geänderte Fahrlinie:** Die Wahl der Sektion und der Hinweis zur Abkürzung rechnen mit der Fahrlinie der
-Originalstrecke, nicht mit einer verlegten („Fahrlinie um Hindernisse legen“ oder von Hand). Eigene Böden zusammen
-mit einer verlegten Fahrlinie sind nicht gefahren: dort besonders gründlich probefahren.
+**Geänderte Fahrlinie** („Fahrlinie um Hindernisse legen“ oder von Hand): Die Wahl der Sektion rechnet weiter mit
+der Fahrlinie der Originalstrecke. Der Hinweis zur Abkürzung und die Prüfung der Brücken rechnen seit Teil 14 mit
+der **neuen** Linie. Bei einem älteren Projekt mit eigenen Böden und verlegter Linie können darum Hinweise
+dazukommen oder wegfallen; die gebaute Strecke bleibt gleich. Eigene Böden zusammen mit einer verlegten Fahrlinie
+sind nicht gefahren: dort besonders gründlich probefahren.
 
 ### Welche Sektion?
 
@@ -518,6 +528,8 @@ ist. **Normalerweise gibst du nichts an.** Der Build wählt für jede Fläche se
    nicht tödlich ist. Gibt es keine, bricht er mit einer Meldung ab.
 2. Davon nimmt er am liebsten eine, die zum selben Punkt der Fahrlinie gehört wie der echte Boden darunter.
 3. Sind danach mehrere gleich gut, gewinnt die, deren Bodenraster am nächsten unter der Fläche liegt.
+
+Bei Brücken zählt statt Punkt 2, woher die Figur kommt, siehe „Brücken (Teil 14)“.
 
 Von Hand geht es mit `"section": N` beim Eintrag; es gilt für alle seine Flächen. Der Build prüft auch
 diese Wahl, ersetzt sie aber nie. Die Nummern stehen in den Namen der Bodenebenen: `mm_floor_s4_o0` gehört zu
@@ -535,8 +547,8 @@ Zahlen und Namen sind Beispiele.
 | Meldung | Ursache | Abhilfe |
 |---|---|---|
 | „keine Fläche ist befahrbar (flacher als 60° und nach oben)“ | Alle Flächen sind zu steil oder zeigen nach unten. | Flacher bauen; in Blender die Flächen umdrehen (Normalen nach oben). |
-| „überdeckt sich selbst (Brücken gehen noch nicht).“ | Zwei Flächen des Objekts liegen in der Draufsicht übereinander. Auch bei eingebuchteten Vielecken mit mehr als 4 Ecken, etwa einem L. | Flächen trennen; Vielecke in Blender in Dreiecke oder Vierecke teilen. |
-| „überdeckt Befahrbar plateau (Brücken gehen noch nicht).“ | Zwei Objekte liegen übereinander. | Eines verschieben oder kürzen. |
+| „überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht).“ | Zwei Flächen des Objekts liegen in der Draufsicht übereinander. Auch bei eingebuchteten Vielecken mit mehr als 4 Ecken, etwa einem L. | Flächen trennen; Vielecke in Blender in Dreiecke oder Vierecke teilen. |
+| „überdeckt Befahrbar plateau (zwei eigene Böden übereinander gehen nicht).“ | Zwei Objekte liegen in der Draufsicht übereinander, auch bei einer Brücke über einem eigenen Boden. | Eines verschieben oder kürzen. |
 | „Die Kanten kreuzen sich.“ | Die Ecken eines Vierecks stehen in falscher Reihenfolge. | Ecken der Reihe nach um die Fläche herum angeben. |
 | „Der Untergrund der Strecke ist hier tödlich (Sektion 0); Fläche verschieben.“ | In jeder Sektion, die die Fläche tragen könnte, ist der Untergrund darunter tödlich. Eine normale Fläche oder Schanze würde das übernehmen. | Fläche verschieben. |
 | „… Fläche verschieben oder andere section angeben.“ | Nur die von Hand gewählte Sektion ist dort tödlich. | `section` weglassen oder ändern. |
@@ -559,13 +571,14 @@ Zahlen und Namen sind Beispiele.
 
 Bei sichtbaren Flächen kommen, sobald der Boden stimmt, die Meldungen zum Aussehen dazu, wie bei Deko. Die
 häufigste: „Kante 1500 Einheiten lang (Grenze 1024); die Fläche in Blender unterteilen.“
-Falsche Werte für `spezial`, `material` und `section` meldet Blender schon beim Import.
+Falsche Werte für `spezial`, `material`, `section`, `offen` und `dicke` meldet Blender schon beim Import. Die
+Meldungen nur für Brücken stehen unter „Brücken (Teil 14)“.
 
 **Hinweise** (der Build läuft durch):
 
 | Meldung | Ursache | Abhilfe |
 |---|---|---|
-| „Kante bei (12050, 9650) liegt 150 über dem Boden und wirkt als Wand.“ | Eine freie Kante liegt mehr als 75 über der Bodenebene. Genannt wird je Eintrag nur die erste. Gemessen wird bis zur waagrechten **Bodenebene**, nicht bis zu Böden aus Polygonen: Auf Strecken mit solchen Böden ist die Zahl oft viel zu groß, ohne Bodenebene fehlt der Hinweis ganz. | An den Seiten eines Plateaus normal. Wo man hinauffahren soll: Rampe bündig ansetzen. |
+| „Kante bei (12050, 9650) liegt 150 über dem Boden und wirkt als Wand.“ | Eine freie Kante liegt mehr als 75 über der Bodenebene. Genannt wird je Eintrag nur die erste. Gemessen wird bis zur waagrechten **Bodenebene**, nicht bis zu Böden aus Polygonen: Auf Strecken mit solchen Böden ist die Zahl oft viel zu groß, ohne Bodenebene fehlt der Hinweis ganz. Unten offene Flächen meldet er nicht. | An den Seiten eines Plateaus normal. Wo man hinauffahren soll: Rampe bündig ansetzen. |
 | „Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren ausscheiden.“ | Bis 400 Einheiten neben der Fläche ist der Boden der Strecke tödlich oder fehlt. | Probefahren; Fläche verschieben, wenn die Figur dort herunterfahren soll. Neben Streckenkanten ist der Hinweis normal, auch beim Beispiel oben. |
 | „Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; Fläche verschieben oder teilen.“ | Der Boden nennt einen anderen Abschnitt der Fahrlinie als der echte Boden darunter. | Ernst nehmen: Im Test schied die Figur wirklich aus. Fläche verschieben oder teilen. |
 | „… Fläche verschieben, teilen oder andere section angeben.“ | Dasselbe, aber die von Hand gewählte Sektion ist schuld. | `section` weglassen oder ändern. |
@@ -580,6 +593,172 @@ durch Kurven (FROZENPO, TURBOTUR). Zweikampf im Netplay mit zwei Spielern auf RA
 Nicht gefahren: Netplay mit mehr als zwei Spielern und eigenen Böden, eigene Böden mit verlegter Fahrlinie, die
 übrigen Strecken. Einzelheiten:
 `NOTES.md`, „Strecken-Editor Teil 13: Belege“.
+
+## Brücken (Teil 14)
+
+Eine Brücke ist ein befahrbarer Boden, der **unten offen** ist: Oben fährt man darüber, unten hindurch. Wer darunter
+springt, stößt sich den Kopf und bleibt unten. Alles aus Teil 13 gilt weiter (Untergrund, Material, Aussehen).
+
+### Schritt für Schritt in Blender
+
+1. **Modellieren:** ein Mesh aus Rampe, Platte und Rampe. Ein einziges Objekt genügt. Gut bewährt haben sich 600
+   Einheiten Höhe (0,6 m in Blender) und 500 bis 600 Breite. Die Enden der Rampen bündig auf den Boden setzen.
+2. **Rampen teilen:** Jede Rampe quer in Stücke von etwa 500 Länge schneiden (Schleifenschnitt), jedes Stück ein
+   **ebenes Viereck**. Nicht in Dreiecke teilen. Lange Platten ebenso teilen.
+3. Auswählen und **Als befahrbar markieren** drücken.
+4. Im Panel **Unten offen (Brücke)** einschalten. Darunter erscheint **Dicke**, Standard 100.
+5. **Mod bauen** und die Warnungen im Info-Editor lesen. **In Streckenordner schreiben** prüft die Brücke nicht.
+6. Probefahren: hinauf, hinüber, zurück und unten hindurch.
+
+Befahrbar sind nur die Flächen, die nach oben zeigen. Seiten und Unterseite deines Meshes sind **nur Bild**. Wie dick
+die Brücke im Spiel ist, sagt allein **Dicke**. Modelliere sie also genauso dick, sonst stößt sich die Figur an etwas
+Unsichtbarem.
+
+### Maße
+
+| Maß | Regel |
+|---|---|
+| Platz darunter | Gemessen vom Boden bis zur Unterseite. **Ab 246** bleibt eine Fläche offen, darunter baut der Editor sie massiv. |
+| Höhe | Mit Dicke 100 muss der tiefste Punkt einer Fläche mindestens 346 über dem Boden liegen. **600 hoch** hat sich bewährt. |
+| Dicke | 20 bis 1000, Standard 100. Die Unterseite liegt so weit unter dem **tiefsten** Punkt der Fläche. Bei weniger als 100 kann die Figur nach einem Sturz aus großer Höhe durchfallen. |
+| Platz darüber | Mindestens 256 bis zu Teilen der Originalstrecke, siehe „Kopfhöhe“. |
+| Rampen | Ebene Vierecke, Stücke von etwa 500. |
+
+Der Editor entscheidet für **jede Fläche einzeln**. Darum darf die ganze Brücke ein Objekt sein: Die flachen Enden der
+Rampen werden von selbst massiv, die hohen Teile bleiben offen. Eine Rampe aus einem einzigen langen Stück wird ganz
+massiv, weil ihr tiefster Punkt am Boden liegt. Auch darum lohnt sich das Teilen.
+
+### Beispiel in `track.json`
+
+```json
+"befahrbar": [
+  {"name": "bruecke", "offen": true, "dicke": 100, "faces": [
+    {"v": [[10000, 9900, -4194], [10000, 10500, -4194], [10500, 10500, -4394], [10500, 9900, -4394]], "style": "farbe:c07030"},
+    {"v": [[10500, 9900, -4394], [10500, 10500, -4394], [11000, 10500, -4594], [11000, 9900, -4594]], "style": "farbe:30a050"},
+    {"v": [[11000, 9900, -4594], [11000, 10500, -4594], [11500, 10500, -4794], [11500, 9900, -4794]], "style": "farbe:c07030"},
+    {"v": [[11500, 9900, -4794], [11500, 10500, -4794], [12200, 10500, -4794], [12200, 9900, -4794]], "style": "farbe:30a050"},
+    {"v": [[12200, 9900, -4794], [12200, 10500, -4794], [12700, 10500, -4594], [12700, 9900, -4594]], "style": "farbe:c07030"},
+    {"v": [[12700, 9900, -4594], [12700, 10500, -4594], [13200, 10500, -4394], [13200, 9900, -4394]], "style": "farbe:30a050"},
+    {"v": [[13200, 9900, -4394], [13200, 10500, -4394], [13700, 10500, -4194], [13700, 9900, -4194]], "style": "farbe:c07030"}]}
+]
+```
+
+Das Beispiel gehört zu Mice N Easy (RATMAZE1, Boden z −4194; kleineres z = höher) und baut so. Die Brücke ist 600
+hoch. Offen sind die Platte und je Rampe das oberste Stück, die übrigen vier Stücke werden massiv. Der Build meldet
+nur einen Hinweis: „Kante bei (10750, 9900) liegt 200 über dem Boden und wirkt als Wand.“ Das ist die Seite der
+Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an derselben Stelle, nicht genau diese.
+
+### Gut zu wissen
+
+- **Breite Brücken verdecken die Figur.** Wer darunter fährt, sieht sich selbst nicht. Lieber schmal bauen.
+- **Sprung genau auf einer Linie:** Springt man unter der Brücke **genau** auf der Linie zwischen zwei Stücken, landet
+  man oben. Eine Einheit daneben passiert das nicht. Dreiecke bringen zusätzliche Linien mit, darum Vierecke.
+- **Absprung vor der Brücke:** Wer an der Kante schon hoch genug ist, landet ebenfalls oben.
+- **Brücke längs der Fahrbahn:** Wer unter ihr geradeaus fährt, endet am massiven Fuß der Rampe und muss seitlich
+  heraus. Rivalen können dort hängen bleiben (im Test 2 von 3, die wir dorthin gesetzt haben). Lass an der Seite
+  Platz.
+- **Wieder einsetzen:** Nach dem Ausscheiden landet die Figur nie oben auf der Platte, meist unten auf der Fahrbahn
+  darunter (20 von 22 im Test). Liegt die Stelle im massiven Rampenfuß, steht sie auf der Rampe und fährt
+  weiter (2 von 22).
+- **Rivalen** folgen ihrer Fahrlinie. Führt sie über die Brücke, fahren sie hinüber.
+- **Bündig ansetzen:** Rampe und Platte gelten als verbunden, wenn ihre Kanten höchstens 8 Einheiten auseinander
+  liegen und höchstens 75 Höhenunterschied haben. Sie dürfen auch zwei Objekte sein.
+
+### Abkürzung: Warum der Build eine Brücke ablehnt
+
+Das Spiel merkt sich, an welchem Punkt der Runde eine Figur ist. Führt die Brücke über einen **anderen Teil der
+Strecke**, hält das Spiel die Figur für einen Abkürzer: Sie scheidet mitten auf der Brücke aus. Auf FIGEIGHT ist das im
+Spiel bei drei von drei Fahrten passiert. Darum fährt der Build jede Brücke rechnerisch ab, von jeder Auffahrt und in
+beide Richtungen, und lehnt solche ab. Seltener trifft es auch eine Brücke längs der eigenen Strecke.
+
+**Ausnahme:** Passt der Boden an einer Auffahrt nicht zur Fahrlinie daneben, weiß der Build nicht, mit welchem
+Streckenpunkt die Figur dort ankommt. Diese Seite prüft er dann nicht. Er lehnt die Brücke deswegen nicht ab, sondern
+gibt den Hinweis „Von einer Seite konnte der Build die Auffahrt nicht prüfen …“. Fahre sie dann von dieser Seite zur Probe.
+
+Was dann hilft:
+
+1. **Brücke verschieben**, sodass sie über dem eigenen Streckenteil bleibt.
+2. **Schmaler bauen.** Von gerechneten Probebrücken längs der Fahrlinie wurden bei 500 Breite 3 von 311 abgelehnt, bei
+   900 Breite 11 von 280.
+3. **Rampen feiner teilen.** Auf CONSOLE wurde eine Brücke mit ganzen Rampen (700 lang) abgelehnt und mit Stücken bis
+   520 angenommen. Im Spiel schied auf der geteilten Brücke niemand aus.
+4. **`section` von Hand** setzen, siehe „Welche Sektion?“. Sie gilt für alle Flächen eines Eintrags; für verschiedene
+   Nummern die Brücke auf mehrere Objekte aufteilen. Der Build prüft auch diese Wahl.
+
+**Auch gute Brücken können abgelehnt werden.** Bei vielen Flächen probiert der Build nicht alle Möglichkeiten durch.
+Auch eine Brücke ganz über dem eigenen Streckenteil kann betroffen sein. Dann helfen Punkt 3 und 4 oder weniger
+Teilflächen in der Platte.
+
+**Nur den Schalter auszuschalten hilft nicht.** Die Flächen werden dann massiv. Ist kein anderes Objekt unten offen,
+baut dieselbe Kreuzung auf FIGEIGHT **ohne jede Warnung**. Oben kann man aber genauso ausscheiden (gerechnet, nicht
+gefahren), und die Straße darunter ist zugemauert.
+
+**Nicht geprüft** werden Sprünge über einen Streckenteil hinweg und das Herunterfallen auf eine andere Straße. Sehr
+schmale Stellen (unter 50 Einheiten) kann die Prüfung übersehen. Fahre darum jede Brücke selbst zur Probe.
+
+### Kopfhöhe: Teile der Originalstrecke über der Brücke
+
+Die Figur ist 255 Einheiten hoch. Auf FIGEIGHT stieß sie auf einer Brücke an ein Originalteil darüber und schied
+aus, bei sieben von sieben Fahrten. Der Build prüft darum den Raum über allen Flächen eines unten offenen Objekts:
+
+- **Hängt** ein Originalteil 255 Einheiten oder weniger über der Fläche, bricht er ab.
+- **Steht** dort etwas am Boden, gibt er nur den Hinweis „Auf der Brücke steht ein Hindernis im Weg.“ Im Test traf
+  das nur den Rand der Brücke, daneben kam man vorbei.
+- Was höchstens 75 über die Fläche ragt, zählt nicht. Darüber fährt die Figur hinweg.
+
+**Nicht erkannt** werden Originalteile, deren Daten keine Unterseite haben, zum Beispiel Gelände, und eigene
+Hindernisse mit mehr als vier Ecken nur zum Teil. Objekte ohne den Schalter „Unten offen“ prüft der Build hier gar nicht.
+
+**Manchmal ist er zu streng.** Auf FLUME lehnt er eine Probebrücke zwischen Punkt 9 und 10 der Fahrlinie ab. Im Spiel
+kam man dort in der Mitte frei durch, nur an einem Rand lenkte das Originalteil die Figur ab. Auch ein winziger
+Überhang genügt für den Fehler. Dann hilft nur, die Brücke zu verschieben, schmaler oder niedriger zu bauen.
+
+### Meldungen zu Brücken
+
+Vor jeder Meldung steht „Befahrbar <name>:“. Auch alle Meldungen aus Teil 13 können vorkommen.
+
+**Fehler** (der Build bricht ab):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „offen muss true oder false sein.“ | Falscher Wert in `track.json`. | `true` oder `false` ohne Anführungszeichen. |
+| „dicke muss eine ganze Zahl von 20 bis 1000 sein.“ | Falscher Wert, auch `100.0` oder `"100"`. Wird auch ohne `offen` geprüft. | Ganze Zahl eintragen oder weglassen (100). |
+| „Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.“ | Auf der Brücke oder an einer Abfahrt würde die Figur ausscheiden. | Siehe „Abkürzung“ oben. |
+| „Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.“ | Ein Originalteil hängt zu tief über einer Fläche. | Siehe „Kopfhöhe“ oben. |
+| „Die Unterseite läge mit z 32800 außerhalb -32768..32767; Fläche höher legen oder dicke verringern.“ | Die Unterseite läge tiefer, als das Spiel Höhen speichern kann. | Fläche höher legen oder `dicke` verringern. |
+
+**Hinweise** (der Build läuft durch):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke verringern.“ | Die Brücke ist zu niedrig oder zu dick, oder ihre Stücke sind zu lang. | Höher bauen, dünner machen, Rampen teilen. |
+| „dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen.“ | Eine Fläche ist offen und dünner als 100. | Dicke 100 nehmen, wenn man von weit oben daraufstürzen kann. |
+| „Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.“ | Kein Rand liegt höchstens 75 über oder unter dem Boden, zwischen Rampe und Platte ist eine Lücke, oder der Boden an der Auffahrt ist tödlich. | Kanten bündig setzen; sonst probefahren. |
+| „Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle von dieser Seite zur Probe fahren.“ | Der Boden an einer Auffahrt nennt keinen Punkt der Fahrlinie in der Nähe. Passt der Boden nur an einem Teil einer Auffahrt nicht, kommt kein Hinweis. | Von dieser Seite probefahren; scheidet die Figur aus, Brücke verschieben. |
+| „Vor dieser Brücke kann die Figur auf Befahrbar rampe ausscheiden; die Flächen dahinter sind nicht geprüft.“ | Die Rampe ist ein eigenes, massives Objekt, und schon auf ihr würde die Figur ausscheiden. | Zuerst die Rampe verschieben oder teilen. |
+| „Auf der Brücke steht ein Hindernis im Weg.“ | Etwas, das am Boden steht, ragt in den Raum über der Fläche. | Brücke verschieben oder schmaler bauen; am Rand oft harmlos. |
+
+Bei massiven Objekten neben einer Brücke kann der Hinweis „Das Spiel kann die Fahrt über diese Fläche als Abkürzung
+werten …“ aus Teil 13 dazukommen: Der Build fährt sie zusammen mit der Brücke ab.
+
+Steht in Blender ein falscher Wert am Objekt, heißt es beim Schreiben „mm_drive_bruecke: mm_offen muss 0 oder 1 sein
+('ja').“ oder „mm_drive_bruecke: mm_dicke muss eine ganze Zahl von 20 bis 1000 sein (5).“
+
+### Noch nicht möglich
+
+- Zwei eigene Böden übereinander: keine Brücke über einem eigenen Plateau und keine über einer eigenen Brücke.
+- Kreuzungen über einen fremden Teil der Strecke, wenn das Spiel sie als Abkürzung wertet. Das ist für Teil 15 geplant.
+- Hindernisse und der Startplatz auf der Brücke.
+
+### Stand Teil 14
+
+Im Spiel gefahren (belegt): eine Brücke aus Blender auf RATMAZE1 mit Rivalen und ganzem Rennen, dazu Brücken auf TURBOTUR,
+FIGEIGHT, LASER, CONSOLE und RUNONCAR; Zweikampf im Netplay mit zwei Spielern auf RATMAZE1, einer oben, einer
+darunter: kein Desync. Im Netplay baut jeder aus demselben Streckenordner, wie bisher.
+
+Nicht gefahren: Netplay mit mehr als zwei Spielern, Würfe und Extras an einer Brücke, andere Figuren, eine Brücke
+bündig an einem Plateau der Originalstrecke, Brücken mit verlegter Fahrlinie. Einzelheiten: `NOTES.md`,
+„Strecken-Editor Teil 14“.
 
 ## Größere Strecken (Teil 3a)
 
@@ -646,7 +825,9 @@ Der Build prüft und meldet Folgendes verständlich:
 
 Noch nicht möglich:
 
-- Brücken und Überhänge: Befahrbare Böden (Teil 13) reichen immer bis zum Grund;
+- zwei eigene Böden übereinander, also auch keine Brücke über einem eigenen Plateau oder einer eigenen Brücke;
+- Brücken über einen fremden Teil der Strecke, wo das Spiel das als Abkürzung wertet (geplant für Teil 15);
+- Hindernisse und der Startplatz auf einer Brücke;
 - Sprungfedern: Ihr Auslöser ist nicht geklärt;
 - neue Materialien (Grip, Geräusch); wählbar sind die Einträge der Strecke;
 - anderer Untergrund für die Originalböden (Ausweg: eine befahrbare Fläche darüberlegen).
