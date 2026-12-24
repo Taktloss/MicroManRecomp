@@ -1361,8 +1361,8 @@ def level(x0, y0, x1, y1, z, z1=None):
 
 class HeadroomTest(unittest.TestCase):
     """Parts of the original track in the room a figure needs over the faces of entries open below."""
-    HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt tiefer als 255 Einheiten "
-             "über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
+    HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder "
+             "weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
     STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis der Strecke im Weg."
     Z = GROUND - 400                    # height of the face, 1000..2000 in x and y
 
@@ -1390,19 +1390,32 @@ class HeadroomTest(unittest.TestCase):
         self.assertEqual(self.said(self.hanging(self.Z - 255)), ([self.HANGS % "a"], []))
         self.assertEqual(self.said(self.hanging(self.Z + 100)), ([self.HANGS % "a"], []))       # through the face
 
-    def test_body_below_the_face(self):
-        """What ends at the face or under it is no matter: the top is that of the cap over the point."""
-        for top, want in ((self.Z, []), (self.Z - 1, [self.HANGS % "a"])):
+    def test_step(self):
+        """What ends at most STEP_WARN over the face is driven over: the top is that of the cap over the point."""
+        for top, want in ((self.Z, []), (self.Z - 75, []), (self.Z - 76, [self.HANGS % "a"])):
             pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), level(1200, 1200, 1400, 1400, top))
             self.assertEqual(self.said(pay), (want, []), top)
             # the box reaches far up elsewhere
             pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300),
                             level(1200, 1200, 1400, 1400, top), high=-2000)
             self.assertEqual(self.said(pay), (want, []), top)
+            # standing
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND), level(1200, 1200, 1400, 1400, top))
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"] if want else []), top)
+
+    def test_step_at_the_point(self):
+        """On a ramp the step is measured over the face at the same place, not over its lowest point."""
+        ramp = entry("a", up([(1000, 1000, -300), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -300)]),
+                     offen=True)
+        for x0, x1, want in ((1800, 1900, []), (1000, 1100, [self.HANGS % "a"]), (1000, 1900, [self.HANGS % "a"])):
+            for cap in (True, False):                           # 390 over the low end, 70 at x 1800
+                pay = with_body(payload(), level(x0, 1200, x1, 1400, GROUND - 246),
+                                level(x0, 1200, x1, 1400, -690) if cap else None, -2000 if cap else -690)
+                self.assertEqual(self.said(pay, ramp), (want, []), (x0, x1, cap))
 
     def test_no_cap_over_the_point(self):
         """Walls: the body reaches up to the top of its box."""
-        for high, want in ((self.Z, []), (self.Z - 1, [self.HANGS % "a"])):
+        for high, want in ((self.Z - 75, []), (self.Z - 76, [self.HANGS % "a"])):
             pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), high=high)
             self.assertEqual(self.said(pay), (want, []), high)
         # the cap lies beside the face
