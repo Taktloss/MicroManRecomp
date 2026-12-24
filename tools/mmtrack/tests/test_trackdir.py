@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import decor, drive, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
 import synth  # noqa: E402
+from test_drive import level, with_body  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
 SHA = "ab" * 32
@@ -886,6 +887,22 @@ class BridgeBuildTest(unittest.TestCase):
     def test_new_line_takes_a_solid_hint_away(self):
         self.assertTrue(self.solid_shortcut(3, self.line))
         self.assertFalse(self.solid_shortcut(3, self.line[:2] + self.line[3:]))         # 1 and 2 now
+
+    def test_original_over_the_bridge(self):
+        """Both entries of the file have it: one message."""
+        for under, entries, want in ((-500, self.along(), "Über der Brücke ist zu wenig Platz"),
+                                     (0, self.along(), "Auf der Brücke steht ein Hindernis der Strecke im Weg."),
+                                     (-500, self.along(offen=False), None)):
+            t = gt.read(crossing())
+            for e in range(2):
+                pay = t.chunk(e, 0).payload
+                t.chunk(e, 0).payload = with_body(pay, level(1600, 800, 2900, 3400, under), high=-900)
+            self.export(gt.write(t))
+            hints = []
+            got = self.build(entries, hints)
+            said = [m for m in (got if isinstance(got, list) else []) + hints if "Auf der" in m or "Über der" in m]
+            self.assertEqual([m.split(": ")[1].split(";")[0] for m in said], [want] if want else [])
+            self.assertEqual(isinstance(got, list), bool(want and "Platz" in want))
 
     def test_hints_once(self):
         hints = []

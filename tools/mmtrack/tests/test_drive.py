@@ -8,7 +8,7 @@ from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender"))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import bridge, decor, drive, gt, ground, objects, sections, spatial  # noqa: E402
+from mmtrack import bridge, decor, drive, gt, ground, headroom, insert, objects, sections, spatial  # noqa: E402
 from mmtrack_blender import convert  # noqa: E402
 import synth  # noqa: E402
 import test_decor  # noqa: E402
@@ -957,7 +957,7 @@ class OpenTest(unittest.TestCase):
         r, = self.rings(ring)
         for o, t in zip(new_objects(pay, out), ([r[0], r[1], r[2]], [r[0], r[2], r[3]]), strict=True):
             self.assert_slab(out, o, t, -900)
-        self.assertEqual(chosen, [("Befahrbar a", r, 0, True, False, True)])        # the undivided ring
+        self.assertEqual(chosen, [("Befahrbar a", r, 0, True, False, True, False)])        # the undivided ring
 
     def test_undivided_ring_decides(self):
         """Without a quad template both halves of a quad become the same, by its lowest point."""
@@ -980,8 +980,8 @@ class OpenTest(unittest.TestCase):
                          {21000: False, 1000: False, 2000: True, 3000: False})
         self.assertEqual(e, [])
         self.assertEqual(chosen, [
-            ("Befahrbar a", ra, 1, False, False, False), ("Befahrbar a", rb, 0, False, False, False),
-            ("Befahrbar b", rc, 0, True, True, True), ("Befahrbar b", rd, 0, True, True, False)])
+            ("Befahrbar a", ra, 1, False, False, False, False), ("Befahrbar a", rb, 0, False, False, False, False),
+            ("Befahrbar b", rc, 0, True, True, True, False), ("Befahrbar b", rd, 0, True, True, False, False)])
         chosen = []
         drive.apply(payload(), es + [entry("c", c)], 3, e, PATTERNS, NODES, chosen)
         self.assertEqual((len(e), chosen), (1, []))                                 # nothing built
@@ -1331,6 +1331,183 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual((drive.THICK_MIN, drive.THICK_MAX, drive.THICK), (20, 1000, 100))
         self.assertEqual((convert.THICK_MIN, convert.THICK_MAX, convert.THICK),
                          (drive.THICK_MIN, drive.THICK_MAX, drive.THICK))
+
+
+def with_body(pay, under, top=None, high=None, section=0):
+    """pay with one more original object: under: ring (x, y, z) of its underside, which shows down (+0x40); top:
+    ring of its cap (+0x3C) or None; high: z of the top of its box."""
+    raw = [synth.poly0(r[:3]) if len(r) == 3 else synth.poly4([r[0], r[1], r[3], r[2]]) for r in (under, top or under)]
+    polys = [drive._carrier(under[:1] + under[:0:-1], raw[0], 0xC000)]
+    polys += [drive._carrier(top, raw[1], 0xC000)] if top else []
+    out, offs = insert.add_polys(pay, section, polys)
+    base, ring = objects._base(spatial.sections(out)[section]), under + (top or [])
+    cap = drive.cap_chain((offs[1] - base) // 4, len(top)) if top else []
+    head = bytearray(objects.BOX_HEAD)
+    struct.pack_into("<hhh", head, 0, min(p[0] for p in ring), min(p[1] for p in ring),
+                     min(p[2] for p in ring) if high is None else high)
+    struct.pack_into("<hhh", head, 8, *(max(p[k] for p in ring) for k in range(3)))
+    if top:
+        struct.pack_into("<I", head, 0x3C, len(head))
+    struct.pack_into("<I", head, 0x40, len(head) + 8 * len(cap))
+    chain = objects._chain_tree([(offs[0], 4 if len(under) == 4 else 0, k) for k in range(len(under))], base)
+    return objects.add_object(out, section, head, cap + chain)
+
+
+def level(x0, y0, x1, y1, z, z1=None):
+    """Counter-clockwise rectangle, from height z at x0 to z1 at x1."""
+    z1 = z if z1 is None else z1
+    return [(x0, y0, z), (x1, y0, z1), (x1, y1, z1), (x0, y1, z)]
+
+
+class HeadroomTest(unittest.TestCase):
+    """Parts of the original track in the room a figure needs over the faces of entries open below."""
+    HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt tiefer als 255 Einheiten "
+             "über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
+    STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis der Strecke im Weg."
+    Z = GROUND - 400                    # height of the face, 1000..2000 in x and y
+
+    def said(self, pay, *entries, **kw):
+        """(errors, hints about obstacles)"""
+        entries = entries or (entry("a", sq(1000, 1000, self.Z), **dict({"offen": True}, **kw)),)
+        chosen, e = [], []
+        out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen)
+        if e:
+            self.assertEqual((out, chosen), (pay, []))
+            return e, []
+        found = drive.check_bridges(pay, chosen, PATTERNS, NODES, e)
+        self.assertEqual(e, [])
+        hints = drive.step_hints(pay, list(entries), chosen, PATTERNS, NODES, found).values()
+        return [], [h for h in hints if "Hindernis" in h]
+
+    def hanging(self, under, rect=(1200, 1200, 1400, 1400), thick=800, **kw):
+        """A body with a cap over the rectangle, its underside at height under."""
+        return with_body(payload(**kw), level(*rect, under), level(*rect, under - thick))
+
+    def test_head(self):
+        self.assertEqual(headroom.HEAD, 255)
+        self.assertEqual(self.said(payload()), ([], []))
+        self.assertEqual(self.said(self.hanging(self.Z - 256)), ([], []))
+        self.assertEqual(self.said(self.hanging(self.Z - 255)), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(self.hanging(self.Z + 100)), ([self.HANGS % "a"], []))       # through the face
+
+    def test_body_below_the_face(self):
+        """What ends at the face or under it is no matter: the top is that of the cap over the point."""
+        for top, want in ((self.Z, []), (self.Z - 1, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), level(1200, 1200, 1400, 1400, top))
+            self.assertEqual(self.said(pay), (want, []), top)
+            # the box reaches far up elsewhere
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300),
+                            level(1200, 1200, 1400, 1400, top), high=-2000)
+            self.assertEqual(self.said(pay), (want, []), top)
+
+    def test_no_cap_over_the_point(self):
+        """Walls: the body reaches up to the top of its box."""
+        for high, want in ((self.Z, []), (self.Z - 1, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, GROUND - 300), high=high)
+            self.assertEqual(self.said(pay), (want, []), high)
+        # the cap lies beside the face
+        pay = with_body(payload(), level(1900, 1200, 2400, 1400, GROUND - 300), level(2100, 1200, 2400, 1400, -450),
+                        high=-900)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_cap_under_the_underside(self):
+        """A lower storey of the same object is not the top of the body over it."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100),
+                        level(1200, 1200, 1400, 1400, GROUND - 50), high=-1500)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_shows_up(self):
+        """A polygon behind +0x40 that shows up is no underside."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100)[::-1], high=-1500)
+        self.assertEqual(self.said(pay), ([], []))
+
+    def test_every_face_and_object(self):
+        a = entry("a", sq(1000, 1000, self.Z), sq(2000, 1000, self.Z), offen=True)
+        self.assertEqual(self.said(self.hanging(self.Z - 100, (2200, 1200, 2400, 1400)), a),
+                         ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(self.hanging(GROUND, (2200, 1200, 2400, 1400)), a), ([], [self.STANDS % "a"]))
+        low = with_body(self.hanging(GROUND), level(1600, 1600, 1800, 1800, GROUND - 100),
+                        level(1600, 1600, 1800, 1800, GROUND - 200), high=-1500)
+        self.assertEqual(self.said(low), ([], [self.STANDS % "a"]))
+
+    def test_hangs_or_stands(self):
+        for gap, want in ((0, ([], [self.STANDS % "a"])), (245, ([], [self.STANDS % "a"])),
+                          (246, ([self.HANGS % "a"], []))):
+            self.assertEqual(self.said(self.hanging(GROUND - gap)), want, gap)
+
+    def test_ground_right_below(self):
+        """The highest ground under the body counts, not the one over it or far below."""
+        def pay(*floors):
+            return self.hanging(GROUND - 300, planes=[synth.plane(z, (0, 0, 4096, 4096)) for z in floors])
+        self.assertEqual(self.said(pay(GROUND)), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(pay(GROUND, GROUND - 100)), ([], [self.STANDS % "a"]))
+        self.assertEqual(self.said(pay(GROUND + 1500)), ([self.HANGS % "a"], []))
+
+    def test_ground_under_a_part(self):
+        """It hangs where nothing is under it, though it stands beside that."""
+        pay = with_body(payload(), level(1200, 1200, 1600, 1400, GROUND, GROUND - 300),
+                        level(1200, 1200, 1600, 1400, -900))
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_margin(self):
+        """As for the ground: more than EDGE units into the face."""
+        for d, want in ((0, []), (2, []), (3, [self.HANGS % "a"])):
+            for rect in ((500, 1200, 1000 + d, 1400), (2000 - d, 1200, 2500, 1400), (1200, 500, 1400, 1000 + d),
+                         (1200, 2000 - d, 1400, 2500), (500, 500, 1000 + d, 1000 + d)):
+                self.assertEqual(self.said(self.hanging(self.Z - 100, rect)), (want, []), (d, rect))
+
+    def test_height_at_the_point(self):
+        """On a slope and under a slanting underside the heights over each other count."""
+        slope = up([(1000, 1000, -300), (2000, 1000, -700), (2000, 2000, -700), (1000, 2000, -300)])
+        ramp = entry("a", slope, offen=True)
+        for x, under, want in ((1000, -600, []), (1700, -600, [self.HANGS % "a"]), (1700, -900, [])):
+            self.assertEqual(self.said(self.hanging(under, (x, 1200, x + 100, 1400)), ramp), (want, []), (x, under))
+        for z0, z1, want in ((-1000, -756, []), (-1000, -754, [self.HANGS % "a"]), (-754, -1000, [self.HANGS % "a"])):
+            pay = with_body(payload(), level(1200, 1200, 1400, 1400, z0, z1), level(1200, 1200, 1400, 1400, -1500))
+            self.assertEqual(self.said(pay), (want, []), (z0, z1))
+
+    def test_triangle(self):
+        """The outline of the underside, not its box."""
+        under = [(1900, 1900, self.Z - 100), (2600, 1900, self.Z - 100), (1900, 2600, self.Z - 100)]
+        self.assertEqual(self.said(with_body(payload(), under, high=-1500)), ([self.HANGS % "a"], []))
+        under = [(2600, 1900, self.Z - 100), (2600, 2600, self.Z - 100), (1900, 2600, self.Z - 100)]
+        self.assertEqual(self.said(with_body(payload(), under, high=-1500)), ([], []))
+
+    def test_only_open_entries(self):
+        for pay in (self.hanging(self.Z - 100), self.hanging(GROUND)):
+            self.assertEqual(self.said(pay, offen=False), ([], []))
+            face = entry("a", sq(1000, 1000, self.Z))
+            self.assertEqual(self.said(pay, face, entry("b", sq(2500, 1000, self.Z), offen=True)), ([], []))
+
+    def test_solid_ramp_of_an_open_entry(self):
+        ramp = up([(1000, 1000, GROUND), (1300, 1000, -200), (1300, 2000, -200), (1000, 2000, GROUND)])
+        pay = self.hanging(-400, (1100, 1200, 1200, 1400))
+        self.assertEqual(self.said(pay, entry("a", ramp, offen=True)), ([self.HANGS % "a"], []))
+
+    def test_once_per_entry(self):
+        def two(under):
+            pay = self.hanging(under)
+            return with_body(pay, level(1600, 1600, 1800, 1800, under), level(1600, 1600, 1800, 1800, under - 800))
+        a = entry("a", sq(1000, 1000, self.Z), sq(2000, 1000, self.Z), offen=True)
+        b = entry("b", sq(1000, 2000, self.Z), offen=True)
+        self.assertEqual(self.said(two(self.Z - 100), a, b), ([self.HANGS % "a"], []))
+        self.assertEqual(self.said(two(GROUND), a, b), ([], [self.STANDS % "a"]))
+        both = with_body(two(GROUND), level(1200, 2200, 1400, 2400, self.Z - 100), high=-1500)
+        self.assertEqual(self.said(both, a, b), ([self.HANGS % "b"], []))
+        # hanging and standing over the same entry: the error
+        both = with_body(self.hanging(GROUND), level(1600, 1600, 1800, 1800, self.Z - 100), high=-1500)
+        self.assertEqual(self.said(both), ([self.HANGS % "a"], []))
+
+    def test_other_section(self):
+        """The game tests the objects of every section."""
+        pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100), high=-1500, section=1)
+        self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_no_underside(self):
+        """Objects with only a cap are left out."""
+        _, pay, e = run(entry("o", sq(1200, 1200, self.Z - 100)))
+        self.assertEqual(e, [])
+        self.assertEqual(self.said(pay), ([], []))
 
 
 class SectionsTest(unittest.TestCase):

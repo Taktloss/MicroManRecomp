@@ -23,6 +23,8 @@ from . import blocks, decor, spatial
 from .ground import SIDE, Ground
 
 STEP_WARN = 75              # higher edges stop the drivers
+CLEAR = 246                 # room to pass under a body: a floor holds feet up to 245 below its box (Z_ABOVE)
+EDGE = 2                    # what reaches this far into a face's outline is only beside it (rounded corners)
 CORNER_SIDE = SIDE          # the game tests a section this far around its corners in x/y
 CORNER_BELOW = 980          # and this far below its lower corners
 GRID_ABOVE = 40             # the figure's point for the second grids lies this far above its feet
@@ -377,6 +379,27 @@ def _types_in(area, grid, patterns, pieces, conditions):
                         + area.between(grid.rows[1], -(-j * h // 8), -(-(j + 1) * h // 8), 1)):
                     out.add(a)
     return out
+
+
+def _plane(point, n):
+    """(a, b, c): z = a * x + b * y + c on the plane through the point with the normal n."""
+    a, b = Fraction(-n[0], n[2]), Fraction(-n[1], n[2])
+    return a, b, point[2] - a * point[0] - b * point[1]
+
+
+def _edge(p, q, margin=0):
+    """(a, b, c): a * x + b * y + c is > 0 left of the edge p-q (inside a counter-clockwise ring), more than
+    margin units away from it (up to 1.5 times that on very short slanting edges, exact on upright ones)."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    length = math.isqrt(dx * dx + dy * dy - 1) + 1              # rounded up
+    return -dy, dx, dy * p[0] - dx * p[1] - margin * length
+
+
+def _outline(ring):
+    """The functions (a, b, c) > 0 inside a ring of either direction, seen from above; none on its upright edges."""
+    edges = [_edge(p, q) for p, q in zip(ring, ring[1:] + ring[:1]) if p[:2] != q[:2]]
+    side = 1 if sum(e[2] for e in edges) > 0 else -1            # the sum: 2 * area
+    return [tuple(side * v for v in e) for e in edges]
 
 
 def _all(piece, conditions):
