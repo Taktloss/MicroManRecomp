@@ -68,6 +68,15 @@ def cells(ride, group, grid=None):
     return [got[k:k + grid[2]] for k in range(0, len(got), grid[2])]
 
 
+def verdict(nodes, faces):
+    """bridge.verdict of the faces in a section of their own with the cells of labels."""
+    _, ride, group = scene(nodes, faces)
+    grid = lattice(faces)
+    own = _section(0, planes=(), grid2=(*grid[:2], CELL, CELL, *grid[2:]),
+                   cells2={k: (0, n, 0) for k, n in enumerate(crossing.labels(ride, group, grid))})
+    return bridge.verdict(track(ground(nodes), own, nodes=nodes), faces, [1] * len(faces))
+
+
 def cross(x=6000, width=600):
     """A bridge from the first road to the second one."""
     return lane(x, x + width, (1000, GROUND), (2200, GROUND - 600), (6000, GROUND - 600), (9800, GROUND - 600),
@@ -85,6 +94,18 @@ def over_it():
     """The line over cross()."""
     return closed((0, 1000), (6300, 1000), (6300, 2200, GROUND - 600), (6300, 9800, GROUND - 600), (6300, 11000),
                   (0, 11000))
+
+
+def short_ramps(x):
+    """(nodes, faces) of a bridge with ramps 800 long around x and the line over it, whose stretches are at least
+    1000 long. Where it leaves the bridge the ground names its last node and, beside it, the one after."""
+    top = GROUND - 600
+    points = [(x - 5000 + 1000 * i, 1000, GROUND) for i in range(6)]
+    points += [(x, y, top) for y in (*range(1800, 8801, 1000), 10200)]
+    points += [(x - 1000 * i, 11000, GROUND) for i in range(6)]
+    points += [(x - 5000, y, GROUND) for y in range(10000, 1000, -1000)]
+    return ring_line(len(points), lambda i: points[i]), \
+        lane(x - 300, x + 300, (1000, GROUND), (1800, top), (6000, top), (10200, top), (11000, GROUND))
 
 
 class LengthTest(unittest.TestCase):
@@ -265,6 +286,39 @@ class LabelsTest(unittest.TestCase):
             if min(abs(y - v) for v in (13950, 15500, 17800, 18700)) > 256 and 13900 < y < 18700:
                 self.assertEqual(node, 8 if y < 15500 else 9 if y < 17800 else 10, y)
 
+    def test_labels_fixed_cells_disagree(self):
+        # 14 and 16 are due in cells that touch at a corner: no more than one apart all the same
+        for x in range(6000, 6512, 64):
+            nodes, faces = short_ramps(x)
+            _, ride, group = scene(nodes, faces)
+            grid = lattice(faces)
+            rows = cells(ride, group, grid)
+            held = {((p[1] - grid[1]) // CELL, (p[0] - grid[0]) // CELL) for ps in ride.points for p in ps}
+            for r, c in held:
+                for to in held & {(r + a, c + b) for a in (-1, 0, 1) for b in (-1, 0, 1)}:
+                    self.assertIn((rows[r][c] - rows[to[0]][to[1]]) % len(nodes), (0, 1, len(nodes) - 1), (x, r, c))
+            self.assertEqual(verdict(nodes, faces), (set(), set(), {}, set()), x)
+
+    def test_labels_fixed_cells_agree(self):
+        # they keep what the line and the ground name there
+        _, ride, group = scene(over_it(), cross())
+        x0, y0, nx, _ = grid = lattice(ride.faces)
+        got = crossing.labels(ride, group, grid)
+        for y in range(1200, 10900, 100):                       # the line runs along x 6300 in the second column
+            r = (y - y0) // CELL
+            middle = y0 + CELL * r + CELL // 2
+            ends = [n.next for n in ride.track.nodes if n.x == 6300 == ride.track.nodes[n.next].x
+                    and n.y <= middle <= ride.track.nodes[n.next].y]
+            if ends:
+                self.assertEqual(got[nx * r + (6300 - x0) // CELL], ends[0], y)
+        self.assertEqual(self.straight(7, 11)[::19], [7, 11])
+
+    def test_labels_without_a_way_up(self):
+        _, ride, group = scene(two_roads(), cross())
+        ride.starts = [{} for _ in ride.starts]
+        with self.assertRaisesRegex(ValueError, "way up"):
+            crossing.labels(ride, group, lattice(ride.faces))
+
     def test_labels_margin(self):
         _, ride, group = scene(two_roads(), cross())
         inner = cells(ride, group, (5700, 700, 2, 21))          # all of these hold points of the bridge
@@ -298,23 +352,14 @@ class LabelsTest(unittest.TestCase):
 class VerdictTest(unittest.TestCase):
     """Nobody is eliminated on a bridge in a section with these cells."""
 
-    def verdict(self, nodes, faces):
-        _, ride, group = scene(nodes, faces)
-        grid = lattice(faces)
-        names = crossing.labels(ride, group, grid)
-        own = _section(0, planes=(), grid2=(*grid[:2], CELL, CELL, *grid[2:]),
-                       cells2={k: (0, n, 0) for k, n in enumerate(names)})
-        t = track(ground(nodes), own, nodes=nodes)
-        return bridge.verdict(t, faces, [1] * len(faces))
-
     def test_verdict_agrees(self):
         nobody = set(), set(), {}, set()
-        self.assertEqual(self.verdict(two_roads(), around()), nobody)
-        self.assertEqual(self.verdict(over_it(), cross()), nobody)
+        self.assertEqual(verdict(two_roads(), around()), nobody)
+        self.assertEqual(verdict(over_it(), cross()), nobody)
         # the ends 5 nodes apart along a road that turns
         nodes = closed((0, 1000), (6000, 1000), (6000, 4000), (0, 4000))
         faces = lane(4700, 5300, (1000, GROUND), (2000, TOP), (3000, TOP), (4000, GROUND))
-        self.assertEqual(self.verdict(nodes, faces), nobody)
+        self.assertEqual(verdict(nodes, faces), nobody)
 
     def test_without_the_cells_somebody_is(self):
         nodes = two_roads()
