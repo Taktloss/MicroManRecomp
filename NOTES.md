@@ -1342,6 +1342,15 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
+**Fliegen auf FLYONBEE (2026-12-24, offscreen gemessen und Code gelesen; ausführlich, git-ignoriert: `.superpowers/research/flug.md`):**
+- Das Spiel hält die Höhe über dem Boden selbst (`0x80097748…0x80097894`), keine Taste ändert sie im Stand; Hoch/Runter mit Gas ist nicht
+  gemessen. Gleichgewicht 1059 bis 1741 über Boden (gerechnet, Welle über x/y), gemessen im Mittel 1448. Die Fahrlinie spielt keine Rolle.
+- Kennung: oberes Halbbyte der Flags in der Streckentabelle `0x8006581C` (+8), je Fahrer `+0x17C`, Verzweigung `0x80097740`; nur FLYONBEE
+  hat 1. Gegenprobe im RAM: JETSKI mit 0x12 fliegt, FLYONBEE mit 0x42 fährt. Es steht nicht in der `.GT`.
+- Die Flughöhe gibt ein im Bild nicht sichtbares Relief vor (vier Objekte Typ 7). Böden mit Material 0 überschreibt der nächste geprüfte
+  Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
+- Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
+
 **Strecken-Editor Teil 14: Befunde in Code und Daten (2026-12-23, nur gelesen; ausführlich, git-ignoriert:
 `.superpowers/research/teil14-bruecken.md`):**
 - **Zwei Prüfpunkte** (`0x8008746C`): Der Baum `+0x3C` läuft mit den Füßen, der Baum `+0x40` mit dem Kopf (`0x8008A598…`). Kopfhöhe
@@ -1416,6 +1425,9 @@ auch Chunk 0.
   war SK8BOARD 7-8 (behoben), eher zu streng ist FLUME 9-10 (bleibt).
 
 **Strecken-Editor Teil 14: Bekannte Lücken:**
+- Hat nur ein Teil einer Auffahrt einen Startknoten, fehlt der Hinweis zur ungeprüften Seite (gerechnet: bei 41 von 1745 zufällig gelegten
+  Brücken scheidet die Figur dort aus, z. B. CROQUET 22-23; längs der Linie bei keiner).
+- Der Kantenhinweis kann bei offenen Flächen fehlen, wenn sich zwei Flächen nur an einer Ecke berühren (`JOIN` = 8).
 - **Kreuzung ganz ohne `offen`:** baut ohne Warnung (FIGEIGHT nachgebaut), der Vergleich mit dem Boden darunter erkennt sie nicht. Bewusst
   so gelassen („ohne `offen` unverändert“), steht in der Anleitung.
 - **Unnötige Ablehnung:** Nach 200 Versuchen ist Schluss, bei vielen Flächen womöglich vor der Lösung. Ganze Rampen können scheitern,

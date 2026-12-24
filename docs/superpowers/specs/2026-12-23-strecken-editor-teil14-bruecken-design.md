@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 14: Brücken – Entwurf
 
-Stand 2026-12-23, Nachträge vom 2026-12-24 am Ende (N1 bis N14; im Text verwiesen).
+Stand 2026-12-23, Nachträge vom 2026-12-24 am Ende (N1 bis N17; im Text verwiesen).
 Grundlage: `.superpowers/research/teil14-bruecken.md` (Code gelesen) und `teil14-versuche.md` (im Spiel gemessen), beide git-ignoriert; die Belege daraus kommen mit diesem Teil in NOTES.md.
 Baut auf Teil 13 auf (`2026-12-22-strecken-editor-teil13-boeden-untergrund-design.md`).
 

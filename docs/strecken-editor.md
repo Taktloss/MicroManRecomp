@@ -462,6 +462,10 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
   | 75 % | RESTAURA 4, SCAFFOLD 11, STUDENT 22, TRAIN2 14, WARGAME 9 |
   | 83 % | CROQUET 5, JAP 1 |
 
+- **Bienen-Strecke (FLYONBEE):** Hier braucht ein eigener Boden ein **Material ungleich 0**, sonst fliegt die Biene
+  weiter, als wäre er nicht da. Mit Material 3 stieg sie im Test über ein 600 hohes Plateau. Die Höhe hält das Spiel
+  selbst, rund 1000 bis 1700 über dem Boden. Geflogen wird nur auf dem Platz dieser Strecke. Nicht geprüft: Rivalen
+  über eigenen Böden, Rampen im Flug, unsichtbare Böden, Netplay.
 - Neue Materialien gehen noch nicht, Sprungfedern auch nicht: Sie wirken beim Fahren nicht.
 
 ### Regeln
@@ -730,7 +734,7 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Auch alle Meldungen aus Teil 13
 | „Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke verringern.“ | Die Brücke ist zu niedrig oder zu dick, oder ihre Stücke sind zu lang. | Höher bauen, dünner machen, Rampen teilen. |
 | „dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen.“ | Eine Fläche ist offen und dünner als 100. | Dicke 100 nehmen, wenn man von weit oben daraufstürzen kann. |
 | „Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.“ | Kein Rand liegt höchstens 75 über oder unter dem Boden, zwischen Rampe und Platte ist eine Lücke, oder der Boden an der Auffahrt ist tödlich. | Kanten bündig setzen; sonst probefahren. |
-| „Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle von dieser Seite zur Probe fahren.“ | Der Boden an einer Auffahrt nennt keinen Punkt der Fahrlinie in der Nähe. Die anderen Auffahrten sind geprüft. | Von dieser Seite probefahren; scheidet die Figur aus, Brücke verschieben. |
+| „Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle von dieser Seite zur Probe fahren.“ | Der Boden an einer Auffahrt nennt keinen Punkt der Fahrlinie in der Nähe. Passt der Boden nur an einem Teil einer Auffahrt nicht, kommt kein Hinweis. | Von dieser Seite probefahren; scheidet die Figur aus, Brücke verschieben. |
 | „Vor dieser Brücke kann die Figur auf Befahrbar rampe ausscheiden; die Flächen dahinter sind nicht geprüft.“ | Die Rampe ist ein eigenes, massives Objekt, und schon auf ihr würde die Figur ausscheiden. | Zuerst die Rampe verschieben oder teilen. |
 | „Auf der Brücke steht ein Hindernis im Weg.“ | Etwas, das am Boden steht, ragt in den Raum über der Fläche. | Brücke verschieben oder schmaler bauen; am Rand oft harmlos. |
 
