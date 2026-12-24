@@ -12,8 +12,8 @@ import os
 import re
 from typing import NamedTuple
 
-from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, line, objects, ownsection, png, sections,
-               spatial, start, visual, vram)
+from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, line, objects, ownsection, png, respawn,
+               sections, spatial, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -348,6 +348,25 @@ def _apply_start(t, j, original_bytes, errors):
     start.apply(t, start.parse(j["start"]))
 
 
+def _apply_respawn(t, j, original_bytes, hints):
+    """The rest of chunk 11, the places where figures are put back, for a changed racing line (respawn.py). Comes
+    after everything that changes the ground, its cells or the start."""
+    if len([c for c in t.entries[0] if c.type == 11]) != 1:
+        return
+    old = gt.read(original_bytes)
+    if t.racing_line(0) == old.racing_line(0):
+        return
+    levels, _ = line.context(original_bytes, j)
+    obstacles = [(ring, level) for _, ring, level in start.rings(j.get("blocks"), levels)]
+
+    def track(t, e):
+        return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
+    after = [respawn.Places(track(t, e), obstacles) for e in range(len(t.entries))]
+    new = respawn.adapt(t.chunk(0, 11).payload, respawn.Places(track(old, 0)), after, hints)
+    for e in range(len(t.entries)):         # the same in every entry, as on all tracks
+        t.chunk(e, 11).payload = new
+
+
 TEX_NAME = re.compile(r"[0-9a-f]{4}_[0-9a-f]{4}\Z")
 
 
@@ -535,6 +554,8 @@ def _build(original_bytes, track_dir, crossings, hints):
         _apply_textures(t, j, track_dir, errors, exported)
     if not errors and not lost:             # last: only a track that is built gets hints
         _check_floors(t, j, floors, relabel, crossings, lost, errors, hints)
+    if not errors and not lost:
+        _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)
     if errors:
