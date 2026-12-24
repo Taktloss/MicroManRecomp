@@ -12,6 +12,9 @@ from . import gt, objects
 from .sections import CLEAR, EDGE, STEP_WARN, _all, _edge, _minus, _normal, _outline, _plane
 
 HEAD = 255                  # a figure's head over its feet, measured in the game
+# A cap up to this far under the underside lies on it: sheets with rounded corners. On the 41 tracks most of them are
+# at most 1 apart, on the steep rims of FLUME's gutter up to 12.6. No figure fits into such a gap anyway.
+SKIN = 13
 HANGS, STANDS = "hangs", "stands"
 
 
@@ -23,8 +26,9 @@ def _leaves(o, field, base, polys):
         p = polys.get(base + 4 * leaf)
         v = p.vertices if p else []
         ring = v if len(v) != 4 else [v[0], v[1], v[3], v[2]]
-        if p and p.normal[2] and _normal(*ring[:3])[2]:
-            out.append((ring, _normal(*ring[:3]), p.normal[2]))
+        n = _normal(*v[:3]) if p else (0, 0, 0)                 # the game's plane, as in ground.py
+        if n[2] and p.normal[2]:
+            out.append((ring, n, p.normal[2]))
     return out
 
 
@@ -72,19 +76,21 @@ class Bodies:
                 pieces = [piece] if piece else []
                 for cap, top, edges in caps:        # from the underside to a cap no more than a step over the face
                     if pieces and not _apart(cap, under):
-                        low = [_less(top, face, STEP_WARN), _less(plane, top)]
+                        low = [_less(top, face, STEP_WARN), _less(plane, top, SKIN)]
                         pieces = _minus(pieces, [(f, True) for f in edges + low])
-                if pieces and self._hangs(pieces, plane):
+                if pieces and self._hangs(pieces, plane, [cap for cap, _, _ in caps]):
                     return HANGS
                 out = STANDS if pieces else out
         return out
 
-    def _hangs(self, pieces, plane):
-        """True when somewhere in the pieces no ground lies less than CLEAR below the plane."""
+    def _hangs(self, pieces, plane, own):
+        """True when somewhere in the pieces no ground lies less than CLEAR below the plane. own: the caps of the
+        object: those that lie on the plane (SKIN) are the top of the body itself, no ground."""
         points = [p for piece in pieces for p in piece[0]]
         lo, hi = ([f(p[k] for p in points) for k in (0, 1)] for f in (min, max))
         for floor, n in self.ground.over([int(v) for v in lo], [-int(-v) for v in hi]):
             z = _plane(floor[0], n)
             pieces = _minus(pieces, [(f, True) for f in _outline(floor)]
-                            + [(_less(plane, z, CLEAR), False), (_less(z, plane), True)])
+                            + [(_less(plane, z, CLEAR), False),
+                               (_less(z, plane, -SKIN), False) if floor in own else (_less(z, plane), True)])
         return bool(pieces)

@@ -1364,7 +1364,7 @@ class HeadroomTest(unittest.TestCase):
     HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder "
              "weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger "
              "bauen.")
-    STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis der Strecke im Weg."
+    STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis im Weg."
     Z = GROUND - 400                    # height of the face, 1000..2000 in x and y
 
     def said(self, pay, *entries, **kw):
@@ -1429,6 +1429,41 @@ class HeadroomTest(unittest.TestCase):
         pay = with_body(payload(), level(1200, 1200, 1400, 1400, self.Z - 100),
                         level(1200, 1200, 1400, 1400, GROUND - 50), high=-1500)
         self.assertEqual(self.said(pay), ([self.HANGS % "a"], []))
+
+    def test_sheet(self):
+        """The body's own cap lies on its underside, or by rounding up to SKIN under it: it is not the ground below."""
+        rect = (1200, 1200, 1400, 1400)
+        for dz in (-1, 0, 1, 13, 14):                               # 14: a storey of its own
+            pay = with_body(payload(), level(*rect, self.Z - 100), level(*rect, self.Z - 100 + dz), high=-1500)
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"]) if dz > 13 else ([self.HANGS % "a"], []), dz)
+        # it stands on real ground all the same, that of another object at the height of the underside too
+        for floor in (self.Z - 100, self.Z - 90, self.Z + 145):
+            planes = [synth.plane(z, (0, 0, 4096, 4096)) for z in (GROUND, floor)]
+            pay = with_body(payload(planes=planes), level(*rect, self.Z - 100), level(*rect, self.Z - 100), high=-1500)
+            self.assertEqual(self.said(pay), ([], [self.STANDS % "a"]), floor)
+
+    def test_sheet_under_the_face(self):
+        """Such a cap is the top of the body, not the top of the box: nothing reaches over the face."""
+        rect = (1200, 1200, 1400, 1400)
+        for dz, want in ((0, []), (1, []), (13, []), (14, [self.STANDS % "a"])):    # 14: a storey, which holds it up
+            pay = with_body(payload(), level(*rect, self.Z + 50), level(*rect, self.Z + 50 + dz), high=-1500)
+            self.assertEqual(self.said(pay), ([], want), dz)
+
+    def test_lower_storey_is_ground(self):
+        """A cap of the same object further down is ground: less than CLEAR below the body stands."""
+        rect = (1200, 1200, 1400, 1400)
+        for gap, want in ((245, ([], [self.STANDS % "a"])), (246, ([self.HANGS % "a"], []))):
+            pay = with_body(payload(), level(*rect, self.Z - 100), level(*rect, self.Z - 100 + gap), high=-1500)
+            self.assertEqual(self.said(pay), want, gap)
+
+    def test_bent_quad(self):
+        """The game takes the plane from the corners 0, 1 and 2 as stored, the ring's 0, 1 and 3."""
+        for bent in (-796, -754):
+            under = [(1200, 1200, -756), (1400, 1200, -756), (1400, 1400, bent), (1200, 1400, -756)]
+            pay = with_body(payload(), under, high=-1500)
+            v = headroom.Bodies(sections._Track(pay, PATTERNS, NODES)).all[0][1][0]
+            p = objects._poly_at(gt.Geometry(pay))[objects.read(pay)[-1].refs[0]].vertices
+            self.assertTrue(all(v[1][0] * x + v[1][1] * y + v[1][2] == z for x, y, z in p[:3]), bent)
 
     def test_shows_up(self):
         """A polygon behind +0x40 that shows up is no underside."""

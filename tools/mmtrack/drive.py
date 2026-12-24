@@ -45,7 +45,7 @@ LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung werte
           "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
 LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt %d Einheiten oder weniger über der Fläche, die "
        "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
-IN_THE_WAY = "Auf der Brücke steht ein Hindernis der Strecke im Weg."
+IN_THE_WAY = "Auf der Brücke steht ein Hindernis im Weg."
 MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."
 
 
