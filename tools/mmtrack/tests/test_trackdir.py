@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -1285,6 +1286,81 @@ class BridgeBuildTest(unittest.TestCase):
         hints = []
         self.assertIsInstance(self.build(self.across(section=0, dicke=50), hints), list)
         self.assertEqual(hints, [])
+
+
+class RespawnBuildTest(unittest.TestCase):
+    """Chunk 11 behind its entry 0 follows a changed racing line (respawn.py)."""
+    POINTS = [(300, 1000, 16000), (3000, 1000, 2700), (5000, 1000, 4700), (5000, 3000, 6700), (3000, 3000, 8700),
+              (300, 3000, 11400)]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        rows = [(400, 1000, 4096, 100), (2500, 1000, 4096, 2200), (4400, 3000, -4096, 7300), (1500, 3000, -4096, 10200),
+                (600, 3000, -4096, 11100)]
+        entries = b"".join(struct.pack("<6hIhH", x, y, 0, dx, 0, 0, 3 << 24 | (0 if i == 0 else d), 300, 0xCDCD)
+                           for i, (x, y, dx, d) in enumerate(rows))
+        nodes = [(x, y, 0, (i + 1) % 6, 13400 if i == 0 else d) for i, (x, y, d) in enumerate(self.POINTS)]
+        geo = gt.read(crossing()).chunk(0, 0).payload
+        self.orig = synth.make_gt(geo=geo, nodes=nodes, vram=own_tile(), tiles=[0x410], extra_chunks=[
+            synth.chunk(11, len(rows), entries), synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, hints=None, **kw):
+        j = trackdir.read_json(self.dir)
+        j.update(kw)
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        return trackdir.build(self.orig, self.dir, hints)
+
+    def line(self):
+        return trackdir.read_json(self.dir)["racing_line"]
+
+    @staticmethod
+    def rows(data, e=0):
+        return [struct.unpack("<6hIhH", row) for row in
+                struct.iter_unpack("20s", gt.read(data).chunk(e, 11).payload) for row in row]
+
+    def test_line_unchanged(self):
+        self.assertEqual(self.build(), self.orig)
+        block = {"polygon": [[3400, 1800], [3600, 1800], [3600, 2000], [3400, 2000]], "visible": False}
+        for change in ({"blocks": [block]}, {"befahrbar": [{"name": "a", "visible": False, "faces": [
+                {"v": [[1000, 1800, -60], [1000, 2200, -60], [1500, 2200, -60], [1500, 1800, -60]]}]}]}):
+            built = self.build(**change)
+            self.assertNotEqual(built, self.orig)
+            self.assertEqual(self.rows(built), self.rows(self.orig))
+
+    def test_line_changed(self):
+        # without the way over x 5000 the lap is 4000 shorter
+        line = self.line()
+        built = self.build(racing_line=line[:2] + line[4:])
+        lap = gt.read(built).racing_line(0)[0].distance
+        old, new = self.rows(self.orig), self.rows(built)
+        self.assertEqual(self.rows(built, 1), new)
+        self.assertEqual(new[0], old[0])
+        self.assertEqual([r[:6] for r in new[3:]], [r[:6] for r in old[3:]])
+        self.assertEqual([(r[6] & 0xFFFFFF) - (q[6] & 0xFFFFFF) for q, r in zip(old, new)][3:], [lap - 13400] * 2)
+        self.assertLessEqual(new[2][0], 3000)
+        t, u = gt.read(built), gt.read(self.orig)
+        self.assertEqual([c.type for c in t.entries[0]], [c.type for c in u.entries[0]])
+
+    def test_moved_start_stays_with_a_changed_line(self):
+        line = self.line()
+        built = self.build(racing_line=line[:2] + line[4:], start={"x": 700, "y": 1000, "z": 0, "angle": 0})
+        self.assertEqual(self.rows(built)[0][:6], (700, 1000, 0, 4096, 0, 0))
+        self.assertEqual(self.rows(built)[0][6], 3 << 24)
+
+    def test_line_without_chunk11(self):
+        t = gt.read(self.orig)
+        for e in range(2):
+            t.entries[e][:] = [c for c in t.entries[e] if c.type != 11]
+        self.orig = gt.write(t)
+        shutil.rmtree(self.dir)
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+        line = self.line()
+        self.assertIsNotNone(self.build(racing_line=line[:2] + line[4:]))
 
 
 class ImagesTest(unittest.TestCase):

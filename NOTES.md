@@ -681,7 +681,7 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   Lage: lokal = M·pos/4096 + T (`+0x3C` Matrix, `+0x50` s32 ×3) + `+0xBC` (s16 ×3); Zelle =
   lokal / Zellgröße (`0x800276AC`). RATMAZE1 Sektion 1: Ursprung (4718, 5767), Zelle 525,
   20 × 10.
-- Datensatz: Byte 0 Flags (Bit 0 = keine Fahrbahn, `0x8002963C` liefert dann 0), Byte 2 =
+- Datensatz: Byte 0 Flags (Bit 0 = keine Fahrbahn, `0x8002963C` liefert dann 0, schreibt den Punkt aber trotzdem nach `*a1`), Byte 2 =
   **Nummer des Linienpunkts, auf den man in dieser Zelle zufährt** (0xFF = keiner), Rest offen.
   Der Fahrer speichert den Datensatz unter seinen Füßen (`racer+0x2E0`, `0x800940DC`).
 - KI-Fortschritt (`0x8008FA38`): Punkt aus der Zelle unter dem Fahrer; nur wenn er `next` oder
@@ -706,14 +706,28 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
 - Testwerkzeuge: `.superpowers/tools/t7run.sh`, `t7slotrun.sh`, `t7drive.py`, `t7slot.py`,
   `t7retag.py`; ohne Monitor mit `SDL_VIDEODRIVER=offscreen`.
 
-**Chunk 11 (nicht belegt):**
-- 20 Bytes je Eintrag `{s16 x,y,z, s16 dx,dy (Einheitsrichtung, 4096 = 1,0), s16 ?, u32 distance
-  (24 Bit genutzt), u16 768, u16 819/410/1229/41, s16 -12851}`.
-- Das Spiel registriert ihn bei `0x8002A474` (Zeiger `0x80065570`, Anzahl `0x80065574`).
-- `0x8002A4B0` sucht den Eintrag zu einer Streckendistanz, `0x8002A570` holt Eintrag i.
-- Steuert nicht die KI-Linie (Test oben).
-- Hypothese: Rücksetzpunkte nach Sturz. Knoten 0 (9293, 10240) liegt 230 neben der
-  Startposition des Spielers (9284, 10010).
+**Chunk 11: Rücksetzorte (belegt im Spielcode, in den Daten aller 41 Strecken und im Spiel, 2026-12-24):**
+- 20 Bytes je Eintrag: s16 x, y, z; s16 dx, dy, dz (4096 = 1,0); u32: untere 24 Bit Streckendistanz, oberes Byte **Aufstellung**
+  (Tabelle `0x8006544C`, 8 Plätze {s16 daneben, s16 voraus, u16}); s16 `+0x10` **größter Weg geradeaus**; 2 Bytes Füllung (0xCDCD).
+- **Regel (Einzelrennen, `0x800B0628`):** Fahrer `+0x230` ist die Distanz jetzt (Distanz des Punkts voraus minus Abstand dorthin,
+  `0x8002958C`), `+0x234` die größte der Runde (`0x8008FC0C`). `0x8002A4B0` nimmt den letzten Eintrag mit Distanz ≤ `+0x234`. Die Figur
+  kommt an dessen Ort, um min(Rest, `+0x10`) geradeaus verschoben, dazu der Platz der Aufstellung (`0x800A1C64`, `0x8002A2C8`).
+  Danach zählt `+0x230`/`+0x234` ab dort weiter. Höhe = z des Eintrags. Der letzte Eintrag wird über die Distanz nie gefunden.
+- **Duell (`0x800B0510`):** Alle starten am selben Eintrag neu, ohne den Weg geradeaus.
+- **Eintrag 0** ist der Start, der **letzte** der fliegende Start im Zeitfahren (`0x800A3540`).
+- Module einzelner Strecken (DOB_BIN.MNG) sprechen Einträge über ihre Nummer an (`0xAE9C`, `0x1224C`, `0x1D8F8`): Anzahl und
+  Reihenfolge nie ändern.
+- Nachgerechnet: 14 Rücksetzorte aus Aufgabe 6 auf 12–14 Einheiten genau.
+- Daten: beide MUNG-Einträge gleich; Distanzen steigen; Einträge liegen im Mittel 55 neben der Linie. LASER und FROZENPO schalten mit einer
+  Distanz über der Runde den vorletzten Eintrag ab.
+- Steuert nicht die KI-Linie, nicht Zeit oder Rundenzählung.
+- **Build (`respawn.py`, seit Teil 15):** Bei geänderter Fahrlinie bekommen Einträge an der neuen Linie nur ihre neue Distanz, die übrigen
+  rücken auf die Linie. Ohne geänderte Linie bleibt der Chunk bytegleich.
+- **Im Spiel (offscreen, Einzelrennen):** Testbrücke auf CROQUET: 13 Stürze, Orte 3–162 neben der neuen Linie (vorher bis 4400), Rechnung auf
+  22 genau. 15 von 15 auf tödlichen Boden gesetzte Rivalen fanden zurück (vorher 5 von 8). Zweikampf mit Rollback, 2 Teilnehmer: drei Teilrunden bis
+  zum Ende, Neustarts auf der neuen Linie, 135 von 135 Prüfsummen gleich.
+- **Massive Körper (belegt, FIGEIGHT):** Wer in einen Körper mit Deckel (`+0x3C`) ohne Unterseite (`+0x40`) gesetzt wird, landet auf dem Deckel. War der
+  tödlich, schied die Figur immer wieder aus. Der Build meidet solche Stellen; kein Originaleintrag (753) liegt in einem.
 
 **Chunk 13:** Baustempel, z. B. `.\ratmaze1..wed v8937 22/02/00 14:32:59`. Die beiden
 MUNG-Einträge sind zwei Builds im Abstand von Sekunden. Bei BARBEQUE unterscheidet sich
@@ -878,7 +892,7 @@ auch Chunk 0.
   - Packen als Disc-Overlay-Mod; das Spiel lädt ihn, auch im Netplay.
   - Ideallinie (Chunk 9, KI folgt).
   - Räumlicher Index: Zuordnung und Neubau bytegleich.
-- Offen: Startplätze, Oberflächen- und Materialdaten, Chunk 11 (Rücksetzpunkte?), kleinere
+- Offen: Startplätze, Oberflächen- und Materialdaten, kleinere
   Chunks, `.TT`, Polygone hinzufügen (die Sektionsstruktur muss dann neu gelegt werden).
 - Vorschlag für Plan Teil 2 (Abwandeln + Blender):
   1. Blender-Add-on: Import und Export einer Strecke über `mmtrack`. Ecken verschieben,
@@ -1553,7 +1567,7 @@ auch Chunk 0.
   Plateau der Originalstrecke nicht gefahren.
 - **Andere Strecken (belegt):** TURBOTUR 4-5 (Polygonboden), FIGEIGHT 13-14, LASER 8-9: vorwärts und rückwärts ganz hinüber, danach
   zwei Rundenwechsel gezählt, auf der Brücke nie ausgeschieden. (LASER: Ausscheiden nur an Knoten 17 und 19, fern der Brücke.)
-- **Rücksetzen (belegt, echtes Ausscheiden auf tödlicher Fläche):** Das Spiel setzt immer auf die Höhe der Ideallinie, auch nach
+- **Rücksetzen (belegt, echtes Ausscheiden auf tödlicher Fläche):** Das Spiel setzt immer auf die Höhe des Rücksetzorts (Chunk 11), auch nach
   Ausscheiden oben. Ebener Boden (13) und Polygonboden (9): 20-mal am Boden unter der Platte mit Kontakt; ohne Tasten bleibt sie stehen
   (12 von 12), an fast derselben Stelle wie ohne Brücke. 2-mal im massiven Rampenfuß: Die Figur stand danach oben auf der Rampe und fuhr weiter. Nie in einer Platte fest.
 - **Tasche unter Längsbrücken (belegt):** Wer unter einer Brücke entlang der Ideallinie zurückgesetzt wird und geradeaus fährt,
@@ -1846,6 +1860,11 @@ auch Chunk 0.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 15 (Kreuzungen):
+  - **Fehler seit Teil 7, nicht behoben:** `line.retag` lässt Zellen mit Bit 0 aus. Das Spiel liest ihre Punktnummer aber doch: `0x8002963C`
+    schreibt sie vor der Prüfung von Bit 0, und `0x8008FA38` (Fortschritt, Ausscheiden) und `0x80036580` (Rücksetzen) nehmen diesen Wert (Code
+    gelesen, nicht im Spiel gemessen). Nach einer neuen Nummerierung nennen sie falsche Punkte: 131 Zellen je Eintrag bei der Testbrücke auf ROLLERCO,
+    12 auf FIGEIGHT, 0 auf CROQUET. Wer dorthin gerät, könnte zu Unrecht ausscheiden. Die Korrektur ändert Chunk 0.
+  - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
   - **Entscheidung des Nutzers:** Grenze 1500 statt 500 für alle Auffahrten? Weniger Fehlalarme, aber echte Abkürzungen bis 1500 gingen durch
     (Zahlen unter „Teil 15: Nicht eingebaute Vorschläge“).
   - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.
@@ -1883,7 +1902,7 @@ auch Chunk 0.
   - Schwebt die Figur auf einer Rampe weiter über der Fläche, als das Ersatzraster reicht (57)? Trat nie auf, nicht geprüft.
   - Fläche genau auf Bodenhöhe: nur auf Typ-3-Ebenen gefahren, nicht auf Polygonböden. Stufen zwischen 75 und 90 ungeprüft.
   - Verdeckung großer Flächen (Empfehlung 700): nur RATMAZE1, eine Kamerarichtung.
-  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)? Welche Chunk-11-Knoten sind Rücksetzpunkte?
+  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)?
   - Netplay mit mehr als 2 Peers auf eigenen Böden nicht gefahren.
 - Strecken-Editor Teil 10 (eigene Texturen):
   - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
@@ -1904,7 +1923,7 @@ auch Chunk 0.
   - Wo steht der 5. Fahrer (Slot 4 ohne Position)? Aufstellung im Vs-Modus mit bis zu 8 Fahrern?
     Die Prüfung kennt nur die vier vermessenen Plätze (RATMAZE1-Versätze, für alle Strecken angenommen).
   - Sind die Versätze auf allen Strecken gleich? Nur RATMAZE1 vermessen.
-  - Zählt eine Runde bei weit verschobenem Start richtig? Sind die übrigen Chunk-11-Knoten Rücksetzpunkte?
+  - Zählt eine Runde bei weit verschobenem Start richtig?
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
@@ -1929,7 +1948,7 @@ auch Chunk 0.
 - Strecken-Editor:
   - Wo stehen die Startplätze?
   - ~~Wo liegt das Material (Grip, Wand, Geräusch)?~~ → Oberflächenwort und Chunk 14 (Teil 13); Grip-Byte offen.
-  - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
+  - Was bedeuten die Chunks 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
   - Sind die `.TT` Time-Trial-Geister?
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
   - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße

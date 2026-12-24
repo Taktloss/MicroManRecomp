@@ -93,6 +93,21 @@ def _in_rect(p, r):
     return r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
 
 
+def rings(blocks, floors):
+    """[(number, ring, height of its floor)] of the obstacles; None: not on one floor, counts on every level."""
+    out = []
+    for n, b in enumerate(blocks or [], 1):
+        ring = line._ring(b) if isinstance(b, dict) else None
+        if ring is None:
+            continue                       # the build reports broken blocks itself
+        try:
+            level = line._place(n, ring, b, floors)[1]
+        except line.LineError:
+            level = None
+        out.append((n, ring, level))
+    return out
+
+
 def check(s, orig, orig_payload, floors, blocks, entries, full=True):
     """(errors, hints) for the start s; orig = the original start (its slots excuse wall boxes
     the original grid already stands in: steps and ramps). full=False: obstacles only."""
@@ -107,19 +122,9 @@ def check(s, orig, orig_payload, floors, blocks, entries, full=True):
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
             if lo - HEIGHT <= z <= hi + HEIGHT and not any(_in_rect(p, r) for p in old):
                 walls.append(r)
-    rings = []
-    for n, b in enumerate(blocks or [], 1):
-        ring = line._ring(b) if isinstance(b, dict) else None
-        if ring is None:
-            continue                       # the build reports broken blocks itself
-        try:
-            level = line._place(n, ring, b, floors)[1]
-        except line.LineError:
-            level = None                   # not on one floor: counts on every level
-        if level is None or abs(level - z) <= HEIGHT:
-            rings.append((n, ring))
+    near = [(n, ring) for n, ring, level in rings(blocks, floors) if level is None or abs(level - z) <= HEIGHT]
     for i, p in enumerate(pts, 1):
-        for n, ring in rings:
+        for n, ring in near:
             if line._in_ring(ring, p) or p in ring:
                 errors.append("Startplatz: Platz %d (%d, %d) steht in Hindernis %d." % (i, p[0], p[1], n))
         if any(_in_rect(p, r) for r in walls):
