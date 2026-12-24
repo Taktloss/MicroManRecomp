@@ -68,6 +68,70 @@ def missed(t, faces):
     return bridge.verdict(t, faces, [f.section for f in faces])[2]
 
 
+def blind(t, faces):
+    return bridge.verdict(t, faces, [f.section for f in faces])[3]
+
+
+class BlindTest(unittest.TestCase):
+    """Ways up whose ground names a node far from the line there: nobody starts there, that side is not driven."""
+    def on(self, near, far, faces=None):
+        """(lonely, blind) of a bridge along straight_line; near, far: the nodes named at its feet."""
+        a, b = (0, near, 0), (0, far, 0)
+        t = track(_section(0, cells2=columns(a, a, a, a, b, b, b, b)), over((0, 2, 0)), nodes=straight_line())
+        faces = faces or [up_ramp(), plate(), down_ramp()]
+        self.assertEqual(verdict(t, faces)[0], set())
+        return verdict(t, faces)[1], blind(t, faces)
+
+    def test_one_side_or_both(self):
+        both = {0, 1, 2}
+        self.assertEqual(self.on(2, 5), (set(), set()))
+        self.assertEqual(self.on(2, 9), (set(), both))
+        self.assertEqual(self.on(9, 5), (set(), both))
+        self.assertEqual(self.on(2, 255), (set(), both))                    # no node at all
+        self.assertEqual(self.on(9, 11), (both, set()))                     # lonely says it already
+
+    def test_only_its_group(self):
+        faces = [up_ramp(), flat(1000, 1000, 2000, 1500), flat(2050, 1000, 3000, 1500), down_ramp()]
+        self.assertEqual(self.on(2, 9, faces), ({2, 3}, set()))
+        faces = [up_ramp(), plate(), down_ramp(), flat(100, 2000, 1000, 2500, GROUND, TOP)]
+        self.assertEqual(self.on(2, 9, faces), (set(), {0, 1, 2}))
+
+    def test_both_at_one_face(self):
+        def on(far, x1=500):
+            planes = [synth.plane(GROUND, (0, 0, x1, 4096)), synth.plane(GROUND, (3500, 0, 500, 4096))]
+            a, b = (0, 2, 0), (0, far, 0)
+            ground = _section(0, planes=planes, cells2=columns(a, a, a, a, b, b, b, b))
+            t = track(ground, over(a), nodes=straight_line())
+            return blind(t, [flat(100, 1000, 3900, 1500, GROUND)])
+        self.assertEqual([on(5), on(9)], [set(), {0}])
+        self.assertEqual(on(9, 3500), set())                                # ground all along: one way up
+
+    def test_one_foot_of_two_faces(self):
+        # the cells change at y 1048: only a part of the foot names a node to start with, but it is one way up
+        cells = {k: (0, 2 if k < 16 else 9, 0) for k in range(48)}
+        t = track(_section(0, cells2=cells), over((0, 2, 0)), nodes=straight_line())
+        for y in (1050, 1070):
+            faces = [flat(100, y0, 1000, y1, GROUND, TOP) for y0, y1 in ((800, y), (y, 1300))]
+            self.assertEqual(blind(t, faces), set(), y)
+        apart = [flat(100, y0, 1000, y1, GROUND, TOP) for y0, y1 in ((700, 900), (1200, 1400))]
+        top = [Face("Befahrbar a", [(1000, 700, TOP), (1300, 700, TOP), (1300, 1400, TOP), (1000, 1400, TOP)], True,
+                    False, 1)]
+        self.assertEqual(blind(t, apart + top), {0, 1, 2})
+
+    def test_high_ground_beside_the_common_edge(self):
+        # the plate starts at ground of its own height, far from the foot of the ramp: two ways up
+        high = _section(0, planes=[synth.plane(TOP, (1000, 0, 3000, 4096))], cells2=(0, 9, 0), low=TOP)
+        t = track(_section(0, cells2=(0, 2, 0)), high, over((0, 2, 0)), nodes=straight_line())
+        faces = [up_ramp(section=2), plate(section=2)]
+        for order in (faces, faces[::-1]):
+            self.assertEqual(blind(t, order), {0, 1})
+
+    def test_deadly_ground_is_none(self):
+        a, b = (0, 2, 0), (0, 9, 1)
+        t = track(_section(0, cells2=columns(a, a, a, a, b, b, b, b)), over(a), nodes=straight_line())
+        self.assertEqual(blind(t, [up_ramp(), plate(), down_ramp()]), set())
+
+
 class VerdictTest(unittest.TestCase):
     def crossing(self, flags):
         t = track(_section(0, cells2=(0, 7, 0)), over((0, 9, 0)), over((flags, 9, 0)))

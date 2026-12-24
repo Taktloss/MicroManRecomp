@@ -1182,8 +1182,8 @@ def slab(x0=1000, x1=3000, z=TOP):
 class BridgeTest(unittest.TestCase):
     """Entries with "offen" and the drive over them (bridge.py): choice, error and hints."""
     ROAD = {k: (0x20, 7 if k % 8 < 2 else 3, 0) for k in range(48)}      # 7 up to x 1047, then 3: another road
-    KILLED = ("Befahrbar %s: Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung "
-              "und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.")
+    KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
+              "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
     LONELY = ("Befahrbar %s: Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. "
               "Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.")
     FULL = ("Befahrbar %s: Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder "
@@ -1290,6 +1290,43 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual([h for h in on(8) if "Kante" not in h], [])
         self.assertEqual([h for h in on(9) if "Kante" not in h], [self.LONELY % "p", self.LONELY % "q"])
         self.assertEqual([h for h in self.hints(payload(), entry("p", slab())) if "Kante" not in h], [])
+
+    BLIND = ("Befahrbar %s: Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur "
+             "ausscheiden. Die Stelle von dieser Seite zur Probe fahren.")
+
+    def test_hint_one_side_not_checked(self):
+        down = up([(3000, 1000, TOP), (3900, 1000, GROUND), (3900, 1500, GROUND), (3000, 1500, TOP)])
+
+        def on(near, far, *entries):
+            cells = {k: (0, near if k % 8 < 4 else far, 0) for k in range(48)}      # they change at x 3096
+            pay = _section(0, cells2=cells) + _section(0, planes=(), cells2=(0, 7, 0), low=GROUND - 1)
+            return [h for h in self.hints(pay, *entries) if "Kante" not in h]
+        one = entry("p", ramp_up(), slab(), down, offen=True)
+        self.assertEqual(on(7, 7, one), [])
+        self.assertEqual(on(7, 20, one), [self.BLIND % "p"])                # the line has 8 nodes
+        self.assertEqual(on(20, 7, one), [self.BLIND % "p"])
+        self.assertEqual(on(20, 20, one), [self.LONELY % "p"])
+        self.assertEqual(on(7, 20, entry("p", ramp_up(), slab(), down)), [])
+        parts = [entry("r", ramp_up()), entry("p", slab(1000, 2000), offen=True),
+                 entry("q", slab(2000, 3000), offen=True), entry("s", down)]
+        other = entry("x", up([(100, 2000, GROUND), (1000, 2000, TOP), (1000, 2500, TOP), (100, 2500, GROUND)]),
+                      offen=True)
+        got = on(7, 20, *parts, other)                              # a ramp of its own; it stays solid at its foot
+        self.assertEqual([h for h in got if "Seite" in h], [self.BLIND % "p", self.BLIND % "q"])
+
+    def test_hint_edge_joined(self):
+        """An edge that the drive takes for joined (JOIN) is no wall; between solid entries it stays as it was."""
+        low = GROUND - 100
+
+        def on(gap, other=False, **kw):
+            ramp = up([(100, 1000, GROUND), (1000, 1000, low), (1000, 1500, low), (100, 1500, GROUND)])
+            es = [entry("p", ramp, **kw)]
+            es.append(entry("q", up([(1000 + gap, 1000, low), (2000, 1000, low), (2000, 1500, low),
+                                     (1000 + gap, 1500, low)]), offen=other))
+            return self.STEP % (1000, 1250, 100) in self.hints(payload(), *es)
+        self.assertEqual([on(g, offen=True) for g in (0, 1, 8, 9)], [False, False, False, True])
+        self.assertEqual([on(g, True) for g in (0, 1, 8, 9)], [False, False, False, True])
+        self.assertEqual([on(g) for g in (0, 1, 8, 9)], [False, True, True, True])
 
     def test_hint_edge(self):
         # a slab is no wall, a face that stays solid is one

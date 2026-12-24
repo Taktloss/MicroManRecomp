@@ -8,8 +8,10 @@ game eliminates it there, and the sections of the faces that avoid it. Whole num
 - Faces that share a piece of an edge (JOIN, STEP_WARN) form a group. Ways up are the places on its outer
   edges at most STEP_WARN above or below the real ground; that ground gives the nodes a figure comes with,
   if they are the ends of the nearest stretch of the line or neighbours of these (near a node the ground often
-  names the next one already). Every way up is a way down as well: there the cells of the real ground must
-  not eliminate the figure either. Ground less than CLEAR under other ground is hidden: the upper one counts.
+  names the next one already). Where the ground names any other node nobody starts: that side of the bridge is
+  not checked, which verdict reports (blind). Every way up is a way down as well: there the cells of the real
+  ground must not eliminate the figure either. Ground less than CLEAR under other ground is hidden: the upper one
+  counts.
 - _Ride follows (face, point, remembered node) from point to point. The points are those of the 50 grid, the
   corners, the centre and all places where an edge crosses a line of that grid: points of one square of the
   grid are neighbours, and squares side by side share points. So the points of a face always hang together,
@@ -69,10 +71,11 @@ def choose(track, faces):
 
 
 def verdict(track, faces, chosen):
-    """(killed, lonely, missed): the faces on which, or on whose way down, a figure that drives there is
-    eliminated; those in groups without a way up, where nothing can be said; and those nobody reaches because the
-    figure is eliminated before, {face: [the faces in killed that part it from the ways up]}. Faces without a
-    section are not driven on and in none of them."""
+    """(killed, lonely, missed, blind): the faces on which, or on whose way down, a figure that drives there is
+    eliminated; those in groups without a way up, where nothing can be said; those nobody reaches because the
+    figure is eliminated before, {face: [the faces in killed that part it from the ways up]}; and those in groups
+    with a way up that no drive starts from (_Ride.blind). Faces without a section are not driven on and in none
+    of the first three."""
     ride = _Ride(track, faces)
     lonely = {i for g in ride.groups if not any(ride.starts[i] for i in g) for i in g if not faces[i].deadly}
     state = ride.drive(dict(enumerate(chosen)))
@@ -86,7 +89,7 @@ def verdict(track, faces, chosen):
             if k not in reached:
                 found += sorted({j for _, j, _ in ride.ports[k]} - set(found))
         missed[i] = sorted(state.killed.intersection(found))
-    return state.killed, lonely, missed
+    return state.killed, lonely, missed, {i for g in ride.groups if ride.blind(g) for i in g}
 
 
 def _search(ride, group, options, fixed):
@@ -241,6 +244,10 @@ def _neighbours(points):
             for x, y in points]
 
 
+def _close(p, q):
+    return abs(p[0] - q[0]) <= SPACING and abs(p[1] - q[1]) <= SPACING
+
+
 def _nearest(nodes, p):
     """The nodes at the ends of the stretches of the line that lie nearest to a point."""
     best, out = None, set()
@@ -325,7 +332,7 @@ class _Ride:
 
     def _way_up(self, p, z, starts, exits):
         """Notes the node of the real ground at an outer point as one to start with and its cell as one to
-        drive down to."""
+        drive down to. Without a node near the line there it is only a way down (see blind)."""
         track = self.track
         ground = track.ground.under(*p, z, STEP_WARN)
         if ground is None or ground[0] - z > STEP_WARN:
@@ -339,6 +346,29 @@ class _Ride:
         exits[p] = cell[1], bool(cell[0] & SHORTCUT)
         if any(track.neighbours(n, cell[1]) for n in _nearest(track.nodes, (*p, ground[0]))):
             starts[p] = cell[1]
+
+    def blind(self, group):
+        """True when figures can drive onto the group at a place where no point has a node to start with, although
+        others have one: the ground there names a node far from the line, and what a figure brings is not known.
+        A place is a run of outer points on the ground, also over the common edges of faces."""
+        if not any(self.starts[i] for i in group):
+            return False
+        left = {(i, p) for i in group for p in self.exits[i]}
+        number = {i: {p: k for k, p in enumerate(self.points[i])} for i in group}
+        while left:
+            todo = [min(left)]
+            left.discard(todo[0])
+            started = False
+            for i, p in todo:                                   # grows
+                started = started or p in self.starts[i]
+                beside = [(i, self.points[i][k]) for k in self.near[i][number[i][p]]]
+                beside += [(j, v) for a, j, b in self.ports[i] if _close(a, p) for v in self.exits[j] if _close(b, v)]
+                new = left.intersection(beside)
+                left -= new
+                todo += new
+            if not started:
+                return True
+        return False
 
     def order(self, group):
         """The faces of a group from its ways up inwards; the lower number first."""
