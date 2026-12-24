@@ -43,7 +43,7 @@ NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. B
 THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
 LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
           "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
-LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt tiefer als %d Einheiten über der Fläche, die "
+LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt %d Einheiten oder weniger über der Fläche, die "
        "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
 IN_THE_WAY = "Auf der Brücke steht ein Hindernis der Strecke im Weg."
 MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."

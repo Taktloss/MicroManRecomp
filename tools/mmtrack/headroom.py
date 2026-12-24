@@ -4,10 +4,12 @@ and fractions only.
 - A body lies between an underside, a polygon that shows down and is a leaf of an object's edge tree behind
   +0x40, and the object's own cap over it (+0x3C). Without a cap there, as on walls, it reaches up to the top of
   the object's box.
+- A body that ends at most STEP_WARN over the face at a point is no matter there: figures drive over such steps, and
+  the slab of the road at the foot of a ramp is one.
 - Objects without any underside are not looked at: from below nothing says where they begin.
 """
 from . import gt, objects
-from .sections import CLEAR, EDGE, _all, _edge, _minus, _normal, _outline, _plane
+from .sections import CLEAR, EDGE, STEP_WARN, _all, _edge, _minus, _normal, _outline, _plane
 
 HEAD = 255                  # a figure's head over its feet, measured in the game
 HANGS, STANDS = "hangs", "stands"
@@ -66,11 +68,12 @@ class Bodies:
             for under, plane, outline in unders:
                 piece = None if _apart(under, ring) else _all(
                     inner, [(f, False) for f in outline]
-                    + [(_less(plane, face, HEAD), True), (_less(face, (0, 0, box[2])), False)])
+                    + [(_less(plane, face, HEAD), True), (_less(face, (0, 0, box[2]), -STEP_WARN), False)])
                 pieces = [piece] if piece else []
-                for cap, top, edges in caps:                    # from the underside to a cap at or under the face
+                for cap, top, edges in caps:        # from the underside to a cap no more than a step over the face
                     if pieces and not _apart(cap, under):
-                        pieces = _minus(pieces, [(f, True) for f in edges + [_less(top, face), _less(plane, top)]])
+                        low = [_less(top, face, STEP_WARN), _less(plane, top)]
+                        pieces = _minus(pieces, [(f, True) for f in edges + low])
                 if pieces and self._hangs(pieces, plane):
                     return HANGS
                 out = STANDS if pieces else out
