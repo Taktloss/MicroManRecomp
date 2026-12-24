@@ -6,7 +6,8 @@ steep becomes an invisible carrier polygon and a type-1 object of its own, built
 one-polygon caps: an edge chain at +0x3C (cap_chain), no wall tree, box from the highest point down to the ground.
 Open below ("offen"): a face with enough room under it (clearance, CLEAR) becomes a slab instead. Its box
 ends "dicke" under the face's lowest point, and a level polygon there that shows down, with a wall chain at
-+0x40, stops the heads of jumping figures. Faces with less room stay blocks: the feet of ramps.
++0x40, stops the heads of jumping figures. Faces with less room stay blocks: the feet of ramps. In a section of
+its own a block with room under a part of it gets such an underside too (_block_bottom).
 Drawing the faces of the visible entries (drawn) is decor's job. Messages are German.
 
 - Up: Blender exports faces turning outwards, and convert.py only rotates; a face seen from above so
@@ -60,8 +61,8 @@ MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dah
 
 class Floor(NamedTuple):
     """A face that was built. ring: undivided; open: whether its entry is open below; deadly: itself; slab: it has
-    an underside (its entry is open and there is room); blocked: its entry is open and a part of the track that
-    stands on the ground is in the way on it (headroom.py)."""
+    an underside because its entry is open and there is room (blocks may have one too, _block_bottom); blocked: its
+    entry is open and a part of the track that stands on the ground is in the way on it (headroom.py)."""
     where: str
     ring: list
     section: int
@@ -302,11 +303,11 @@ def clearance(track, ring, thickness):
 
 
 def _block_bottom(track, ring, thickness):
-    """How far down a solid face in a section of its own reaches: its lowest point, or the lowest ground below. The
-    ground is the upper one at each of its points: the _points, the centre and the corners, all at least EDGE
-    inside. Ground more than the thickness and CLEAR below the lowest point does not count: it is another road, or
-    a slope with room under the face anyway."""
-    low = max(v[2] for v in ring)
+    """(z, hangs) of a solid face in a section of its own. z: how far down it reaches, to its lowest point or the
+    lowest ground below, and 1 at least. The ground is the upper one at each of its points: the _points, the centre
+    and the corners, all at least EDGE inside. Ground does not count from CLEAR under a slab of the face on: it is
+    another road, or a slope with room under the face anyway. hangs: whether at one of the points none counts."""
+    low, hangs = max(max(v[2] for v in ring), min(v[2] for v in ring) + 1), False
     deepest = _bottom(ring, thickness) + CLEAR
     inside = [_edge(p, q, EDGE) for p, q in zip(ring, ring[1:] + ring[:1])]
     inner = _all(([p[:2] for p in ring], []), [(f, True) for f in inside])
@@ -316,9 +317,11 @@ def _block_bottom(track, ring, thickness):
             continue
         z = a[2] - (n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]
         ground = track.ground.under(x, y, z, CLEAR - 1)
-        if ground is not None and ground[0] <= deepest:
+        if ground is not None and ground[0] < deepest:
             low = max(low, ground[0])
-    return low
+        else:
+            hangs = True
+    return min(low, 32767), hangs
 
 
 def _templates(payload):
@@ -418,10 +421,12 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                         errors.append("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
                                       "legen oder dicke verringern." % (where, below))
                         break
-            if i in settled and below is None:
-                ground = _block_bottom(track, ring, thick)
-            deadly = spezial == "toedlich"
-            plan.append((Floor(where, ring, sec, is_open, deadly, below is not None, body is not None),
+            deadly, slab = spezial == "toedlich", below is not None
+            if i in settled and not slab:
+                ground, hangs = _block_bottom(track, ring, thick)
+                if hangs:       # room to jump under it: an underside at its bottom, or a jump would end on the face
+                    below = ground
+            plan.append((Floor(where, ring, sec, is_open, deadly, slab, body is not None),
                          want is not None or not is_open or deadly or i in settled,
                          surface_word(SPEZIAL[spezial], material), ground, below))
     _check_overlaps(entries, errors)

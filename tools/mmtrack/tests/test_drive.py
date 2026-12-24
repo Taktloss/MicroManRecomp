@@ -1721,17 +1721,28 @@ class OwnTest(unittest.TestCase):
         self.assertEqual([o.section for o in new_objects(own.payload, out)], sorted(f.section for f in chosen))
         gt.Geometry(out)
 
-    def blocks(self, floor, *faces, **kw):
-        """Bottoms of the boxes of the faces, all in one new section, over a floor polygon without any plane."""
-        _, pay, e = run(entry("g", up(floor)), pay=_section(0, planes=(), low=GROUND + 1000))
-        es = [entry("p", *faces, offen=True, **kw)]
-        numbers = list(range(len(faces)))
+    def bottoms(self, pay, es, under):
+        """Bottoms of the boxes of the faces, all solid and in one new section. under: whether they have undersides."""
+        e, chosen, numbers = [], [], list(range(len(drive.faces(es))))
         own = drive.own_sections(pay, drive.faces(es), [(numbers, numbers)], e)
-        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen, own)
         self.assertEqual(e, [])
-        got = new_objects(own.payload, out)
-        self.assertEqual({(o.section, frozenset(o.trees)) for o in got}, {(1, frozenset({0x3C}))})      # all solid
+        self.assertEqual({f.slab for f in chosen}, {False})     # to the hints they are solid all the same
+        got, polys = new_objects(own.payload, out), objects._poly_at(gt.Geometry(out))
+        for o, f in zip(got, chosen):
+            self.assertEqual((o.section, set(o.trees)), (1, {0x3C, 0x40} if under else {0x3C}))
+            self.assertLess(o.bbox[2], o.bbox[5])
+            down = [polys[r] for r in o.refs if polys[r].normal[2] > 0]
+            self.assertEqual(len({id(q) for q in down}), under)
+            for q in down:
+                self.assertEqual(sorted(q.vertices), sorted((x, y, o.bbox[5]) for x, y, _ in f.ring))
         return [o.bbox[5] for o in got]
+
+    def blocks(self, floor, *faces, under=False, **kw):
+        """bottoms over a floor polygon without any plane."""
+        _, pay, e = run(entry("g", up(floor)), pay=_section(0, planes=(), low=GROUND + 1000))
+        self.assertEqual(e, [])
+        return self.bottoms(pay, [entry("p", *faces, offen=True, **kw)], under)
 
     def test_block_in_its_own_section(self):
         """A solid face reaches down to the ground, also to one that lies lower than the whole bridge."""
@@ -1747,20 +1758,14 @@ class OwnTest(unittest.TestCase):
         bottom, = self.blocks(slope(GROUND - 100, GROUND + 300), slab(z=GROUND - 60))
         self.assertIn(bottom, (GROUND + 199, GROUND + 200))
         # 600 lower: the last point near enough, at x 1950, counts; behind it there is room below
-        self.assertEqual(self.blocks(slope(GROUND - 300, GROUND + 900), slab(z=GROUND - 60)), [GROUND + 285])
+        self.assertEqual(self.blocks(slope(GROUND - 300, GROUND + 900), slab(z=GROUND - 60), under=True),
+                         [GROUND + 285])
 
-    def over_two_roads(self, apart, thick, beside, *faces):
-        """Bottoms of the boxes over a road that ends at x 3000 - beside, with another one below it."""
+    def over_two_roads(self, apart, thick, beside, *faces, under=False):
+        """bottoms over a road that ends at x 3000 - beside, with another one below it."""
         pay = _section(0, planes=[synth.plane(GROUND, (0, 0, 3000 - beside, 4096)),
                                   synth.plane(GROUND + apart, (0, 0, 4096, 4096))])
-        faces = faces or (slab(z=GROUND - 60),)
-        es, e = [entry("p", *faces, offen=True, dicke=thick)], []
-        numbers = list(range(len(faces)))
-        own = drive.own_sections(pay, drive.faces(es), [(numbers, numbers)], e)
-        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
-        self.assertEqual(e, [])
-        self.assertTrue(all(set(o.trees) == {0x3C} for o in new_objects(own.payload, out)))
-        return [o.bbox[5] for o in new_objects(own.payload, out)]
+        return self.bottoms(pay, [entry("p", *(faces or (slab(z=GROUND - 60),)), offen=True, dicke=thick)], under)
 
     def test_block_stops_at_the_upper_storey(self):
         """The road below stays free, though the face reaches a bit over the edge of the upper one."""
@@ -1769,10 +1774,28 @@ class OwnTest(unittest.TestCase):
                 for beside in (0, 1, 2):
                     self.assertEqual(self.over_two_roads(apart, thick, beside), [GROUND], (apart, thick, beside))
                 # far over the edge the lower road counts where a slab would leave no room above it
-                want = GROUND + apart if 60 + apart <= thick + 246 else GROUND
-                self.assertEqual(self.over_two_roads(apart, thick, 200), [want], (apart, thick))
-        self.assertEqual(self.over_two_roads(286, 100, 200), [GROUND + 286])
-        self.assertEqual(self.over_two_roads(287, 100, 200), [GROUND])
+                counts = 60 + apart < thick + 246
+                self.assertEqual(self.over_two_roads(apart, thick, 200, under=not counts),
+                                 [GROUND + apart if counts else GROUND], (apart, thick))
+        # 245 of room is a wall in the game, with 246 a figure passes
+        self.assertEqual(self.over_two_roads(285, 100, 200), [GROUND + 285])
+        self.assertEqual(self.over_two_roads(286, 100, 200, under=True), [GROUND])
+
+    def test_underside_over_the_edge_of_a_table(self):
+        """Most of the face hangs over the lower road: without an underside every jump there would lift the figure."""
+        foot = up([(1000, 1000, GROUND), (3000, 1000, GROUND - 300), (3000, 1500, GROUND - 300), (1000, 1500, GROUND)])
+        for apart in (400, 700):
+            self.assertEqual(self.over_two_roads(apart, 100, 1900, under=True), [GROUND])
+            self.assertEqual(self.over_two_roads(apart, 100, 1900, foot, under=True), [GROUND])
+            self.assertEqual(self.over_two_roads(apart, 100, 0, foot), [GROUND])        # all of it on the table
+
+    def test_underside_without_ground(self):
+        """Over nothing the box ends at the lowest point of the face, 1 below when it is level."""
+        pay = _section(0, planes=(), low=GROUND + 1000)
+        self.assertEqual(self.bottoms(pay, [entry("p", slab(z=TOP))], True), [TOP + 1])
+        for steep in ([(1000, 1000, TOP), (2000, 1000, TOP), (2000, 2000, TOP + 300), (1000, 2000, TOP + 300)],
+                      [(1000, 1000, TOP), (2000, 1000, TOP + 200), (1000, 2000, TOP + 300)]):
+            self.assertEqual(self.bottoms(pay, [entry("p", up(steep))], True), [TOP + 300])
 
     def test_block_without_a_point_inside(self):
         # nothing of it lies EDGE inside: it ends at its lowest point, or 1 below when it is level
