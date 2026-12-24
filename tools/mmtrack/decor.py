@@ -77,13 +77,13 @@ def texture_templates(geo):
     return out
 
 
-def section_of(payload, point, count=None):
-    """Section (of the first count ones, if given) with a grid whose cells contain the point in x/y; of
+def section_of(payload, point, among=None):
+    """Section (one of the numbers among, if given) with a grid whose cells contain the point in x/y; of
     several, the first that also contains its height, else the nearest in height (the grid ends at wall
     height: decor above it hangs in the top cell of its column, cell_of clamps). None outside every grid."""
     best = None
-    for i, s in enumerate(spatial.sections(payload)[:count]):
-        if not s.cells:
+    for i, s in enumerate(spatial.sections(payload)):
+        if not s.cells or among is not None and i not in among:
             continue
         loc = s.to_local(point)
         if not all(0 <= loc[k] < s.dims[k] * spatial.CELL for k in range(2)):
@@ -184,7 +184,8 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
     (the visible drivable floors, drive.drawn); cut(corners) = the corner numbers of the pieces to draw
     of such a face (drive.cut: the picture then lies on the floor whatever the template's kind).
     into: {(k, i): section} for face i of entry k of drawn, both from 0, that go into a certain section
-    (drive.drawn_into); all others go into one of the first count sections (section_of)."""
+    (drive.drawn_into); all others go into one of the first count sections (section_of), or where there is none
+    into one of those named for other faces of the same entry."""
     if decor is None or decor == []:
         if not drawn:
             return payload
@@ -272,7 +273,11 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
             centre = tuple(sum(v[k] for v in ring) / len(ring) for k in range(3))
             sec = (into or {}).get((k - len(entries), i - 1))
             if sec is None:
-                sec = section_of(payload, centre, count)
+                sec = section_of(payload, centre, None if count is None else range(count))
+            if sec is None:
+                beside = sorted({s for (n, _), s in (into or {}).items() if n == k - len(entries)})
+                sec = section_of(payload, centre, beside) if beside else None
+                sec = beside[0] if sec is None and beside else sec
             if sec is None:
                 errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
                 continue

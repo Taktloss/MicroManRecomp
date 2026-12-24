@@ -1006,6 +1006,12 @@ class BridgeBuildTest(unittest.TestCase):
             self.change(lambda cells, e: cells.__setitem__(8 + 2, 4 if e == bad else 1))
             self.assertEqual(self.build(self.across()), [self.KILLED % "quer"], bad)
 
+    def test_one_shortcut_one_message(self):
+        # the entries of the file name different nodes at the far end
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
+        self.change(lambda cells, e: cells.__setitem__(8 * 4 + 2, 4 + e))
+        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2, 5)])
+
     def test_camera_of_the_first_way_up(self):
         def fn(cells, e):
             for k in range(6):
@@ -1023,6 +1029,23 @@ class BridgeBuildTest(unittest.TestCase):
         up, plate = self.lane(2200, 2800, (2700, 0), (3700, -400), (4500, -400))
         es = [self.bridge([up], "rampe"), self.bridge([dict(plate, style=DecorBuildTest.TEX)], visible=True)]
         self.crosses(es)
+
+    def test_sides_where_no_section_draws(self):
+        # its middle lies behind the end of the grid of the track, that of the other side does not
+        up, plate = self.lane(2200, 2800, *self.BEYOND)
+        far, near = ({"v": [[2200, a, -400], [2200, b, -400], [2200, b, -300], [2200, a, -300]]}
+                     for a, b in ((3900, 4300), (3700, 3900)))
+        es = [self.bridge([up], "rampe"),
+              self.bridge([dict(f, style=DecorBuildTest.TEX) for f in (plate, far, near)], visible=True)]
+        t = self.crosses(es)
+        for e in range(2):
+            pay = t.chunk(e, 0).payload
+            shown = [[set(p.vertices) for pl in gt.Geometry(pay).lists() if pl.start in s.list_starts()
+                      for _, g in pl.groups for p in g] for s in spatial.sections(pay)]
+            for side, section in ((far, 1), (near, 0)):
+                flank = {tuple(v) for v in side["v"]}
+                self.assertEqual([sum(v <= flank and len(v) == 3 for v in part) for part in shown],
+                                 [4 * (section == k) for k in range(2)])
 
     def test_too_many_sections(self):
         for more, own in ((ownsection.MOST - 2, 1), (ownsection.MOST - 1, 0)):

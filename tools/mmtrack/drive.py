@@ -26,8 +26,8 @@ from typing import NamedTuple
 
 from . import bridge, decor, gt, headroom, insert, objects, ownsection, sections, spatial
 from .gt import FormatError
-from .sections import (CLEAR, EDGE, OUTSIDE, STEP_WARN, _all, _corner_z, _deadly_beside, _edge, _ground, _normal,
-                       _outline, _place, _plane, _strays, _Track, _turn)
+from .sections import (CLEAR, EDGE, OUTSIDE, STEP_WARN, _all, _centre, _corner_z, _deadly_beside, _edge, _ground,
+                       _normal, _outline, _place, _plane, _points, _strays, _Track, _turn)
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
 MAX_SLOPE = 60              # degrees; steeper faces are walls
@@ -301,6 +301,21 @@ def clearance(track, ring, thickness):
     return None if top is None else math.floor(top) - _bottom(ring, thickness)
 
 
+def _block_bottom(track, ring, thickness):
+    """How far down a solid face in a section of its own has to reach at least, so that nobody fits under it: its
+    lowest point, the thickness and CLEAR (the highest ground is nearer than that, see clearance), or the lowest
+    ground below if that slopes or has steps. The ground is the upper one at every point (sections._points), not
+    a road under it."""
+    a, n = ring[0], _normal(ring[0], ring[1], ring[-1])
+    low = [_bottom(ring, thickness) + CLEAR]
+    for x, y in [p[:2] for p in ring] + [tuple(int(v) for v in _centre(ring)[:2])] + _points(ring):
+        z = a[2] - (n[0] * (x - a[0]) + n[1] * (y - a[1])) // n[2]
+        ground = track.ground.under(x, y, z, CLEAR - 1)
+        if ground is not None:
+            low.append(ground[0])
+    return min(32767, max(low))
+
+
 def _templates(payload):
     """{kind: raw} of the first invisible triangle (0) and quad (4) of the track."""
     out = {}
@@ -399,6 +414,8 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                         errors.append("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
                                       "legen oder dicke verringern." % (where, below))
                         break
+            if i in settled and below is None:
+                ground = max(ground, _block_bottom(track, ring, thick))
             deadly = spezial == "toedlich"
             plan.append((Floor(where, ring, sec, is_open, deadly, below is not None, body is not None),
                          want is not None or not is_open or deadly or i in settled,

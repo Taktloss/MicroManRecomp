@@ -1721,17 +1721,41 @@ class OwnTest(unittest.TestCase):
         self.assertEqual([o.section for o in new_objects(own.payload, out)], sorted(f.section for f in chosen))
         gt.Geometry(out)
 
-    def test_block_in_its_own_section(self):
-        # floor polygons but no plane: a solid foot reaches down to the lowest point of the bridge
-        floor = up([(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)])
-        _, pay, e = run(entry("g", floor), pay=_section(0, planes=(), low=GROUND + 1000))
-        low = GROUND - 200
-        es = [entry("p", ramp_up(low), slab(z=low), offen=True)]
-        own = drive.own_sections(pay, drive.faces(es), [([0, 1], [0, 1])], e)
+    def blocks(self, floor, *faces, **kw):
+        """Bottoms of the boxes of the faces, all in one new section, over a floor polygon without any plane."""
+        _, pay, e = run(entry("g", up(floor)), pay=_section(0, planes=(), low=GROUND + 1000))
+        es = [entry("p", *faces, offen=True, **kw)]
+        numbers = list(range(len(faces)))
+        own = drive.own_sections(pay, drive.faces(es), [(numbers, numbers)], e)
         out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
         self.assertEqual(e, [])
-        self.assertEqual([(o.section, o.bbox[5], set(o.trees)) for o in new_objects(own.payload, out)],
-                         [(1, GROUND, {0x3C})] * 2)
+        got = new_objects(own.payload, out)
+        self.assertEqual({(o.section, frozenset(o.trees)) for o in got}, {(1, frozenset({0x3C}))})      # all solid
+        return [o.bbox[5] for o in got]
+
+    def test_block_in_its_own_section(self):
+        """A solid face leaves no gap to a ground that lies lower than the whole bridge."""
+        def level(z):
+            return [(0, 0, z), (4000, 0, z), (4000, 4000, z), (0, 4000, z)]
+        # at least thickness and CLEAR under the lowest point of the face: a solid one has ground nearer than that
+        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 345)), [GROUND + 1])
+        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 265), dicke=20), [GROUND + 1])
+        # each face by its own lowest point
+        self.assertEqual(self.blocks(level(GROUND), slab(z=GROUND - 60), ramp_up(GROUND - 60)),
+                         [GROUND + 286, GROUND + 346])
+
+    def test_block_over_sloping_ground(self):
+        # it is solid for the ground at x 1000; at x 3000 that lies 600 lower
+        floor = [(0, 0, GROUND - 300), (4000, 0, GROUND + 900), (4000, 4000, GROUND + 900), (0, 4000, GROUND - 300)]
+        self.assertEqual(self.blocks(floor, slab(z=GROUND - 60)), [GROUND + 600])
+
+    def test_block_stops_at_the_upper_storey(self):
+        # another road far below the ground is not filled up
+        pay = _section(0, planes=[synth.plane(z, (0, 0, 4096, 4096)) for z in (GROUND, GROUND + 900)])
+        es, e = [entry("p", slab(z=GROUND - 60), offen=True)], []
+        own = drive.own_sections(pay, drive.faces(es), [([0], [0])], e)
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, None, own)
+        self.assertEqual((e, [o.bbox[5] for o in new_objects(own.payload, out)]), ([], [GROUND + 286]))
 
     def test_check_bridges(self):
         """An elimination is lost where a section of its own may help, else an error, there on solid faces too."""

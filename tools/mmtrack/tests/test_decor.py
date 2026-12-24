@@ -187,10 +187,18 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual((first % 4, none), (0, 0))
         self.assertEqual(sections(into={(0, 1): 1}), [first * 3 // 4, first // 4])
         self.assertEqual(sections(into={(1, 1): 1}), [first, 0])
+        # a face for which no section is found goes where others of its entry go
+        entries[0]["faces"].append({"v": sq(100, 5000)})
+        decor.apply(two, [], {}, errors, drawn=[("x", entries[0])])
+        self.assertEqual(errors, ["x, Fläche 3: liegt in keiner Sektion mit Raster (außerhalb der Strecke)."])
+        out = decor.apply(two, [], {}, errors[1:], drawn=[("x", entries[0])], into={(0, 0): 1})
+        end = spatial.sections(out)[1].offset
+        self.assertEqual(sum(p.vertices[0][1] >= 5000 for pl in gt.Geometry(out).lists() if pl.start > end
+                             for _, g in pl.groups for p in g), first // 4)
         # high above both the higher one is nearer, unless it does not count
         high = payload() + bytes(self.raised(payload()))
         ring = (300, 300, -9000)
-        self.assertEqual((decor.section_of(high, ring), decor.section_of(high, ring, 1)), (1, 0))
+        self.assertEqual((decor.section_of(high, ring), decor.section_of(high, ring, range(1))), (1, 0))
 
     @staticmethod
     def raised(pay):
