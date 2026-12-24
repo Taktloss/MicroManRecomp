@@ -129,6 +129,11 @@ class LengthTest(unittest.TestCase):
         nodes[0].b = 2                                          # the diagonal, 14142 long
         self.assertEqual(along((1000, 0), 1, (9000, 10000), 3), 1000 + 14142 + 1000)
 
+    def test_along_from_the_stretch_behind_the_neighbour(self):
+        # the ground may name a neighbour of the ends of the nearest stretch: here 3 on the stretch 4-5
+        nodes = closed((0, 0), (10000, 0), (10000, 10000), (0, 10000))
+        self.assertEqual(crossing.along(nodes, Way(0, (4500, 0), GROUND, 3), Way(0, (1000, 0), GROUND, 1)), 3500)
+
     def test_along_stays_on_its_road(self):
         # the way up lies nearer to a stretch far on along the line than to that of its node
         nodes = closed((0, 0), (10000, 0), (10000, 1000), (0, 1000))
@@ -160,12 +165,23 @@ class WaysTest(unittest.TestCase):
             self.assertEqual(w.point[1], 1250)
             self.assertLessEqual(abs(w.z - GROUND), 75)
 
+    def test_one_for_every_node_of_a_place(self):
+        # the ground names 4 up to y 1250 and 5 beyond it: one foot, two ways, each in the middle of its points
+        cells2 = {0: (0, 5, 0), 1: (0, 4, 0)}
+        t = track(_section(0, cells2=cells2, grid2=(-1000, 251, 8192, 1000, 1, 2)))
+        for faces in ([up_ramp(), plate()], [flat(100, y, 1000, y + 250, GROUND, TOP) for y in (1000, 1250)]):
+            ride = bridge._Ride(t, faces)
+            self.assertEqual(len(ride.places([0, 1])), 1)
+            got = crossing.ways(ride, [0, 1])
+            self.assertEqual([w.node for w in got], [4, 5])     # by number, not by place
+            self.assertTrue(got[1].point[1] < 1251 <= got[0].point[1], got)
+
     def test_place_without_a_node(self):
         nodes = two_roads()
         t, ride, group = scene(nodes, cross())
-        self.assertEqual([w.face for w in crossing.ways(ride, group)], [0, 3])
+        self.assertEqual({w.face for w in crossing.ways(ride, group)}, {0, 3})
         ride.starts[3] = {}
-        self.assertEqual([w.face for w in crossing.ways(ride, group)], [0])
+        self.assertEqual({w.face for w in crossing.ways(ride, group)}, {0})
         self.assertIsNone(crossing.shortcut(ride, group))
 
     def test_look(self):
@@ -191,7 +207,8 @@ class ShortcutTest(unittest.TestCase):
     def test_connection_without_line(self):
         nodes = two_roads()
         _, ride, group = scene(nodes, cross())
-        a, b = (w.node for w in crossing.ways(ride, group))
+        found = crossing.ways(ride, group)
+        a, b = found[0].node, next(w.node for w in found if w.face == 3)
         self.assertIn(a, (6, 7))
         self.assertIn(b, (28, 29))
         self.assertEqual(crossing.shortcut(ride, group), (a + 1, b + 1))
@@ -203,10 +220,57 @@ class ShortcutTest(unittest.TestCase):
         nodes = [gt.RacingNode(**vars(old[-i % n])) for i in range(n)]
         for i, v in enumerate(nodes):
             v.next = (i - 1) % n
-        self.assertEqual(self.shortcut(nodes, cross()), self.shortcut(old, cross()))
+        _, ride, group = scene(nodes, cross())
+        found = crossing.ways(ride, group)
+        a, b = found[0].node, next(w.node for w in found if w.face == 3)
+        self.assertEqual(crossing.shortcut(ride, group), (-a % n + 1, -b % n + 1))
         nodes[20].b = 18                                        # with a fork they are listed by number
         _, ride, group = scene(nodes, cross())
-        self.assertEqual(crossing.shortcut(ride, group), tuple(w.node + 1 for w in crossing.ways(ride, group)))
+        self.assertEqual(crossing.shortcut(ride, group), (a + 1, b + 1))
+
+    def test_two_roads_at_one_place(self):
+        # a plate 40 high: its long sides lie on the ground all the way from one road to the other
+        nodes = ring_line(8, lambda i: (*((0, 1000), (4000, 1000), (4000, 3000), (0, 3000), (0, 12000), (12000, 12000),
+                                          (12000, 0), (0, 0))[i], GROUND))
+        _, ride, group = scene(nodes, lane(1500, 2100, (1300, GROUND - 40), (3000, GROUND - 40)))
+        self.assertEqual(len(ride.places(group)), 1)
+        self.assertEqual([w.node for w in crossing.ways(ride, group)], [1, 3])
+        self.assertEqual(crossing.shortcut(ride, group), (2, 4))
+
+    def test_low_plate_along_its_road(self):
+        # many nodes at one place, over the middle of the road and beside it, also round its corner
+        nodes = two_roads()
+        profile = [(y, GROUND - 40) for y in range(1500, 9501, 1000)]
+        for x, skip in ((11200, 1), (11400, 0), (11700, 0), (12000, 0)):
+            _, ride, group = scene(nodes, lane(x, x + 600, *profile[skip:]))
+            self.assertEqual(len(ride.places(group)), 1)
+            self.assertGreater(len(crossing.ways(ride, group)), 6)
+            self.assertIsNone(crossing.shortcut(ride, group), x)
+        faces = lane(11700, 12300, (700, GROUND - 40), (1300, GROUND - 40), *profile[1:])
+        faces += [flat(x, 700, x + 900, 1300, GROUND - 40) for x in range(9000, 11700, 900)]
+        self.assertIsNone(self.shortcut(nodes, faces))
+
+    def test_wide_foot_on_two_nodes(self):
+        nodes, seen = two_roads(), set()
+        for x in range(4000, 5000, 100):
+            _, ride, group = scene(nodes, lane(x, x + 900, (1000, GROUND), (2200, TOP), (4000, TOP)))
+            seen.add(len(crossing.ways(ride, group)))
+            self.assertIsNone(crossing.shortcut(ride, group), x)
+        self.assertIn(2, seen)
+
+    def test_only_the_second_and_third_way(self):
+        # A lies in the turn between B and C, half as far from both along the line, and its branch is long
+        top = GROUND - 600
+        nodes = closed((0, 1000), (8000, 1000), (8000, 5000), (0, 5000), (0, 12000), (12000, 12000), (12000, 0), (0, 0))
+        faces = [flat(7000, 2700, 8000, 3300, top, GROUND), flat(4300, 2700, 7000, 3300, top)]
+        faces += lane(3700, 4300, (1000, GROUND), (2200, top), (3800, top), (5000, GROUND))
+        _, ride, group = scene(nodes, faces)
+        a, b, c = ([w for w in crossing.ways(ride, group) if w.face == i] for i in (0, 2, 4))
+        for far in b + c:
+            for near in a:
+                self.assertFalse(crossing.is_shortcut(crossing.along(nodes, near, far),
+                                                      crossing.over(ride, group, near, far)))
+        self.assertEqual(crossing.shortcut(ride, group), (b[0].node + 1, c[0].node + 1))
 
     def test_connection_with_line(self):
         self.assertIsNone(self.shortcut(over_it(), cross()))
@@ -222,8 +286,9 @@ class ShortcutTest(unittest.TestCase):
         faces += [flat(9600, 2800, 10400, 3400, top)] + lane(10400, 11000, (2800, top), (9800, top), (11000, GROUND))
         _, ride, group = scene(nodes, faces)
         found = crossing.ways(ride, group)
-        self.assertEqual([w.face for w in found], [0, 2, 5])
-        self.assertEqual(crossing.shortcut(ride, group), (found[0].node + 1, found[2].node + 1))
+        self.assertEqual(sorted({w.face for w in found}), [0, 2, 5])
+        far = next(w for w in found if w.face == 5)
+        self.assertEqual(crossing.shortcut(ride, group), (found[0].node + 1, far.node + 1))
 
 
 class LabelsTest(unittest.TestCase):
@@ -318,6 +383,35 @@ class LabelsTest(unittest.TestCase):
         ride.starts = [{} for _ in ride.starts]
         with self.assertRaisesRegex(ValueError, "way up"):
             crossing.labels(ride, group, lattice(ride.faces))
+
+    def test_the_line_below_names_nothing(self):
+        _, ride, group = scene(two_roads(), around())           # crosses 27 to 30, comes from 4 to 7
+        self.assertLessEqual({n for row in cells(ride, group) for n in row}, {4, 5, 6, 7})
+
+    def test_where_the_line_passes(self):
+        a, b = (0, 0, 0), (1000, 0, 200)
+        for p, want in (((500, 50, 100), True), ((500, 51, 100), False), ((500, -51, 100), False),
+                        ((1050, 0, 200), True), ((1051, 0, 200), False), ((1040, 40, 200), False),
+                        ((500, 0, 345), True), ((500, 0, 346), False), ((500, 0, -145), True), ((500, 0, -146), False)):
+            self.assertEqual(crossing._passes(a, b, p), want, p)
+
+    def test_labels_over_a_gap(self):
+        # the plates join over a gap of 6, in which the cells change: no two neighbouring points lie in both
+        nodes = ring_line(44, lambda i: (0, 30000, GROUND))
+        t = track(_section(0, planes=[synth.plane(GROUND, (-512, -512, 32000, SIDE))],
+                           cells2={0: (0, 7, 0), 1: (0, 11, 0)}, grid2=(-512, -512, 5632, SIDE, 2, 1)), nodes=nodes)
+        faces = [flat(0, 1000, 1000, 1500, GROUND, TOP), flat(1000, 1000, 5117, 1500), flat(5123, 1000, 9240, 1500),
+                 flat(9240, 1000, 10240, 1500, TOP, GROUND)]
+        ride = bridge._Ride(t, faces)
+        got = crossing.labels(ride, [0, 1, 2, 3], (0, 1000, 20, 1))
+        self.assertEqual((got[0], got[-1], got, set(got)), (7, 11, sorted(got), {7, 8, 9, 10, 11}))
+
+    def test_labels_lowest_start_of_a_cell(self):
+        # one cell of the bridge on two of the ground: 8 at its lower points, 7 at the upper ones
+        t = track(_section(0, cells2={0: (0, 8, 0), 1: (0, 7, 0)}, grid2=(-1000, 251, 8192, 1000, 1, 2)))
+        ride = bridge._Ride(t, [up_ramp(), plate()])
+        self.assertEqual({w.node for w in crossing.ways(ride, [0, 1])}, {7, 8})
+        self.assertEqual(set(crossing.labels(ride, [0, 1], (100, 1000, 6, 1))), {8})
 
     def test_labels_margin(self):
         _, ride, group = scene(two_roads(), cross())
