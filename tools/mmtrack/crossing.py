@@ -142,16 +142,20 @@ def _onto(a, b, p):
 # ---- cells ----
 
 def labels(ride, group, lattice):
-    """The node of every cell of the lattice (x0, y0, columns, rows), row by row, for a group with a way up. The
-    cells go on beyond the lattice, for faces that stand beside it.
+    """The node of every cell of the lattice (x0, y0, columns, rows), row by row. The cells go on beyond
+    the lattice, for faces that stand beside it. ValueError without a way up: the caller looks at ways first.
 
     Nodes are counted along next from that of the first way up, the shorter way round. Cells the line runs
-    through name the end of its nearest stretch, others with starting points the node of the lowest. All other
-    cells take the middle of what the distances to those allow; so they stay at most one from each other, and
-    from those as long as these lie no fewer cells than nodes apart. Cells without a point of the bridge name what the nearest one with a point does."""
+    through name the end of its nearest stretch, others with starting points the node of the lowest. Every cell
+    takes the middle of what the distances to those allow. So cells side by side are never more than one apart;
+    those named first keep their node unless two of them lie fewer cells than nodes apart. Cells without a point
+    of the bridge name what the nearest one with a point does."""
     x0, y0, columns, rows = lattice
     nodes = ride.track.nodes
-    first = ways(ride, group)[0].node
+    found = ways(ride, group)
+    if not found:
+        raise ValueError("the group has no way up with a node")
+    first = found[0].node
     order = [first]
     while nodes[order[-1]].next != first:
         order.append(nodes[order[-1]].next)
@@ -178,7 +182,7 @@ def labels(ride, group, lattice):
         for to, far in _steps(beside, at).items():
             low[to] = max(low.get(to, value - far), value - far)
             high[to] = min(high.get(to, value + far), value + far)
-    named = {at: fixed[at] if at in fixed else (low[at] + high[at]) // 2 for at in points}
+    named = {at: (low[at] + high[at]) // 2 for at in points}
     out = []
     for r in range(rows):
         for c in range(columns):
