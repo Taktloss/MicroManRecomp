@@ -891,7 +891,7 @@ class BridgeBuildTest(unittest.TestCase):
     def test_original_over_the_bridge(self):
         """Both entries of the file have it: one message."""
         for under, entries, want in ((-500, self.along(), "Über der Brücke ist zu wenig Platz"),
-                                     (0, self.along(), "Auf der Brücke steht ein Hindernis der Strecke im Weg."),
+                                     (0, self.along(), "Auf der Brücke steht ein Hindernis im Weg."),
                                      (-500, self.along(offen=False), None)):
             t = gt.read(crossing())
             for e in range(2):
