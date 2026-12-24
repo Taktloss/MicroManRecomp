@@ -41,6 +41,8 @@ SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten
              "Fläche verschieben%s.")
 OTHER_ROAD = ("Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie "
               "über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
+STRAYS = ("Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß zwei Straßen "
+          "aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder schmaler bauen.")
 NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
            "verringern.")
 THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
@@ -519,7 +521,7 @@ def check_bridges(before, chosen, patterns, nodes, errors, own=(), lost=None):
     for i in sorted(found[0]):
         f = chosen[i]
         if f.open:
-            text = "%s: %s" % (f.where, OTHER_ROAD)
+            text = "%s: %s" % (f.where, STRAYS if i in own else OTHER_ROAD)
             if i in own or lost is None:
                 said.append(text)
             else:

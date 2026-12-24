@@ -1652,6 +1652,9 @@ class OwnTest(unittest.TestCase):
     """What trackdir needs from drive for bridges with a section of their own (part 15)."""
     ROAD = BridgeTest.ROAD
     KILLED = BridgeTest.KILLED
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß "
+              "zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder "
+              "schmaler bauen.")
 
     def road(self):
         """Section 0 has the ground; over the plate its cells and those of section 1 name another road."""
@@ -1825,7 +1828,7 @@ class OwnTest(unittest.TestCase):
         self.assertEqual(on(lost=lost), (killed, []))
         self.assertEqual(lost, {1: self.KILLED % "p"})
         lost = {}
-        self.assertEqual(on(own={0, 1, 2, 3}, lost=lost), (killed, [self.KILLED % "p"]))
+        self.assertEqual(on(own={0, 1, 2, 3}, lost=lost), (killed, [self.STRAYS % "p"]))
         self.assertEqual(lost, {})
         with unittest.mock.patch.object(bridge, "verdict", lambda *_: ({0, 3}, set(), {}, set())):
             self.assertEqual(on(own={0, 1, 2, 3}, lost=lost)[1], [

@@ -780,13 +780,37 @@ def three_roads():
                          extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
 
 
+def renamed(points, cells):
+    """three_roads() with another line of 8 nodes at the points and its 3 x 4 cells naming the nodes cells."""
+    t = gt.read(three_roads())
+    nodes = t.racing_line(0)
+    for n, at in zip(nodes, points):
+        n.x, n.y = at
+    t.set_racing_line(nodes)
+    for e in range(2):
+        pay = bytearray(t.chunk(e, 0).payload)
+        at = struct.unpack_from("<I", pay, 0xB8)[0]
+        for k, node in enumerate(cells):
+            pay[at + 8 * k + 2] = node
+        t.chunk(e, 0).payload = bytes(pay)
+    return gt.write(t)
+
+
 class BridgeBuildTest(unittest.TestCase):
     """Folder to .GT with entries that are open below."""
     KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
               "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
-    SHORTCUT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Sie verbindet Punkt %d und Punkt %d der Fahrlinie und "
-                "lässt das Stück dazwischen aus. Fahrlinie über die Brücke legen oder die Brücke auf die eigene Straße "
-                "zurückführen.")
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß "
+              "zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder "
+              "schmaler bauen.")
+    SHORTCUT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) verbinden Punkt "
+                "%d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder "
+                "die Brücke auf die eigene Straße zurückführen. Streift die Brücke dort nur eine erhöhte Fläche, höher "
+                "oder daneben bauen.")
+    SAME_POINT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) gehören beide "
+                  "zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie "
+                  "über die Brücke legen oder die Brücke verschieben. Streift die Brücke dort nur eine erhöhte Fläche, "
+                  "höher oder daneben bauen.")
     BY_HAND = "Befahrbar %s: Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen."
     CROSSING = ("Befahrbar %s: Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. "
                 "Wer von ihr auf die fremde Straße fällt, scheidet aus.")
@@ -919,7 +943,7 @@ class BridgeBuildTest(unittest.TestCase):
     def test_connection_refused(self):
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
         hints = []
-        self.assertEqual(self.build(es, hints), [self.SHORTCUT % ("quer", 2, 5)])
+        self.assertEqual(self.build(es, hints), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
         self.assertEqual(hints, [])
 
     def test_connection_with_the_line(self):
@@ -927,7 +951,7 @@ class BridgeBuildTest(unittest.TestCase):
         self.export(three_roads())
         line = trackdir.read_json(self.dir)["racing_line"]
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1100, -400), (2900, -400), (3700, 0)))]
-        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2, 5)])
+        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
         over = [{"x": 2500, "y": y, "z": -400} for y in (1100, 2900)]
         t = self.crosses(es, racing_line=line[:2] + over + line[4:])
         self.assertEqual(self.said, [self.CROSSING % "quer"])
@@ -1010,7 +1034,21 @@ class BridgeBuildTest(unittest.TestCase):
         # the entries of the file name different nodes at the far end
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
         self.change(lambda cells, e: cells.__setitem__(8 * 4 + 2, 4 + e))
-        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2, 5)])
+        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
+
+    def test_shortcut_between_ways_up_at_one_point(self):
+        # a sharp bend at node 1: the line comes back over the last row of the cells
+        self.export(renamed([(0, 600), (6000, 2000), (0, 3400), (0, 5000), (-500, 5000), (-1000, 5000), (-1000, 2000),
+                             (-500, 600)], (1, 1, 1, 7, 7, 7, 7, 7, 7, 1, 1, 1)))
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1100, -400), (2900, -400), (3700, 0)))]
+        self.assertEqual(self.build(es), [self.SAME_POINT % ("quer", 2500, 300, 2500, 3700, 2)])
+
+    def test_eliminated_in_its_own_section(self):
+        # the foot stands on the nodes 1 and 3, both in the first cell of the new section
+        self.export(renamed([(0, 600), (1950, 600), (2050, 600), (2150, 600), (5500, 600), (5500, 3400), (0, 3400),
+                             (0, 2000)], (1, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6)))
+        self.assertEqual(self.build([self.bridge(self.lane(1600, 2200, (300, 0), (1100, -400), (2900, -400)))]),
+                         [self.STRAYS % "quer"])
 
     def test_camera_of_the_first_way_up(self):
         def fn(cells, e):
@@ -1179,7 +1217,7 @@ class BridgeBuildTest(unittest.TestCase):
     def test_every_bad_entry_is_named(self):
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
         self.assertEqual(self.build(es + self.left(es, -900)),
-                         [self.SHORTCUT % ("quer", 2, 5), self.SHORTCUT % ("quer 2", 2, 6)])
+                         [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5), self.SHORTCUT % ("quer 2", 1600, 300, 1600, 3700, 2, 6)])
 
     def solid_shortcut(self, node, line):
         """Whether a solid face gets the hint about shortcuts; nothing is open below. The ground, section 0, names

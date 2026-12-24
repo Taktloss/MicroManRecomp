@@ -16,8 +16,12 @@ from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, line,
                spatial, start, visual, vram)
 
 FORMAT = 1
-SHORTCUT = ("%s: Diese Brücke ist eine Abkürzung: Sie verbindet Punkt %d und Punkt %d der Fahrlinie und lässt das "
-            "Stück dazwischen aus. Fahrlinie über die Brücke legen oder die Brücke auf die eigene Straße zurückführen.")
+SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
+TWO_POINTS = ("verbinden Punkt %d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die "
+              "Brücke legen oder die Brücke auf die eigene Straße zurückführen.")
+ONE_POINT = ("gehören beide zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. "
+             "Fahrlinie über die Brücke legen oder die Brücke verschieben.")
+GRAZES = " Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen."
 
 
 class BuildError(Exception):
@@ -275,6 +279,13 @@ def _more(t, j, floors, relabel, crossings, lost, errors):
     return sorted(out)
 
 
+def _shortcut(where, nodes, a, b):
+    """The error for a bridge that is a shortcut between the ways up a and b."""
+    m, n = crossing.numbers(nodes, a, b)
+    points = ONE_POINT % m if m == n else TWO_POINTS % (m, n)
+    return SHORTCUT % (where, *a.point, *b.point) + points + GRAZES
+
+
 def _label(t, every, floors, relabel, crossings, errors):
     """Fills in the cells of the sections of their own, in the track and in the payloads for the drive over them;
     one error for every bridge that is a shortcut, though the entries of the file may name other nodes. every:
@@ -282,10 +293,10 @@ def _label(t, every, floors, relabel, crossings, errors):
     befores, spares = [relabel(f.before) for f in floors], set()
     for e, ride in enumerate(_rides(t, every, floors, relabel) if crossings else ()):
         for group, own in crossings:
-            spared = crossing.shortcut(ride, group)
+            spared = crossing.forbidden(ride, group)
             if spared:
                 if own[0] not in spares:
-                    errors.append(SHORTCUT % (every[own[0]].where, *spared))
+                    errors.append(_shortcut(every[own[0]].where, ride.track.nodes, *spared))
                 spares.add(own[0])
                 continue
             nodes = crossing.labels(ride, group, ownsection.lattice([every[i].ring for i in own]))
