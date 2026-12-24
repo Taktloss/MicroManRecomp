@@ -113,19 +113,30 @@ def is_shortcut(line, over, least=SPARED):
 
 
 def shortcut(ride, group):
-    """(point, point) of the racing line, as the messages about it number them (from 1 in driving order), for the
-    first two ways up between which the group is a shortcut, or None."""
+    """The numbers of the points of the racing line at the ways up that forbidden gives, or None."""
+    found = forbidden(ride, group)
+    return found and numbers(ride.track.nodes, *found)
+
+
+def numbers(nodes, a, b):
+    """(point, point) of the racing line for two ways up, as the messages about it number them: from 1 in driving
+    order."""
+    try:
+        order = line.walk(nodes)
+    except ValueError:                                          # a fork: listed by number
+        order = list(range(len(nodes)))
+    return order.index(a.node) + 1, order.index(b.node) + 1
+
+
+def forbidden(ride, group):
+    """(Way, Way): the first two ways up between which the group is a shortcut, or None."""
     nodes, found = ride.track.nodes, ways(ride, group)
     for k, a in enumerate(found):
         reach = _reach(ride, group, a)
         for b in found[k + 1:]:
             least = SPARED_AT_PLACE if a.place == b.place else SPARED
             if is_shortcut(along(nodes, a, b), _over(ride, reach, b), least):
-                try:
-                    order = line.walk(nodes)
-                except ValueError:                              # a fork: listed by number
-                    order = list(range(len(nodes)))
-                return order.index(a.node) + 1, order.index(b.node) + 1
+                return a, b
     return None
 
 

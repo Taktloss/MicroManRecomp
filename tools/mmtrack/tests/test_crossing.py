@@ -216,6 +216,16 @@ class ShortcutTest(unittest.TestCase):
         self.assertIn(b, (28, 29))
         self.assertEqual(crossing.shortcut(ride, group), (a + 1, b + 1))
 
+    def test_forbidden(self):
+        """The two ways up themselves, the pair that shortcut names."""
+        _, ride, group = scene(two_roads(), cross())
+        a, b = crossing.forbidden(ride, group)
+        found = crossing.ways(ride, group)
+        self.assertEqual((a, b), (found[0], next(w for w in found if w.face == 3)))
+        self.assertEqual(crossing.shortcut(ride, group), (a.node + 1, b.node + 1))
+        _, ride, group = scene(two_roads(), around())
+        self.assertIsNone(crossing.forbidden(ride, group))
+
     def test_numbers_as_in_the_list(self):
         # the same line, its nodes numbered otherwise: 0 stays, the others run the other way round
         old = two_roads()
