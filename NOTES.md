@@ -1400,11 +1400,11 @@ auch Chunk 0.
 
   SK8BOARD: Die Rechnung nutzt Boden von S0 (z −49), der dort unter dem Gelände von S32 (z −202) liegt. Der Rampenfuß (−120)
   steckt ebenfalls darunter. Im Spiel blieb die Figur auf allen Fahrten auf S32, kam also nie auf diesen
-  Boden. Die Prüfung ist hier zu streng.
+  Boden. Die Prüfung war hier zu streng, behoben mit 857c407 (siehe Nachtest).
 - **Sprung über eine Zelle (belegt, FIGEIGHT 11-13):** 7 Sprünge bis 1700 weit über die Zellen von Knoten 12: keiner scheidet aus, der
   gemerkte Knoten läuft auch in der Luft weiter (11, 12, 13).
-- **Fehler: Decke über der Brücke wird nicht geprüft (belegt):** FIGEIGHT 4-5, Rampe 1200, Platte 800, Höhe 500, ab 1200 baut ohne
-  Meldung, die Platte (−500) steckt aber im Originalobjekt S12 O0 (Unterseite −430). Rückwärts stößt der Kopf dort an, die
+- **Decke über der Brücke (belegt, damals Fehler, behoben mit 16987a3):** FIGEIGHT 4-5, Rampe 1200, Platte 800, Höhe 500, ab 1200
+  baute ohne Meldung, die Platte (−500) steckt aber im Originalobjekt S12 O0 (Unterseite −430). Rückwärts stößt der Kopf dort an, die
   Kontaktsektion wird S12, deren Zelle nennt Knoten 24 mit Bit 5: 7 von 7 scheiden aus. Vorwärts hängt die Figur an der Rampe.
 - **Netplay (belegt, Zweikampf, 2 Teilnehmer, Blender-Brücke):** 4 von 4 Unterseiten auf beiden Seiten im RAM, einer oben, einer darunter.
 
@@ -1414,6 +1414,19 @@ auch Chunk 0.
   | Rollback | 23 (Füße 245, Kopf 500) | 169 von 169 | 30 von 30 | 0 / 0 |
 
   Gegenprobe wie zuvor: Delay-Sync bricht ab, im Rollback weichen nur die Prüfsummen ab, die Zähler bleiben 0.
+- **Nachtest (2026-12-24, Stand b33f7e0, Prüfung eingeschaltet außer bei FLUME; Musterbrücken 700/400/700, 400 hoch):**
+  - FIGEIGHT 4-5 von oben: Der Build lehnt jetzt mit der Meldung zur Kopfhöhe ab.
+  - SK8BOARD 7-8 baut (alles massiv): 5 Fahrten vorwärts, 5 rückwärts, keine scheidet aus, Knoten laufen weiter (8 bis 15, 9 bis 1).
+  - CONSOLE 27-32 mit Rampenstücken bis 520 baut und ist zu Recht frei: 7 Fahrten vom hinteren Fuß mit Knoten 33 (w −40 bis 150, davon
+    4 bei w 0 bis 40), 14 vorwärts, keine scheidet auf der Brücke aus. Das hintere Rampenstück liegt in S8 und nennt 33, die Zelle 28 von S1
+    kommt nicht mehr vor. Weiterfahrt 33, 28 … 31, 0, 1 belegt (2 Fahrten). Fuhr der Autopilot die Kurve dahinter zu weit, schied die Figur
+    rund 1700 hinter der Brücke in Zelle 22 aus, ohne Brücke an derselben Stelle auch (1 Kontrolle).
+  - RUNONCAR 0-1 (Originalteil 36 über dem Rampenfuß): 5 vorwärts, 5 rückwärts, kein Hängenbleiben (eine Messung endete auf der Brücke in voller Fahrt).
+  - RATMAZE1 3-4 und 10-11 (Hinweis „Hindernis im Weg“): Der Hinweis stimmt, betrifft aber nur eine Seite. 3-4: bei w −240 hängt die
+    Figur, bei −215 bis 215 kommt sie durch. 10-11: bei w −150 lenkt das Hindernis sie ab, ab der Mitte bis w 240 frei.
+  - FLUME 9-10 (Build lehnt ab, Prüfung nur im Speicher umgangen): bei w −60, 0 und 120 in beide Richtungen frei. Bei −120 lenkt das
+    Originalteil die Figur seitlich ab, bei −200 fällt sie vorwärts von der Brücke. Kein Ausscheiden auf der Brücke. Verhält sich wie ein
+    Hindernis am Rand, der Fehler ist hier eher zu streng.
 
 **Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
 `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
@@ -1666,8 +1679,8 @@ auch Chunk 0.
   - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
   - Warum bleiben im Rollback-Modus `desync`/`core_desync` 0, obwohl die Prüfsummen abweichen? Nicht untersucht (Framework).
   - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
-  - Build prüft die Höhe unter Originalobjekten über einer Brücke nicht (Beleg FIGEIGHT 4-5). Beheben?
-  - Brückenprüfung zu streng, wenn eigener Fuß und Boden unter Originalgelände liegen (SK8BOARD 7-8). Wie viele der abgelehnten Fälle betrifft das?
+  - FLUME 9-10: Fehler wegen Kopfhöhe, im Spiel nur ein Hindernis am Rand. Auf Hinweis herabstufen?
+  - Originalobjekte ohne Unterseite über einer Brücke prüft der Build nicht; im Spiel nicht geprüft.
   - Rivalen in der Tasche unter einer Längsbrücke: Wie oft passiert das im echten Rennen? Nur hingesetzt, nicht im Rennen entstanden.
   - Würfe und Extras an einer Brücke, andere Figuren, Brücke bündig an einem Original-Plateau: nicht gefahren.
   - Durchfallen dünner Platten bei Fallschritt über 300: Erklärung (Schritt überspringt z-max + 245) ist nur Vermutung.
