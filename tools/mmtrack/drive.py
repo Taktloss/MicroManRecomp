@@ -36,13 +36,15 @@ THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, a
 
 SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
              "Fläche verschieben%s.")
-OTHER_ROAD = ("Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung und die Figur "
-              "scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.")
+OTHER_ROAD = ("Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie "
+              "über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
 NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
            "verringern.")
 THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
 LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
           "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+BLIND = ("Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle "
+         "von dieser Seite zur Probe fahren.")
 LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt %d Einheiten oder weniger über der Fläche, die "
        "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
 IN_THE_WAY = "Auf der Brücke steht ein Hindernis im Weg."
@@ -397,7 +399,7 @@ def check_bridges(before, chosen, patterns, nodes, errors):
     entry open below on which the figure is eliminated. before: the payload apply was given, but its grids
     name nodes, the racing line of the built track. Nothing to drive on when no entry is open below."""
     if not any(f.open for f in chosen):
-        return set(), set(), {}
+        return set(), set(), {}, set()
     found = bridge.verdict(sections._Track(before, patterns, nodes),
                            [bridge.Face(f.where, f.ring, f.open, f.deadly, f.section) for f in chosen],
                            [f.section for f in chosen])
@@ -410,16 +412,18 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
     """{(entry, kind): hint} for the entries drive ("befahrbar") of a track that was built without errors: every
     face of which only a part is floor, and at most one of each kind per entry. before, chosen, patterns, nodes:
     as for check_bridges, found: its result.
-    - Open below: no face with enough room for a slab; a thin slab; faces without a way up (lonely) or behind a
-      solid face on which the figure is eliminated (missed); a part of the track in the way.
+    - Open below: no face with enough room for a slab; a thin slab; faces without a way up (lonely), with one
+      that could not be checked (blind) or behind a solid face on which the figure is eliminated (missed); a part
+      of the track in the way.
     - Solid: a face the game may take for a shortcut, by the ground below it or by the drive over a bridge.
-    - Both: deadly ground beside a face; an outer edge of a solid face (no other drivable face joins it) that lies
-      more than STEP_WARN above the floor plane under it."""
+    - Both: deadly ground beside a face; an outer edge of a solid face (no other drivable face joins it, with an
+      entry open below as the drive joins them, up to bridge.JOIN apart) that lies more than STEP_WARN above the
+      floor plane under it."""
     entries = _entries(drive, [])
     if not entries:
         return {}
     track = _Track(before, patterns, nodes)
-    killed, lonely, missed = found
+    killed, lonely, missed, blind = found
     faces = [f.ring for f in chosen]
     out, end = {}, 0
     for n, (where, d, rings) in enumerate(entries):
@@ -441,6 +445,8 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
                 hint("blocked", IN_THE_WAY)
             if lonely.intersection(numbers):
                 hint("lonely", LONELY)
+            if blind.intersection(numbers):
+                hint("blind", BLIND)
             stops = sorted({k for i in numbers for k in missed.get(i, ())})
             if stops:
                 hint("missed", MISSED % " und ".join(dict.fromkeys(chosen[k].where for k in stops)))
@@ -454,14 +460,14 @@ def step_hints(before, drive, chosen, patterns, nodes, found):
         if d.get("spezial") != "toedlich" and any(_deadly_beside(track, f.section, f.ring, faces) for f in own):
             hint("beside", "Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
                            "ausscheiden.")
-        for ring, i in ((f.ring, i) for f in own if not f.slab for i in range(len(f.ring))):
-            a, b = ring[i - 1], ring[i]
+        for face, i in ((f, i) for f in own if not f.slab for i in range(len(f.ring))):
+            a, b = face.ring[i - 1], face.ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
             ground = _ground(track.floors, (x, y, low))
             if ground is None or ground[0] - low <= STEP_WARN:
                 continue
-            if any(bridge.common(a, b, r[k - 1], r[k], 0, True)
-                   for r in faces if r is not ring for k in range(len(r))):
+            if any(bridge.common(a, b, f.ring[k - 1], f.ring[k], bridge.JOIN if face.open or f.open else 0, True)
+                   for f in chosen if f is not face for k in range(len(f.ring))):
                 continue
             hint("edge", "Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand." % (x, y, ground[0] - low))
             break

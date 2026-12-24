@@ -765,8 +765,8 @@ def crossing(*sections):
 
 class BridgeBuildTest(unittest.TestCase):
     """Folder to .GT with entries that are open below."""
-    KILLED = ("Befahrbar %s: Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung "
-              "und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.")
+    KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
+              "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
