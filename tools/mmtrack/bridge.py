@@ -248,6 +248,18 @@ def _close(p, q):
     return abs(p[0] - q[0]) <= SPACING and abs(p[1] - q[1]) <= SPACING
 
 
+def _foot(track, p, z):
+    """(z, section, surface type) of the real ground a figure comes from to a face with height z at the point, or
+    None."""
+    ground = track.ground.under(*p, z, STEP_WARN)
+    if ground is None or ground[0] - z > STEP_WARN:
+        return None
+    over = ground
+    while over:                                                 # nobody fits between: the figure is on the upper one
+        ground, over = over, next((g for g in track.ground.column(*p) if 0 < over[0] - g[0] < CLEAR), None)
+    return ground
+
+
 def _nearest(nodes, p):
     """The nodes at the ends of the stretches of the line that lie nearest to a point."""
     best, out = None, set()
@@ -333,13 +345,9 @@ class _Ride:
     def _way_up(self, p, z, starts, exits):
         """Notes the node of the real ground at an outer point as one to start with and its cell as one to
         drive down to. Without a node near the line there it is only a way down (see blind)."""
-        track = self.track
-        ground = track.ground.under(*p, z, STEP_WARN)
-        if ground is None or ground[0] - z > STEP_WARN:
+        track, ground = self.track, _foot(self.track, p, z)
+        if ground is None:
             return
-        over = ground
-        while over:                                             # nobody fits between: the figure is on the upper one
-            ground, over = over, next((g for g in track.ground.column(*p) if 0 < over[0] - g[0] < CLEAR), None)
         cell = _cell(track, ground[1], (*p, ground[0]))
         if cell is None or (ground[2] or cell[2]) in DEADLY:
             return
@@ -347,28 +355,28 @@ class _Ride:
         if any(track.neighbours(n, cell[1]) for n in _nearest(track.nodes, (*p, ground[0]))):
             starts[p] = cell[1]
 
-    def blind(self, group):
-        """True when figures can drive onto the group at a place where no point has a node to start with, although
-        others have one: the ground there names a node far from the line, and what a figure brings is not known.
-        A place is a run of outer points on the ground, also over the common edges of faces."""
-        if not any(self.starts[i] for i in group):
-            return False
-        left = {(i, p) for i in group for p in self.exits[i]}
+    def places(self, group):
+        """[[(face, point)]]: the places where figures can drive onto the group or off it, each a run of outer
+        points on the ground, also over the common edges of faces. Sorted, the runs by their first points."""
+        left, out = {(i, p) for i in group for p in self.exits[i]}, []
         number = {i: {p: k for k, p in enumerate(self.points[i])} for i in group}
         while left:
             todo = [min(left)]
             left.discard(todo[0])
-            started = False
             for i, p in todo:                                   # grows
-                started = started or p in self.starts[i]
                 beside = [(i, self.points[i][k]) for k in self.near[i][number[i][p]]]
                 beside += [(j, v) for a, j, b in self.ports[i] if _close(a, p) for v in self.exits[j] if _close(b, v)]
                 new = left.intersection(beside)
                 left -= new
                 todo += new
-            if not started:
-                return True
-        return False
+            out.append(sorted(todo))
+        return out
+
+    def blind(self, group):
+        """True when figures can drive onto the group at a place where no point has a node to start with, although
+        others have one: the ground there names a node far from the line, and what a figure brings is not known."""
+        return any(self.starts[i] for i in group) and not all(
+            any(p in self.starts[i] for i, p in place) for place in self.places(group))
 
     def order(self, group):
         """The faces of a group from its ways up inwards; the lower number first."""

@@ -132,6 +132,21 @@ class BlindTest(unittest.TestCase):
         self.assertEqual(blind(t, [up_ramp(), plate(), down_ramp()]), set())
 
 
+class PlacesTest(unittest.TestCase):
+    def places(self, *faces):
+        ride = bridge._Ride(track(_section(0, cells2=(0, 7, 0))), list(faces))
+        got = ride.places(range(len(faces)))
+        self.assertEqual(got, sorted(sorted(run) for run in got))
+        self.assertEqual({v for run in got for v in run}, {(i, p) for i, e in enumerate(ride.exits) for p in e})
+        return [{i for i, _ in run} for run in got]
+
+    def test_places(self):
+        self.assertEqual(self.places(up_ramp(), plate(), down_ramp()), [{0}, {2}])
+        halves = [flat(100, y, 1000, y + 250, GROUND, TOP) for y in (1000, 1250)]
+        self.assertEqual(self.places(*halves), [{0, 1}])                    # over the common edge
+        self.assertEqual(self.places(plate()), [])
+
+
 class VerdictTest(unittest.TestCase):
     def crossing(self, flags):
         t = track(_section(0, cells2=(0, 7, 0)), over((0, 9, 0)), over((flags, 9, 0)))
