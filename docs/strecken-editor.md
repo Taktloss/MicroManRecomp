@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 14:
+SLES-01921) und spielst sie als Mod. Stand Teil 15:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -15,9 +15,10 @@ SLES-01921) und spielst sie als Mod. Stand Teil 14:
 - eigene Bilder auf Deko und Hindernisse legen (Teil 10), mit 16 oder 256 Farben (Teil 11) oder
   einer Palette je Bildblock (Teil 12),
 - eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13),
-- Brücken bauen: oben fahren, unten hindurch (Teil 14).
+- Brücken bauen: oben fahren, unten hindurch (Teil 14),
+- Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15).
 
-Ganz neue Strecken und Kreuzungen über einen fremden Teil der Strecke sind noch nicht möglich (siehe „Grenzen“).
+Ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
 ## Was du brauchst
 
@@ -529,7 +530,8 @@ ist. **Normalerweise gibst du nichts an.** Der Build wählt für jede Fläche se
 2. Davon nimmt er am liebsten eine, die zum selben Punkt der Fahrlinie gehört wie der echte Boden darunter.
 3. Sind danach mehrere gleich gut, gewinnt die, deren Bodenraster am nächsten unter der Fläche liegt.
 
-Bei Brücken zählt statt Punkt 2, woher die Figur kommt, siehe „Brücken (Teil 14)“.
+Bei Brücken zählt statt Punkt 2, woher die Figur kommt, siehe „Brücken (Teil 14)“. Eine Brücke über einen anderen Teil
+der Strecke bekommt von selbst eine neue, eigene Sektion, siehe „Kreuzungen (Teil 15)“.
 
 Von Hand geht es mit `"section": N` beim Eintrag; es gilt für alle seine Flächen. Der Build prüft auch
 diese Wahl, ersetzt sie aber nie. Die Nummern stehen in den Namen der Bodenebenen: `mm_floor_s4_o0` gehört zu
@@ -669,25 +671,15 @@ Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an
 Das Spiel merkt sich, an welchem Punkt der Runde eine Figur ist. Führt die Brücke über einen **anderen Teil der
 Strecke**, hält das Spiel die Figur für einen Abkürzer: Sie scheidet mitten auf der Brücke aus. Auf FIGEIGHT ist das im
 Spiel bei drei von drei Fahrten passiert. Darum fährt der Build jede Brücke rechnerisch ab, von jeder Auffahrt und in
-beide Richtungen, und lehnt solche ab. Seltener trifft es auch eine Brücke längs der eigenen Strecke.
+beide Richtungen.
+
+**Seit Teil 15** bekommt eine Brücke, auf der die Figur ausscheiden würde, von selbst einen eigenen Abschnitt. Abgelehnt
+wird sie nur noch, wenn auch der nicht hilft, vor allem bei echten Abkürzungen. Regeln und Abhilfe stehen unter
+„Kreuzungen (Teil 15)“.
 
 **Ausnahme:** Passt der Boden an einer Auffahrt nicht zur Fahrlinie daneben, weiß der Build nicht, mit welchem
 Streckenpunkt die Figur dort ankommt. Diese Seite prüft er dann nicht. Er lehnt die Brücke deswegen nicht ab, sondern
 gibt den Hinweis „Von einer Seite konnte der Build die Auffahrt nicht prüfen …“. Fahre sie dann von dieser Seite zur Probe.
-
-Was dann hilft:
-
-1. **Brücke verschieben**, sodass sie über dem eigenen Streckenteil bleibt.
-2. **Schmaler bauen.** Von gerechneten Probebrücken längs der Fahrlinie wurden bei 500 Breite 3 von 311 abgelehnt, bei
-   900 Breite 11 von 280.
-3. **Rampen feiner teilen.** Auf CONSOLE wurde eine Brücke mit ganzen Rampen (700 lang) abgelehnt und mit Stücken bis
-   520 angenommen. Im Spiel schied auf der geteilten Brücke niemand aus.
-4. **`section` von Hand** setzen, siehe „Welche Sektion?“. Sie gilt für alle Flächen eines Eintrags; für verschiedene
-   Nummern die Brücke auf mehrere Objekte aufteilen. Der Build prüft auch diese Wahl.
-
-**Auch gute Brücken können abgelehnt werden.** Bei vielen Flächen probiert der Build nicht alle Möglichkeiten durch.
-Auch eine Brücke ganz über dem eigenen Streckenteil kann betroffen sein. Dann helfen Punkt 3 und 4 oder weniger
-Teilflächen in der Platte.
 
 **Nur den Schalter auszuschalten hilft nicht.** Die Flächen werden dann massiv. Ist kein anderes Objekt unten offen,
 baut dieselbe Kreuzung auf FIGEIGHT **ohne jede Warnung**. Oben kann man aber genauso ausscheiden (gerechnet, nicht
@@ -723,7 +715,7 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Auch alle Meldungen aus Teil 13
 |---|---|---|
 | „offen muss true oder false sein.“ | Falscher Wert in `track.json`. | `true` oder `false` ohne Anführungszeichen. |
 | „dicke muss eine ganze Zahl von 20 bis 1000 sein.“ | Falscher Wert, auch `100.0` oder `"100"`. Wird auch ohne `offen` geprüft. | Ganze Zahl eintragen oder weglassen (100). |
-| „Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.“ | Auf der Brücke oder an einer Abfahrt würde die Figur ausscheiden. | Siehe „Abkürzung“ oben. |
+| „Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.“ | Die Figur würde ausscheiden, und ein eigener Abschnitt ist nicht möglich: Der Build findet keine Auffahrt, deren Boden zur Fahrlinie passt. | Rampe bündig auf die Straße setzen, Brücke verschieben. |
 | „Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.“ | Ein Originalteil hängt zu tief über einer Fläche. | Siehe „Kopfhöhe“ oben. |
 | „Die Unterseite läge mit z 32800 außerhalb -32768..32767; Fläche höher legen oder dicke verringern.“ | Die Unterseite läge tiefer, als das Spiel Höhen speichern kann. | Fläche höher legen oder `dicke` verringern. |
 
@@ -747,7 +739,6 @@ Steht in Blender ein falscher Wert am Objekt, heißt es beim Schreiben „mm_dri
 ### Noch nicht möglich
 
 - Zwei eigene Böden übereinander: keine Brücke über einem eigenen Plateau und keine über einer eigenen Brücke.
-- Kreuzungen über einen fremden Teil der Strecke, wenn das Spiel sie als Abkürzung wertet. Das ist für Teil 15 geplant.
 - Hindernisse und der Startplatz auf der Brücke.
 
 ### Stand Teil 14
@@ -759,6 +750,162 @@ darunter: kein Desync. Im Netplay baut jeder aus demselben Streckenordner, wie b
 Nicht gefahren: Netplay mit mehr als zwei Spielern, Würfe und Extras an einer Brücke, andere Figuren, eine Brücke
 bündig an einem Plateau der Originalstrecke, Brücken mit verlegter Fahrlinie. Einzelheiten: `NOTES.md`,
 „Strecken-Editor Teil 14“.
+
+## Kreuzungen (Teil 15)
+
+Eine Kreuzung ist eine Brücke über einen **anderen Teil der Strecke**. Du baust sie wie jede Brücke aus Teil 14, ohne neuen
+Schalter. Der Build merkt selbst, wann sie einen **eigenen Abschnitt** braucht, und legt ihn an. Dann hält das Spiel die
+Figur nicht mehr für einen Abkürzer. Die Straße darunter bleibt, wie sie ist.
+
+Es gibt zwei Arten:
+
+| Art | Was sie tut | Fahrlinie |
+|---|---|---|
+| **Umweg** | Führt über eine andere Straße und zurück auf die eigene. | bleibt |
+| **Verbindung** | Führt auf eine **andere** Straße. | musst du über die Brücke legen |
+
+### Umweg, Schritt für Schritt in Blender
+
+1. **Modellieren** wie in Teil 14: Rampe hinauf, Platte über die andere Straße, Rampe zurück auf die eigene Straße.
+   600 Einheiten hoch, etwa 600 breit, Rampen in Stücken von etwa 500.
+2. **Füße frei setzen:** beide Füße flach auf die eigene Straße. Nicht dorthin, wo zwei Straßen aneinanderstoßen, und nicht
+   dicht vor eine enge Kurve.
+3. **Als befahrbar markieren** drücken und **Unten offen (Brücke)** einschalten. Sind die Rampen eigene Objekte, schalte es
+   auch bei ihnen ein.
+4. **Mod bauen.** Im Info-Editor steht der Hinweis „Die Brücke kreuzt einen anderen Teil der Strecke …“. So muss es sein.
+5. Probefahren: hin, zurück und unten hindurch.
+
+### Verbindung, Schritt für Schritt in Blender
+
+1. Brücke bauen wie oben, nur endet sie auf der anderen Straße.
+2. Die Kurve `mm_racing_line` auswählen und mit Tab bearbeiten (siehe „Fahrlinie (Teil 7)“).
+3. **Punkte löschen**, die zwischen den beiden Rampenfüßen liegen und wegfallen sollen. Der erste Punkt der Kurve muss bleiben.
+4. **Neue Punkte setzen**, in Fahrtrichtung: am Fuß der Auffahrt, oben am Ende der Rampe, einen oder mehrere auf der
+   Platte, oben am Anfang der Abfahrt, an ihrem Fuß. Immer in der Mitte der Brücke und auf Höhe der Fläche.
+5. **Nicht zu eng:** Lass zwischen den neuen Punkten etwa 600 Einheiten oder mehr. Auf einer Probebrücke auf CROQUET baute der
+   Build mit 600 Abstand, mit 400 lehnte er ab.
+6. **Mod bauen** und ein Rennen fahren.
+
+Rivalen fahren nach der Linie, auch die Runden zählen nach ihr. Das ausgelassene Stück gehört danach nicht mehr zur Runde.
+
+**Der Build prüft nicht, ob die Linie wirklich auf der Brücke liegt**, nur ob die Brücke gegenüber der Linie abkürzt. Eine Linie
+knapp neben der Brücke baut ohne Warnung, und die Rivalen fahren dann daneben.
+
+Manche Verbindungen bauen ohne eigenen Abschnitt. Dann fehlt der Hinweis, und das ist in Ordnung. Das passiert zum Beispiel,
+wenn die gekreuzte Straße durch die neue Linie wegfällt.
+
+### Beispiel: ein Umweg in `track.json`
+
+```json
+"befahrbar": [
+  {"name": "bruecke", "offen": true, "faces": [
+    {"v": [[9500, 14450, 0], [9500, 15025, -300], [10100, 15025, -300], [10100, 14450, 0]], "style": "farbe:c07030"},
+    {"v": [[9500, 15025, -300], [9500, 15600, -600], [10100, 15600, -600], [10100, 15025, -300]], "style": "farbe:30a050"},
+    {"v": [[9500, 15600, -600], [9500, 16500, -600], [10100, 16500, -600], [10100, 15600, -600]], "style": "farbe:c07030"},
+    {"v": [[10100, 15600, -600], [10100, 16500, -600], [11050, 16500, -600], [11050, 15600, -600]], "style": "farbe:30a050"},
+    {"v": [[11050, 15600, -600], [11050, 16500, -600], [11650, 16500, -600], [11650, 15600, -600]], "style": "farbe:c07030"},
+    {"v": [[11050, 15025, -300], [11050, 15600, -600], [11650, 15600, -600], [11650, 15025, -300]], "style": "farbe:30a050"},
+    {"v": [[11050, 14450, 0], [11050, 15025, -300], [11650, 15025, -300], [11650, 14450, 0]], "style": "farbe:c07030"}]}
+]
+```
+
+Das Beispiel gehört zu FIGEIGHT (Boden z 0; kleineres z = höher) und baut so. Die Brücke geht von der Straße zwischen Punkt 7
+und 8 hinauf, über die Straße zwischen Punkt 9 und 10 und wieder zurück. Offen sind die drei Stücke der Platte, die vier
+Rampenstücke werden massiv. Der Build meldet zwei Hinweise: „Die Brücke kreuzt einen anderen Teil der Strecke …“ und „Neben
+der Fläche ist der Untergrund tödlich …“. Beide sind hier in Ordnung.
+
+### Was als Abkürzung gilt
+
+Der Build vergleicht für je zwei Auffahrten den Weg über die Brücke mit dem Weg auf der Fahrlinie. Die Brücke ist eine
+**Abkürzung und damit ein Fehler**, wenn sie
+
+- mehr als **ein Viertel** des Weges spart **und**
+- mehr als **500 Einheiten**. Liegen beide Stellen an **derselben** Auffahrt, liegt die Grenze bei **1500** statt 500.
+
+Ein echter Umweg spart nichts. Eine Verbindung spart nichts mehr, sobald die Linie darüberführt. Hat die Brücke eine dritte Auffahrt,
+wird auch sie geprüft.
+
+**Ein harmloser Umweg wird abgelehnt?** Das kommt vor: Von 3741 gerechneten Probe-Umwegen traf es 336, also etwa jeden elften.
+Meist **streift** die Brücke eine erhöhte Fläche, etwa ein Plateau oder eine höhere Straße. Liegt
+der Rand der Brücke dort höchstens 75 höher oder tiefer, zählt die Stelle als Auffahrt. Wer dort hinüberrollt, kann wirklich
+ausscheiden. Dann hilft:
+
+1. Sieh dir die beiden Stellen (x, y) aus der Meldung an. Liegt eine davon nicht an einer deiner Rampen, streift die Brücke dort.
+2. **Höher bauen oder daneben**, sodass sie die Fläche nicht mehr berührt.
+3. Liegen beide Stellen an einem Fuß: Fuß verschieben oder schmaler bauen, weg von der engen Kurve und von Stellen, an denen zwei Straßen
+   aneinanderstoßen.
+
+Die Punkte in der Meldung zählen **ab 1** in Fahrtrichtung: Punkt 1 ist der erste Punkt der Kurve, also Punkt 0 aus „Fahrlinie (Teil 7)“.
+
+### Ausscheiden trotz eigenem Abschnitt
+
+Selten hilft auch der eigene Abschnitt nicht (126 von 4067 gerechneten Brücken). Der Build bricht dann ab und sagt es. Ursachen:
+
+- **Zwei Straßen am selben Fuß:** Dort liegen Punkte der Fahrlinie nebeneinander, die nicht aufeinander folgen. Fuß verschieben oder
+  schmaler bauen.
+- **Zu viele Punkte auf zu kurzer Brücke:** Das Spiel zählt auf der Brücke Punkt für Punkt weiter und braucht für jeden etwas Platz.
+  Bei einer Verbindung die Punkte weiter auseinander setzen, bei einem Umweg die Füße näher zusammen oder die Brücke länger bauen.
+- **Mehr als die halbe Runde** auf der Brücke: Das geht nicht.
+
+### Gut zu wissen
+
+- **Herunterfallen:** Wer von der Brücke auf die andere Straße fällt, scheidet aus (im Versuch 5 von 5) und wird wieder eingesetzt.
+  Auf der eigenen Straße passiert nichts (10 von 10).
+- **Rampen auch offen:** Nur Objekte mit **Unten offen** kommen in den eigenen Abschnitt. Eine massive Rampe geht nur, solange
+  die Figur auf ihr nicht ausscheidet, also ganz über der eigenen Straße. Sonst bricht der Build ab.
+- **Füße sperren die Straße:** Das unterste Stück einer Rampe ist immer massiv. Lass daneben Platz.
+- **Fuß über den Straßenrand:** Ragt ein massives Stück mehr als 2 Einheiten über den Rand seiner Straße, kann es eine dicht darunter
+  liegende Straße sperren, und zwar unter dem **ganzen** Stück. Je größer **Dicke**, desto eher. Teile die Fläche an der Kante und
+  halte die Dicke klein.
+- **Lücken und Stufen:** Teile mit mehr als 8 Einheiten Lücke oder mehr als 75 Stufe gelten als **zwei Brücken**. Sprünge dazwischen
+  rechnet der Build nicht. Die Figur kann danach **ohne Warnung** ausscheiden. Setze die Teile bündig an.
+- **`section` weglassen:** Ein eigener Abschnitt entsteht nur ohne `section` von Hand.
+- **Nicht über den Rand der Strecke:** Eine Fläche, die „außerhalb der Strecke“ liegt, lehnt der Build weiter ab. Ein eigener Abschnitt
+  hilft dort nicht.
+- **Höchstens 56 Abschnitte** je Strecke. Jede Kreuzung kostet einen. Eng wird das nur auf LASER: Dort sind es schon 55, also geht genau
+  eine. Die nächstgrößte Strecke (NURSERY) hat 41.
+- **Bauzeit:** Mit Kreuzungen dauert der Build etwa doppelt so lang, weil er die Strecke noch einmal baut (FIGEIGHT 9,0 statt 4,4 s).
+- **Wieder einsetzen:** Liegt die Stelle unter einer Rampe, steht die Figur danach auf der Rampe und fährt von dort weiter.
+
+### Meldungen zu Kreuzungen
+
+Vor jeder Meldung steht „Befahrbar <name>:“. Alle Meldungen aus Teil 13 und 14 können dazukommen.
+
+**Fehler** (der Build bricht ab):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (9850, 13900) und (9850, 18800) verbinden Punkt 8 und Punkt 12 der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder die Brücke auf die eigene Straße zurückführen. Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen.“ | Die Brücke führt auf eine andere Straße, die Linie aber nicht darüber. Oder sie streift eine erhöhte Fläche. | Siehe „Was als Abkürzung gilt“. |
+| „Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (x, y) und (x, y) gehören beide zu Punkt 5 der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie über die Brücke legen oder die Brücke verschieben. Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen.“ | Wie oben, nur liegen beide Stellen am selben Punkt der Linie, etwa bei zwei langen Stücken nebeneinander. | Wie oben. |
+| „Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder schmaler bauen.“ | Siehe „Ausscheiden trotz eigenem Abschnitt“. | Fuß verschieben, schmaler bauen; bei Verbindungen die Punkte weiter auseinander setzen. |
+| „Auf Befahrbar rampe scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten offen sein.“ | Die Rampe ist ein eigenes Objekt ohne **Unten offen**. | Dort **Unten offen (Brücke)** einschalten. |
+| „Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen.“ | Am Eintrag steht `section` von Hand, und die Figur scheidet dort aus. | `section` in `track.json` löschen oder im Panel mit dem X entfernen. |
+| „Die Strecke hätte mehr als 56 Abschnitte; weniger Kreuzungen bauen.“ | Zu viele Kreuzungen. | Weniger bauen. |
+
+**Hinweis** (der Build läuft durch):
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf die fremde Straße fällt, scheidet aus.“ | Der Build hat einen eigenen Abschnitt angelegt. | Nichts zu tun. |
+
+Der Hinweis kann auch bei einer Brücke längs der eigenen Straße kommen, wenn sie dort sonst nicht gegangen wäre.
+
+Findet der Build eine Abkürzung, fährt er die Brücken in diesem Lauf nicht mehr ab. Andere Fehler siehst du erst beim nächsten Bauen.
+
+### Noch nicht möglich
+
+- Erlaubte Abkürzungen, also eine Verbindung ohne verlegte Fahrlinie.
+- Schutz beim Herunterfallen auf die andere Straße.
+- Zwei eigene Böden übereinander, Hindernisse und der Startplatz auf der Brücke, wie in Teil 14.
+
+### Stand Teil 15
+
+Im Spiel gefahren (belegt) sind bisher Vorversuche mit von Hand gebauten Abschnitten: auf FIGEIGHT ein Umweg fast wie im Beispiel (hin
+7 von 7, zurück 7 von 7; ohne eigenen Abschnitt schieden 10 von 10 aus) und eine Verbindung mit verlegter Linie (10 von 10, dazu ein Rennen
+über 170 Sekunden mit vier Rivalen, die alle über die Brücke fuhren). Unten hindurch ging es 10 von 10 Mal. Im Netplay
+fuhren zwei Spieler auf RATMAZE1, einer oben, einer unten, ohne Abweichung.
+
+Alles andere ist gerechnet. Der Stand der Spieltests mit dem fertigen Build steht in `NOTES.md`.
 
 ## Größere Strecken (Teil 3a)
 
@@ -826,7 +973,7 @@ Der Build prüft und meldet Folgendes verständlich:
 Noch nicht möglich:
 
 - zwei eigene Böden übereinander, also auch keine Brücke über einem eigenen Plateau oder einer eigenen Brücke;
-- Brücken über einen fremden Teil der Strecke, wo das Spiel das als Abkürzung wertet (geplant für Teil 15);
+- erlaubte Abkürzungen: Eine Brücke auf eine andere Straße geht nur, wenn die Fahrlinie darüberführt;
 - Hindernisse und der Startplatz auf einer Brücke;
 - Sprungfedern: Ihr Auslöser ist nicht geklärt;
 - neue Materialien (Grip, Geräusch); wählbar sind die Einträge der Strecke;

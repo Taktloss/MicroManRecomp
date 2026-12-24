@@ -108,7 +108,12 @@ Strecken-Editor Teil 14 (Branch strecken-editor-teil14-bruecken, 2026-12-24): Br
 Unterseite (`+0x40`), sonst massiv. `bridge.py` rechnet die Fahrt über die ganze Brücke nach und lehnt Abkürzungen ab,
 `headroom.py` lehnt zu wenig Kopfhöhe unter Originalteilen ab, `sections.py` enthält die Sektionswahl aus Teil 13. Ohne
 `offen` bytegleich. Im Spiel und im Netplay (2 Teilnehmer) belegt. Abschnitte unter „Teil 14: …“, Reste unter „Offene
-Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“. Nächster Schritt: Kreuzungen über fremde Streckenteile (Teil 15).
+Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“.
+Strecken-Editor Teil 15 (Branch strecken-editor-teil15-kreuzungen, 2026-12-24): Kreuzungen. Eine Brücke über einen fremden
+Streckenteil bekommt von selbst eine eigene, angehängte Sektion (`ownsection.py`); der Build läuft dafür noch einmal.
+`crossing.py` lehnt Abkürzungen ab und beschriftet die Zellen. Kein neues Feld. Projekte, die vorher bauten, bleiben bytegleich
+(gerechnet). Bau und Doku fertig, der Spieltest mit dem fertigen Build läuft noch. Abschnitte unter „Teil 15: …“, Reste unter
+„Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1351,6 +1356,64 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 15: Bau und Regeln des Builds (Stand a3c6842):**
+- **Auslöser** (`trackdir.build`, `_more`): Scheitert der erste Lauf an Flächen mit `offen` und ohne `section`, weil die Figur ausscheidet oder keine
+  vorhandene Sektion trägt oder der Untergrund tödlich ist, bekommt die ganze zusammenhängende Brücke eine eigene Sektion. Der Bau wird
+  wiederholt, bis keine mehr dazukommt; die Sektionen der übrigen Flächen bleiben festgehalten. „liegt außerhalb der Strecke“ löst nichts aus.
+  Ohne Auffahrt mit Punkt bleibt die alte Meldung.
+- **Hinein kommen** alle nicht tödlichen Flächen aus Einträgen mit `offen`, auch die massiven Füße, samt sichtbaren Oberseiten und
+  Seitenflächen ohne Sektion. Einträge ohne `offen` bleiben draußen; scheidet die Figur dort aus, ist das ein Fehler.
+- **Sektion** (`ownsection.append`): am Ende von Chunk 0, in beiden Einträgen der `.GT`, höchstens 56 (`MOST`). Zellen 512, Rand 300, Bytes
+  0, 0x10, Punkt, 0, Kamera, 0, 1, Material; Kamera und Material von der Straße an der ersten Auffahrt. `+0xC4` = 0, `+0x14` = nx · ny, die bisher
+  letzte Sektion bekommt ihre echte Größe. Erstes Polygon ist ein Dreieck mit drei gleichen Ecken, weil ein echtes grau zu sehen war.
+- **Punkte je Zelle** (`crossing.labels`): eine Formel für alle Zellen, auch die an den Auffahrten: Mitte dessen, was die Abstände erlauben.
+  Nachbarzellen liegen nie mehr als einen Punkt auseinander. Danach prüft `bridge.verdict` noch einmal.
+- **Abkürzung** (`crossing`): Ersparnis über ein Viertel **und** über 500 (`SPARED`), an derselben Auffahrt über 1500 (`SPARED_AT_PLACE`). Verglichen
+  werden alle Paare; ein Weg je Auffahrt **und** Startpunkt-Nummer. Es gilt die endgültige Linie. Ein Fehler je Brücke; danach wird in
+  diesem Lauf nicht mehr gefahren, andere Fehler kommen erst beim nächsten Bau.
+- **Massive Flächen in der eigenen Sektion** (`_block_bottom`): Sie reichen bis zum obersten echten Boden an Punkten mindestens 2 innen, Boden
+  zählt nur weniger als dicke + 246 unter ihnen. Fehlt er irgendwo, bekommt die Fläche eine Unterseite (Kopfstoß).
+- LASER und RATMAZE1 aus dem Vorversuch (`la`, `np`) und die FIGEIGHT-Verbindung mit verlegter Linie (`v2`) bauen **ohne** eigene Sektion.
+
+**Strecken-Editor Teil 15: Zahlen (alles gerechnet, 41 Strecken):**
+- **Bytegleich** gegen master: 466 Fälle, nämlich 41 frische Exporte, 123 von 140 Ordnern und 302 von 501 Rasterbrücken (die übrigen bauen auf
+  master nicht).
+- **1210 Querbrücken** (2500 × 600, 600 hoch, mit Rampen): 487 gebaut (310 mit eigener, 177 mit vorhandener Sektion), 200 Abkürzung,
+  2 Ausscheiden trotz eigener Sektion (ROLLERCO 22, SK8BOARD 0), 179 tödlicher Untergrund ohne Auffahrt, 162 zu wenig Platz darüber,
+  175 außerhalb, ragt hinaus oder keine Sektion trägt, 5 Koordinate über 32767.
+
+| Als Abkürzung abgelehnt | brauchen eine eigene Sektion | abgelehnt |
+|---|---|---|
+| Umwege auf die eigene Straße | 3741 | 336 (9,0 %), 34 Strecken |
+| gewöhnliche Brücken längs und über Knicke | 696 | 34 (4,9 %), 16 Strecken |
+| Querbrücken | 1000 | 262 |
+
+- **Ursachen:** Bei 232 von 336 Umwegen streift die Brücke eine erhöhte Fläche (FIGEIGHT ab Stück 12). Sonst: Ein Fuß zerfällt in mehrere
+  Auffahrten (KIDPARTY ab 23), Innenseite einer Kurve (STUDENT 11, OPERATIN 4), lange Linienstücke (BONUS2, BONUS4).
+- **20 abgelehnte Querbrücken von Hand angesehen:** 15 zu Recht, 4 Fehlalarme (TURBOTUR 9 und 20, TRAIN2 4, CONSOLE 1), 1 zweifelhaft (FROZENPO 5).
+- **Ausscheiden trotz eigener Sektion:** 126 von 4067 (3,1 %): 96 mehr Punkte als Zellen (21 Strecken), 21 Boden einer Abfahrt nennt einen fernen
+  Punkt mit Bit 5, 9 nicht zugeordnet.
+- **Massive Flächen:** 2612 von 4805 Brücken (54 %) haben mindestens eine mit der neuen Unterseite. 575 Brücken sperren eine tiefere Straße
+  (35 Strecken), keine davon neu gegenüber master; 828 sind gegenüber master frei geworden.
+- **Bauzeit:** FIGEIGHT 9,0 statt 4,4 s, RAMPSTEP 5,8 s statt 3,3 s ohne Brücke. Ohne eigene Sektion unverändert.
+
+**Strecken-Editor Teil 15: Nicht eingebaute Vorschläge:**
+- **1500 für alle Paare** statt nur an derselben Auffahrt: 132 von 632 Ablehnungen fallen weg, 115 davon fahren durch. Preis: Echte Abkürzungen
+  bis 1500 gehen still durch (10 von 262 Querbrücken). Bleibt vorerst bei 500, weil der Entwurf „Der Build erlaubt still eine Abkürzung“
+  einen Fehlschlag nennt. Der Nutzer entscheidet.
+- **Dazu Paare nicht zählen, wenn der Originalboden zwischen beiden Punkten trägt:** zusammen mit dem ersten fahren 141 durch. Mehr Code,
+  Wände sind dabei nicht geprüft.
+- **Erhöhte Flächen ganz ignorieren:** nicht empfohlen. Es verschweigt ein mögliches Ausscheiden.
+
+**Strecken-Editor Teil 15: Bekannte Lücken:**
+- Lücke über 8 oder Stufe über 75 zwischen Brückenteilen: Sprünge rechnet der Build nicht, die Figur kann ohne Warnung ausscheiden.
+- Mehr Punkte als Zellen zwischen zwei Auffahrten und mehr als die halbe Runde auf der Brücke: wird abgelehnt.
+- Eine niedrige Platte darf an derselben Auffahrt still bis 1500 sparen. Umgekehrt kann eine an der Innenseite einer Kurve zu Unrecht scheitern.
+- Ob die Linie wirklich auf der Brücke liegt, prüft der Build nicht (CROQUET, Linie 700 daneben: baut ohne Warnung).
+- Massive Flächen bis 4 breit haben keinen Punkt innen und bekommen keine Unterseite.
+- Scheidet die Figur mit `section` von Hand aus, heißt es immer „section weglassen“, auch wenn eine andere Nummer ginge.
+- Punkte enger als die Zellen: CROQUET mit 600 Abstand baut, mit 400 nicht. Die Meldung nennt diese Ursache nicht direkt.
+
 **Strecken-Editor Teil 14: Befunde in Code und Daten (2026-12-23, nur gelesen; ausführlich, git-ignoriert:
 `.superpowers/research/teil14-bruecken.md`):**
 - **Zwei Prüfpunkte** (`0x8008746C`): Der Baum `+0x3C` läuft mit den Füßen, der Baum `+0x40` mit dem Kopf (`0x8008A598…`). Kopfhöhe
@@ -1782,6 +1845,17 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 15 (Kreuzungen):
+  - **Entscheidung des Nutzers:** Grenze 1500 statt 500 für alle Auffahrten? Weniger Fehlalarme, aber echte Abkürzungen bis 1500 gingen durch
+    (Zahlen unter „Teil 15: Nicht eingebaute Vorschläge“).
+  - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.
+  - Zellbyte 5: `0x80093FD4` schreibt es nach Fahrer `+0x382`, dort wählt es einen Effekt (`0x80093720`). Welchen? Wir setzen 0 (so in 64 523
+    von 65 462 Originalzellen). Ebenso offen: Zweck von Byte 0 Bit 1 und der Sektionsfelder `+0x2E` und `+0x4E`.
+  - Sehr lange Verbindungen: gefahren sind höchstens 4900 Einheiten mit wenigen Linienpunkten.
+  - Sektionsnummern: Andere Chunks als Chunk 0 sind nicht vollständig darauf gelesen. Auf vier Strecken fiel nichts auf.
+  - Mehr als 56 Sektionen: nie im Spiel versucht. 56 lud auf LASER.
+  - Netplay auf einer Verbindung mit wechselnden Punkten: im Vorversuch nicht geprüft.
+  - Die Ursachen „gestreifte Fläche“ und „Originalboden trägt auch ohne Brücke“ sind gerechnet, nicht im Spiel geprüft.
 - Strecken-Editor Teil 14 (Brücken):
   - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
   - Warum bleiben im Rollback-Modus `desync`/`core_desync` auch bei echter Abweichung 0, obwohl die Prüfsummen abweichen? Nicht
@@ -1790,7 +1864,8 @@ auch Chunk 0.
   - SK8BOARD 7-8 mit 900 Breite: vermutlich zu Unrecht abgelehnt, nicht gefahren.
   - Scheidet die Figur auf einer massiven Kreuzung über fremder Straße wirklich aus? Nur gerechnet; gefahren ist die offene.
   - Brücken mit verlegter Fahrlinie: nur gerechnet und getestet, nicht gefahren.
-  - Brücken in eigener Sektion (Teil 15): Spricht das Spiel Sektionen irgendwo über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?
+  - ~~Brücken in eigener Sektion: Spricht das Spiel Sektionen über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?~~ → Teil 15: Es geht
+    über eine Zeigerkette, kein Zugriff über die Nummer gefunden. Byte 1 = Fahrtrichtung, Byte 4 = Kamera. Rest siehe Teil 15.
   - Originalobjekte ohne Unterseite über einer Brücke prüft der Build nicht; im Spiel nicht geprüft.
   - Rivalen in der Tasche unter einer Längsbrücke: Wie oft passiert das im echten Rennen? Nur hingesetzt, nicht im Rennen entstanden.
   - Würfe und Extras an einer Brücke, andere Figuren, Brücke bündig an einem Original-Plateau: nicht gefahren.
