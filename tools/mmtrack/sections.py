@@ -265,7 +265,13 @@ def _points(ring, around=0):
 
 
 def _cell(track, section, point):
-    """(flags, node, surface type) of the cell the game finds for a figure on a floor of the section at the
+    """(flags, node, surface type) of the cell the game finds (_found), or None."""
+    found = _found(track, section, point)
+    return found and (found[0][0], found[0][2], found[1])
+
+
+def _found(track, section, point):
+    """(the 8 bytes, surface type) of the cell the game finds for a figure on a floor of the section at the
     point (0x80094010), or None."""
     own = track.grids[section]
     local = _local(own, point)
@@ -279,7 +285,7 @@ def _cell(track, section, point):
     (x, y), (w, h) = local[:2], own.size
     k = 8 * (y // h * (own.ends[0] // w) + x // w)
     at = own.cells[k + 3] * 64 + y % h * 8 // h * 8 + x % w * 8 // w
-    return own.cells[k], own.cells[k + 2], track.patterns[at] if at < len(track.patterns) else ALWAYS
+    return own.cells[k:k + 8], track.patterns[at] if at < len(track.patterns) else ALWAYS
 
 
 def _real(track, x, y, z):
