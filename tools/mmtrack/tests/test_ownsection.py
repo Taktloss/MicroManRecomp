@@ -51,6 +51,7 @@ class OwnSectionTest(unittest.TestCase):
         self.assertEqual(h("I", 0x14), (3,))            # nx * ny, else parts are not drawn
         self.assertEqual(h("9h", 0x1C), IDENTITY)
         self.assertEqual(h("9h", 0x3C), IDENTITY)
+        self.assertEqual((h("2B", 0x2E), h("2B", 0x4E)), ((0x97, 0), (0x10, 0x20)))
         self.assertEqual(h("3i", 0x30), (1000, 0, -700))
         self.assertEqual(h("3i", 0x50), (-1000, 0, 700))
         self.assertEqual([h("3h", 0x5C + 8 * k) for k in range(8)],
@@ -121,6 +122,11 @@ class OwnSectionTest(unittest.TestCase):
         for x, y in ((10000, 1000), (11100, 1300), (12000, 1500), (9700, 700), (12299, 1799)):
             node = (y - y0) // ownsection.CELL * nx + (x - x0) // ownsection.CELL
             self.assertEqual(sections._cell(track, n, (x, y, -500)), (0, node, 0))
+        # whole cells: on this side the grid ends up to CELL - 1 further out
+        for x, y, node in ((x0 + nx * 512 - 1, y0, nx - 1), (x0, y0 + ny * 512 - 1, (ny - 1) * nx)):
+            self.assertEqual(sections._cell(track, n, (x, y, -500)), (0, node, 0))
+        self.assertIsNone(sections._cell(track, n, (x0 + nx * 512, y0, -500)))
+        self.assertIsNone(sections._cell(track, n, (x0, y0 + ny * 512, -500)))
         self.assertIsNone(sections._cell(track, n, (9699, 1000, -500)))
         self.assertIsNone(sections._cell(track, n, (10000, 699, -500)))
 

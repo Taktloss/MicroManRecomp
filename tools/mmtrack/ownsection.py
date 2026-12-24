@@ -30,7 +30,8 @@ def _hull(rings):
 
 def lattice(rings):
     """(x0, y0, nx, ny) of the second grid around the rings: the world coordinates of its corner and the number
-    of cells. A point lies in the cell ((x - x0) // CELL, (y - y0) // CELL)."""
+    of cells. A point lies in the cell ((x - x0) // CELL, (y - y0) // CELL). The cells are whole: on the side of
+    the high coordinates the grid may reach up to CELL - 1 further than MARGIN."""
     lo, hi = _hull(rings)
     nx, ny = (-(-(hi[k] - lo[k] + 2 * MARGIN) // CELL) for k in (0, 1))
     return lo[0] - MARGIN, lo[1] - MARGIN, nx, ny
@@ -51,6 +52,10 @@ def _empty(rings):
     put(0x00, "I", grid + len(BLANK) * nx * ny)
     put(0x08, "5I", *dims, dims[0] * dims[1], spatial.HEADER)
     put(0x1C, "9h", *IDENTITY)                          # section -> world
+    # behind both rotations: as in the section tried in the game. What they mean, or whether the game reads them,
+    # is not known; the originals never hold 0 at +0x2E
+    put(0x2E, "2B", 0x97, 0)
+    put(0x4E, "2B", 0x10, 0x20)
     put(0x30, "3i", *lo)
     put(0x3C, "9h", *IDENTITY)                          # world -> section
     put(0x50, "3i", *(-v for v in lo))
