@@ -1,7 +1,7 @@
 # Strecken-Editor Teil 14: Brücken – Entwurf
 
-Stand 2026-12-23. Grundlage: `.superpowers/research/teil14-bruecken.md` (Code gelesen) und `teil14-versuche.md`
-(im Spiel gemessen), beide git-ignoriert; die Belege daraus kommen mit diesem Teil in NOTES.md.
+Stand 2026-12-23, Nachträge vom 2026-12-24 am Ende (N1 bis N14; im Text verwiesen).
+Grundlage: `.superpowers/research/teil14-bruecken.md` (Code gelesen) und `teil14-versuche.md` (im Spiel gemessen), beide git-ignoriert; die Belege daraus kommen mit diesem Teil in NOTES.md.
 Baut auf Teil 13 auf (`2026-12-22-strecken-editor-teil13-boeden-untergrund-design.md`).
 
 ## Absicht
@@ -50,7 +50,7 @@ Alle im Spiel gemessen (RATMAZE1, Kreuzung auf FIGEIGHT), außer wo „Code“ s
 - Gerechnet: Auf 748 von 1210 Kanten der Fahrlinien hat jede vorhandene Sektion Bit 5 oder tödlichen Untergrund.
 - `+0x0E` Bit 0 bleibt aus: Mit dem Bit fehlen der Figur an etwa 7 von 24 Stellen die Beine.
 - Netplay, 2 Teilnehmer, einer oben, einer unten: desync 0. **Nur ohne Unterseite gemessen**; mit Unterseite ist
-  das der erste Schritt des Plans.
+  das der erste Schritt des Plans. (Nachtrag 2026-12-24: gemessen, ohne Desync, siehe N14.)
 
 ## Ansätze
 
@@ -80,10 +80,11 @@ Die Entscheidung fällt **je Fläche** (nach dem Teilen in Stücke wie in Teil 1
 Rampen als ein Objekt markieren kann:
 
 1. Unterkante = tiefster Punkt der Fläche + `dicke`. Platz = echter Boden darunter (`ground.py`, höchste Stelle
-   unter der Fläche) − Unterkante. Kein Boden darunter → offen.
+   unter der Fläche) − Unterkante. Kein Boden darunter → offen. (Nachtrag: N1, N2.)
 2. **Platz ≥ 246 → Platte:** z-max = Unterkante, `+0x3C` wie bisher, dazu `+0x40` mit einer Kantenkette
    (Bauart wie die Wandkette in `objects.py`) über ein waagrechtes, nach unten zeigendes, unsichtbares Polygon auf
- Höhe der Unterkante mit **demselben Grundriss** wie die Fläche, aber umgekehrter Drehrichtung. Kopf sonst wie `BOX_HEAD`, `+0x0E` Bit 0 aus.
+   Höhe der Unterkante mit **demselben Grundriss** wie die Fläche, aber umgekehrter Drehrichtung. Kopf sonst wie
+   `BOX_HEAD`, `+0x0E` Bit 0 aus.
 3. **Platz < 246 → massiv** wie in Teil 13. So werden die flachen Enden der Rampen von selbst zu Blöcken und
    niemand gerät in einen Spalt.
 4. `spezial` und `material` gelten nur für die Oberseite.
@@ -97,8 +98,8 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
 - **Zusammenhang:** Befahrbare Flächen aller Einträge, die ein Stück Kante teilen (Abstand in x/y höchstens 8,
   Höhenunterschied höchstens 75), gehören zu einer Brücke. Die Toleranz fängt gerundete schräge Kanten ab.
 - **Auffahrt:** Stellen am Rand dieses Zusammenhangs, die höchstens 75 über dem echten Boden liegen. Der Boden dort
-  liefert die mitgebrachten Knoten, aber nur solche, die zum nächstgelegenen Stück der Fahrlinie gehören. Auch die
-  Abfahrt ist eine Auffahrt, denn man kann rückwärts fahren.
+  liefert die mitgebrachten Knoten, aber nur solche, die zum nächstgelegenen Stück der Fahrlinie gehören
+  (Nachtrag: N3, N4). Auch die Abfahrt ist eine Auffahrt, denn man kann rückwärts fahren.
 - **Ausbreitung je Punkt, nicht je Fläche:** Zustand ist (Punkt im 50er-Raster, gemerkter Knoten). Von den Auffahrten
   aus wird Punkt für Punkt weitergegangen, von Fläche zu Fläche nur über geteilte Kanten. Eine Zelle mit
   benachbartem Knoten ändert den gemerkten, eine fremde ohne Bit 5 lässt ihn stehen, eine fremde mit Bit 5 heißt
@@ -107,15 +108,17 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
 - **Abfahrt:** An jeder Auffahrt wird auch geprüft, ob die Figur mit dem gemerkten Knoten auf dem echten Boden dort
   ausscheiden würde.
 - **Kein Vergleich mit dem Boden darunter.** Er würde die FIGEIGHT-Kreuzung entschuldigen, denn Platte und Straße
-  darunter teilen sich dort die Zellen. Preis: Einige gewöhnliche Brücken (gerechnet etwa 4 von 259, z. B. CROQUET 32,
-  wo sich die Zellen 33 und 35 seitlich berühren) werden abgelehnt.
+  darunter teilen sich dort die Zellen. Preis: Einige gewöhnliche Brücken (gerechnet etwa 4 von 259, ~~z. B. CROQUET 32,
+  wo sich die Zellen 33 und 35 seitlich berühren~~) werden abgelehnt. **Berichtigt 2026-12-24:** CROQUET 32 wird in keiner
+  gerechneten Fassung abgelehnt. Richtige Beispiele: ROLLERCO 20-21, wo sich die Zellen 19 und 21 seitlich berühren, und
+  RESTAURA 23-24.
 - **Wahl:** Bedingungen wie bisher (Polygonlisten, Prüfbereich, Halt, nicht tödlich). Vorrang: kein Ausscheiden auf
   der Brücke und an den Abfahrten; dann Zellen, die den gemerkten Knoten weiterführen; dann wie bisher.
   Reihenfolge fest: Breitensuche von den Auffahrten, bei Gleichstand nach Eintrag und Fläche; danach eine Prüfung über
   die ganze Brücke. Scheitert sie, werden die übrigen Kandidaten in fester Reihenfolge und mit fester Obergrenze
-  durchprobiert, erst dann kommt der Fehler.
-- **Welche Flächen:** alle eines Eintrags mit `offen`, auch die wegen Platzmangel massiven. Einträge ohne `offen`
-  behalten Wahl und Bytes aus Teil 13, nehmen aber an der Ausbreitung teil; Ausscheiden auf ihnen bleibt ein Hinweis.
+  durchprobiert, erst dann kommt der Fehler. (Nachtrag: N5.)
+- **Welche Flächen:** alle eines Eintrags mit `offen`, auch die wegen Platzmangel massiven (Nachtrag: N6). Einträge
+  ohne `offen` behalten Wahl und Bytes aus Teil 13, nehmen aber an der Ausbreitung teil; Ausscheiden auf ihnen bleibt ein Hinweis.
 - **Bleibt Ausscheiden → Fehler**, auch bei `section` von Hand.
 - **Ohne Auffahrt** (nur im Sprung erreichbar oder Lücke in der Brücke): Wahl wie in Teil 13 und ein Hinweis, dass die
   Abkürzungsregel nicht geprüft werden konnte.
@@ -125,6 +128,8 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
   Doku; der Sprung an der Rampenkante gehört in den Spieltest.
 
 ### Meldungen
+
+(Nachtrag 2026-12-24: weitere Meldungen in N7 bis N11.)
 
 | Art | Text |
 |---|---|
@@ -153,14 +158,15 @@ und Teil 15; Meldungen. NOTES.md: Befunde und Belege.
 
 ## Prüfung
 
-- Tests zuerst: Platte und Block je Fläche, Grenze 245/246, Bytes der Unterseite gegen eine der 118
-  Originalketten mit den Flags 48/49/4A/DF (TRAIN2 S0 O19 trägt C8 und passt dafür nicht), Auffahrt und Ausbreitung an künstlichen Strecken, FIGEIGHT-Kreuzung als Fehler, gewöhnliche
-  Brücken entlang der Fahrlinie aller Strecken fast immer angenommen (Ablehnungen einzeln begründet), Rundreise in Blender.
+- Tests zuerst: Platte und Block je Fläche, Grenze 245/246, Bytes der Unterseite gegen eine der 118 Originalketten mit
+  den Flags 48/49/4A/DF (TRAIN2 S0 O19 trägt C8 und passt dafür nicht), Auffahrt und Ausbreitung an künstlichen
+  Strecken, FIGEIGHT-Kreuzung als Fehler, gewöhnliche Brücken entlang der Fahrlinie aller Strecken fast immer angenommen
+  (Ablehnungen einzeln begründet), Rundreise in Blender.
 - Alle 41 Strecken: ohne `offen` bytegleich zu `master`; `check` bleibt `GT ok 41/41`, `tiles ok 184`.
 - Im Spiel, echter Weg Ordner → Build → Paket: oben, unten, Sprung darunter, Rampen, seitlich herunter, Rivalen,
-  schneller Sprung über die
-  Rampenkante auf eine Kreuzung, eine Strecke mit Polygonboden, Durchfahrt unter einer schrägen Platte, Rücksetzen auf und unter der Brücke, eine
-  aus Blender gebaute Brücke, Netplay mit 2 Teilnehmern (oben/unten, dazu ein Sprung gegen die Unterseite).
+  schneller Sprung über die Rampenkante auf eine Kreuzung, eine Strecke mit Polygonboden, Durchfahrt unter einer schrägen
+  Platte, Rücksetzen auf und unter der Brücke, eine aus Blender gebaute Brücke, Netplay mit 2 Teilnehmern (oben/unten,
+  dazu ein Sprung gegen die Unterseite).
 
 ## Meine Festlegungen
 
@@ -171,3 +177,45 @@ und Teil 15; Meldungen. NOTES.md: Befunde und Belege.
   aus Teil 13.
 - Punktweise Ausbreitung, Kantentoleranz 8 und die Prüfung der Abfahrt kamen nach
   dem Gegenlesen am 2026-12-23 dazu.
+
+## Nachträge (2026-12-24)
+
+Entscheidungen aus der Umsetzung, die vom Text oben abweichen oder ihn ergänzen. Es gilt der Nachtrag.
+
+- **N1, andere Etage (Bau, Platz):** Boden, der an derselben Stelle mindestens 246 über der Fläche liegt, zählt nicht für den
+  Platz. Sonst ginge keine Brücke unter einer Originalbrücke, und der Hinweis „kein Platz“ wäre irreführend. Preis: Eine
+  tief im Gelände steckende Fläche wird Platte statt Block.
+- **N2, Platz exakt (Bau, Platz):** Der Boden wird exakt mit der Fläche geschnitten statt im 50er-Raster gesucht. Boden, der
+  höchstens 2 Einheiten in den Umriss ragt, zählt nicht, weil gerundete schräge Kanten Brücken sonst massiv machten.
+- **N3, Startknoten (Auffahrt):** Es zählen die Enden des nächsten Linienstücks **und deren Nachbarn**. Sonst fiel bei 47 von 311
+  Probebrücken eine Seite still aus, und CONSOLE 27-32 wurde falsch freigegeben.
+- **N4, verdeckter Boden (Auffahrt):** Liegt weniger als 246 über dem Boden ein weiterer, zählt der obere. Belegt im Spiel an
+  SK8BOARD 7-8, das vorher zu Unrecht abgelehnt wurde.
+- **N5, Suche (Wahl):** Die Nachsuche ändert zuerst nur Flächen bis zur Stelle des Ausscheidens, wählt die dahinter je Versuch
+  neu und nimmt dann je eine Fläche weiter hinten dazu, zusammen höchstens 200 Versuche. In einfacher fester Reihenfolge
+  reichten 200 schon bei 7 Flächen nicht.
+- **N6, tödliche Flächen (Welche Flächen):** Sie behalten die Sektion aus Teil 13, verbinden keine Flächen und werden nicht
+  geprüft. Die Figur fährt dort nicht weiter.
+- **N7, neuer Hinweis:** Liegt eine Platte hinter einer massiven Rampe ohne `offen`, auf der die Figur ausscheidet: „Vor dieser
+  Brücke kann die Figur auf <Eintrag> ausscheiden; die Flächen dahinter sind nicht geprüft.“ Sonst gälte sie still als
+  geprüft.
+- **N8, Hinweise:** Der Abkürzungs-Hinweis aus Teil 13 kommt für massive Einträge auch aus der Fahrt, sobald irgendein Eintrag
+  `offen` hat. „dicke unter 100“ kommt nur, wenn der Eintrag mindestens eine Platte hat.
+- **N9, neuer Fehler:** „Die Unterseite läge mit z <n> außerhalb -32768..32767; Fläche höher legen oder dicke verringern.“
+- **N10, Kopfhöhe (neu):** Der Spieltest fand auf FIGEIGHT 4-5 ein Ausscheiden an einem Originalteil über der Brücke, ohne Fehler des
+  Builds (Verstoß gegen das Anti-Ziel). Seitdem gilt für Einträge mit `offen`: Hängt ein Originalteil 255 oder weniger über der
+  Fläche → Fehler „Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder weniger über der Fläche,
+  die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.“ Steht es am Boden → Hinweis „Auf der
+  Brücke steht ein Hindernis im Weg.“ Teile, die höchstens 75 über der Fläche enden, zählen nicht. Preis: einzelne unnötige
+  Ablehnungen. FLUME 9-10 ist so ein Fall und bleibt ein Fehler, denn die Baumdaten sagen massiv, und eine Ausnahme wäre auf
+  eine Stelle zugeschnitten. Objekte ohne Unterseite werden nicht geprüft.
+- **N11, massive Kreuzung:** Ganz ohne `offen` bleibt eine Kreuzung ohne Hinweis wie in Teil 13. Wer nach dem Fehler nur den
+  Schalter ausschaltet, wird nicht gewarnt; das steht in der Anleitung.
+- **N12, geänderte Fahrlinie:** Nicht nur die Prüfung, auch die Hinweise laufen mit der neuen Linie und dem gebauten Stand, auch
+  ohne `offen`. Bei bestehenden Projekten mit verlegter Linie können Hinweise dazukommen oder wegfallen. Bytegleich gilt nur
+  für die gebaute Strecke.
+- **N13, Zahlen:** Mit dem gebauten Stand werden 3 von 311 Probebrücken (Rampe 700, Platte 400, 500 breit) wegen Abkürzung abgelehnt,
+  bei 900 Breite 11 von 280. Die Zahlen „5 von 259“ und „4 von 259“ oben stammen aus der Vorstudie. CONSOLE 27-32 wird mit
+  Rampenstücken bis 520 angenommen und ist im Spiel zu Recht frei.
+- **N14, Netplay:** Mit Unterseite gemessen, 2 Teilnehmer, Delay-Sync und Rollback: Prüfsummen gleich, kein Desync. Im Rollback
+  bleiben die Zähler auch bei echter Abweichung 0, dort zählen nur die Prüfsummen.
