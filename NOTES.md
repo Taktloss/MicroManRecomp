@@ -1374,6 +1374,47 @@ auch Chunk 0.
   bricht ab. Im Rollback blieben `desync` und `core_desync` trotzdem 0, dort zählen nur die Prüfsummen im Log. Variante A lief
   vorher ebenfalls sauber (308 von 308).
 
+**Strecken-Editor Teil 14: Belege im Spiel (2026-12-24, gebautes Produkt: Ordner → `build`/`pack` → Mod, offscreen):**
+- Protokoll und Skripte (git-ignoriert): `.superpowers/sdd/2026-12-23-strecken-editor-teil14-bruecken/task-7-report.md`, `game/`.
+- **Brücke aus Blender (belegt, RATMAZE1):** Rampe, Platte, Rampe als ein Objekt (32 Flächen, 600 hoch, `offen`), Paket gleich dem
+  der Kommandozeile. Gebaut: 4 Teile offen, die beiden untersten Teile je Rampe massiv. Rivalen fahren 30 s hinüber, keiner
+  scheidet aus. Quer darunter 16 von 16 frei, Sprünge 10 von 10 bleiben unten, seitlich herunter 2 von 2 mit Kontakt.
+  Ganzes Rennen nur mit Tasten: 3 Runden, Platz 2.
+- **Bündig an einem eigenen massiven Plateau (belegt):** 12 Überfahrten ohne Hängenbleiben, darunter quer 12 von 12 frei. An einem
+  Plateau der Originalstrecke nicht gefahren.
+- **Andere Strecken (belegt):** TURBOTUR 4-5 (Polygonboden), FIGEIGHT 13-14, LASER 8-9: vorwärts und rückwärts ganz hinüber, danach
+  zwei Rundenwechsel gezählt, auf der Brücke nie ausgeschieden. (LASER: Ausscheiden nur an Knoten 17 und 19, fern der Brücke.)
+- **Rücksetzen (belegt, echtes Ausscheiden auf tödlicher Fläche):** Das Spiel setzt immer auf die Höhe der Ideallinie, auch nach
+  Ausscheiden oben. Ebener Boden (13) und Polygonboden (9): 20-mal am Boden unter der Platte mit Kontakt; ohne Tasten bleibt sie stehen
+  (12 von 12), an fast derselben Stelle wie ohne Brücke. 2-mal im massiven Rampenfuß: Die Figur stand danach oben auf der Rampe und fuhr weiter. Nie in einer Platte fest.
+- **Tasche unter Längsbrücken (belegt):** Wer unter einer Brücke entlang der Ideallinie zurückgesetzt wird und geradeaus fährt,
+  steht vor dem massiven Rampenfuß (4 von 4) und muss seitlich heraus. Von 3 dort hingesetzten Rivalen kamen 2 in 22 s nicht frei.
+- **Abkürzungsregel gegen die Rechnung (Prüfung nur im Speicher umgangen):**
+
+  | Ort | Rechnung | Spiel |
+  |---|---|---|
+  | FIGEIGHT, Rampe an 6-7, Platte über 8-9 (Build lehnt ab) | tödlich | 3 von 3 aus, bei y 16 250 |
+  | RESTAURA 23-24 | 24 → 0 in S3 | 5 von 5 aus, daneben lebt die Figur |
+  | CONSOLE 27-32, von hinten mit Knoten 33 | 33 → 28 → 32 | 8 Fahrten durch Zelle 28 aus, 5 an ihr vorbei leben |
+  | SK8BOARD 7-8 | 6 → 8 bzw. 8 → 6 | **lebt**, 2 vorwärts, 5 rückwärts |
+
+  SK8BOARD: Die Rechnung nutzt Boden von S0 (z −49), der dort unter dem Gelände von S32 (z −202) liegt. Der Rampenfuß (−120)
+  steckt ebenfalls darunter. Im Spiel blieb die Figur auf allen Fahrten auf S32, kam also nie auf diesen
+  Boden. Die Prüfung ist hier zu streng.
+- **Sprung über eine Zelle (belegt, FIGEIGHT 11-13):** 7 Sprünge bis 1700 weit über die Zellen von Knoten 12: keiner scheidet aus, der
+  gemerkte Knoten läuft auch in der Luft weiter (11, 12, 13).
+- **Fehler: Decke über der Brücke wird nicht geprüft (belegt):** FIGEIGHT 4-5, Rampe 1200, Platte 800, Höhe 500, ab 1200 baut ohne
+  Meldung, die Platte (−500) steckt aber im Originalobjekt S12 O0 (Unterseite −430). Rückwärts stößt der Kopf dort an, die
+  Kontaktsektion wird S12, deren Zelle nennt Knoten 24 mit Bit 5: 7 von 7 scheiden aus. Vorwärts hängt die Figur an der Rampe.
+- **Netplay (belegt, Zweikampf, 2 Teilnehmer, Blender-Brücke):** 4 von 4 Unterseiten auf beiden Seiten im RAM, einer oben, einer darunter.
+
+  | Modus | Sprünge gegen die Unterseite | Prüfsummen gleich | davon während der Sprünge | `desync` / `core_desync` |
+  |---|---|---|---|---|
+  | Delay-Sync | 23 (Füße 245, Kopf 500) | 168 von 168 | 30 von 30 | 0 / 0 |
+  | Rollback | 23 (Füße 245, Kopf 500) | 169 von 169 | 30 von 30 | 0 / 0 |
+
+  Gegenprobe wie zuvor: Delay-Sync bricht ab, im Rollback weichen nur die Prüfsummen ab, die Zähler bleiben 0.
+
 **Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
 `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
 - **Oberflächenwort** u16 `+0x1E` jedes Polygons: `0xC000 | B << 6 | A`. A = Wirkung (Sprungtabelle `0x80085268`), B =
@@ -1622,10 +1663,13 @@ auch Chunk 0.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 14 (Brücken):
-  - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, nur ebene Platten. Mehr Teilnehmer nicht gefahren.
+  - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
   - Warum bleiben im Rollback-Modus `desync`/`core_desync` 0, obwohl die Prüfsummen abweichen? Nicht untersucht (Framework).
   - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
-  - Rücksetzen auf oder unter einer Brücke, Würfe und Extras, andere Figuren, Polygonboden unter der Platte: nicht gefahren.
+  - Build prüft die Höhe unter Originalobjekten über einer Brücke nicht (Beleg FIGEIGHT 4-5). Beheben?
+  - Brückenprüfung zu streng, wenn eigener Fuß und Boden unter Originalgelände liegen (SK8BOARD 7-8). Wie viele der abgelehnten Fälle betrifft das?
+  - Rivalen in der Tasche unter einer Längsbrücke: Wie oft passiert das im echten Rennen? Nur hingesetzt, nicht im Rennen entstanden.
+  - Würfe und Extras an einer Brücke, andere Figuren, Brücke bündig an einem Original-Plateau: nicht gefahren.
   - Durchfallen dünner Platten bei Fallschritt über 300: Erklärung (Schritt überspringt z-max + 245) ist nur Vermutung.
 - Strecken-Editor Teil 13 (befahrbare Böden):
   - ~~Blender verliert `section` eines `befahrbar`-Eintrags beim Schreiben des Ordners~~ → behoben (2026-12-23):
