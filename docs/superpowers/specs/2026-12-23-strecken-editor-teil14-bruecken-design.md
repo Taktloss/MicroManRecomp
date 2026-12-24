@@ -129,7 +129,7 @@ zählt der Knoten der Fahrlinie, den die Figur **von der Auffahrt mitbringt**.
 
 ### Meldungen
 
-(Nachtrag 2026-12-24: weitere Meldungen in N7 bis N11.)
+(Nachtrag 2026-12-24: weitere Meldungen in N7 bis N11 und N15, neuer Text zur Abkürzung in N16.)
 
 | Art | Text |
 |---|---|
@@ -219,3 +219,15 @@ Entscheidungen aus der Umsetzung, die vom Text oben abweichen oder ihn ergänzen
   Rampenstücken bis 520 angenommen und ist im Spiel zu Recht frei.
 - **N14, Netplay:** Mit Unterseite gemessen, 2 Teilnehmer, Delay-Sync und Rollback: Prüfsummen gleich, kein Desync. Im Rollback
   bleiben die Zähler auch bei echter Abweichung 0, dort zählen nur die Prüfsummen.
+- **N15, ungeprüfte Seite (Auffahrt, neuer Hinweis):** Nennt der Boden an einer Auffahrt einen Knoten, der nicht zum nächsten
+  Linienstück oder dessen Nachbarn gehört, startet dort keine Fahrt (N3). Bisher blieb das still, sobald eine andere Seite einen
+  Start hatte. Jetzt kommt je Eintrag mit `offen` höchstens einmal: „Befahrbar <name>: Von einer Seite konnte der Build die
+  Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle von dieser Seite zur Probe fahren.“ Betrachtet wird jede
+  Auffahrt für sich, auch wenn zwei an derselben Fläche liegen. Kein Fehler, gleiche Bytes. Hat die ganze Brücke keinen Start,
+  bleibt es beim Hinweis „keine Auffahrt“.
+- **N16, Text zur Abkürzung:** Der alte Text stimmte bei Brücken längs der eigenen Strecke nicht (RESTAURA 23-24, CONSOLE
+  27-32). Neu: „Das Spiel wertet die Fahrt über diese Brücke als
+  Abkürzung und die Figur scheidet aus; meist führt sie über einen anderen Teil der
+  Strecke. Brücke verschieben oder Rampen feiner teilen.“
+- **N17, Kantenhinweis:** Ist eine Fläche mit `offen` beteiligt, gelten Kanten wie bei der Fahrt bis 8 Einheiten Abstand als
+  verbunden, „wirkt als Wand“ kommt dann nicht. Ohne `offen` unverändert (Abstand 0).
