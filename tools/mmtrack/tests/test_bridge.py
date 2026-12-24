@@ -127,6 +127,45 @@ class VerdictTest(unittest.TestCase):
         for dz, want in ((75, ({0}, set())), (76, (set(), {0})), (-75, ({0}, set())), (-76, (set(), {0}))):
             self.assertEqual(verdict(t, [flat(1000, 1000, 3000, 1500, GROUND - dz)]), want, dz)
 
+    def storeys(self, face, *nodes, step, flags=0, last=0):
+        """verdict of a face at the ground whose cells name 8 with bit 5; there and every step higher lies a plane of
+        a section of its own, whose cells name the nodes. last: the surface type of the highest."""
+        secs = [_section(0, planes=[synth.plane(GROUND - k * step, (0, 0, 4096, 4096))], low=GROUND - k * step,
+                         cells2=(flags, n, last if k == len(nodes) - 1 else 0)) for k, n in enumerate(nodes)]
+        return verdict(track(*secs, over((0x20, 8, 0))), [face(section=len(nodes))])
+
+    def test_hidden_ground_is_no_entry(self):
+        """Less than CLEAR under other ground nobody stands: that one is the ground of the way up."""
+        def low(**kw):
+            return flat(100, 1000, 1000, 1500, GROUND, **kw)
+        for step, bad in ((1, False), (76, False), (245, False), (246, True)):      # 1 is hidden, or it kills
+            self.assertEqual(self.storeys(low, 1, 8, step=step), ({0} if bad else set(), set()), step)
+            self.assertEqual(self.storeys(low, 8, 1, step=step), (set() if bad else {0}, set()), step)
+        self.assertEqual(self.storeys(up_ramp, 1, 8, step=245), (set(), set()))
+        self.assertEqual(self.storeys(up_ramp, 1, 8, step=246), ({0}, set()))
+
+    def test_hidden_ground_again_and_again(self):
+        def low(**kw):
+            return flat(100, 1000, 1000, 1500, GROUND, **kw)
+        self.assertEqual(self.storeys(low, 1, 1, 1, 8, step=245), (set(), set()))
+        self.assertEqual(self.storeys(low, 8, 8, 8, 1, step=245), ({0}, set()))
+
+    def test_hidden_ground_is_no_way_down(self):
+        # the way up with 8 is at the far end; the cells of the ground at the near one name 1 with bit 5
+        def on(step):
+            near = _section(0, planes=[synth.plane(GROUND, (0, 0, 500, 4096))], cells2=(0x20, 1, 0))
+            top = _section(0, planes=[synth.plane(GROUND - step, (0, 0, 500, 4096)),
+                                      synth.plane(GROUND, (900, 0, 1000, 4096))], cells2=(0, 8, 0))
+            return verdict(track(near, top, over((0x20, 8, 0))), [flat(100, 1000, 1000, 1500, GROUND, section=2)])
+        self.assertEqual(on(245), (set(), set()))
+        self.assertEqual(on(246), ({0}, set()))
+
+    def test_deadly_ground_over_the_hidden_one(self):
+        def low(**kw):
+            return flat(100, 1000, 1000, 1500, GROUND, **kw)
+        self.assertEqual(self.storeys(low, 1, 1, step=245, last=1), (set(), {0}))       # no way up is left
+        self.assertEqual(self.storeys(low, 1, 1, step=246, last=1), ({0}, set()))
+
     def test_deadly_ground_is_no_entry(self):
         t = track(_section(0, cells2=(0, 7, 1)), over((0x20, 9, 0)))
         self.assertEqual(verdict(t, [up_ramp(), plate()]), (set(), {0, 1}))

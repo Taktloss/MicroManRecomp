@@ -9,7 +9,7 @@ game eliminates it there, and the sections of the faces that avoid it. Whole num
   edges at most STEP_WARN above or below the real ground; that ground gives the nodes a figure comes with,
   if they are the ends of the nearest stretch of the line or neighbours of these (near a node the ground often
   names the next one already). Every way up is a way down as well: there the cells of the real ground must
-  not eliminate the figure either.
+  not eliminate the figure either. Ground less than CLEAR under other ground is hidden: the upper one counts.
 - _Ride follows (face, point, remembered node) from point to point. The points are those of the 50 grid, the
   corners, the centre and all places where an edge crosses a line of that grid: points of one square of the
   grid are neighbours, and squares side by side share points. So the points of a face always hang together,
@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
 
-from .sections import (ACTING, DEADLY, SHORTCUT, SPACING, STEP_WARN, _cell, _centre, _inside, _normal, _place,
-                       _points, _types, usable)
+from .sections import (ACTING, CLEAR, DEADLY, SHORTCUT, SPACING, STEP_WARN, _cell, _centre, _inside, _normal,
+                       _place, _points, _types, usable)
 
 JOIN = 8                    # edges at most this far apart in x/y are one (rounded slanting edges)
 TRIES = 200                 # combinations of sections per group
@@ -330,6 +330,9 @@ class _Ride:
         ground = track.ground.under(*p, z, STEP_WARN)
         if ground is None or ground[0] - z > STEP_WARN:
             return
+        over = ground
+        while over:                                             # nobody fits between: the figure is on the upper one
+            ground, over = over, next((g for g in track.ground.column(*p) if 0 < over[0] - g[0] < CLEAR), None)
         cell = _cell(track, ground[1], (*p, ground[0]))
         if cell is None or (ground[2] or cell[2]) in DEADLY:
             return
