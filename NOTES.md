@@ -1375,12 +1375,16 @@ auch Chunk 0.
   äußeren Rand, höchstens 75 über oder unter dem echten Boden. Der Boden dort gibt den Startknoten, wenn er ein Ende des
   nächsten Linienstücks oder dessen Nachbar ist. Boden, über dem weniger als 246 bis zum nächsten Boden frei sind, ist verdeckt; dann
   zählt der obere. Von dort geht (Fläche, Punkt, gemerkter Knoten) von Punkt zu Punkt (50er-Raster, Ecken, Mitte, Kantenpunkte);
-  jede Auffahrt wird auch als Abfahrt geprüft. Tödliche Flächen verbinden nichts und behalten die Sektion aus Teil 13.
+  jede Auffahrt wird auch als Abfahrt geprüft. Entsteht an einer Auffahrt kein Startknoten, an einer anderen aber schon, wird von dort
+  nicht gefahren, und der Eintrag bekommt den Hinweis „Von einer Seite konnte der Build die Auffahrt nicht prüfen …“
+  (`_Ride.blind`; Auffahrt = zusammenhängende Randpunkte am Boden, auch über gemeinsame Kanten). Tödliche Flächen verbinden nichts und behalten die Sektion aus Teil 13.
 - **Sektionswahl** (nur Einträge mit `offen`, ohne `section` von Hand): kein Ausscheiden, dann Knoten weiterführen, dann keine wirkenden
   Zellen, dann wie Teil 13. Scheidet die Figur aus, werden zuerst die Flächen bis zu dieser Stelle durchprobiert, die dahinter
   je Versuch neu gewählt, dann eine Fläche mehr und so weiter, zusammen höchstens 200 Versuche (`TRIES`).
 - **Fehler oder Hinweis:** Ausscheiden auf einem Eintrag mit `offen` ist ein Fehler, auf einem ohne `offen` der Hinweis aus Teil 13. Liegt
   eine Platte hinter so einer massiven Rampe, kommt „Vor dieser Brücke kann …“ dazu. „dicke unter 100“ kommt nur, wenn es eine Platte gibt.
+- **Kantenhinweis „wirkt als Wand“:** Ist eine Fläche mit `offen` beteiligt, gelten Kanten bis `JOIN` 8 Abstand als verbunden wie bei der
+  Fahrt, ohne `offen` weiter nur bei Abstand 0.
 - **Verlegte Fahrlinie:** Die Sektionen werden mit der alten Linie gewählt, Prüfung und alle Hinweise laufen nach `line.retag` mit
   der neuen (`trackdir._check_floors`). Darum ändern sich Hinweise auch bei Projekten ohne `offen`: BARBEQUE 12 und LASER 12 bekommen den
   Abkürzungs-Hinweis neu, WARGAME 6 und SCAFFOLD 4 verlieren ihn (gerechnet). Die `.GT` bleibt gleich.
@@ -1403,6 +1407,9 @@ auch Chunk 0.
 | 700/400, 900 | 280 | 11 |
 
 - Ohne Auffahrt bleiben bei 700/400 fünf Brücken (JAP 5-6, 6-7, 8-9, TRAIN2 25-26, 26-27): Der Boden dort ist tödlich.
+- **Ungeprüfte Seite** (neuer Hinweis): 0 von 311 (700/400, 500 breit), 0 von 520 (500/300), 2 von 280 bei 900 Breite (GREENHOU 18-19,
+  NURSERY 8-9), dazu dort 2 Brücken, die ohnehin abgelehnt werden. Schräg gesetzte Brücke auf FIGEIGHT (Fuß nennt Knoten 6, dort fährt
+  man mit 9 oder 10): Hinweis, `.GT` unverändert.
 - **Kopfhöhe**, 320 Musterbrücken 700/400/700, 500 breit: 12 Fehler, 18 Hinweise. Fehler: CROQUET 48-0, FIGEIGHT 4-5, FLUME 7-8 und 9-10,
   GREENHOU 3-4 und 12-13, HANDHURD 8-9, NURSERY 7-8 und 12-13, STUDENT 3-4, TRAIN1 39-4, TRAIN2 32-33.
 - **Gegen das Spiel:** RESTAURA 23-24, CONSOLE 27-32, die FIGEIGHT-Kreuzung und FIGEIGHT 4-5 (Kopfhöhe) scheiden wie gerechnet aus. Zu streng

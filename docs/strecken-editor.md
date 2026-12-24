@@ -665,7 +665,11 @@ Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an
 Das Spiel merkt sich, an welchem Punkt der Runde eine Figur ist. Führt die Brücke über einen **anderen Teil der
 Strecke**, hält das Spiel die Figur für einen Abkürzer: Sie scheidet mitten auf der Brücke aus. Auf FIGEIGHT ist das im
 Spiel bei drei von drei Fahrten passiert. Darum fährt der Build jede Brücke rechnerisch ab, von jeder Auffahrt und in
-beide Richtungen, und lehnt solche ab.
+beide Richtungen, und lehnt solche ab. Seltener trifft es auch eine Brücke längs der eigenen Strecke.
+
+**Ausnahme:** Passt der Boden an einer Auffahrt nicht zur Fahrlinie daneben, weiß der Build nicht, mit welchem
+Streckenpunkt die Figur dort ankommt. Diese Seite prüft er dann nicht. Er lehnt die Brücke deswegen nicht ab, sondern
+gibt den Hinweis „Von einer Seite konnte der Build die Auffahrt nicht prüfen …“. Fahre sie dann von dieser Seite zur Probe.
 
 Was dann hilft:
 
@@ -715,7 +719,7 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Auch alle Meldungen aus Teil 13
 |---|---|---|
 | „offen muss true oder false sein.“ | Falscher Wert in `track.json`. | `true` oder `false` ohne Anführungszeichen. |
 | „dicke muss eine ganze Zahl von 20 bis 1000 sein.“ | Falscher Wert, auch `100.0` oder `"100"`. Wird auch ohne `offen` geprüft. | Ganze Zahl eintragen oder weglassen (100). |
-| „Die Brücke führt über einen anderen Teil der Strecke; das Spiel wertet das als Abkürzung und die Figur scheidet aus. Brücke verschieben oder massiv über den eigenen Streckenteil führen.“ | Auf der Brücke oder an einer Abfahrt würde die Figur ausscheiden. | Siehe „Abkürzung“ oben. |
+| „Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.“ | Auf der Brücke oder an einer Abfahrt würde die Figur ausscheiden. | Siehe „Abkürzung“ oben. |
 | „Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.“ | Ein Originalteil hängt zu tief über einer Fläche. | Siehe „Kopfhöhe“ oben. |
 | „Die Unterseite läge mit z 32800 außerhalb -32768..32767; Fläche höher legen oder dicke verringern.“ | Die Unterseite läge tiefer, als das Spiel Höhen speichern kann. | Fläche höher legen oder `dicke` verringern. |
 
@@ -726,6 +730,7 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Auch alle Meldungen aus Teil 13
 | „Unter keiner Fläche sind 246 Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke verringern.“ | Die Brücke ist zu niedrig oder zu dick, oder ihre Stücke sind zu lang. | Höher bauen, dünner machen, Rampen teilen. |
 | „dicke unter 100; nach einem Sturz aus großer Höhe kann die Figur durchfallen.“ | Eine Fläche ist offen und dünner als 100. | Dicke 100 nehmen, wenn man von weit oben daraufstürzen kann. |
 | „Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen Rampe und Platte schließen oder die Stelle zur Probe fahren.“ | Kein Rand liegt höchstens 75 über oder unter dem Boden, zwischen Rampe und Platte ist eine Lücke, oder der Boden an der Auffahrt ist tödlich. | Kanten bündig setzen; sonst probefahren. |
+| „Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle von dieser Seite zur Probe fahren.“ | Der Boden an einer Auffahrt nennt keinen Punkt der Fahrlinie in der Nähe. Die anderen Auffahrten sind geprüft. | Von dieser Seite probefahren; scheidet die Figur aus, Brücke verschieben. |
 | „Vor dieser Brücke kann die Figur auf Befahrbar rampe ausscheiden; die Flächen dahinter sind nicht geprüft.“ | Die Rampe ist ein eigenes, massives Objekt, und schon auf ihr würde die Figur ausscheiden. | Zuerst die Rampe verschieben oder teilen. |
 | „Auf der Brücke steht ein Hindernis im Weg.“ | Etwas, das am Boden steht, ragt in den Raum über der Fläche. | Brücke verschieben oder schmaler bauen; am Rand oft harmlos. |
 
