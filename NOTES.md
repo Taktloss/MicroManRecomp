@@ -698,6 +698,14 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   Umweg-Seite (y 7050–7250, Linie 7037, Klotz bis 6737), 0 Messpunkte im Klotz.
   Netplay 2 Peers mit diesem Mod: desync 0, core_desync 0 (1500 Ticks).
 - Abstand 300 reicht: die KI weicht am Umweg bis etwa +200 von der Linie ab.
+- **Zellen mit Bit 0 zählen beim Umnummerieren mit (belegt, 2026-12-25):** Das Spiel liest ihre Punktnummer auch: `0x8002963C` schreibt sie
+  vor der Prüfung von Bit 0, `0x8008FA38` (Fortschritt, Ausscheiden) und `0x80036580` (Rücksetzen) nehmen sie. Bis 8df337c ließ `line.retag`
+  sie aus, nach neuer Nummerierung nannten sie falsche Punkte.
+  - Daten: Zellen mit Bit 0 und Bit 5 (die ausscheiden lassen) und Nummer über 0 nennen auf den 41 Strecken zu 97–100 % den nächsten Punkt oder
+    dessen Nachbarn. Reine Füllzellen (Byte 0 = 1) nennen meist nur eine feste Zahl.
+  - Im Spiel (ROLLERCO mit Testbrücke, zwei Stellen, 50 und 450 neben der Linie): Original 10 Fahrten, keine scheidet aus, der Punkt
+    der Figur rückt auf so einer Zelle weiter. 8df337c: alle 8 Fahrten auf die Zellen scheiden aus. Korrigiert: 9 Fahrten, keine.
+  - Eine eigene Brücke übernimmt die Nummern am Fuß ihrer Rampen; auf ROLLERCO waren deshalb auch 11 Zellen ihres Abschnitts falsch.
 - **KI und Hindernisse:** Mit der Originallinie blieben die KI-Fahrer an einem sichtbaren
   400er-Klotz (Höhe 600) an der Kante hängen (x ≈ 10200), statt hindurchzufahren.
 - Chunk 20 (64 B je Eintrag, Getter `0x80029330` = `Tabelle[i*64 + j]`) gehört **nicht** zur
@@ -1860,10 +1868,6 @@ auch Chunk 0.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 15 (Kreuzungen):
-  - **Fehler seit Teil 7, nicht behoben:** `line.retag` lässt Zellen mit Bit 0 aus. Das Spiel liest ihre Punktnummer aber doch: `0x8002963C`
-    schreibt sie vor der Prüfung von Bit 0, und `0x8008FA38` (Fortschritt, Ausscheiden) und `0x80036580` (Rücksetzen) nehmen diesen Wert (Code
-    gelesen, nicht im Spiel gemessen). Nach einer neuen Nummerierung nennen sie falsche Punkte: 131 Zellen je Eintrag bei der Testbrücke auf ROLLERCO,
-    12 auf FIGEIGHT, 0 auf CROQUET. Wer dorthin gerät, könnte zu Unrecht ausscheiden. Die Korrektur ändert Chunk 0.
   - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
   - **Entscheidung des Nutzers:** Grenze 1500 statt 500 für alle Auffahrten? Weniger Fehlalarme, aber echte Abkürzungen bis 1500 gingen durch
     (Zahlen unter „Teil 15: Nicht eingebaute Vorschläge“).
