@@ -39,7 +39,7 @@ Im Spiel gemessen, außer wo „Code“ steht. FIGEIGHT, wenn nichts anderes das
 - Eine am Ende angehängte Sektion lädt auf FIGEIGHT, RAMPSTEP, LASER (55 → 56 Sektionen) und RATMAZE1 und trägt die Figur.
 - **Umweg:** hin 7 von 7, zurück 7 von 7 leben; dieselbe Brücke ohne eigene Sektion: 10 von 10 scheiden aus.
 - **Verbindung mit Linie darüber:** 10 von 10 leben. Rennen über 170 s: 15 Überfahrten, 0 Ausscheiden, Runden zählen, alle vier
-  Rivalen fahren über die Brücke.
+  Rivalen fahren über die Brücke. (Mit eigenem Abschnitt gemessen; der Build käme bei dieser Brücke ohne aus.)
 - **Verbindung ohne verlegte Linie:** 5 von 5 scheiden aus, beim ersten Schritt auf den Originalboden der anderen Straße.
 - **Unter der Brücke:** 10 von 10 fahren frei durch. Herunterfallen auf die fremde Straße: 5 von 5 scheiden aus; auf die eigene: 10 von 10 leben.
 - Netplay auf RATMAZE1, einer oben, einer unten: Prüfsummen gleich (Delay 161 von 161, Rollback 168 von 168). Eine Verbindung mit
@@ -59,12 +59,18 @@ Im Spiel gemessen, außer wo „Code“ steht. FIGEIGHT, wenn nichts anderes das
 ### Wann ein eigener Abschnitt entsteht
 
 1. Der Build läuft zuerst genau wie in Teil 14, samt Prüfung mit der endgültigen Fahrlinie (`trackdir._check_floors`).
-2. Scheidet dabei die Figur auf einer Brücke mit `offen` aus (heute Fehler), bekommt **diese zusammenhängende Brücke** einen eigenen
-   Abschnitt, und der Bau wird mit ihm wiederholt. Alle anderen Brücken bleiben, wie sie sind.
-3. Danach prüft dieselbe Fahrt (`bridge.verdict`) noch einmal. Scheidet immer noch jemand aus → Fehler.
+2. Einen eigenen Abschnitt bekommt **eine zusammenhängende Brücke**, wenn der erste Lauf an ihren Flächen mit `offen` und ohne
+   `section` scheitert, weil
+   - die Figur dort ausscheidet, oder
+   - kein vorhandener Abschnitt die Fläche trägt oder ihr Untergrund dort tödlich ist (Fehler aus `sections._place`; gerechnet
+     bei 479 von 1210 Musterplatten quer über die Linie).
+3. Der Bau wird mit diesen Abschnitten wiederholt. Die Abschnitte aller übrigen Flächen werden aus dem ersten Lauf **festgehalten**,
+   nicht neu gewählt.
+4. Dieselbe Fahrt (`bridge.verdict`) prüft noch einmal, jetzt mit der neuen Sektion. In einer Brücke mit eigenem Abschnitt ist
+   **jedes** Ausscheiden ein Fehler, auch auf Rampen ohne `offen`; die Abhilfe ist dann, die Rampen ebenfalls offen zu setzen.
 
-So ändert sich kein Projekt, das heute baut. Braucht nur einer der beiden Strecken-Einträge der `.GT` den Abschnitt, bekommen
-ihn beide (auf 21 von 41 Strecken unterscheiden sie sich).
+Alle Auslöser sind heute Fehler, darum ändert sich kein Projekt, das heute baut. Braucht nur einer der beiden Einträge der `.GT`
+den Abschnitt, bekommen ihn beide (auf 21 von 41 Strecken unterscheiden sie sich); Punkte und Zellen werden je Eintrag gerechnet.
 
 **In den Abschnitt kommen** alle nicht tödlichen Flächen der Brücke aus Einträgen mit `offen`, auch ihre massiven Rampenfüße. Einträge
 ohne `offen` und tödliche Flächen bleiben, wo sie sind. Hat eine Fläche `section` von Hand, gibt es keinen eigenen Abschnitt, sondern
@@ -72,14 +78,20 @@ einen Fehler, der sagt, dass `section` weg muss.
 
 ### Umweg, Verbindung oder Abkürzung
 
-Die Auffahrten liefern wie in Teil 14 die Punkte der Fahrlinie, die eine Figur mitbringt. Maßgeblich ist die endgültige Linie.
+Für **jedes Paar von Auffahrten** einer Brücke mit eigenem Abschnitt vergleicht der Build zwei Wege, immer mit der endgültigen Linie:
 
-- **Gleicher oder benachbarter Punkt an allen Auffahrten → Umweg.** Erlaubt.
-- **Weiter auseinander:** Der Build vergleicht den Weg über die Brücke mit dem Weg entlang der Fahrlinie zwischen den Auffahrten.
-  Spart die Brücke höchstens **ein Viertel**, ist sie erlaubt; die Zellen zählen die Punkte dazwischen der Reihe nach mit. Sonst ist
-  sie eine **Abkürzung → Fehler**. (Setzung von mir: Eine Brücke neben der eigenen Straße soll nicht an der Zahl der Linienpunkte scheitern.)
-- **Verbindung:** Führt die Linie über die Brücke, sind die Punkte dort von selbst benachbart; der Vergleich fällt weg.
-- Eine Auffahrt ohne brauchbaren Punkt bleibt beim Hinweis „Von einer Seite …“ aus Teil 14.
+- **Über die Brücke:** kürzester Weg entlang ihrer Flächen, in 3D.
+- **Entlang der Fahrlinie:** Beide Auffahrten werden auf das Linienstück ihrer Straße projiziert; es zählt der kürzere der beiden Wege im Ring.
+
+Spart die Brücke mehr als **ein Viertel** und mehr als **500 Einheiten**, ist sie eine **Abkürzung → Fehler**, sonst ist sie erlaubt.
+(Setzung von mir. Die Brücke aus dem Vorversuch, die auf eine andere Straße führt, spart rund 38 % und bleibt damit ein Fehler. Die 500 fangen Messfehler
+bei kurzen Brücken ab.) Ein Umweg spart nichts. Führt die Linie über die Brücke, ist die Ersparnis von selbst etwa null; ein
+weiterer Ast, der die Linie verlässt, wird trotzdem geprüft.
+
+Eine Auffahrt ohne brauchbaren Punkt bleibt beim Hinweis „Von einer Seite …“ aus Teil 14.
+
+**Verbindungen ohne eigenen Abschnitt:** Überspringt die verlegte Linie gerade die gekreuzte Straße, baut die Brücke schon heute in
+einem vorhandenen Abschnitt, weil `line.retag` die Straße darunter umschreibt. Das bleibt so.
 
 ### Zellen des eigenen Rasters
 
@@ -94,9 +106,12 @@ Raster mit 512er-Zellen, 300 Rand rundum. Je Zelle 8 Bytes:
 | 4, Kamera; 7, Material | von der Straße an der ersten Auffahrt |
 | 5 / 6 | 0 / 1 |
 
-**Punkt je Zelle:** Liegt die Linie auf der Brücke, das Ende des nächsten Linienstücks, Höhe eingerechnet. Sonst nach der Lage zwischen den
-Auffahrten, gemessen entlang der Brücke, sodass benachbarte Zellen höchstens einen Punkt auseinanderliegen. Gleichstände werden nach fester
-Reihenfolge entschieden. Die Zellen werden **nach** dem Umlegen der Fahrlinie (`line.retag`) beschriftet, sonst deutet `retag` sie falsch.
+**Punkt je Zelle:** Wo die Linie über die Brücke läuft, das Ende des nächsten Linienstücks, Höhe eingerechnet. Auf allen übrigen Teilen
+nach der Lage zwischen den Auffahrten bzw. zwischen Auffahrt und Linie, gemessen entlang der Brücke. Die Punkte dazwischen werden der Reihe
+nach durchgezählt, höchstens einer je Zelle. Gleichstände werden nach fester Reihenfolge entschieden.
+
+Die Zellen entstehen mit `NO_NODE`, damit `line.retag` sie überspringt, und werden **danach** beschriftet, in der gebauten Strecke und im Stand
+für die Prüfung gleich.
 
 ### Aufbau der Sektion
 
@@ -107,8 +122,10 @@ wie in `drive.apply` gehoben. `+0xC2` = 1, `+0xAA` = 0. Drei Fallen aus dem Vorv
 - `+0x14` = nx · ny des Zeichenrasters, sonst fehlen Teile im Bild.
 - Die bisher letzte Sektion braucht ihre echte Größe, falls dort 0 steht.
 
-Flächen, Unterseiten und Zeichenflächen kommen mit den vorhandenen Wegen hinein (`drive.apply`, `insert.add_to_cell`). Der Bau der Sektion
-bekommt ein eigenes Modul in `tools/mmtrack`.
+Die leere Sektion entsteht **vor** `drive.apply` und bringt schon eine Polygonliste in einer Rasterzelle mit, denn ohne sie nimmt `drive.apply`
+nichts an; das gilt auch für unsichtbare Brücken (`visible: false`). Danach laufen die vorhandenen Wege (`drive.apply`, `decor.apply`).
+Die sichtbaren Oberseiten dieser Flächen werden in der neuen Sektion gezeichnet, nicht in der, die `decor.section_of` wählen würde. Der Bau der
+Sektion bekommt ein eigenes Modul in `tools/mmtrack`.
 
 ### Grenzen
 
@@ -122,7 +139,8 @@ bekommt ein eigenes Modul in `tools/mmtrack`.
 | Fehler, neu | „Diese Brücke ist eine Abkürzung: Sie verbindet Punkt <a> und Punkt <b> der Fahrlinie und lässt das Stück dazwischen aus. Fahrlinie über die Brücke legen oder die Brücke auf die eigene Straße zurückführen.“ |
 | Fehler, neu | „Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen.“ |
 | Fehler, neu | „Die Strecke hätte mehr als 56 Abschnitte; weniger Kreuzungen bauen.“ |
-| Fehler, wie bisher | Ausscheiden trotz eigenem Abschnitt: Text aus Teil 14 |
+| Fehler, neu | „Auf <Eintrag> scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten offen sein.“ |
+| Fehler, wie bisher | Ausscheiden auf offenen Flächen trotz eigenem Abschnitt: Text aus Teil 14 |
 | Hinweis, neu | „Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf die fremde Straße fällt, scheidet aus.“ |
 
 ### Blender
@@ -136,12 +154,14 @@ Alles steht in der `.GT`; der vorhandene Paketabgleich erzwingt gleiche Daten. I
 
 ## Prüfung
 
-- **Einheitentests:** Aufbau der Sektion samt der drei Fallen; Umweg, Verbindung, Abkürzung und die Grenze bei einem Viertel; `section` von
-  Hand; 56 und 57 Sektionen; Strecke, deren letzte Sektion Größe 0 hat; beide Einträge; verlegte Linie.
+- **Einheitentests:** Aufbau der Sektion samt der drei Fallen; Umweg, Verbindung, Abkürzung und beide Grenzen; drei Auffahrten mit Linie
+  über nur zwei davon; Rampen ohne `offen`; alle Auslöser; unsichtbare Brücke; `section` von Hand; 56 und 57 Sektionen; Strecke, deren letzte Sektion Größe 0 hat; beide Einträge; verlegte Linie.
 - **Bytegleich:** alle vorhandenen Ordner und 41 frische Exporte, dazu Brücken aus Teil 14, die heute bauen.
 - **Alle 41 Strecken:** Musterkreuzungen quer über fremde Kanten bauen und nachrechnen, wie viele abgelehnt werden und warum.
 - **Im Spiel:** Umweg und Verbindung über den echten Weg aus Blender, hin und zurück, unten durch, Rennen mit Rivalen über mehrere Runden,
-  mindestens drei Strecken, Kamera auf der Brücke; Netplay zu zweit mit Vergleich der Prüfsummen.
+  mindestens drei Strecken, Kamera auf der Brücke, eine unsichtbare Kreuzung. Eine Verbindung, die eine Straße kreuzt, die auf der Linie bleibt
+  (nur sie braucht den eigenen Abschnitt), und die Verbindung aus dem Vorversuch ohne eigenen Abschnitt. Netplay zu zweit auf der ersten
+  der beiden, mit Vergleich der Prüfsummen.
 
 ## Bekannte Grenzen für die Anleitung
 
@@ -151,4 +171,4 @@ Alles steht in der `.GT`; der vorhandene Paketabgleich erzwingt gleiche Daten. I
 
 ## Dem Bauenden überlassen
 
-Name und Schnitt des neuen Moduls, Verfahren für die Lage zwischen den Auffahrten, wie der zweite Baulauf angestoßen wird.
+Name und Schnitt des neuen Moduls, Verfahren für die Wege entlang der Brücke, wie der zweite Baulauf angestoßen wird.
