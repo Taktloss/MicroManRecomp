@@ -103,6 +103,12 @@ Gemergt und gepusht (2026-12-23, 5691818). Blender „Als befahrbar markieren“
 (normal, 3 Schanzen, tödlich) und `material` stehen im Oberflächenwort; die Sektion wählt der Build. Ohne
 `befahrbar` bytegleich. Befunde und Belege unter „Teil 13: Befunde im Code“, „Teil 13: Belege“ und „Teil 13:
 Spike Nähte“, Reste unter „Offene Fragen“. Anleitung docs/strecken-editor.md.
+Strecken-Editor Teil 14 (Branch strecken-editor-teil14-bruecken, 2026-12-24): Brücken. Blender-Schalter „Unten offen
+(Brücke)“ und „Dicke“ → `track.json` `offen`/`dicke` → `drive.py` baut jede Fläche mit mindestens 246 Platz als Platte mit
+Unterseite (`+0x40`), sonst massiv. `bridge.py` rechnet die Fahrt über die ganze Brücke nach und lehnt Abkürzungen ab,
+`headroom.py` lehnt zu wenig Kopfhöhe unter Originalteilen ab, `sections.py` enthält die Sektionswahl aus Teil 13. Ohne
+`offen` bytegleich. Im Spiel und im Netplay (2 Teilnehmer) belegt. Abschnitte unter „Teil 14: …“, Reste unter „Offene
+Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“. Nächster Schritt: Kreuzungen über fremde Streckenteile (Teil 15).
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1336,11 +1342,92 @@ auch Chunk 0.
 - Zweikampf 8 Peers (`np8vs.sh`, 5 Figuren): Rennen, Bild sichtbar, Kacheln und Palette im
   VRAM unversehrt, desync 0, core_desync 0.
 
-**Strecken-Editor Teil 14: Versuche Brücken (2026-12-23, RATMAZE1 und FIGEIGHT, offscreen):**
+**Strecken-Editor Teil 14: Befunde in Code und Daten (2026-12-23, nur gelesen; ausführlich, git-ignoriert:
+`.superpowers/research/teil14-bruecken.md`):**
+- **Zwei Prüfpunkte** (`0x8008746C`): Der Baum `+0x3C` läuft mit den Füßen, der Baum `+0x40` mit dem Kopf (`0x8008A598…`). Kopfhöhe
+  255 auf allen 41 Strecken (Chunk 18, Parameter 20; im Spiel bestätigt).
+- **Vorfilter** `0x8008A1FC`: Ein Objekt zählt nur, solange die Füße zwischen z-min − 1960 und **z-max + 245** liegen. Darunter ist
+  die Durchfahrt frei (im Spiel: 246 frei, 245 Wand). Teil 13 setzt z-max auf den Boden, darum ist die Fläche dort ein Block.
+- **Nur `+0x3C`:** Bis 80 unter der Oberseite wird die Figur auf die Fläche gestellt, tiefer im Grundriss ebenfalls hinaufgehoben, von
+  außen ist es eine Wand. **Beide Bäume** (`0x8008B30C`): Geht der Kopf von unten durch die Unterseite, gibt es einen Kopfstoß.
+  Beide Bäume müssen denselben Grundriss decken.
+- **Raster:** `0x80094010` nimmt das zweite Raster der Kontaktsektion und prüft dort nur x/y. Liegen Brücke und Straße in **einer**
+  Sektion, teilen sie sich Knoten, Bit 5 und Untergrund. Das ist der Grund für das Ausscheiden auf Kreuzungen.
+- **Originale mit zwei Ebenen:** An 6 Stellen kreuzt die Fahrlinie sich selbst (FIGEIGHT 23-24 über 4-5, ROLLERCO 12-13 über 25-26, JAP 17-18
+  über 6-7, WEBWARS 4-5 über 10-11, FLUME 14-18 über 24-25 und 15-16 über 19-20). Immer hat jede Ebene eine **eigene Sektion mit
+  eigenem Raster und eigenen Knoten**. 437 Objekte der Disc haben beide Bäume.
+- **Bedarf für Teil 15 (gerechnet):** Auf 748 von 1210 Kanten der Fahrlinien hat jede vorhandene Sektion Bit 5 oder tödlichen
+  Untergrund. Eine fremde Brücke quer darüber braucht dort ein eigenes Raster.
+- **Vorlage für Teil 15: TRAIN2, Sektion 27** (440 Bytes; gleich gebaut S28, S29). Eine Sektion, eine Platte, eine Zelle: Typ-1-Objekt
+  nur mit `+0x3C`, z-min = z-max = −819, 1984 × 1984, Kette aus 5 Knoten über 2 Dreiecke; `+0x9E` = 1 Objekt, `+0xAA` = 0, `+0xAC` =
+  0x140; zweites Raster ab `+0xB0` mit 1 × 1 Zelle zu 1987, `+0xC2` = 1; Zelle bei 0x1B0 mit Bit 5, Knoten 24, Muster 0, Kamera 2. Die Linie
+  läuft 819 tiefer darunter durch. Offen vor dem Bau: Spricht das Spiel Sektionen irgendwo über ihre Nummer an?
+
+**Strecken-Editor Teil 14: Bau und Regeln des Builds (Stand b24c71e):**
+- **Platte oder Block, je Fläche** (`drive.clearance`, `CLEAR = 246`): Unterkante = tiefster Punkt der Fläche + `dicke` (20 … 1000, Standard
+  100). Platz = höchste Stelle des echten Bodens darunter − Unterkante, exakt geschnitten. Ab 246 oder ohne Boden → Platte, sonst Block
+  wie in Teil 13. Boden, der an derselben Stelle 246 oder mehr **über** der Fläche liegt, ist eine andere Etage und zählt nicht. Boden,
+  der höchstens 2 (`EDGE`) in den Umriss ragt, zählt auch nicht (gerundete schräge Kanten).
+- **Aufbau der Platte:** z-max = Unterkante, `+0x3C` wie in Teil 13, `+0x40` = Kantenkette (`objects._chain_tree`) über ein unsichtbares,
+  waagrechtes Polygon auf Höhe der Unterkante: gleicher Grundriss, umgekehrte Drehrichtung, Oberflächenwort 0xC000. `+0x0E` Bit 0 aus.
+  Ober- und Unterseiten einer Sektion kommen in einem Aufruf von `insert.add_polys` dazu.
+- **Fahrt** (`bridge.py`): Flächen mit gemeinsamer Kante (`JOIN` 8 in x/y, 75 in der Höhe) bilden eine Brücke. Auffahrten sind Stellen am
+  äußeren Rand, höchstens 75 über oder unter dem echten Boden. Der Boden dort gibt den Startknoten, wenn er ein Ende des
+  nächsten Linienstücks oder dessen Nachbar ist. Boden, über dem weniger als 246 bis zum nächsten Boden frei sind, ist verdeckt; dann
+  zählt der obere. Von dort geht (Fläche, Punkt, gemerkter Knoten) von Punkt zu Punkt (50er-Raster, Ecken, Mitte, Kantenpunkte);
+  jede Auffahrt wird auch als Abfahrt geprüft. Tödliche Flächen verbinden nichts und behalten die Sektion aus Teil 13.
+- **Sektionswahl** (nur Einträge mit `offen`, ohne `section` von Hand): kein Ausscheiden, dann Knoten weiterführen, dann keine wirkenden
+  Zellen, dann wie Teil 13. Scheidet die Figur aus, werden zuerst die Flächen bis zu dieser Stelle durchprobiert, die dahinter
+  je Versuch neu gewählt, dann eine Fläche mehr und so weiter, zusammen höchstens 200 Versuche (`TRIES`).
+- **Fehler oder Hinweis:** Ausscheiden auf einem Eintrag mit `offen` ist ein Fehler, auf einem ohne `offen` der Hinweis aus Teil 13. Liegt
+  eine Platte hinter so einer massiven Rampe, kommt „Vor dieser Brücke kann …“ dazu. „dicke unter 100“ kommt nur, wenn es eine Platte gibt.
+- **Verlegte Fahrlinie:** Die Sektionen werden mit der alten Linie gewählt, Prüfung und alle Hinweise laufen nach `line.retag` mit
+  der neuen (`trackdir._check_floors`). Darum ändern sich Hinweise auch bei Projekten ohne `offen`: BARBEQUE 12 und LASER 12 bekommen den
+  Abkürzungs-Hinweis neu, WARGAME 6 und SCAFFOLD 4 verlieren ihn (gerechnet). Die `.GT` bleibt gleich.
+- **Kopfhöhe** (`headroom.py`, nur Einträge mit `offen`): Ein Originalkörper (Unterseite am `+0x40`) reicht bis 255 (`HEAD`) an die Fläche.
+  Hängt er irgendwo 246 oder mehr über dem Boden → Fehler, sonst steht er → Hinweis. Oberkante des Körpers ist sein eigener Deckel
+  (`+0x3C`), ohne Deckel dort der Kasten. Endet er höchstens 75 über der Fläche, zählt er nicht (Straßenplatte am Rampenfuß). Ein eigener
+  Deckel bis 13 (`SKIN`) unter der Unterseite gilt als Oberkante, nicht als Boden (Bleche ohne Dicke, gerundete Ränder).
+- **Bytegleich ohne `offen`:** 78 Ordner und 41 frische Exporte gegen 870a35c, `.GT`, Fehler und Hinweise gleich (Stand 857c407; danach
+  änderten sich nur `headroom.py`, das ohne `offen` nicht läuft, und Meldungstexte für offene Einträge). Der Fall „verlegte Fahrlinie“
+  von oben kam in diesen Ordnern nicht vor.
+- **Bauzeit** (400 Flächen, streut stark): RATMAZE1 2,6 s massiv, 5,8 s offen; SK8BOARD 11,8 s massiv, 25,2 s offen und abgelehnt, weil dort
+  alle 200 Versuche laufen.
+
+**Strecken-Editor Teil 14: Trefferquoten (gerechnet über 41 Strecken, gerade Brücken mittig auf jeder passenden Kante, 400 hoch):**
+
+| Rampe/Platte, Breite | Brücken | wegen Abkürzung abgelehnt |
+|---|---|---|
+| 700/400, 500 | 311 | 3 (RESTAURA 23-24, CONSOLE 27-32, ROLLERCO 20-21) |
+| 500/300, 500 | 520 | 3 |
+| 700/400, 900 | 280 | 11 |
+
+- Ohne Auffahrt bleiben bei 700/400 fünf Brücken (JAP 5-6, 6-7, 8-9, TRAIN2 25-26, 26-27): Der Boden dort ist tödlich.
+- **Kopfhöhe**, 320 Musterbrücken 700/400/700, 500 breit: 12 Fehler, 18 Hinweise. Fehler: CROQUET 48-0, FIGEIGHT 4-5, FLUME 7-8 und 9-10,
+  GREENHOU 3-4 und 12-13, HANDHURD 8-9, NURSERY 7-8 und 12-13, STUDENT 3-4, TRAIN1 39-4, TRAIN2 32-33.
+- **Gegen das Spiel:** RESTAURA 23-24, CONSOLE 27-32, die FIGEIGHT-Kreuzung und FIGEIGHT 4-5 (Kopfhöhe) scheiden wie gerechnet aus. Zu streng
+  war SK8BOARD 7-8 (behoben), eher zu streng ist FLUME 9-10 (bleibt).
+
+**Strecken-Editor Teil 14: Bekannte Lücken:**
+- **Kreuzung ganz ohne `offen`:** baut ohne Warnung (FIGEIGHT nachgebaut), der Vergleich mit dem Boden darunter erkennt sie nicht. Bewusst
+  so gelassen („ohne `offen` unverändert“), steht in der Anleitung.
+- **Unnötige Ablehnung:** Nach 200 Versuchen ist Schluss, bei vielen Flächen womöglich vor der Lösung. Ganze Rampen können scheitern,
+  geteilte gehen (CONSOLE 27-32). SK8BOARD 7-8 mit 900 Breite bleibt abgelehnt, wohl zu streng.
+- **Übersehen möglich:** Zellzipfel schmaler als das 50er-Raster (DOMESTIC 6-7); Sprünge über Streckenteile und Herunterfallen auf eine
+  andere Straße rechnet der Build nicht nach.
+- **Kopfhöhe, nicht erkannt:** Objekte ohne Unterseite (Gelände, z. B. SK8BOARD S32), ROLLERCO S15 O5 (massiv, ohne Polygon am Blatt), eigene
+  Hindernisse ab 5 Ecken nur zum Teil (nur das letzte Trägerpolygon steht am Blatt).
+- **Kopfhöhe, zu streng:** FLUME 9-10 bleibt ein Fehler, weil die Baumdaten massiv sagen; eine Ausnahme wäre auf eine Stelle
+  zugeschnitten. Winzige Überhänge schräger, am Boden stehender Teile genügen für den Fehler (NURSERY 12-13).
+- **`sections._real`** nutzt weiter verdeckten Boden. Das betrifft bei massiven Flächen die Sektionswahl und den Abkürzungs-Hinweis, bei
+  allen den Hinweis auf tödlichen Untergrund daneben.
+- Zwei offene Einträge mit gleichem Namen ergeben nur eine Fehlerzeile.
+
+**Strecken-Editor Teil 14: Versuche Brücken (2026-12-23, RATMAZE1 und FIGEIGHT, offscreen, vor dem Einbau):**
 - Werkzeuge und Messwerte (git-ignoriert): `.superpowers/research/teil14-versuche.md`, `teil14-versuche/` (`bau.py` ändert
   `drive.apply` nur im Speicher, `npsprung.py`, `t12.py`–`t16.py`, `logs/`), Code-Befunde `teil14-bruecken.md`. „Licht“ = Boden
   minus z-max des Körpers. A = nur Oberseite (`+0x3C`), z-max = Unterkante. B = zusätzlich waagrechte Unterseite (`+0x40`).
-- **Ergebnis:** Variante B ist im Netplay ohne Desync und blockiert die Durchfahrt nicht. Freigabe für die Unterseite.
+- **Ergebnis:** Variante B ist im Netplay ohne Desync und blockiert die Durchfahrt nicht. Danach so gebaut.
 - **Durchfahrt (belegt):** frei ab licht 246, Wand bei 245 und weniger, mit und ohne Unterseite.
 - **Sprung unter A (belegt):** Bis licht 840 hebt jeder Sprung aus dem Stand die Figur auf die Platte, bei 860 nicht mehr.
 - **Sprung unter B (belegt):** Kopfstoß (Kopf 255 über den Füßen), die Figur bleibt unten. 220 von 220 Sprüngen aus dem Stand
@@ -1358,7 +1445,7 @@ auch Chunk 0.
   der Figur und an der Streckenwand dahinter, ohne Platte genauso (30 Vergleichsfahrten im Wechsel).
 - **Oben fahren (belegt):** Rampe → Platte → Rampe (600 hoch) in einem Zug, am Knick bis 44 abgehoben. Seitlich herunter: Landung
   mit Kontakt. Rivalen fahren hinüber. Fall von oben: bis Fallschritt 300 hält jede Dicke, bei 350–400 fielen Dicke 0 und 50
-  vereinzelt durch, 100 nie.
+  vereinzelt durch, aus 5000 Höhe auch Dicke 20 einmal, 100 nie.
 - **Über fremder Straße (FIGEIGHT, belegt):** Mit Bit 5 in den Zellen scheidet die Figur oben aus (3 von 3), Bit 5 im RAM gelöscht:
   lebt (2 von 2). Unten passiert nichts.
 - **Bild (belegt):** Figur und Schatten oben richtig, unter der Platte verdeckt. `+0x0E` Bit 0 aus lassen, sonst fehlen Beine.
@@ -1395,7 +1482,7 @@ auch Chunk 0.
   |---|---|---|
   | FIGEIGHT, Rampe an 6-7, Platte über 8-9 (Build lehnt ab) | tödlich | 3 von 3 aus, bei y 16 250 |
   | RESTAURA 23-24 | 24 → 0 in S3 | 5 von 5 aus, daneben lebt die Figur |
-  | CONSOLE 27-32, von hinten mit Knoten 33 | 33 → 28 → 32 | 8 Fahrten durch Zelle 28 aus, 5 an ihr vorbei leben |
+  | CONSOLE 27-32 (ganze Rampen), von hinten mit Knoten 33 | 33 → 28 → 32 | 8 Fahrten durch Zelle 28 aus, 5 an ihr vorbei leben |
   | SK8BOARD 7-8 | 6 → 8 bzw. 8 → 6 | **lebt**, 2 vorwärts, 5 rückwärts |
 
   SK8BOARD: Die Rechnung nutzt Boden von S0 (z −49), der dort unter dem Gelände von S32 (z −202) liegt. Der Rampenfuß (−120)
@@ -1414,7 +1501,8 @@ auch Chunk 0.
   | Rollback | 23 (Füße 245, Kopf 500) | 169 von 169 | 30 von 30 | 0 / 0 |
 
   Gegenprobe wie zuvor: Delay-Sync bricht ab, im Rollback weichen nur die Prüfsummen ab, die Zähler bleiben 0.
-- **Nachtest (2026-12-24, Stand b33f7e0, Prüfung eingeschaltet außer bei FLUME; Musterbrücken 700/400/700, 400 hoch):**
+- **Nachtest (2026-12-24, Stand b33f7e0; die spätere Änderung b24c71e an `headroom.py` ist
+    nur gerechnet; Prüfung eingeschaltet außer bei FLUME; Musterbrücken 700/400/700, 400 hoch):**
   - FIGEIGHT 4-5 von oben: Der Build lehnt jetzt mit der Meldung zur Kopfhöhe ab.
   - SK8BOARD 7-8 baut (alles massiv): 5 Fahrten vorwärts, 5 rückwärts, keine scheidet aus, Knoten laufen weiter (8 bis 15, 9 bis 1).
   - CONSOLE 27-32 mit Rampenstücken bis 520 baut und ist zu Recht frei: 7 Fahrten vom hinteren Fuß mit Knoten 33 (w −40 bis 150, davon
@@ -1426,7 +1514,7 @@ auch Chunk 0.
     Figur, bei −215 bis 215 kommt sie durch. 10-11: bei w −150 lenkt das Hindernis sie ab, ab der Mitte bis w 240 frei.
   - FLUME 9-10 (Build lehnt ab, Prüfung nur im Speicher umgangen): bei w −60, 0 und 120 in beide Richtungen frei. Bei −120 lenkt das
     Originalteil die Figur seitlich ab, bei −200 fällt sie vorwärts von der Brücke. Kein Ausscheiden auf der Brücke. Verhält sich wie ein
-    Hindernis am Rand, der Fehler ist hier eher zu streng.
+    Hindernis am Rand, der Fehler ist hier eher zu streng. Er bleibt trotzdem (siehe „Bekannte Lücken“).
 
 **Strecken-Editor Teil 13: Befunde im Code (2026-12-22/23; ausführlich, git-ignoriert: `.superpowers/research/teil13-*.md`,
 `.superpowers/sdd/2026-12-22-strecken-editor-teil13-boeden-untergrund/task-3-report.md`):**
@@ -1677,9 +1765,13 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 14 (Brücken):
   - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
-  - Warum bleiben im Rollback-Modus `desync`/`core_desync` 0, obwohl die Prüfsummen abweichen? Nicht untersucht (Framework).
+  - Warum bleiben im Rollback-Modus `desync`/`core_desync` auch bei echter Abweichung 0, obwohl die Prüfsummen abweichen? Nicht
+    untersucht (Framework). Bis dahin im Rollback immer die Prüfsummen vergleichen.
   - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
-  - FLUME 9-10: Fehler wegen Kopfhöhe, im Spiel nur ein Hindernis am Rand. Auf Hinweis herabstufen?
+  - SK8BOARD 7-8 mit 900 Breite: vermutlich zu Unrecht abgelehnt, nicht gefahren.
+  - Scheidet die Figur auf einer massiven Kreuzung über fremder Straße wirklich aus? Nur gerechnet; gefahren ist die offene.
+  - Brücken mit verlegter Fahrlinie: nur gerechnet und getestet, nicht gefahren.
+  - Brücken in eigener Sektion (Teil 15): Spricht das Spiel Sektionen irgendwo über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?
   - Originalobjekte ohne Unterseite über einer Brücke prüft der Build nicht; im Spiel nicht geprüft.
   - Rivalen in der Tasche unter einer Längsbrücke: Wie oft passiert das im echten Rennen? Nur hingesetzt, nicht im Rennen entstanden.
   - Würfe und Extras an einer Brücke, andere Figuren, Brücke bündig an einem Original-Plateau: nicht gefahren.
@@ -1689,7 +1781,8 @@ auch Chunk 0.
     Objekteigenschaft `mm_section`, im Panel sichtbar, wenn gesetzt. Gleichnamige Einträge (Deko und befahrbar), von denen
     der Import nur einen behielt, werden jetzt nummeriert (`convert.unique_names`). Test: `blender_smoke.py`.
   - Die Sektionswahl nutzt die Fahrlinie vor dem Umlegen (`drive.apply` läuft vor dem Einbau der neuen Linie, passend zu den
-    Rastern zu diesem Zeitpunkt). Eigene Böden mit verlegter Fahrlinie: nicht gefahren.
+    Rastern zu diesem Zeitpunkt). Prüfung und Hinweise rechnen seit Teil 14 mit der
+    neuen Linie. Eigene Böden mit verlegter Fahrlinie: nicht gefahren.
   - Wirkt das Sektionsflag `+0xAA` (Wert 2) auf eigene Böden? Nur Code gelesen; es könnte die gewählte Sektion ersetzen.
   - Wie oft scheidet die Figur bei großen oder langen Böden wirklich aus? Nur gerechnet, Kurven fehlen in der Rechnung.
   - Schmale tödliche Streifen neben einer Fläche kann der Hinweis übersehen (Proben alle 50 Einheiten).
