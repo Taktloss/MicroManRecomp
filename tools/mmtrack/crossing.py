@@ -1,7 +1,7 @@
 """Bridges with a section of their own: how long the ways over them are beside those along the racing line, and
 the nodes that the cells of their second grid name. Whole numbers and fractions only.
 
-- A way up is a place (bridge._Ride.places) with a node to start with. A bridge that spares a figure more than a
+- A way up is a node to start with at a place (bridge._Ride.places). A bridge that spares a figure more than a
   quarter of the way along the line, and more than SPARED, between any two of them is a shortcut (is_shortcut).
 - A figure takes the node a cell names only when that is a neighbour of the one it has (bridge.py). So the cells
   must bring it from the node of one way up to that of any other, one node per cell at most (labels).
@@ -30,15 +30,19 @@ class Way(NamedTuple):
 
 
 def ways(ride, group):
-    """[Way] of the group, one for each place with a node to start with, in the order of places: the starting
-    point nearest to the middle of all of them there, the lowest of several."""
+    """[Way] of the group, one for every node to start with at each place, in the order of places, then of nodes: of
+    the points there with this node the one nearest to the middle of them, the lowest of several. A place may
+    name nodes of several roads, where the side of a low plate lies on the ground from one to the other."""
     out = []
     for place in ride.places(group):
-        starts = [(i, p) for i, p in place if p in ride.starts[i]]
-        if starts:
-            n, sums = len(starts), [sum(p[k] for _, p in starts) for k in (0, 1)]
-            i, p = min(starts, key=lambda s: (sum((n * s[1][k] - sums[k]) ** 2 for k in (0, 1)), s))
-            out.append(Way(i, p, ride._height(ride.faces[i].ring, p), ride.starts[i][p]))
+        starts = {}
+        for i, p in place:
+            if p in ride.starts[i]:
+                starts.setdefault(ride.starts[i][p], []).append((i, p))
+        for node, here in sorted(starts.items()):
+            n, sums = len(here), [sum(p[k] for _, p in here) for k in (0, 1)]
+            i, p = min(here, key=lambda s: (sum((n * s[1][k] - sums[k]) ** 2 for k in (0, 1)), s))
+            out.append(Way(i, p, ride._height(ride.faces[i].ring, p), node))
     return out
 
 
@@ -149,7 +153,10 @@ def labels(ride, group, lattice):
     through name the end of its nearest stretch, others with starting points the node of the lowest. Every cell
     takes the middle of what the distances to those allow. So cells side by side are never more than one apart;
     those named first keep their node unless two of them lie fewer cells than nodes apart. Cells without a point
-    of the bridge name what the nearest one with a point does."""
+    of the bridge name what the nearest one with a point does.
+
+    No labels do for a bridge with more nodes than cells between two ways up, and these do not for one that carries
+    more than half of the ring, where the count turns over: bridge.verdict finds that figures are eliminated."""
     x0, y0, columns, rows = lattice
     nodes = ride.track.nodes
     found = ways(ride, group)
