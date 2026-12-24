@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
@@ -113,6 +114,8 @@ class LengthTest(unittest.TestCase):
         for line, over, want in ((8000, 6000, False), (8000, 5999, True), (1000, 500, False), (1000, 499, True),
                                  (5000, 7000, False)):
             self.assertEqual(crossing.is_shortcut(line, over), want, (line, over))
+        for line, over, want in ((5000, 3500, False), (5000, 3499, True), (7000, 5400, False)):
+            self.assertEqual(crossing.is_shortcut(line, over, 1500), want, (line, over))
 
     def test_along(self):
         corners = [(0, 0, 0), (10000, 0, 0), (10000, 10000, 0), (0, 10000, 0)]
@@ -249,6 +252,41 @@ class ShortcutTest(unittest.TestCase):
         faces = lane(11700, 12300, (700, GROUND - 40), (1300, GROUND - 40), *profile[1:])
         faces += [flat(x, 700, x + 900, 1300, GROUND - 40) for x in range(9000, 11700, 900)]
         self.assertIsNone(self.shortcut(nodes, faces))
+
+    def test_foot_inside_a_corner(self):
+        # the line turns at (12000, 1000); the foot beside it lies on cells of two nodes, on the same ground
+        nodes, top, seen = two_roads(), GROUND - 600, set()
+        for width in (600, 900):
+            for y in range(1300, 2001, 100):
+                for x in (11400, 11600):
+                    faces = [flat(a, y - width // 2, b, y - width // 2 + width, z0, z1)
+                             for a, b, z0, z1 in ((8000, x - 1200, top, top), (x - 1200, x, top, GROUND))]
+                    _, ride, group = scene(nodes, faces)
+                    seen.add(tuple(w.node for w in crossing.ways(ride, group)))
+                    self.assertIsNone(crossing.shortcut(ride, group), (width, x, y))
+        self.assertIn((12, 13), seen)
+
+    def test_low_plate_inside_a_corner(self):
+        _, ride, group = scene(two_roads(), lane(11200, 11800, *[(y, GROUND - 40) for y in range(1500, 9501, 1000)]))
+        self.assertIsNone(crossing.shortcut(ride, group))
+
+    def test_least_saving(self):
+        """More at one place than between two."""
+        nodes = ring_line(8, lambda i: (*((0, 1000), (4000, 1000), (4000, 3000), (0, 3000), (0, 12000), (12000, 12000),
+                                          (12000, 0), (0, 0))[i], GROUND))
+        one = scene(nodes, lane(1500, 2100, (1300, GROUND - 40), (3000, GROUND - 40)))[1:]
+        a, b = (0, 4, 0), (0, 7, 0)
+        t = track(_section(0, cells2={k: a if k % 8 < 2 else b for k in range(48)}))
+        top = GROUND - 100
+        two = bridge._Ride(t, [flat(100, 1000, 600, 1500, GROUND, top), flat(600, 1000, 900, 1500, top),
+                               flat(900, 1000, 1400, 1500, top, GROUND)]), [0, 1, 2]
+        for (ride, group), places, least in ((one, [0, 0], 1500), (two, [0, 1], 500)):
+            found = crossing.ways(ride, group)
+            self.assertEqual([w.place for w in found], places)
+            over = crossing.over(ride, group, *found)
+            for more, want in ((0, False), (1, True)):
+                with mock.patch.object(crossing, "along", return_value=over + least + more):
+                    self.assertEqual(crossing.shortcut(ride, group) is not None, want, (least, more))
 
     def test_wide_foot_on_two_nodes(self):
         nodes, seen = two_roads(), set()

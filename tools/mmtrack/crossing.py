@@ -3,6 +3,8 @@ the nodes that the cells of their second grid name. Whole numbers and fractions 
 
 - A way up is a node to start with at a place (bridge._Ride.places). A bridge that spares a figure more than a
   quarter of the way along the line, and more than SPARED, between any two of them is a shortcut (is_shortcut).
+  Between two at one place it takes SPARED_AT_PLACE: at one foot both stand on the same ground, and a corner of
+  the line beside it alone makes no shortcut.
 - A figure takes the node a cell names only when that is a neighbour of the one it has (bridge.py). So the cells
   must bring it from the node of one way up to that of any other, one node per cell at most (labels).
 """
@@ -17,16 +19,19 @@ from .sections import CLEAR, _found
 
 CELL = 512                  # side of a cell of the section's second grid
 SPARED = 500                # a bridge that spares no more than this is no shortcut
+SPARED_AT_PLACE = 1500      # the same between two ways up at one place
 BESIDE = 50                 # the line runs over a bridge where it passes a point of it at most this far away in x/y
 FINE = 10                   # lengths are added up in parts of 1 / 2 ** FINE
 
 
 class Way(NamedTuple):
-    """A way up: the face and the point on it that stand for it, the height there and the node of the ground."""
+    """A way up: the face and the point on it that stand for it, the height there, the node of the ground
+    and the number of its place."""
     face: int
     point: tuple
     z: int
     node: int
+    place: int = 0
 
 
 def ways(ride, group):
@@ -34,15 +39,15 @@ def ways(ride, group):
     the points there with this node the one nearest to the middle of them, the lowest of several. A place may
     name nodes of several roads, where the side of a low plate lies on the ground from one to the other."""
     out = []
-    for place in ride.places(group):
+    for k, place in enumerate(ride.places(group)):
         starts = {}
         for i, p in place:
             if p in ride.starts[i]:
                 starts.setdefault(ride.starts[i][p], []).append((i, p))
         for node, here in sorted(starts.items()):
-            n, sums = len(here), [sum(p[k] for _, p in here) for k in (0, 1)]
-            i, p = min(here, key=lambda s: (sum((n * s[1][k] - sums[k]) ** 2 for k in (0, 1)), s))
-            out.append(Way(i, p, ride._height(ride.faces[i].ring, p), node))
+            n, sums = len(here), [sum(p[v] for _, p in here) for v in (0, 1)]
+            i, p = min(here, key=lambda s: (sum((n * s[1][v] - sums[v]) ** 2 for v in (0, 1)), s))
+            out.append(Way(i, p, ride._height(ride.faces[i].ring, p), node, k))
     return out
 
 
@@ -51,17 +56,31 @@ def ways(ride, group):
 def over(ride, group, a, b):
     """The length of the shortest way from a to b over the faces of the group, rounded down, or None: straight
     on every face, and from face to face at the points of their common edges."""
-    spots = {i: {p for p, _, _ in ride.ports[i]} for i in group}
-    spots[b.face].add(b.point)
+    return _over(ride, _reach(ride, group, a), b)
+
+
+def _reach(ride, group, a):
+    """{(face, point of a common edge): length of the shortest way there from a}."""
+    spots = {i: [(p, (*p, ride._height(ride.faces[i].ring, p))) for p in sorted({p for p, _, _ in ride.ports[i]})]
+             for i in group}
+    across = {i: {} for i in group}
+    for i in group:
+        for p, j, q in ride.ports[i]:
+            across[i].setdefault(p, []).append(((j, q), 0))
 
     def beside(at):
         i, p = at
-        ring = ride.faces[i].ring
-        here = (*p, ride._height(ring, p))
-        return [((i, q), _length(here, (*q, ride._height(ring, q)))) for q in spots[i]] + \
-            [((j, q), 0) for v, j, q in ride.ports[i] if v == p]
-    far = _shortest([(0, (a.face, a.point))], beside).get((b.face, b.point))
-    return None if far is None else far >> FINE
+        here = (*p, ride._height(ride.faces[i].ring, p))
+        return [((i, q), _length(here, there)) for q, there in spots[i]] + across[i].get(p, [])
+    return _shortest([(0, (a.face, a.point))], beside)
+
+
+def _over(ride, reach, b):
+    """over, from what _reach has found for the start."""
+    ring = ride.faces[b.face].ring
+    end = (*b.point, ride._height(ring, b.point))
+    found = [far + _length((*p, ride._height(ring, p)), end) for (i, p), far in reach.items() if i == b.face]
+    return min(found) >> FINE if found else None
 
 
 def along(nodes, a, b):
@@ -87,9 +106,10 @@ def along(nodes, a, b):
     return math.floor(min(found)) >> FINE
 
 
-def is_shortcut(line, over):
-    """True when a bridge of length over is a forbidden shortcut beside the way along the line."""
-    return 4 * (line - over) > line and line - over > SPARED
+def is_shortcut(line, over, least=SPARED):
+    """True when a bridge of length over is a forbidden shortcut beside the way along the line: it spares more than
+    a quarter and more than least."""
+    return 4 * (line - over) > line and line - over > least
 
 
 def shortcut(ride, group):
@@ -97,8 +117,10 @@ def shortcut(ride, group):
     first two ways up between which the group is a shortcut, or None."""
     nodes, found = ride.track.nodes, ways(ride, group)
     for k, a in enumerate(found):
+        reach = _reach(ride, group, a)
         for b in found[k + 1:]:
-            if is_shortcut(along(nodes, a, b), over(ride, group, a, b)):
+            least = SPARED_AT_PLACE if a.place == b.place else SPARED
+            if is_shortcut(along(nodes, a, b), _over(ride, reach, b), least):
                 try:
                     order = line.walk(nodes)
                 except ValueError:                              # a fork: listed by number
