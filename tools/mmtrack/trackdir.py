@@ -277,15 +277,16 @@ def _more(t, j, floors, relabel, crossings, lost, errors):
 
 def _label(t, every, floors, relabel, crossings, errors):
     """Fills in the cells of the sections of their own, in the track and in the payloads for the drive over them;
-    an error for every bridge that is a shortcut. every: drive.faces. Returns these payloads, with the racing line
-    that was built."""
-    befores = [relabel(f.before) for f in floors]
+    one error for every bridge that is a shortcut, though the entries of the file may name other nodes. every:
+    drive.faces. Returns these payloads, with the racing line that was built."""
+    befores, spares = [relabel(f.before) for f in floors], set()
     for e, ride in enumerate(_rides(t, every, floors, relabel) if crossings else ()):
         for group, own in crossings:
             spared = crossing.shortcut(ride, group)
             if spared:
-                m = SHORTCUT % (every[own[0]].where, *spared)
-                errors += [m] if m not in errors else []
+                if own[0] not in spares:
+                    errors.append(SHORTCUT % (every[own[0]].where, *spared))
+                spares.add(own[0])
                 continue
             nodes = crossing.labels(ride, group, ownsection.lattice([every[i].ring for i in own]))
             look = crossing.look(ride.track, crossing.ways(ride, group)[0])

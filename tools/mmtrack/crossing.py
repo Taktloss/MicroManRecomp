@@ -4,7 +4,7 @@ the nodes that the cells of their second grid name. Whole numbers and fractions 
 - A way up is a node to start with at a place (bridge._Ride.places). A bridge that spares a figure more than a
   quarter of the way along the line, and more than SPARED, between any two of them is a shortcut (is_shortcut).
   Between two at one place it takes SPARED_AT_PLACE: at one foot both stand on the same ground, and a corner of
-  the line beside it alone makes no shortcut.
+  the line close beside it alone makes no shortcut. A foot deeper inside the corner may still count as one.
 - A figure takes the node a cell names only when that is a neighbour of the one it has (bridge.py). So the cells
   must bring it from the node of one way up to that of any other, one node per cell at most (labels).
 """
