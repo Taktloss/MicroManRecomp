@@ -230,12 +230,23 @@ def _build_drive(md, props, folder, j, coll):
         ob["mm_section"] = props["section"]
         ob.id_properties_ui("mm_section").update(min=0, description="Sektion der Strecke, zu der der Boden gehört "
                                                                     "(ohne: der Build wählt sie)")
+    if props.get("offen"):
+        ob["mm_offen"] = 1
+    if "dicke" in props:
+        _set_thickness(ob, props["dicke"])
     return ob
+
+
+def _set_thickness(ob, dicke):
+    ob["mm_dicke"] = dicke
+    ob.id_properties_ui("mm_dicke").update(min=convert.THICK_MIN, max=convert.THICK_MAX, default=convert.THICK,
+                                           description="So weit liegt die Unterseite unter dem tiefsten Punkt der Fläche")
 
 
 def _drive_props(ob):
     return {"spezial": ob.mm_spezial.lower(), "material": ob.mm_material,
-            "visible": bool(ob.get("mm_visible", 1)), "section": ob.get("mm_section")}
+            "visible": bool(ob.get("mm_visible", 1)), "section": ob.get("mm_section"),
+            "offen": ob.get("mm_offen"), "dicke": ob.get("mm_dicke")}
 
 
 def _decor_data(context, ob, unmirror=False):
@@ -787,6 +798,24 @@ class MMTRACK_OT_clear_section(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MMTRACK_OT_toggle_open(bpy.types.Operator):
+    """Das aktive befahrbare Objekt unten offen bauen (Brücke: oben fahren, unten hindurch)
+    oder massiv bis zum Grund"""
+    bl_idname = "mmtrack.toggle_open"
+    bl_label = "Unten offen (Brücke)"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        ob = context.active_object
+        if ob is None or ob.type != "MESH" or not ob.get("mm_drive"):
+            return {"CANCELLED"}
+        on = not convert.drive_open(ob.get("mm_offen"))
+        ob["mm_offen"] = 1 if on else 0
+        if on and "mm_dicke" not in ob:
+            _set_thickness(ob, convert.THICK)
+        return {"FINISHED"}
+
+
 class MMTRACK_PT_panel(bpy.types.Panel):
     bl_label = "Micro Maniacs"
     bl_space_type = "VIEW_3D"
@@ -807,6 +836,13 @@ class MMTRACK_PT_panel(bpy.types.Panel):
             col.prop(ob, "mm_spezial", text="Untergrund")
             col.prop(ob, "mm_material", text="Material")
             col.prop(ob, '["mm_visible"]', text="Sichtbar (1 = ja, 0 = unsichtbar)")
+            is_open = convert.drive_open(ob.get("mm_offen"))
+            col.operator(MMTRACK_OT_toggle_open.bl_idname, text="Unten offen (Brücke)", depress=bool(is_open),
+                         icon="CHECKBOX_HLT" if is_open else "CHECKBOX_DEHLT")
+            if is_open and "mm_dicke" in ob:
+                col.prop(ob, '["mm_dicke"]', text="Dicke")
+            elif is_open:
+                col.label(text="Dicke: Standard (%d)" % convert.THICK)
             if "mm_section" in ob:
                 row = col.row(align=True)
                 row.prop(ob, '["mm_section"]', text="Sektion")
@@ -835,7 +871,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_route_line, MMTRACK_OT_mark_block,
            MMTRACK_OT_mark_decor, MMTRACK_OT_mark_drive, MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible,
-           MMTRACK_OT_clear_section, MMTRACK_PT_panel)
+           MMTRACK_OT_clear_section, MMTRACK_OT_toggle_open, MMTRACK_PT_panel)
 
 
 def register():

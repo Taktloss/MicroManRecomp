@@ -218,20 +218,44 @@ def _apply_polys(geo, j, errors):
 
 
 def _apply_racing_line(t, j, errors):
-    """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry."""
+    """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry. Returns the
+    function that does so with a chunk-0 payload."""
     old = t.racing_line(0)
     try:
         got = line.nodes(j.get("racing_line", []), old)
     except line.LineError as e:
         errors.extend("Ideallinie: %s" % m for m in e.messages)
-        return
+        return None
     if got is None:
-        return
+        return lambda payload: payload
     nodes, ids = got
+
+    def relabel(payload):
+        return line.retag(payload, old, nodes, ids)
     for e in range(len(t.entries)):
         c = t.chunk(e, 0)
-        c.payload = line.retag(c.payload, old, nodes, ids)
+        c.payload = relabel(c.payload)
     t.set_racing_line(nodes)
+    return relabel
+
+
+def _check_floors(t, j, floors, relabel, errors, hints):
+    """The drive over bridges and the hints about drivable floors, both on the racing line that was built.
+    floors: [(chunk-0 payload before drive.apply, faces built)] of every entry. The entries differ little (cells
+    of the grids): what several of them say comes once."""
+    found = {}
+    for e, (before, chosen) in enumerate(floors):
+        if hints is None and not any(f.open for f in chosen):
+            continue
+        args = t.chunk(e, 20).payload, t.racing_line(e)
+        before, wrong = relabel(before), []
+        verdict = drive.check_bridges(before, chosen, *args, wrong)
+        errors += [m for m in wrong if m not in errors]
+        if hints is not None:
+            for k, m in drive.step_hints(before, j["befahrbar"], chosen, *args, verdict).items():
+                found.setdefault(k, m)
+    if not errors and hints is not None:
+        hints += found.values()
 
 
 def _apply_start(t, j, original_bytes, errors):
@@ -350,8 +374,9 @@ def _prepare_images(t, j, track_dir, errors):
     return images.layout(prepared, images.free_tiles(t.container), errors)
 
 
-def build(original_bytes, track_dir):
-    """New .GT bytes from the original and the folder; BuildError lists every problem."""
+def build(original_bytes, track_dir, hints=None):
+    """New .GT bytes from the original and the folder; BuildError lists every problem. hints: a list that gets
+    the hints about drivable floors (drive.step_hints)."""
     j = read_json(track_dir)
     if j.get("format") != FORMAT:
         raise BuildError(["track.json hat Format %r, dieses Werkzeug kann Format %d"
@@ -366,6 +391,7 @@ def build(original_bytes, track_dir):
         raise BuildError(errors)
     base = t.geometry(0)
     exported = _textures(base.polys())
+    floors = []
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -393,8 +419,9 @@ def build(original_bytes, track_dir):
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
+                floors.append((new, []))
                 new = drive.apply(new, j["befahrbar"], len(t.chunk(e, 14).payload) // 16, errors,
-                                  t.chunk(e, 20).payload, t.racing_line(e))
+                                  t.chunk(e, 20).payload, t.racing_line(e), floors[-1][1])
             if not errors:                                                             # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut)
@@ -403,11 +430,13 @@ def build(original_bytes, track_dir):
             break
         t.chunk(e, 0).payload = new
     if not errors:
-        _apply_racing_line(t, j, errors)
+        relabel = _apply_racing_line(t, j, errors)
     if not errors:
         _apply_start(t, j, original_bytes, errors)
     if not errors:
         _apply_textures(t, j, track_dir, errors, exported)
+    if not errors:                          # last: only a track that is built gets hints
+        _check_floors(t, j, floors, relabel, errors, hints)
     if errors:
         raise BuildError(errors)
     images.install(t.container, tiles)      # same new tiles in every entry
