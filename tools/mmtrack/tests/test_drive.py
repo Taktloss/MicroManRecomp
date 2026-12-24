@@ -1362,7 +1362,8 @@ def level(x0, y0, x1, y1, z, z1=None):
 class HeadroomTest(unittest.TestCase):
     """Parts of the original track in the room a figure needs over the faces of entries open below."""
     HANGS = ("Befahrbar %s: Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt 255 Einheiten oder "
-             "weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
+             "weniger über der Fläche, die Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger "
+             "bauen.")
     STANDS = "Befahrbar %s: Auf der Brücke steht ein Hindernis der Strecke im Weg."
     Z = GROUND - 400                    # height of the face, 1000..2000 in x and y
 
