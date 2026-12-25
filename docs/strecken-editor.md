@@ -246,7 +246,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
-| „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. |
+| „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Ein Hindernis wirkt auch weit über seiner Oberkante (bis 1960) als Wand, also auch auf einer Straße, die höher liegt. |
 | „Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz …“ | Die Linie kurz vor dem Start auf festen Boden legen, wenn du die Strecke im Zeitfahren nutzt. |
 
 Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Computerfahrer am
@@ -797,6 +797,7 @@ Es gibt zwei Arten:
 1. Brücke bauen wie oben, nur endet sie auf der anderen Straße.
 2. Die Kurve `mm_racing_line` auswählen und mit Tab bearbeiten (siehe „Fahrlinie (Teil 7)“).
 3. **Punkte löschen**, die zwischen den beiden Rampenfüßen liegen und wegfallen sollen. Der erste Punkt der Kurve muss bleiben.
+   Auf Strecken mit einer Abzweigung in der Fahrlinie (NURSERY, RATMAZE2) Punkte nur verschieben, nicht löschen.
 4. **Neue Punkte setzen**, in Fahrtrichtung: am Fuß der Auffahrt, oben am Ende der Rampe, einen oder mehrere auf der
    Platte, oben am Anfang der Abfahrt, an ihrem Fuß. Immer in der Mitte der Brücke und auf Höhe der Fläche.
 5. **Nicht zu eng:** Lass zwischen den neuen Punkten etwa 600 Einheiten oder mehr. Auf einer Probebrücke auf CROQUET baute der
@@ -861,10 +862,11 @@ Die Punkte in der Meldung zählen **ab 1** in Fahrtrichtung: Punkt 1 ist der ers
 
 Selten hilft auch der eigene Abschnitt nicht (126 von 4067 gerechneten Brücken). Der Build bricht dann ab und sagt es. Ursachen:
 
-- **Zwei Straßen am selben Fuß:** Dort liegen Punkte der Fahrlinie nebeneinander, die nicht aufeinander folgen. Fuß verschieben oder
-  schmaler bauen.
-- **Zu viele Punkte auf zu kurzer Brücke:** Das Spiel zählt auf der Brücke Punkt für Punkt weiter und braucht für jeden etwas Platz.
-  Bei einer Verbindung die Punkte weiter auseinander setzen, bei einem Umweg die Füße näher zusammen oder die Brücke länger bauen.
+- **Zu viele Punkte auf zu kurzer Brücke** (die häufigste Ursache, 96 der 126): Das Spiel zählt auf der Brücke Punkt für Punkt weiter
+  und braucht für jeden etwas Platz. Bei einer Verbindung die Punkte weiter auseinander setzen oder einige löschen, bei einem Umweg die
+  Füße näher zusammen oder die Brücke länger bauen.
+- **Zwei Straßen am selben Fuß** (21 der 126): Dort liegen Punkte der Fahrlinie nebeneinander, die nicht aufeinander folgen. Fuß
+  verschieben oder schmaler bauen.
 - **Mehr als die halbe Runde** auf der Brücke: Das geht nicht.
 
 ### Gut zu wissen
@@ -899,7 +901,7 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Alle Meldungen aus Teil 13 und 
 |---|---|---|
 | „Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (9850, 13900) und (9850, 18800) verbinden Punkt 8 und Punkt 12 der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder die Brücke auf die eigene Straße zurückführen. Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen.“ | Die Brücke führt auf eine andere Straße, die Linie aber nicht darüber. Oder sie streift eine erhöhte Fläche. | Siehe „Was als Abkürzung gilt“. |
 | „Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (x, y) und (x, y) gehören beide zu Punkt 5 der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie über die Brücke legen oder die Brücke verschieben. Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen.“ | Wie oben, nur liegen beide Stellen am selben Punkt der Linie, etwa bei zwei langen Stücken nebeneinander. | Wie oben. |
-| „Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder schmaler bauen.“ | Siehe „Ausscheiden trotz eigenem Abschnitt“. | Fuß verschieben, schmaler bauen; bei Verbindungen die Punkte weiter auseinander setzen. |
+| „Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie dort zu viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher zusammen. Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.“ | Siehe „Ausscheiden trotz eigenem Abschnitt“. | In dieser Reihenfolge versuchen. |
 | „Auf Befahrbar rampe scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten offen sein.“ | Die Rampe ist ein eigenes Objekt ohne **Unten offen**. | Dort **Unten offen (Brücke)** einschalten. |
 | „Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen.“ | Am Eintrag steht `section` von Hand, und die Figur scheidet dort aus. | `section` in `track.json` löschen oder im Panel mit dem X entfernen. |
 | „Die Strecke hätte mehr als 56 Abschnitte; weniger Kreuzungen bauen.“ | Zu viele Kreuzungen. | Weniger bauen. |
@@ -909,6 +911,9 @@ Vor jeder Meldung steht „Befahrbar <name>:“. Alle Meldungen aus Teil 13 und 
 | Meldung | Ursache | Abhilfe |
 |---|---|---|
 | „Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf die fremde Straße fällt, scheidet aus.“ | Der Build hat einen eigenen Abschnitt angelegt. | Nichts zu tun. |
+
+Liegen beide Stellen einer Abkürzung am selben Fuß, steht am Ende der Meldung noch „Beide Stellen liegen am selben Fuß: Fuß
+verschieben oder schmaler bauen.“
 
 Der Hinweis kann auch bei einer Brücke längs der eigenen Straße kommen, wenn sie dort sonst nicht gegangen wäre.
 

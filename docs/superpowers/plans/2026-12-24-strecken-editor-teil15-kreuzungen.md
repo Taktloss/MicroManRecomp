@@ -96,7 +96,7 @@ Aufbau genau wie `sektion()` und `anhaengen()` in `.superpowers/research/teil15-
   - `crossing.ways(ride, group) -> [Way]`: je Auffahrt mit Punkt der Startpunkt, der der Mitte aller ihrer Startpunkte am nächsten liegt (Gleichstand: kleinster). Auffahrten ohne Punkt fehlen.
   - `crossing.over(ride, group, a: Way, b: Way) -> int` und `crossing.along(nodes, a: Way, b: Way) -> int`: Längen in 3D, abgerundet; `over` ist `None`, wenn kein Weg besteht.
   - `crossing.is_shortcut(line: int, over: int) -> bool`: `4 * (line - over) > line and line - over > 500`.
-  - `crossing.shortcut(ride, group) -> (int, int) | None`: Nummern der beiden Punkte des ersten verbotenen Paars, wie in den Meldungen zur Ideallinie **ab 1 in der Reihenfolge von `racing_line`** (`line.walk`, bei Abzweigung Knotennummer + 1).
+  - `crossing.shortcut(ride, group) -> (int, int) | None` (später entfernt, nur Tests nutzten es; der Build nimmt `forbidden` und `numbers`): Nummern der beiden Punkte des ersten verbotenen Paars, wie in den Meldungen zur Ideallinie **ab 1 in der Reihenfolge von `racing_line`** (`line.walk`, bei Abzweigung Knotennummer + 1).
   - `crossing.labels(ride, group, lattice) -> [int]`: Punkt jeder Zelle, zeilenweise.
   - `crossing.look(track, way) -> (camera, material)`: Bytes 4 und 7 der Zelle des echten Bodens an der Auffahrt (dieselbe Zelle, deren Punkt `starts` nennt).
 

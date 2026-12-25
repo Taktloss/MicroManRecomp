@@ -6,7 +6,7 @@ turned with the direction; only the four measured ones are known (RATMAZE1, sing
 import math
 import struct
 
-from . import gt, line, objects
+from . import blocks as blockmod, gt, line, objects
 
 OFFSETS = ((14, -249), (-145, -70), (-16, -67), (9, 68))  # at direction +x, player first
 HEIGHT = 500            # a block or wall farther above/below the start is another level
@@ -94,7 +94,7 @@ def _in_rect(p, r):
 
 
 def rings(blocks, floors):
-    """[(number, ring, height of its floor)] of the obstacles; None: not on one floor, counts on every level."""
+    """[(number, ring, z of its floor, height)] of the obstacles; z None: not on one floor, counts on every level."""
     out = []
     for n, b in enumerate(blocks or [], 1):
         ring = line._ring(b) if isinstance(b, dict) else None
@@ -104,7 +104,7 @@ def rings(blocks, floors):
             level = line._place(n, ring, b, floors)[1]
         except line.LineError:
             level = None
-        out.append((n, ring, level))
+        out.append((n, ring, level, b.get("height", blockmod.DEFAULT_HEIGHT)))
     return out
 
 
@@ -122,7 +122,7 @@ def check(s, orig, orig_payload, floors, blocks, entries, full=True):
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
             if lo - HEIGHT <= z <= hi + HEIGHT and not any(_in_rect(p, r) for p in old):
                 walls.append(r)
-    near = [(n, ring) for n, ring, level in rings(blocks, floors) if level is None or abs(level - z) <= HEIGHT]
+    near = [(n, ring) for n, ring, level, _ in rings(blocks, floors) if level is None or abs(level - z) <= HEIGHT]
     for i, p in enumerate(pts, 1):
         for n, ring in near:
             if line._in_ring(ring, p) or p in ring:

@@ -25,7 +25,8 @@ def nodes(points, z=GROUND):
 
 def places(line, holes=(), cells=None, blocks=(), faces=()):
     """A floor 8192 x 4096 whose cells name the node ahead on the line. holes: numbers of deadly cells; cells:
-    {number: (flags, node, pattern)} instead of that; faces: entries of "befahrbar"."""
+    {number: (flags, node, pattern)} instead of that; blocks: (ring, floor) or (ring, floor, height); faces: entries
+    of "befahrbar"."""
     way = respawn._Line(line)
     named = {k: (0, min(way.near(((k % COLUMNS + 0.5) * SIZE, (k // COLUMNS + 0.5) * SIZE, GROUND)))[3],
                  1 if k in holes else 0) for k in range(COLUMNS * ROWS)}
@@ -36,7 +37,8 @@ def places(line, holes=(), cells=None, blocks=(), faces=()):
         errors = []
         pay = drive.apply(pay, list(faces), 3, errors, PATTERNS, line)
         assert not errors, errors
-    return respawn.Places(sections._Track(pay, PATTERNS, line), blocks)
+    return respawn.Places(sections._Track(pay, PATTERNS, line),
+                          [(ring, level, *(more or (754,))) for ring, level, *more in blocks])
 
 
 def cell(x, y):
@@ -260,7 +262,7 @@ class PlaceTest(unittest.TestCase):
         behind = wall + [([(3900, 1500), (4100, 1500), (4100, 1550), (3900, 1550)], GROUND)]
         self.assertIsNone(places(nodes(SHORT), blocks=behind).slots((4000, 2000, GROUND), NORTH, respawn.FORMATIONS[1][1]))
         self.assertEqual(self.place(5000, 0, blocks=behind)[0::3], (5000, 1))
-        self.assertEqual(self.place(5000, blocks=behind)[0], 4900)              # rather a bit off with room for eight
+        self.assertEqual(self.place(5000, blocks=behind)[0], 4900)          # rather a bit off with room for eight
         self.assertIsNone(self.place(5000, 0, blocks=[([(3000, 0), (5000, 0), (5000, 4000), (3000, 4000)], GROUND)]))
 
     def test_height_is_that_of_the_highest_figure(self):
@@ -325,6 +327,38 @@ class OwnThingsTest(unittest.TestCase):
         chunk = CHUNK[:20] + entry(2500, 520, EAST, 2000, 4500) + entry(4500, 500, EAST, 4000) + CHUNK[60:]
         far = [(5400, 200), (5500, 200), (5500, 900), (5400, 900)]
         self.assertEqual(respawn.check(chunk, t, [places(nodes(RING), blocks=[(far, GROUND)])]), [])
+
+    def test_entry_high_over_the_ground(self):
+        # FROZENPO: 13 of 15 entries hang 507 over the ground, the game drops the figures there
+        chunk = CHUNK[:20] + entry(2500, 520, EAST, 2000, 400, z=GROUND - 507) + CHUNK[40:]
+        t, bad = places(nodes(RING)), places(nodes(RING), blocks=[(self.RING, GROUND)])
+        self.assertEqual(respawn.check(chunk, t, [t]), [])
+        self.assertEqual(len(respawn.check(chunk, t, [bad])), 1)
+        got = read(respawn.adapt(chunk, t, [places(nodes(SHORT), blocks=[(self.RING, GROUND)])], []))[1]
+        self.assertFalse(2200 <= got.x <= 2800, got)
+
+    def test_heights_at_which_an_obstacle_is_a_wall(self):
+        # the game tests feet from 245 under its floor to 1960 over its top (0x8008A1FC)
+        for floor, height, want in ((GROUND - 245, 754, True), (GROUND - 246, 754, False), (GROUND + 512, 754, True),
+                                    (GROUND + 754 + 1960, 754, True), (GROUND + 754 + 1961, 754, False),
+                                    (GROUND + 4261, 754, False), (GROUND + 4261, 2301, True), (None, 754, True)):
+            for z in (GROUND, GROUND - 507)[:1 if floor == GROUND - 246 else 2]:      # from 507 it falls past that
+                got = places(nodes(RING), blocks=[(self.RING, floor, height)]).look(2500, 520, z, 1)
+                self.assertEqual(got[1] == "obstacle", want, (floor, height, z, got))
+
+    def test_deadly_far_below(self):
+        # RUNONCAR, entries 4 and 5: 2000 over the ground, a fault of their own that hid the new one
+        chunk = CHUNK[:20] + entry(2500, 520, EAST, 2000, z=GROUND - 2000) + CHUNK[40:]
+        t = places(nodes(RING))
+        self.assertEqual(t.look(2500, 520, GROUND - 2000, 1), (None, "gap"))
+        self.assertEqual(respawn.check(chunk, t, [t]), [])
+        self.assertEqual(len(respawn.check(chunk, t, [places(nodes(RING), faces=[self.DEADLY])])), 1)
+
+    def test_hint_names_the_other_road(self):
+        t, n = places(nodes(RING)), cell(2500, 520)
+        said = respawn.check(CHUNK, t, [places(nodes(RING), cells={n: (0, 4, 0)})])
+        self.assertEqual(len(said), 1)
+        self.assertIn("Boden einer anderen Straße", said[0])
 
     def test_line_unchanged_switched_off(self):
         chunk = CHUNK[:140] + entry(500, 2500, SOUTH, 0x180000, 100) + CHUNK[160:]

@@ -17,6 +17,7 @@ import struct
 from dataclasses import dataclass
 
 from . import gt, headroom, line, objects
+from .objects import Z_ABOVE, Z_BELOW
 from .sections import ABYSS, CLEAR, DEADLY, STEP_WARN, _cell, _inside, _plane
 
 ENTRY = struct.Struct("<6hIhH")
@@ -35,7 +36,8 @@ NO_TRIAL = ("Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen F
             "er bleibt, wo er war.")
 
 COVERED = ("Hinweis: Rücksetzort %d (%d, %d): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden, ein Hindernis, "
-           "ein massiver Körper oder eine Lücke; wer dort zurückkommt, kann gleich wieder ausscheiden oder festhängen. "
+           "ein massiver Körper, eine Lücke oder der Boden einer anderen Straße; wer dort zurückkommt, kann gleich "
+           "wieder ausscheiden oder festhängen. "
            "Hindernis oder Fläche verschieben.")
 
 
@@ -105,7 +107,7 @@ class _Line:
 
 class Places:
     """A track as figures that are put back find it. track: sections._Track with the racing line that belongs to
-    its cells; blocks: the obstacles, [(ring, height of the floor or None for every one)] (start.rings)."""
+    its cells; blocks: the obstacles, [(ring, z of the floor or None for every one, height)] (start.rings)."""
 
     def __init__(self, track, blocks=()):
         self.track, self.blocks, self.line = track, blocks, _Line(track.nodes)
@@ -127,21 +129,26 @@ class Places:
 
     def look(self, x, y, z, node):
         """(height of the ground on which a figure put to the point stands, None), or (None, what is wrong there: an
-        obstacle, no ground, too little room, a body, deadly ground, or a road other than the one to the node)."""
+        obstacle, no ground, deadly ground, too little room, a body, or a road other than the one to the node). The
+        game drops the figure from z to the ground; an obstacle is a wall for feet from 1960 over its top to 245
+        under its floor."""
         x, y, track = round(x), round(y), self.track
-        if any((level is None or abs(level - z) <= line.HEIGHT) and line._in_ring(ring, (x, y))
-               for ring, level in self.blocks):
-            return None, "obstacle"
         found = track.ground.under(x, y, z, STEP_WARN)
-        if found is None or found[0] - z > ABYSS:
+        top, feet = sorted((z, z if found is None else found[0]))
+        if any((level is None or top <= level + Z_ABOVE and feet >= level - height - Z_BELOW)
+               and line._in_ring(ring, (x, y)) for ring, level, height in self.blocks):
+            return None, "obstacle"
+        if found is None:
+            return None, "gap"
+        cell = _cell(track, found[1], (x, y, found[0]))
+        if (found[2] or cell and cell[2]) in DEADLY:
+            return None, "deadly"
+        if found[0] - z > ABYSS:
             return None, "gap"
         if any(0 < found[0] - g[0] < CLEAR for g in track.ground.column(x, y)):
             return None, "low"
         if self._buried(x, y, found[0]):
             return None, "body"
-        cell = _cell(track, found[1], (x, y, found[0]))
-        if (found[2] or cell and cell[2]) in DEADLY:
-            return None, "deadly"
         if cell is None or cell[1] >= len(track.nodes) or not track.neighbours(node, cell[1]):
             return None, "road"
         return found[0], None
