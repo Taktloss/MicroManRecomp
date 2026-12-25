@@ -130,6 +130,33 @@ class OnFloorTest(unittest.TestCase):
         middle = {"polygon": RAMP_OUTLINE, "boden": "deck"}
         self.assertEqual(self.on(middle, deck).faces, list(range(len(RAMP))))
 
+    def test_up_to_a_bend(self):
+        # the slab at y 0..1000, the ramp behind it: 2 into the ramp is still beside it
+        deck = entry("deck", face(0, 1000, 1000, 2000, -400, 0), face(0, 0, 1000, 1000, -400))
+        for y in (1000, 1001, 1002):
+            on = self.on(block(100, 700, 400, y), deck)
+            self.assertEqual((on.faces, on.plane, on.low, on.high), ([1], (0, 0, -400), -400, -400), y)
+        self.assertEqual(self.problem(block(100, 700, 400, 1003), deck),
+                         "liegt über einem Knick von deck; dort teilen.")
+        self.assertEqual(self.on(block(100, 998, 400, 1300), deck).faces, [0])              # from the other side
+
+    def test_flush_with_a_slanting_bend(self):
+        # turned by 3 on 10; the rounded corners lie a fraction inside the ramp
+        ramp = {"v": [[0, 0, -400], [1000, 300, -400], [1300, -700, 0], [300, -1000, 0]]}
+        slab = {"v": [[0, 0, -400], [-300, 1000, -400], [700, 1300, -400], [1000, 300, -400]]}
+        on = self.on({"polygon": [[202, 60], [799, 239], [711, 531], [114, 352]], "boden": "deck"},
+                     entry("deck", ramp, slab))
+        self.assertEqual((on.faces, on.plane), ([1], (0, 0, -400)))
+
+    def test_thin_outline(self):
+        # nowhere more than 2 inside a face: then those count that it shares an area with
+        slab, ramp = face(0, 0, 1000, 1000, -400), face(0, 1000, 1000, 2000, -400, 0)
+        deck = entry("deck", slab, ramp)
+        self.assertEqual(self.on(block(998, 100, 1000, 400), deck).faces, [0])
+        self.assertEqual(self.on(block(100, 998, 400, 1000), deck).faces, [0])
+        self.assertIn("Knick", self.problem(block(100, 998, 400, 1002), deck))
+        self.assertEqual(self.on(block(500, 100, 501, 400), deck).faces, [0])
+
     def test_bend(self):
         deck = entry("deck", face(0, 0, 1000, 1200, 0, -600), face(0, 1200, 1000, 2000, -600))
         self.assertEqual(self.problem(block(100, 1000, 400, 1400), deck),
