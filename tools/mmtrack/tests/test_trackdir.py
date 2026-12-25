@@ -1,14 +1,17 @@
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import decor, drive, gt, images, objects, png, spatial, start, trackdir, vram  # noqa: E402
+from mmtrack import (bridge, decor, drive, ground, gt, images, objects, ownsection, png, respawn,  # noqa: E402
+                     sections, spatial, start, trackdir, vram)
 import synth  # noqa: E402
-from test_drive import level, with_body  # noqa: E402
+from test_drive import _section, level, with_body  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
 SHA = "ab" * 32
@@ -763,10 +766,58 @@ def crossing(*sections):
                          extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
 
 
+def three_roads():
+    """drivable() with a line that goes out along y 600 (nodes 0-1-2), back along y 3400 (3-4-5) and out again
+    between them, along y 2000 (6-7). The cells of the second grid, 1024 long in y, name it with bit 5."""
+    pay = bytearray(gt.read(drivable()).chunk(0, 0).payload)
+    at = struct.unpack_from("<I", pay, 0xB8)[0]
+    pay = pay[:at] + b"".join(bytes([0x20, 0, node, 0, 0, 0, 0, 0]) for node in
+                              (1, 1, 2, 7, 7, 7, 7, 7, 7, 5, 4, 3)) + pay[at + 48:]
+    struct.pack_into("<4H", pay, 0xB0, 2048, 1024, 3, 4)
+    struct.pack_into("<I", pay, 0, len(pay) if struct.unpack_from("<I", pay, 0)[0] else 0)
+    points = [(0, 600), (2500, 600), (5500, 600), (5500, 3400), (2500, 3400), (0, 3400), (0, 2000), (4500, 2000)]
+    return synth.make_gt(geo=bytes(pay), nodes=[(x, y, 0, (i + 1) % 8) for i, (x, y) in enumerate(points)],
+                         vram=own_tile(), tiles=[0x410],
+                         extra_chunks=[synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
+
+
+def renamed(points, cells):
+    """three_roads() with another line of 8 nodes at the points and its 3 x 4 cells naming the nodes cells."""
+    t = gt.read(three_roads())
+    nodes = t.racing_line(0)
+    for n, at in zip(nodes, points):
+        n.x, n.y = at
+    t.set_racing_line(nodes)
+    for e in range(2):
+        pay = bytearray(t.chunk(e, 0).payload)
+        at = struct.unpack_from("<I", pay, 0xB8)[0]
+        for k, node in enumerate(cells):
+            pay[at + 8 * k + 2] = node
+        t.chunk(e, 0).payload = bytes(pay)
+    return gt.write(t)
+
+
 class BridgeBuildTest(unittest.TestCase):
     """Folder to .GT with entries that are open below."""
     KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
               "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie "
+              "dort zu viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher "
+              "zusammen. Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
+    SHORTCUT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) verbinden Punkt "
+                "%d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder "
+                "die Brücke auf die eigene Straße zurückführen. Streift die Brücke dort nur eine erhöhte Fläche, höher "
+                "oder daneben bauen.")
+    SAME_POINT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) gehören beide "
+                  "zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie "
+                  "über die Brücke legen oder die Brücke verschieben. Streift die Brücke dort nur eine erhöhte Fläche, "
+                  "höher oder daneben bauen.")
+    ONE_FOOT = " Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen."
+    BY_HAND = "Befahrbar %s: Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen."
+    CROSSING = ("Befahrbar %s: Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. "
+                "Wer von ihr auf die fremde Straße fällt, scheidet aus.")
+    NOT_HELD = ("Befahrbar %s: keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche teilen oder "
+                "verschieben.")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -814,11 +865,316 @@ class BridgeBuildTest(unittest.TestCase):
         self.assertEqual(self.slabs(t), [[False, True, False]] * 2)
         self.assertEqual(gt.write(t), gt.write(self.build(self.along())))
 
-    def test_crossing_refused(self):
-        for kw in ({}, {"section": 0}):
-            self.assertEqual(self.build(self.across(**kw)), [self.KILLED % "quer"])
+    # ---- a section of their own ----
+
+    def own(self, t):
+        """For both entries: how many sections more the track has than the original, by the chunk's count."""
+        old = gt.read(self.orig)
+        for e in range(2):
+            self.assertEqual(t.chunk(e, 0).count - old.chunk(e, 0).count,
+                             len(self.secs(t, e)) - len(self.secs(old, e)))
+        return [t.chunk(e, 0).count - old.chunk(e, 0).count for e in range(2)]
+
+    @staticmethod
+    def secs(t, e=0):
+        return spatial.sections(t.chunk(e, 0).payload)
+
+    def held_by(self, t, entries, e=0):
+        """The section of every face of the entries, from the built objects."""
+        at = {o.bbox[:2] + o.bbox[3:5]: o.section for o in objects.read(t.chunk(e, 0).payload) if o.type == 1}
+        return [at[tuple(f(v[k] for v in face.ring) for f in (min, max) for k in (0, 1))]
+                for face in drive.faces(entries)]
+
+    def killed(self, t, entries):
+        """bridge.verdict of both entries of the built track: its grids and line, the ground of the original."""
+        out = set()
+        for e in range(2):
+            track = sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
+            track.ground = ground.Ground(gt.read(self.orig).chunk(e, 0).payload)
+            out |= bridge.verdict(track, drive.faces(entries), self.held_by(t, entries, e))[0]
+        return out
+
+    def crosses(self, entries, own=1, **kw):
+        """Builds the entries, checks the number of new sections and that nobody is eliminated; the track."""
+        hints = []
+        t = self.build(entries, hints, **kw)
+        self.assertIsInstance(t, gt.Track, t)
+        self.assertEqual(self.own(t), [own] * 2)
+        self.assertEqual(self.killed(t, entries), set())
+        self.assertEqual(len(set(hints)), len(hints))
+        self.said = [h for h in hints if "eigenen Abschnitt" in h]
+        return t
+
+    def lane(self, x0, x1, *profile):
+        """Faces from x0 to x1 along y through the profile [(y, z)]."""
+        return [self.face(x0, a, x1, b, za, zb, zb, za) for (a, za), (b, zb) in zip(profile, profile[1:])]
+
+    def bridge(self, faces, name="quer", **kw):
+        return dict({"name": name, "visible": False, "offen": True, "faces": faces}, **kw)
+
+    def left(self, entries, dx=-2100):
+        return [dict(e, name=e["name"] + " 2", faces=[{"v": [[x + dx, y, z] for x, y, z in f["v"]]}
+                                                      for f in e["faces"]]) for e in entries]
+
+    def test_dead_end_over_another_road(self):
+        # one way up only: no shortcut. The solid ramp keeps the section of its road
+        t = self.crosses(self.across())
+        self.assertEqual(self.held_by(t, self.across()), [0, 1, 1])
+        self.assertEqual(self.said, [self.CROSSING % "quer"])
+        self.assertEqual(gt.write(t), gt.write(self.build(self.across())))
         second = dict(self.across()[1], name="weiter", faces=[self.face(2200, 3500, 2800, 3900, *[-400] * 4)])
-        self.assertEqual(self.build(self.across() + [second]), [self.KILLED % "quer"])        # nobody gets there
+        self.crosses(self.across() + [second])
+        self.assertEqual(self.said, [self.CROSSING % "quer", self.CROSSING % "weiter"])
+
+    def test_crossing_with_section(self):
+        self.assertEqual(self.build(self.across(section=0)), [self.BY_HAND % "quer"])
+        # one entry by hand, the other not
+        ramp, plate = self.across()
+        near, far = (dict(plate, name=n, faces=[f]) for n, f in zip(("nah", "fern"), plate["faces"]))
+        self.assertEqual(self.build([ramp, dict(near, section=0), far]), [self.BY_HAND % "nah"])
+        end = dict(plate, name="ende", section=0, faces=[self.face(2200, 3500, 2800, 3900, *[-400] * 4)])
+        self.assertEqual(self.build([ramp, plate, end]), [self.BY_HAND % "quer"])
+
+    def test_detour(self):
+        es = [self.bridge(self.lane(300, 900, (400, 0), (1400, -400), (2500, -400), (3400, -400)) +
+                          self.lane(1400, 2000, (400, 0), (1400, -400), (2500, -400), (3400, -400)) +
+                          [self.face(300, 3400, 2000, 3900, *[-400] * 4)])]
+        t = self.crosses(es)
+        self.assertEqual(self.held_by(t, es), [1] * 7)
+
+    def test_connection_refused(self):
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
+        hints = []
+        self.assertEqual(self.build(es, hints), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
+        self.assertEqual(hints, [])
+
+    def test_connection_with_the_line(self):
+        # the road between stays on the line; without its own section the figure is eliminated over it
+        self.export(three_roads())
+        line = trackdir.read_json(self.dir)["racing_line"]
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1100, -400), (2900, -400), (3700, 0)))]
+        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
+        over = [{"x": 2500, "y": y, "z": -400} for y in (1100, 2900)]
+        t = self.crosses(es, racing_line=line[:2] + over + line[4:])
+        self.assertEqual(self.said, [self.CROSSING % "quer"])
+        for e in range(2):
+            s, pay = self.secs(t, e)[-1], t.chunk(e, 0).payload
+            nx, ny, at = struct.unpack_from("<2HI", pay, s.offset + 0xB4)
+            named = [pay[s.offset + at + 8 * k + 2] for k in range(nx * ny)]
+            self.assertLessEqual({2, 3}, set(named))
+            self.assertLessEqual(max(named), 7)                             # none is left without a node
+
+    def test_solid_ramp(self):
+        # a solid face beside the plate stands on the other road's cells
+        ramp, plate = self.across()
+        beside = {"name": "seite", "visible": False, "faces": [self.face(1200, 2600, 2200, 3500, *[-400] * 4)]}
+        self.assertEqual(self.build([ramp, plate, beside]), [
+            "Befahrbar quer: Auf Befahrbar seite scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen "
+            "unten offen sein."])
+
+    def test_two_crossings(self):
+        es = self.across() + self.left(self.across())
+        t = self.crosses(es, own=2)
+        self.assertEqual(self.held_by(t, es), [0, 1, 1, 0, 2, 2])
+        self.assertEqual(self.said, [self.CROSSING % "quer", self.CROSSING % "quer 2"])
+
+    # up from the second road and out over the end of the grid
+    BEYOND = [(2700, 0), (3700, -400), (4300, -400)]
+
+    def test_one_after_the_other(self):
+        # the second bridge is held by no section, so the first run ends before anybody drives over the first
+        es = self.across() + [self.bridge(self.lane(4600, 5200, *self.BEYOND), "rand")]
+        rounds, real = [], trackdir._build
+
+        def build(*args):
+            rounds.append(len(args[2]))
+            return real(*args)
+        with mock.patch.object(trackdir, "_build", build):
+            t = self.crosses(es, own=2)
+        self.assertEqual(rounds, [0, 1, 2])
+        self.assertEqual(self.held_by(t, es), [0, 1, 1, 2, 2])              # in the order of track.json
+
+    def test_not_held(self):
+        es = [self.bridge(self.lane(2200, 2800, *self.BEYOND))]
+        self.crosses(es)
+        self.assertEqual(self.said, [self.CROSSING % "quer"])
+        self.assertEqual(self.build([dict(es[0], faces=es[0]["faces"][1:])]), [self.NOT_HELD % "quer"])
+        self.assertEqual(self.build([dict(es[0], section=0)]), [
+            "Befahrbar quer: Sektion 0 hat hier kein Bodenraster (die Figur hätte keinen Halt); andere section angeben "
+            "oder Fläche verschieben."])
+        self.assertEqual(self.build([dict(es[0], offen=False)]), [self.NOT_HELD % "quer"])
+        out = es[0]["faces"] + [self.face(2200, 9000, 2800, 9500, *[-400] * 4)]
+        self.assertEqual(self.build([dict(es[0], faces=out)]), ["Befahrbar quer: liegt außerhalb der Strecke."])
+
+    def test_not_held_with_section_beside(self):
+        # part of the bridge has its section by hand: that one has to go, but only where a section would help
+        up, plate = self.lane(2200, 2800, *self.BEYOND)
+        es = [self.bridge([up], "rampe", section=0), self.bridge([plate], "platte")]
+        self.assertEqual(self.build(es), [self.BY_HAND % "rampe"])
+        flat = self.bridge([self.face(2200, 2700, 2800, 3700, *[-400] * 4)], "rampe", section=0)
+        self.assertEqual(self.build([flat, es[1]]), [self.NOT_HELD % "platte"])
+
+    def change(self, fn):
+        """Exports crossing() with fn(cells of the second grid, entry) applied to each entry: 8 bytes per cell."""
+        t = gt.read(crossing())
+        for e in range(2):
+            pay = bytearray(t.chunk(e, 0).payload)
+            at, = struct.unpack_from("<I", pay, 0xB8)
+            cells = pay[at:at + 48]
+            fn(cells, e)
+            pay[at:at + 48] = cells
+            t.chunk(e, 0).payload = bytes(pay)
+        self.export(gt.write(t))
+
+    def test_way_up_in_one_entry_only(self):
+        # the ground under the ramp names a node far away in one entry: no label can be found there
+        for bad in range(2):
+            self.change(lambda cells, e: cells.__setitem__(8 + 2, 4 if e == bad else 1))
+            self.assertEqual(self.build(self.across()), [self.KILLED % "quer"], bad)
+
+    def test_one_shortcut_one_message(self):
+        # the entries of the file name different nodes at the far end
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
+        self.change(lambda cells, e: cells.__setitem__(8 * 4 + 2, 4 + e))
+        self.assertEqual(self.build(es), [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5)])
+
+    def test_shortcut_between_ways_up_at_one_point(self):
+        # a sharp bend at node 1: the line comes back over the last row of the cells
+        self.export(renamed([(0, 600), (6000, 2000), (0, 3400), (0, 5000), (-500, 5000), (-1000, 5000), (-1000, 2000),
+                             (-500, 600)], (1, 1, 1, 7, 7, 7, 7, 7, 7, 1, 1, 1)))
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1100, -400), (2900, -400), (3700, 0)))]
+        self.assertEqual(self.build(es), [self.SAME_POINT % ("quer", 2500, 300, 2500, 3700, 2)])
+
+    def test_shortcut_at_one_foot(self):
+        # two ways up at one place: only there moving the foot helps
+        a = trackdir.crossing.Way(0, (2500, 300), 0, 1, 0)
+        for b, more in ((a._replace(node=4, point=(2600, 300)), self.ONE_FOOT), (a._replace(node=4, place=1), "")):
+            said = trackdir._shortcut("Befahrbar quer", gt.read(crossing()).racing_line(0), a, b)
+            self.assertEqual(said.endswith(self.ONE_FOOT), bool(more), said)
+            self.assertTrue(said.startswith(self.SHORTCUT.split(" Streift")[0] % ("quer", 2500, 300, *b.point, 2, 5)))
+
+    def test_eliminated_in_its_own_section(self):
+        # the foot stands on the nodes 1 and 3, both in the first cell of the new section
+        self.export(renamed([(0, 600), (1950, 600), (2050, 600), (2150, 600), (5500, 600), (5500, 3400), (0, 3400),
+                             (0, 2000)], (1, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6)))
+        self.assertEqual(self.build([self.bridge(self.lane(1600, 2200, (300, 0), (1100, -400), (2900, -400)))]),
+                         [self.STRAYS % "quer"])
+
+    def test_camera_of_the_first_way_up(self):
+        def fn(cells, e):
+            for k in range(6):
+                cells[8 * k + 4], cells[8 * k + 7] = 10 + k, 20 + k
+        self.change(fn)
+        lanes = [self.lane(x, x + 600, (400, 0), (1400, -400), (3400, -400)) for x in (2200, 300)]
+        t = self.crosses([self.bridge(lanes[0] + lanes[1] + [self.face(300, 3400, 2800, 3900, *[-400] * 4)])])
+        pay, s = t.chunk(0, 0).payload, self.secs(t)[-1]
+        nx, ny, at = struct.unpack_from("<2HI", pay, s.offset + 0xB4)
+        self.assertEqual({(pay[s.offset + at + 8 * k + 4], pay[s.offset + at + 8 * k + 7]) for k in range(nx * ny)},
+                         {(11, 21)})
+
+    def test_drawn_where_no_section_draws(self):
+        # the middle of the plate lies in no grid for drawing until it has a section of its own
+        up, plate = self.lane(2200, 2800, (2700, 0), (3700, -400), (4500, -400))
+        es = [self.bridge([up], "rampe"), self.bridge([dict(plate, style=DecorBuildTest.TEX)], visible=True)]
+        self.crosses(es)
+
+    def test_sides_where_no_section_draws(self):
+        # its middle lies behind the end of the grid of the track, that of the other side does not
+        up, plate = self.lane(2200, 2800, *self.BEYOND)
+        far, near = ({"v": [[2200, a, -400], [2200, b, -400], [2200, b, -300], [2200, a, -300]]}
+                     for a, b in ((3900, 4300), (3700, 3900)))
+        es = [self.bridge([up], "rampe"),
+              self.bridge([dict(f, style=DecorBuildTest.TEX) for f in (plate, far, near)], visible=True)]
+        t = self.crosses(es)
+        for e in range(2):
+            pay = t.chunk(e, 0).payload
+            shown = [[set(p.vertices) for pl in gt.Geometry(pay).lists() if pl.start in s.list_starts()
+                      for _, g in pl.groups for p in g] for s in spatial.sections(pay)]
+            for side, section in ((far, 1), (near, 0)):
+                flank = {tuple(v) for v in side["v"]}
+                self.assertEqual([sum(v <= flank and len(v) == 3 for v in part) for part in shown],
+                                 [4 * (section == k) for k in range(2)])
+
+    def test_too_many_sections(self):
+        for more, own in ((ownsection.MOST - 2, 1), (ownsection.MOST - 1, 0)):
+            t = gt.read(crossing())
+            for e in range(2):
+                t.chunk(e, 0).payload = t.chunk(e, 0).payload + _section(20000, planes=()) * more
+                t.chunk(e, 0).count = 1 + more
+            self.export(gt.write(t))
+            if own:
+                self.crosses(self.across())
+                continue
+            self.assertEqual(self.build(self.across()), [
+                "Befahrbar quer: Die Strecke hätte mehr als 56 Abschnitte; weniger Kreuzungen bauen."])
+            # no section helps a bridge without a way up
+            alone = [self.bridge(self.lane(2200, 2800, *self.BEYOND)[1:])]
+            self.assertEqual(self.build(alone), [self.NOT_HELD % "quer"])
+
+    def test_no_triangle(self):
+        with mock.patch.object(drive, "_templates", lambda payload: {}):
+            self.assertEqual(self.build(self.across()),
+                             ["Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage."])
+
+    def test_other_errors_first(self):
+        solid = {"name": "klotz", "visible": False, "faces": [self.face(4300, 700, 5000, 1200, *[-60] * 4)]}
+        for crossed in (self.across(), [self.bridge(self.lane(2200, 2800, *self.BEYOND))]):
+            self.assertEqual(self.build(crossed + [dict(solid, material=9)], decor=[]),
+                             ["Befahrbar klotz: material 9 gibt es nicht (Strecke hat 0 bis 2)."])
+            self.assertEqual(self.build(crossed + [solid], decor=5), ["decor muss eine Liste sein."])
+        both = self.across() + self.left(self.across(section=0))
+        self.assertEqual(self.build(both, decor=[]), [self.BY_HAND % "quer 2"])
+
+    def test_others_stay(self):
+        # over the first road, in the first of two sections by the choice of the build
+        self.export(crossing((1, 1, 2, 5, 4, 4), (1, 1, 2, 5, 4, 4)))
+        other = [self.bridge(self.lane(4600, 5200, (300, 0), (900, -400), (1500, 0)), "andere")]
+        alone, t = self.build(other), self.crosses(self.across() + other)
+        for e in range(2):
+            self.assertEqual(self.held_by(t, self.across() + other, e)[3:], self.held_by(alone, other, e))
+        self.assertEqual(self.said, [self.CROSSING % "quer"])
+
+    def test_visible_in_its_own_section(self):
+        ramp, plate = self.across()
+        style = {"style": DecorBuildTest.TEX}
+        side = {"v": [[2200, 1700, -400], [2200, 2600, -400], [2200, 2600, -300], [2200, 1700, -300]]}
+        tops = [set(map(tuple, f["v"])) for f in plate["faces"]]
+        plate = dict(plate, faces=[dict(f, **style) for f in [side] + plate["faces"]])
+        seen = {}
+        for visible in (True, False):
+            t = self.build([ramp, dict(plate, visible=visible)])
+            self.assertIsInstance(t, gt.Track, t)
+            for e in range(2):
+                pay = t.chunk(e, 0).payload
+                shown = {i: [set(p.vertices) for pl in gt.Geometry(pay).lists() if pl.start in s.list_starts()
+                             for _, g in pl.groups for p in g] for i, s in enumerate(spatial.sections(pay))}
+                seen[visible] = shown
+                # beside the triangle without an area
+                self.assertEqual([v for v in shown[1] if len(v) == 1], [{(2800, 2600, -400)}])
+                self.assertEqual(len(shown[1]), 9 if visible else 1)        # 2 faces x 2 windings x 2 triangles
+                self.assertTrue(all(any(v <= top for top in tops) for v in shown[1]), shown[1])
+        flank = {tuple(v) for v in side["v"]}
+        self.assertEqual(len([v for v in seen[True][0] if v <= flank]), 4)
+        self.assertEqual([v for v in seen[False][0] if v <= flank], [])
+
+    def test_decor_stays_out_of_it(self):
+        # it hangs over the bridge, where only the new section holds its height
+        board = [{"name": "brett", "faces": [{"v": [[2300, 2000, -390], [2600, 2000, -390], [2600, 2300, -390]],
+                                              "style": DecorBuildTest.TEX}]}]
+        t = self.build(self.across(), decor=board)
+        pay = t.chunk(0, 0).payload
+        own = self.secs(t)[-1].list_starts()
+        self.assertEqual([[p.kind for _, g in pl.groups for p in g] for pl in gt.Geometry(pay).lists()
+                          if pl.start in own], [[0]])
+
+    def test_original_section_sizes(self):
+        # a last section that holds the size 0 gets its real one
+        t = gt.read(crossing())
+        for e in range(2):
+            struct.pack_into("<I", pay := bytearray(t.chunk(e, 0).payload), 0, 0)
+            t.chunk(e, 0).payload = bytes(pay)
+        self.export(gt.write(t))
+        self.crosses(self.across())
 
     def test_solid_crossing_is_a_hint_at_most(self):
         hints = []
@@ -826,24 +1182,29 @@ class BridgeBuildTest(unittest.TestCase):
         self.assertEqual(self.slabs(t), [[False] * 3] * 2)
         self.assertFalse([h for h in hints if "Brücke" in h], hints)
 
-    def test_only_one_entry_of_the_file_refuses(self):
+    def test_only_one_entry_needs_it(self):
         t = gt.read(crossing())
         good = bytearray(t.chunk(0, 0).payload)
         at = struct.unpack_from("<I", good, 0xB8)[0]
         for k in range(6):
             good[at + 8 * k] = 0                                            # no bit 5
+            good[at + 8 * k + 4], good[at + 8 * k + 7] = 5, 9
         for e in range(2):
             t = gt.read(crossing())
             t.chunk(e, 0).payload = bytes(good)
             self.orig = gt.write(t)
-            hints = []                                                      # and none from the other one
-            self.assertEqual(self.build(self.across(dicke=50), hints), [self.KILLED % "quer"], e)
-            self.assertEqual(hints, [])
+            built = self.crosses(self.across(dicke=50))
+            self.assertEqual(self.said, [self.CROSSING % "quer"], e)
+            for k in range(2):                                              # camera and material of its own entry
+                pay, s = built.chunk(k, 0).payload, self.secs(built, k)[-1]
+                cell = s.offset + struct.unpack_from("<I", pay, s.offset + 0xB8)[0]
+                self.assertEqual((pay[cell + 4], pay[cell + 7]), (5, 9) if k == e else (0, 0))
 
     def test_new_line_makes_it_bad(self):
         # five nodes more on the first stretch: the first cell names 2, the next one 6
         line = self.line[:1] + self.MORE + self.line[1:]
-        self.assertEqual(self.build(self.along(), racing_line=line), [self.KILLED % "längs"])
+        self.assertEqual(self.own(self.build(self.along())), [0, 0])
+        self.crosses(self.along(), racing_line=line)
         self.assertIsInstance(self.build(self.along(offen=False), racing_line=line), gt.Track)
 
     def test_new_line_makes_it_good(self):
@@ -861,13 +1222,13 @@ class BridgeBuildTest(unittest.TestCase):
         # one node more: the plate's cell names 5, which is no longer the last one
         self.export(crossing((0, 0, 2, 4, 4, 4)))
         line = self.line[:1] + [{"x": 1500, "y": 1000, "z": 0}] + self.line[1:]
-        self.assertEqual(self.build(self.across(), racing_line=line), [self.KILLED % "quer"])
+        self.crosses(self.across(), racing_line=line)
 
     def test_every_bad_entry_is_named(self):
-        ramp, plate = self.across()
-        left = [dict(e, name=e["name"] + " 2", faces=[{"v": [[x - 2100, y, z] for x, y, z in f["v"]]}
-                                                      for f in e["faces"]]) for e in (ramp, plate)]
-        self.assertEqual(self.build([ramp, plate] + left), [self.KILLED % "quer", self.KILLED % "quer 2"])
+        es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
+        self.assertEqual(self.build(es + self.left(es, -900)),
+                         [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5),
+                          self.SHORTCUT % ("quer 2", 1600, 300, 1600, 3700, 2, 6)])
 
     def solid_shortcut(self, node, line):
         """Whether a solid face gets the hint about shortcuts; nothing is open below. The ground, section 0, names
@@ -933,8 +1294,118 @@ class BridgeBuildTest(unittest.TestCase):
 
     def test_failed_build_gives_no_hints(self):
         hints = []
-        self.build(self.across(), hints)
+        self.assertIsInstance(self.build(self.across(section=0, dicke=50), hints), list)
         self.assertEqual(hints, [])
+
+
+class RespawnBuildTest(unittest.TestCase):
+    """Chunk 11 behind its entry 0 follows a changed racing line (respawn.py)."""
+    POINTS = [(300, 1000, 16000), (3000, 1000, 2700), (5000, 1000, 4700), (5000, 3000, 6700), (3000, 3000, 8700),
+              (300, 3000, 11400)]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "t")
+        rows = [(400, 1000, 4096, 100), (2500, 1000, 4096, 2200), (4400, 3000, -4096, 7300), (1500, 3000, -4096, 10200),
+                (600, 3000, -4096, 11100)]
+        entries = b"".join(struct.pack("<6hIhH", x, y, 0, dx, 0, 0, 3 << 24 | (0 if i == 0 else d), 300, 0xCDCD)
+                           for i, (x, y, dx, d) in enumerate(rows))
+        nodes = [(x, y, 0, (i + 1) % 6, 13400 if i == 0 else d) for i, (x, y, d) in enumerate(self.POINTS)]
+        geo = gt.read(crossing()).chunk(0, 0).payload
+        self.orig = synth.make_gt(geo=geo, nodes=nodes, vram=own_tile(), tiles=[0x410], extra_chunks=[
+            synth.chunk(11, len(rows), entries), synth.chunk(14, 3, bytes(48)), synth.chunk(20, 1, bytes(64))])
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, hints=None, **kw):
+        j = trackdir.read_json(self.dir)
+        j.update(kw)
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        return trackdir.build(self.orig, self.dir, hints)
+
+    def line(self):
+        return trackdir.read_json(self.dir)["racing_line"]
+
+    @staticmethod
+    def rows(data, e=0):
+        return [struct.unpack("<6hIhH", row) for row in
+                struct.iter_unpack("20s", gt.read(data).chunk(e, 11).payload) for row in row]
+
+    def test_line_unchanged(self):
+        self.assertEqual(self.build(), self.orig)
+        block = {"polygon": [[3400, 1800], [3600, 1800], [3600, 2000], [3400, 2000]], "visible": False}
+        for change in ({"blocks": [block]}, {"befahrbar": [{"name": "a", "visible": False, "faces": [
+                {"v": [[1000, 1800, -60], [1000, 2200, -60], [1500, 2200, -60], [1500, 1800, -60]]}]}]}):
+            built = self.build(**change)
+            self.assertNotEqual(built, self.orig)
+            self.assertEqual(self.rows(built), self.rows(self.orig))
+
+    def test_line_changed(self):
+        # without the way over x 5000 the lap is 4000 shorter
+        line = self.line()
+        built = self.build(racing_line=line[:2] + line[4:])
+        lap = gt.read(built).racing_line(0)[0].distance
+        old, new = self.rows(self.orig), self.rows(built)
+        self.assertEqual(self.rows(built, 1), new)
+        self.assertEqual(new[0], old[0])
+        self.assertEqual([r[:6] for r in new[3:]], [r[:6] for r in old[3:]])
+        self.assertEqual([(r[6] & 0xFFFFFF) - (q[6] & 0xFFFFFF) for q, r in zip(old, new)][3:], [lap - 13400] * 2)
+        self.assertLessEqual(new[2][0], 3000)
+        t, u = gt.read(built), gt.read(self.orig)
+        self.assertEqual([c.type for c in t.entries[0]], [c.type for c in u.entries[0]])
+
+    BLOCK = {"polygon": [[2300, 600], [2700, 600], [2700, 1400], [2300, 1400]], "visible": False}
+
+    def test_own_things_on_the_places(self):
+        line, hints = self.line(), []
+        built = self.build(hints, blocks=[self.BLOCK])                          # the line runs through it: a hint too
+        self.assertEqual(self.rows(built), self.rows(self.orig))
+        self.assertEqual(len([h for h in hints if "Rücksetzort 1 (2500, 1000)" in h]), 1, hints)
+        self.build(None, blocks=[self.BLOCK])
+        short = line[:2] + line[4:]
+        self.assertEqual(self.rows(self.build(racing_line=short, blocks=[]))[1][0], 2500)
+        self.assertFalse(2300 <= self.rows(self.build(racing_line=short, blocks=[self.BLOCK]))[1][0] <= 2700)
+
+    def test_no_place_is_a_hint(self):
+        line, hints = self.line(), []
+        wide = {"polygon": [[2100, 300], [3700, 300], [3700, 3500], [2100, 3500]], "visible": False}
+        self.build(hints, racing_line=line[:2] + line[4:], blocks=[wide])
+        self.assertTrue([h for h in hints if h.startswith("Hinweis: Rücksetzort")], hints)
+
+    def test_every_entry_of_the_file_is_looked_at(self):
+        # the ground is deadly under entry 1 of chunk 11 in the second one only
+        t = gt.read(self.orig)
+        pay = bytearray(t.chunk(1, 0).payload)
+        t.chunk(1, 20).payload = bytes(64) + b"\x01" * 64
+        t.chunk(1, 20).count = 2
+        at = struct.unpack_from("<I", pay, 0xB8)[0]
+        for k in range(6):
+            pay[at + 8 * k + 3] = 1
+        t.chunk(1, 0).payload = bytes(pay)
+        line = self.line()
+        line = line[:2] + line[4:]
+        with mock.patch.object(respawn, "adapt", wraps=respawn.adapt) as spy:
+            self.orig = gt.write(t)
+            self.build(racing_line=line)
+        self.assertEqual([p.track.patterns[64:65] for p in spy.call_args[0][2]], [b"", b"\x01"])
+
+    def test_moved_start_stays_with_a_changed_line(self):
+        line = self.line()
+        built = self.build(racing_line=line[:2] + line[4:], start={"x": 700, "y": 1000, "z": 0, "angle": 0})
+        self.assertEqual(self.rows(built)[0][:6], (700, 1000, 0, 4096, 0, 0))
+        self.assertEqual(self.rows(built)[0][6], 3 << 24)
+
+    def test_line_without_chunk11(self):
+        t = gt.read(self.orig)
+        for e in range(2):
+            t.entries[e][:] = [c for c in t.entries[e] if c.type != 11]
+        self.orig = gt.write(t)
+        shutil.rmtree(self.dir)
+        trackdir.export(gt.read(self.orig), "RATMAZE1", SHA, self.dir)
+        line = self.line()
+        self.assertIsNotNone(self.build(racing_line=line[:2] + line[4:]))
 
 
 class ImagesTest(unittest.TestCase):

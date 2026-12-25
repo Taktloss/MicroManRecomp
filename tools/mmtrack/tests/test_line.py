@@ -168,7 +168,7 @@ class RetagTest(unittest.TestCase):
         out = cells_of(line.retag(sec, old, ns, ids))
         self.assertEqual(out, [2, 3, 0, 1])
 
-    def test_retag_skips_ff_and_offroad(self):
+    def test_retag_skips_ff_only(self):
         old = straight([0, 4000])
         sec = grid_section([(0, 0xFF), (1, 1), (0, 1), (0, 1)])
         j = line.to_json(old)
@@ -177,6 +177,20 @@ class RetagTest(unittest.TestCase):
         out = line.retag(sec, old, ns, ids)
         self.assertEqual(cells_of(out)[:2], [0xFF, 1])
         self.assertEqual(out[struct.unpack_from("<I", out, 0xB8)[0] + 8], 1)     # flags kept
+
+    def test_retag_offroad_like_the_road(self):
+        # the game reads the node of a cell with bit 0 too, and eliminates there with bit 5 (0x8008FA38)
+        old = straight([0, 2000, 4000])
+        j = [e for e in line.to_json(old) if e["id"] != 2]
+        ns, ids = line.nodes(j, old)            # 0, 1, 3->2, 4->3
+        for flags in (0x01, 0x21, 0x2D):
+            sec = grid_section([(flags, 3), (flags, 4), (flags, 0), (flags, 1)])
+            self.assertEqual(cells_of(line.retag(sec, old, ns, ids)), [2, 3, 0, 1], flags)
+        old = straight([0, 4000])
+        j = line.to_json(old)
+        j.insert(1, {"x": 2000, "y": 500, "z": 0})
+        ns, ids = line.nodes(j, old)
+        self.assertEqual(cells_of(line.retag(grid_section([(0x21, 1)] * 4), old, ns, ids)), [1, 1, 2, 2])
 
     def test_retag_rotated_section(self):
         # local x = -world y, local y = world z (RATMAZE1 section 3 matrix); line along world y

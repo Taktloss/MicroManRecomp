@@ -108,7 +108,13 @@ Strecken-Editor Teil 14 (Branch strecken-editor-teil14-bruecken, 2026-12-24): Br
 Unterseite (`+0x40`), sonst massiv. `bridge.py` rechnet die Fahrt über die ganze Brücke nach und lehnt Abkürzungen ab,
 `headroom.py` lehnt zu wenig Kopfhöhe unter Originalteilen ab, `sections.py` enthält die Sektionswahl aus Teil 13. Ohne
 `offen` bytegleich. Im Spiel und im Netplay (2 Teilnehmer) belegt. Abschnitte unter „Teil 14: …“, Reste unter „Offene
-Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“. Nächster Schritt: Kreuzungen über fremde Streckenteile (Teil 15).
+Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“.
+Strecken-Editor Teil 15 (Branch strecken-editor-teil15-kreuzungen, 2026-12-24): Kreuzungen. Eine Brücke über einen fremden
+Streckenteil bekommt von selbst eine eigene, angehängte Sektion (`ownsection.py`); der Build läuft dafür noch einmal.
+`crossing.py` lehnt Abkürzungen ab und beschriftet die Zellen. Kein neues Feld. `respawn.py` passt die Rücksetzorte (Chunk 11) an eine
+geänderte Fahrlinie an, `line.retag` nummeriert auch Zellen mit Bit 0 um (8df337c, ff60a8a, 2b146a8 und die Korrekturrunde nach be28b0d). Projekte mit originaler Linie
+bleiben bytegleich, solche mit geänderter Linie sollten einmal neu gebaut werden. Bau, Spieltest und Doku fertig (2026-12-25), im Netplay
+mit 2 Teilnehmern belegt. Abschnitte unter „Teil 15: …“, Reste unter „Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -676,7 +682,7 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   Lage: lokal = M·pos/4096 + T (`+0x3C` Matrix, `+0x50` s32 ×3) + `+0xBC` (s16 ×3); Zelle =
   lokal / Zellgröße (`0x800276AC`). RATMAZE1 Sektion 1: Ursprung (4718, 5767), Zelle 525,
   20 × 10.
-- Datensatz: Byte 0 Flags (Bit 0 = keine Fahrbahn, `0x8002963C` liefert dann 0), Byte 2 =
+- Datensatz: Byte 0 Flags (Bit 0 = keine Fahrbahn, `0x8002963C` liefert dann 0, schreibt den Punkt aber trotzdem nach `*a1`), Byte 2 =
   **Nummer des Linienpunkts, auf den man in dieser Zelle zufährt** (0xFF = keiner), Rest offen.
   Der Fahrer speichert den Datensatz unter seinen Füßen (`racer+0x2E0`, `0x800940DC`).
 - KI-Fortschritt (`0x8008FA38`): Punkt aus der Zelle unter dem Fahrer; nur wenn er `next` oder
@@ -693,6 +699,14 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   Umweg-Seite (y 7050–7250, Linie 7037, Klotz bis 6737), 0 Messpunkte im Klotz.
   Netplay 2 Peers mit diesem Mod: desync 0, core_desync 0 (1500 Ticks).
 - Abstand 300 reicht: die KI weicht am Umweg bis etwa +200 von der Linie ab.
+- **Zellen mit Bit 0 zählen beim Umnummerieren mit (belegt, 2026-12-25):** Das Spiel liest ihre Punktnummer auch: `0x8002963C` schreibt sie
+  vor der Prüfung von Bit 0, `0x8008FA38` (Fortschritt, Ausscheiden) und `0x80036580` (Rücksetzen) nehmen sie. Bis 8df337c ließ `line.retag`
+  sie aus, nach neuer Nummerierung nannten sie falsche Punkte.
+  - Daten: Zellen mit Bit 0 und Bit 5 (die ausscheiden lassen) und Nummer über 0 nennen auf den 41 Strecken zu 97–100 % den nächsten Punkt oder
+    dessen Nachbarn. Reine Füllzellen (Byte 0 = 1) nennen meist nur eine feste Zahl.
+  - Im Spiel (ROLLERCO mit Testbrücke, zwei Stellen, 50 und 450 neben der Linie): Original 10 Fahrten, keine scheidet aus, der Punkt
+    der Figur rückt auf so einer Zelle weiter. 8df337c: alle 8 Fahrten auf die Zellen scheiden aus. Korrigiert: 9 Fahrten, keine.
+  - Eine eigene Brücke übernimmt die Nummern am Fuß ihrer Rampen; auf ROLLERCO waren deshalb auch 11 Zellen ihres Abschnitts falsch.
 - **KI und Hindernisse:** Mit der Originallinie blieben die KI-Fahrer an einem sichtbaren
   400er-Klotz (Höhe 600) an der Kante hängen (x ≈ 10200), statt hindurchzufahren.
 - Chunk 20 (64 B je Eintrag, Getter `0x80029330` = `Tabelle[i*64 + j]`) gehört **nicht** zur
@@ -701,14 +715,39 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
 - Testwerkzeuge: `.superpowers/tools/t7run.sh`, `t7slotrun.sh`, `t7drive.py`, `t7slot.py`,
   `t7retag.py`; ohne Monitor mit `SDL_VIDEODRIVER=offscreen`.
 
-**Chunk 11 (nicht belegt):**
-- 20 Bytes je Eintrag `{s16 x,y,z, s16 dx,dy (Einheitsrichtung, 4096 = 1,0), s16 ?, u32 distance
-  (24 Bit genutzt), u16 768, u16 819/410/1229/41, s16 -12851}`.
-- Das Spiel registriert ihn bei `0x8002A474` (Zeiger `0x80065570`, Anzahl `0x80065574`).
-- `0x8002A4B0` sucht den Eintrag zu einer Streckendistanz, `0x8002A570` holt Eintrag i.
-- Steuert nicht die KI-Linie (Test oben).
-- Hypothese: Rücksetzpunkte nach Sturz. Knoten 0 (9293, 10240) liegt 230 neben der
-  Startposition des Spielers (9284, 10010).
+**Chunk 11: Rücksetzorte (belegt im Spielcode, in den Daten aller 41 Strecken und im Spiel, 2026-12-24):**
+- 20 Bytes je Eintrag: s16 x, y, z; s16 dx, dy, dz (4096 = 1,0); u32: untere 24 Bit Streckendistanz, oberes Byte **Aufstellung**
+  (Tabelle `0x8006544C`, 8 Plätze {s16 daneben, s16 voraus, u16}); s16 `+0x10` **größter Weg geradeaus**; 2 Bytes Füllung (0xCDCD).
+- **Regel (Einzelrennen, `0x800B0628`):** Fahrer `+0x230` ist die Distanz jetzt (Distanz des Punkts voraus minus Abstand dorthin,
+  `0x8002958C`), `+0x234` die größte der Runde (`0x8008FC0C`). `0x8002A4B0` nimmt den letzten Eintrag mit Distanz ≤ `+0x234`. Die Figur
+  kommt an dessen Ort, um min(Rest, `+0x10`) geradeaus verschoben, dazu der Platz der Aufstellung (`0x800A1C64`, `0x8002A2C8`).
+  Danach zählt `+0x230`/`+0x234` ab dort weiter. Höhe = z des Eintrags. Der letzte Eintrag wird über die Distanz nie gefunden.
+- **Duell (`0x800B0510`):** Alle starten am selben Eintrag neu, ohne den Weg geradeaus.
+- **Eintrag 0** ist der Start, der **letzte** der fliegende Start im Zeitfahren (`0x800A3540`).
+- Module einzelner Strecken (DOB_BIN.MNG) sprechen Einträge über ihre Nummer an (`0xAE9C`, `0x1224C`, `0x1D8F8`): Anzahl und
+  Reihenfolge nie ändern.
+- Nachgerechnet: 14 Rücksetzorte aus Aufgabe 6 auf 12–14 Einheiten genau.
+- Daten: beide MUNG-Einträge gleich; Distanzen steigen; Einträge liegen im Mittel 55 neben der Linie. LASER und FROZENPO schalten mit einer
+  Distanz über der Runde den vorletzten Eintrag ab.
+- Steuert nicht die KI-Linie, nicht Zeit oder Rundenzählung.
+- **Build (`respawn.py`, seit Teil 15):** Bei geänderter Fahrlinie bekommen Einträge an der neuen Linie nur ihre neue Distanz, die übrigen
+  rücken auf die Linie. Ohne geänderte Linie bleibt der Chunk bytegleich; liegt etwas Eigenes auf einem Eintrag, gibt es einen Hinweis.
+- 29 der 753 Originaleinträge erfüllen die Regeln für einen sicheren Platz selbst nicht (BATHROOM 15, RUNONCAR 7 …). Als verdorben gilt ein Eintrag
+  deshalb nur bei einem Mangel, den er im Original nicht hatte.
+- 52 Einträge auf 12 Strecken hängen mehr als 500 über dem Boden (FROZENPO 13 von 15, je 507). Das Spiel lässt die Figur dort fallen, der Build
+  prüft deshalb den Boden darunter. Ein Hindernis zählt dabei wie im Vorfilter `0x8008A1FC`: für Füße von 1960 über seiner Oberkante bis 245
+  unter seinem Boden. Liegt es noch tiefer (RUNONCAR 4, FLYONBEE 8: Straße über 3600 über der Oberkante), gibt es richtig keinen Hinweis.
+  Im Spiel belegt (offscreen, RUNONCAR Eintrag 4, Straße z -4350): Oberkante 1861 unter der Straße, 5 von 5 Fahrten enden am Hindernis;
+  Oberkante 3607 darunter, 5 von 5 fahren durch.
+  Offen: Der automatische Umweg (`line.py`) und die Startprüfung (`start.py`) nehmen noch 500 zum Boden des Hindernisses als Grenze; auf FROZENPO
+  (Linie 610 darüber) bleibt ein Hindernis dort unbeachtet.
+- `respawn.py` rechnet wie `start.py` mit Kommazahlen (`atan2`, `dist`, `hypot`), die Ergebnisse sind gerundet. Weichen zwei Rechner doch einmal
+  ab, fällt das im Netplay beim Vergleich der Pakete auf.
+- **Im Spiel (offscreen, Einzelrennen):** Testbrücke auf CROQUET: 13 Stürze, Orte 3–162 neben der neuen Linie (vorher bis 4400), Rechnung auf
+  22 genau. 15 von 15 auf tödlichen Boden gesetzte Rivalen fanden zurück (vorher 5 von 8). Zweikampf mit Rollback, 2 Teilnehmer: drei Teilrunden bis
+  zum Ende, Neustarts auf der neuen Linie, 135 von 135 Prüfsummen gleich.
+- **Massive Körper (belegt, FIGEIGHT):** Wer in einen Körper mit Deckel (`+0x3C`) ohne Unterseite (`+0x40`) gesetzt wird, landet auf dem Deckel. War der
+  tödlich, schied die Figur immer wieder aus. Der Build meidet solche Stellen; kein Originaleintrag (753) liegt in einem.
 
 **Chunk 13:** Baustempel, z. B. `.\ratmaze1..wed v8937 22/02/00 14:32:59`. Die beiden
 MUNG-Einträge sind zwei Builds im Abstand von Sekunden. Bei BARBEQUE unterscheidet sich
@@ -873,7 +912,7 @@ auch Chunk 0.
   - Packen als Disc-Overlay-Mod; das Spiel lädt ihn, auch im Netplay.
   - Ideallinie (Chunk 9, KI folgt).
   - Räumlicher Index: Zuordnung und Neubau bytegleich.
-- Offen: Startplätze, Oberflächen- und Materialdaten, Chunk 11 (Rücksetzpunkte?), kleinere
+- Offen: Startplätze, Oberflächen- und Materialdaten, kleinere
   Chunks, `.TT`, Polygone hinzufügen (die Sektionsstruktur muss dann neu gelegt werden).
 - Vorschlag für Plan Teil 2 (Abwandeln + Blender):
   1. Blender-Add-on: Import und Export einer Strecke über `mmtrack`. Ecken verschieben,
@@ -1351,6 +1390,96 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 15: Belege (2026-12-24/25, offscreen, über `build` und `pack`):**
+- **Stand der Läufe:** Alles bis „Netplay“ mit ae1768e, also mit den alten Rücksetzorten. Danach änderten sich an der gebauten Datei nur
+  Rücksetzorte und Zellen mit Bit 0, beides nur bei geänderter Linie. Einzelfahrten: Figur per RAM an den Start gesetzt, dann nur Tasten, Rivalen geparkt.
+- **Umweg FIGEIGHT** (`u`, wie das Beispiel der Anleitung, Platte in 8 statt 3 Stücken): hin 5 von 5, zurück 5 von 5, unten durch langsam 10 von 10,
+  schnell 14 von 20. Die 6 hingen an der Ecke des Originalkörpers O16 bei (11133, 16517); Gegenprobe mit gleichen Starts: Original 5 von 64, mit Brücke
+  5 von 64. Sturz auf die fremde Straße: 5 von 5 scheiden aus und starten neu.
+- **Verbindung ohne eigene Sektion** (`v2`, FIGEIGHT): 5 von 5 hin, 5 von 5 zurück.
+- **Verbindungen mit eigener Sektion:** CROQUET hin 10 von 10, zurück 5 von 5 bei Tempo 600; mit Kamerawechsel 0 → 26 hin 6 von 6, zurück 3 von 3, Bild
+  gleichmäßig. FIGEIGHT (`verbindung_figeight_gerade`, kreuzt 4-5) hin 5 von 5, zurück 5 von 5 ab der Originalbrücke. Bei Tempo 1200 zurück auf CROQUET 0 von 8:
+  Die Teststeuerung verfehlt die Rampe am Knick (91° und 115°).
+- **Aus Blender:** dieselbe CROQUET-Verbindung als ein Objekt, Linie als Kurve, „Mod bauen“: gleiche Körper, hin 10 von 10, zurück 5 von 5 (600).
+- **Rennen mit 4 Rivalen:** 11 (FIGEIGHT), 12 (CROQUET) und 12 (Blender) Überfahrten der Rivalen, 0 Ausscheiden, Runden zählen.
+- **RAMPSTEP** (Polygonboden): hin 5 von 5, zurück 5 von 5 ab dem oberen Ende. **Unsichtbar** (FIGEIGHT): 5 von 5 und 5 von 5, unten durch 4 von 5
+  (einmal die Ecke von O16).
+- **Unterseite massiver Flächen** (SCAFFOLD, FIGEIGHT), Sprünge darunter: 0 von 93 landen oben, ohne Unterseite (1629082) 79 von 82. Vom Tisch auf
+  den Fuß und zurück: 162 von 162 gültigen Fahrten ohne Hängen (SCAFFOLD, STUDENT).
+- **Netplay, 2 Teilnehmer und 3 Rivalen, Zweikampf:** CROQUET Rollback 11 Überfahrten (2 Menschen, 9 Rivalen), Delay 3 und 4 (zwei Läufe): je 135 von 135 Prüfsummen
+  gleich. FIGEIGHT 136 von 136 und 135 von 135 gleich, aber **niemand erreichte die Brücke**, das belegt dort keine Überfahrt. Gegenprobe: Im Rollback weichen auf CROQUET
+  die Prüfsummen ab, `desync` bleibt 0; Delay bricht mit „core desync“ ab. Auf FIGEIGHT schlug die Gegenprobe im Rollback nicht an.
+- **Fehler F1, gefunden und behoben:** Nach einer Verbindung passten die Rücksetzorte nicht zur Linie (CROQUET 1773–5784 daneben, Original 1–134); im
+  Zweikampf schieden alle immer wieder aus. Behoben mit 8df337c und 2b146a8, Messungen unter „Chunk 11“. Dabei fiel auf, dass Zellen mit Bit 0
+  alte Punktnummern behielten (seit Teil 7), behoben mit ff60a8a, Messung bei den Zellen mit Bit 0 (Teil 7).
+- **Nach der Korrektur gefahren:** CROQUET Einzelrennen und Zweikampf mit Rollback bis zum Ende. Im Rennen fiel ein Rivale von selbst von der Brücke und fuhr weiter.
+  FIGEIGHT, eigene Linie ohne Brücke: Einträge 7 bis 13 gezielt ausgelöst, alle leben (2b146a8).
+- **Bild:** Auf CROQUET verdeckt die nächste Fläche die Figur kurz vor der Naht, an 2 von 9 Orten bleibt nur der Helm, mit und ohne eigene Sektion. Mit 300 statt
+  600 langen Flächen fehlen nur die Beine. Vermutung: hängt an der Kamera. Beim Kopfstoß unter dünner Platte ist die Figur kurz durch sie hindurch zu sehen.
+- **Aus dem Vorversuch** (Abschnitte von Hand gebaut): Der Lader `0x8002740C` nimmt die Anzahl aus dem Kopf von Chunk 0, danach läuft alles über die Zeigerkette ab
+  `0x80065050`. 56 Sektionen luden auf LASER. Zellbytes: 0 Bit 5 = fremder Punkt scheidet aus, 1 Richtung, 2 Punkt, 3 Untergrund, 4 Kamera, 7 Material.
+- **Nicht geprüft:** Zeitfahren (fliegender Start), Delay und mehr als 2 Teilnehmer mit den neuen Rücksetzorten, Überfahrt im Netplay auf FIGEIGHT,
+  Rennen auf den Verbindungen `croquet_kamera` und `rollerco_kamera`. Der natürliche Sturz eines Rivalen kam nur einmal vor.
+
+**Strecken-Editor Teil 15: Bau und Regeln des Builds (Stand a3c6842, Rücksetzorte siehe „Chunk 11“):**
+- **Auslöser** (`trackdir.build`, `_more`): Scheitert der erste Lauf an Flächen mit `offen` und ohne `section`, weil die Figur ausscheidet oder keine
+  vorhandene Sektion trägt oder der Untergrund tödlich ist, bekommt die ganze zusammenhängende Brücke eine eigene Sektion. Der Bau wird
+  wiederholt, bis keine mehr dazukommt; die Sektionen der übrigen Flächen bleiben festgehalten. „liegt außerhalb der Strecke“ löst nichts aus.
+  Ohne Auffahrt mit Punkt bleibt die alte Meldung.
+- **Hinein kommen** alle nicht tödlichen Flächen aus Einträgen mit `offen`, auch die massiven Füße, samt sichtbaren Oberseiten und
+  Seitenflächen ohne Sektion. Einträge ohne `offen` bleiben draußen; scheidet die Figur dort aus, ist das ein Fehler.
+- **Sektion** (`ownsection.append`): am Ende von Chunk 0, in beiden Einträgen der `.GT`, höchstens 56 (`MOST`). Zellen 512, Rand 300, Bytes
+  0, 0x10, Punkt, 0, Kamera, 0, 1, Material; Kamera und Material von der Straße an der ersten Auffahrt. `+0xC4` = 0, `+0x14` = nx · ny, die bisher
+  letzte Sektion bekommt ihre echte Größe. Erstes Polygon ist ein Dreieck mit drei gleichen Ecken, weil ein echtes grau zu sehen war.
+- **Punkte je Zelle** (`crossing.labels`): eine Formel für alle Zellen, auch die an den Auffahrten: Mitte dessen, was die Abstände erlauben.
+  Nachbarzellen liegen nie mehr als einen Punkt auseinander. Danach prüft `bridge.verdict` noch einmal.
+- **Abkürzung** (`crossing`): Ersparnis über ein Viertel **und** über 500 (`SPARED`), an derselben Auffahrt über 1500 (`SPARED_AT_PLACE`). Verglichen
+  werden alle Paare; ein Weg je Auffahrt **und** Startpunkt-Nummer. Es gilt die endgültige Linie. Ein Fehler je Brücke; danach wird in
+  diesem Lauf nicht mehr gefahren, andere Fehler kommen erst beim nächsten Bau.
+- **Massive Flächen in der eigenen Sektion** (`_block_bottom`): Sie reichen bis zum obersten echten Boden an Punkten mindestens 2 innen, Boden
+  zählt nur weniger als dicke + 246 unter ihnen. Fehlt er irgendwo, bekommt die Fläche eine Unterseite (Kopfstoß).
+- LASER und RATMAZE1 aus dem Vorversuch (`la`, `np`) und die FIGEIGHT-Verbindung mit verlegter Linie (`v2`) bauen **ohne** eigene Sektion.
+
+**Strecken-Editor Teil 15: Zahlen (alles gerechnet, 41 Strecken):**
+- **Bytegleich** gegen master: 466 Fälle, nämlich 41 frische Exporte, 123 von 140 Ordnern und 302 von 501 Rasterbrücken (die übrigen bauen auf
+  master nicht). Das war Stand a3c6842. Seit 8df337c und ff60a8a gilt es nur noch bei originaler Linie; mit geänderter Linie weichen Rücksetzorte und
+  Zellen mit Bit 0 ab (175 Bauten verglichen).
+- **1210 Querbrücken** (2500 × 600, 600 hoch, mit Rampen): 487 gebaut (310 mit eigener, 177 mit vorhandener Sektion), 200 Abkürzung,
+  2 Ausscheiden trotz eigener Sektion (ROLLERCO 22, SK8BOARD 0), 179 tödlicher Untergrund ohne Auffahrt, 162 zu wenig Platz darüber,
+  175 außerhalb, ragt hinaus oder keine Sektion trägt, 5 Koordinate über 32767.
+
+| Als Abkürzung abgelehnt | brauchen eine eigene Sektion | abgelehnt |
+|---|---|---|
+| Umwege auf die eigene Straße | 3741 | 336 (9,0 %), 34 Strecken |
+| gewöhnliche Brücken längs und über Knicke | 696 | 34 (4,9 %), 16 Strecken |
+| Querbrücken | 1000 | 262 |
+
+- **Ursachen:** Bei 232 von 336 Umwegen streift die Brücke eine erhöhte Fläche (FIGEIGHT ab Stück 12). Sonst: Ein Fuß zerfällt in mehrere
+  Auffahrten (KIDPARTY ab 23), Innenseite einer Kurve (STUDENT 11, OPERATIN 4), lange Linienstücke (BONUS2, BONUS4).
+- **20 abgelehnte Querbrücken von Hand angesehen:** 15 zu Recht, 4 Fehlalarme (TURBOTUR 9 und 20, TRAIN2 4, CONSOLE 1), 1 zweifelhaft (FROZENPO 5).
+- **Ausscheiden trotz eigener Sektion:** 126 von 4067 (3,1 %): 96 mehr Punkte als Zellen (21 Strecken), 21 Boden einer Abfahrt nennt einen fernen
+  Punkt mit Bit 5, 9 nicht zugeordnet.
+- **Massive Flächen:** 2612 von 4805 Brücken (54 %) haben mindestens eine mit der neuen Unterseite. 575 Brücken sperren eine tiefere Straße
+  (35 Strecken), keine davon neu gegenüber master; 828 sind gegenüber master frei geworden.
+- **Bauzeit:** FIGEIGHT 9,0 statt 4,4 s, RAMPSTEP 5,8 s statt 3,3 s ohne Brücke. Ohne eigene Sektion unverändert.
+
+**Strecken-Editor Teil 15: Nicht eingebaute Vorschläge:**
+- **1500 für alle Paare** statt nur an derselben Auffahrt: 132 von 632 Ablehnungen fallen weg, 115 davon fahren durch. Preis: Echte Abkürzungen
+  bis 1500 gehen still durch (10 von 262 Querbrücken). Bleibt vorerst bei 500, weil der Entwurf „Der Build erlaubt still eine Abkürzung“
+  einen Fehlschlag nennt. Der Nutzer entscheidet.
+- **Dazu Paare nicht zählen, wenn der Originalboden zwischen beiden Punkten trägt:** zusammen mit dem ersten fahren 141 durch. Mehr Code,
+  Wände sind dabei nicht geprüft.
+- **Erhöhte Flächen ganz ignorieren:** nicht empfohlen. Es verschweigt ein mögliches Ausscheiden.
+
+**Strecken-Editor Teil 15: Bekannte Lücken:**
+- Lücke über 8 oder Stufe über 75 zwischen Brückenteilen: Sprünge rechnet der Build nicht, die Figur kann ohne Warnung ausscheiden.
+- Mehr Punkte als Zellen zwischen zwei Auffahrten und mehr als die halbe Runde auf der Brücke: wird abgelehnt.
+- Eine niedrige Platte darf an derselben Auffahrt still bis 1500 sparen. Umgekehrt kann eine an der Innenseite einer Kurve zu Unrecht scheitern.
+- Ob die Linie wirklich auf der Brücke liegt, prüft der Build nicht (CROQUET, Linie 700 daneben: baut ohne Warnung).
+- Massive Flächen bis 4 breit haben keinen Punkt innen und bekommen keine Unterseite.
+- Scheidet die Figur mit `section` von Hand aus, heißt es immer „section weglassen“, auch wenn eine andere Nummer ginge.
+- Punkte enger als die Zellen: CROQUET mit 600 Abstand baut, mit 400 nicht. Die Meldung nennt diese Ursache nicht direkt.
+
 **Strecken-Editor Teil 14: Befunde in Code und Daten (2026-12-23, nur gelesen; ausführlich, git-ignoriert:
 `.superpowers/research/teil14-bruecken.md`):**
 - **Zwei Prüfpunkte** (`0x8008746C`): Der Baum `+0x3C` läuft mit den Füßen, der Baum `+0x40` mit dem Kopf (`0x8008A598…`). Kopfhöhe
@@ -1490,7 +1619,7 @@ auch Chunk 0.
   Plateau der Originalstrecke nicht gefahren.
 - **Andere Strecken (belegt):** TURBOTUR 4-5 (Polygonboden), FIGEIGHT 13-14, LASER 8-9: vorwärts und rückwärts ganz hinüber, danach
   zwei Rundenwechsel gezählt, auf der Brücke nie ausgeschieden. (LASER: Ausscheiden nur an Knoten 17 und 19, fern der Brücke.)
-- **Rücksetzen (belegt, echtes Ausscheiden auf tödlicher Fläche):** Das Spiel setzt immer auf die Höhe der Ideallinie, auch nach
+- **Rücksetzen (belegt, echtes Ausscheiden auf tödlicher Fläche):** Das Spiel setzt immer auf die Höhe des Rücksetzorts (Chunk 11), auch nach
   Ausscheiden oben. Ebener Boden (13) und Polygonboden (9): 20-mal am Boden unter der Platte mit Kontakt; ohne Tasten bleibt sie stehen
   (12 von 12), an fast derselben Stelle wie ohne Brücke. 2-mal im massiven Rampenfuß: Die Figur stand danach oben auf der Rampe und fuhr weiter. Nie in einer Platte fest.
 - **Tasche unter Längsbrücken (belegt):** Wer unter einer Brücke entlang der Ideallinie zurückgesetzt wird und geradeaus fährt,
@@ -1782,6 +1911,22 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 15 (Kreuzungen):
+  - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
+  - **Entscheidung des Nutzers:** Grenze 1500 statt 500 für alle Auffahrten? Weniger Fehlalarme, aber echte Abkürzungen bis 1500 gingen durch
+    (Zahlen unter „Teil 15: Nicht eingebaute Vorschläge“).
+  - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.
+  - Zellbyte 5: `0x80093FD4` schreibt es nach Fahrer `+0x382`, dort wählt es einen Effekt (`0x80093720`). Welchen? Wir setzen 0 (so in 64 523
+    von 65 462 Originalzellen). Ebenso offen: Zweck von Byte 0 Bit 1 und der Sektionsfelder `+0x2E` und `+0x4E`.
+  - Sehr lange Verbindungen: gefahren sind höchstens 4900 Einheiten mit wenigen Linienpunkten.
+  - Sektionsnummern: Andere Chunks als Chunk 0 sind nicht vollständig darauf gelesen. Auf vier Strecken fiel nichts auf.
+  - Mehr als 56 Sektionen: nie im Spiel versucht. 56 lud auf LASER.
+  - ~~Netplay auf einer Verbindung mit wechselnden Punkten~~ → belegt mit 2 Teilnehmern, Rollback und Delay gleich, Überfahrten aber nur auf CROQUET.
+    Offen: mehr als 2 Teilnehmer, Überfahrt auf FIGEIGHT, Delay mit den neuen Rücksetzorten.
+  - Fliegender Start im Zeitfahren mit geänderter Linie: gerechnet, nicht gefahren.
+  - Rücksetzorte: Dünne Originalwände an verlegten Orten und Eintrag 0 (Start) prüft der Build nicht.
+  - Figur an den Nähten verdeckt (CROQUET): Hängt es wirklich an der Kamera?
+  - Die Ursachen „gestreifte Fläche“ und „Originalboden trägt auch ohne Brücke“ sind gerechnet, nicht im Spiel geprüft.
 - Strecken-Editor Teil 14 (Brücken):
   - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
   - Warum bleiben im Rollback-Modus `desync`/`core_desync` auch bei echter Abweichung 0, obwohl die Prüfsummen abweichen? Nicht
@@ -1789,8 +1934,9 @@ auch Chunk 0.
   - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
   - SK8BOARD 7-8 mit 900 Breite: vermutlich zu Unrecht abgelehnt, nicht gefahren.
   - Scheidet die Figur auf einer massiven Kreuzung über fremder Straße wirklich aus? Nur gerechnet; gefahren ist die offene.
-  - Brücken mit verlegter Fahrlinie: nur gerechnet und getestet, nicht gefahren.
-  - Brücken in eigener Sektion (Teil 15): Spricht das Spiel Sektionen irgendwo über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?
+  - ~~Brücken mit verlegter Fahrlinie: nicht gefahren~~ → gefahren in Teil 15 (CROQUET, FIGEIGHT).
+  - ~~Brücken in eigener Sektion: Spricht das Spiel Sektionen über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?~~ → Teil 15: Es geht
+    über eine Zeigerkette, kein Zugriff über die Nummer gefunden. Byte 1 = Fahrtrichtung, Byte 4 = Kamera. Rest siehe Teil 15.
   - Originalobjekte ohne Unterseite über einer Brücke prüft der Build nicht; im Spiel nicht geprüft.
   - Rivalen in der Tasche unter einer Längsbrücke: Wie oft passiert das im echten Rennen? Nur hingesetzt, nicht im Rennen entstanden.
   - Würfe und Extras an einer Brücke, andere Figuren, Brücke bündig an einem Original-Plateau: nicht gefahren.
@@ -1808,7 +1954,7 @@ auch Chunk 0.
   - Schwebt die Figur auf einer Rampe weiter über der Fläche, als das Ersatzraster reicht (57)? Trat nie auf, nicht geprüft.
   - Fläche genau auf Bodenhöhe: nur auf Typ-3-Ebenen gefahren, nicht auf Polygonböden. Stufen zwischen 75 und 90 ungeprüft.
   - Verdeckung großer Flächen (Empfehlung 700): nur RATMAZE1, eine Kamerarichtung.
-  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)? Welche Chunk-11-Knoten sind Rücksetzpunkte?
+  - Was setzt Bit 0x80 von `+0x31C` (Sprungfedern A 33–35)?
   - Netplay mit mehr als 2 Peers auf eigenen Böden nicht gefahren.
 - Strecken-Editor Teil 10 (eigene Texturen):
   - Bleiben Kacheln an Stellen, die andere Strecken nutzen, auf allen Strecken im Rennen unberührt?
@@ -1829,7 +1975,7 @@ auch Chunk 0.
   - Wo steht der 5. Fahrer (Slot 4 ohne Position)? Aufstellung im Vs-Modus mit bis zu 8 Fahrern?
     Die Prüfung kennt nur die vier vermessenen Plätze (RATMAZE1-Versätze, für alle Strecken angenommen).
   - Sind die Versätze auf allen Strecken gleich? Nur RATMAZE1 vermessen.
-  - Zählt eine Runde bei weit verschobenem Start richtig? Sind die übrigen Chunk-11-Knoten Rücksetzpunkte?
+  - Zählt eine Runde bei weit verschobenem Start richtig?
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
@@ -1854,7 +2000,7 @@ auch Chunk 0.
 - Strecken-Editor:
   - Wo stehen die Startplätze?
   - ~~Wo liegt das Material (Grip, Wand, Geräusch)?~~ → Oberflächenwort und Chunk 14 (Teil 13); Grip-Byte offen.
-  - Was bedeuten Chunk 11 (Rücksetzpunkte?), 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
+  - Was bedeuten die Chunks 1, 2, 4, 5, 6, 10, 12, 14, 15, 18–22 und -3?
   - Sind die `.TT` Time-Trial-Geister?
   - Was bedeuten die Felder a, b, w2 der Ideallinie?
   - Verträgt das Spiel eine kleinere `.GT`, die `pack` mit Nullen auf die Originalgröße

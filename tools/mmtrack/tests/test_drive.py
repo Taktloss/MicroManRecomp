@@ -1648,5 +1648,194 @@ class GroundTest(unittest.TestCase):
         self.assertEqual(ground.Ground(_section(0, planes=[plane(0, 4096, 0)])).column(0, 0), [])
 
 
+class OwnTest(unittest.TestCase):
+    """What trackdir needs from drive for bridges with a section of their own (part 15)."""
+    ROAD = BridgeTest.ROAD
+    KILLED = BridgeTest.KILLED
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie "
+              "dort zu viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher "
+              "zusammen. Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
+
+    def road(self):
+        """Section 0 has the ground; over the plate its cells and those of section 1 name another road."""
+        return _section(0, cells2=self.ROAD, low=GROUND + 1000) + _section(0, planes=(), cells2=self.ROAD)
+
+    def test_faces_are_numbered_as_built(self):
+        bent = up([(0, 3000, TOP), (900, 3000, TOP), (900, 3900, TOP - 300), (0, 3900, TOP)])
+        wall = [[0, 0, 0], [0, 0, -500], [500, 0, -500], [500, 0, 0]]
+        es = [entry("a", wall, bent, slab()), entry("t", slab(4000, 5000), offen=True, spezial="toedlich"),
+              entry("b", ramp_up(), offen=True, section=1)]
+        chosen, e = [], []
+        drive.apply(self.road(), es, 3, e, PATTERNS, NODES, chosen)
+        self.assertEqual(e, [])
+        self.assertEqual([(f.where, f.ring, f.open, f.deadly) for f in drive.faces(es)],
+                         [(f.where, f.ring, f.open, f.deadly) for f in chosen])
+        self.assertEqual([f.section for f in drive.faces(es)], [None] * 4 + [1])
+
+    def test_bridges(self):
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True), entry("q", slab(4500, 5000), offen=True),
+              entry("t", slab(3000, 3500), offen=True, spezial="toedlich")]
+        self.assertEqual(drive.bridges(es, {1: "x"}), [([0, 1], [1], None)])
+        self.assertEqual(drive.bridges(es, [2, 1]), [([0, 1], [1], None), ([2], [2], None)])
+        es[1]["section"] = 0
+        self.assertEqual(drive.bridges(es, [1]), [([0, 1], [1], "Befahrbar p: Diese Brücke braucht einen eigenen "
+                                                   "Streckenabschnitt; dafür section weglassen.")])
+
+    def test_drawn_into(self):
+        bent = up([(0, 3000, TOP), (900, 3000, TOP), (900, 3900, TOP - 300), (0, 3900, TOP)])       # two pieces
+        wall = [[0, 0, 0], [0, 0, -500], [500, 0, -500], [500, 0, 0]]
+        es = [entry("u", slab(), visible=False), entry("a", wall, bent, slab()), entry("b", slab())]
+        self.assertEqual(drive.drawn_into(es, {0: 7, 1: 8, 2: 8, 4: 9}), {(0, 1): 8, (1, 0): 9})
+        self.assertEqual(drive.drawn_into(es, {}), {})
+
+    def test_lost(self):
+        """Faces that no section holds: by number, unless they are solid, deadly, by hand or beside the track."""
+        far = up([(1000, 4200, TOP), (1500, 4200, TOP), (1500, 4900, TOP), (1000, 4900, TOP)])
+        pay, held = payload(), "ragt über Sektion 0 hinaus; Fläche teilen oder section angeben."
+
+        def on(*entries):
+            chosen, e, lost = [], [], {}
+            out = drive.apply(pay, list(entries), 3, e, PATTERNS, NODES, chosen, lost=lost)
+            self.assertEqual((out, chosen), (pay, []))
+            return e, lost
+        solid = entry("s", slab())
+        self.assertEqual(on(solid, entry("a", slab(1000, 2000), far, offen=True)),
+                         (["Befahrbar a: überdeckt Befahrbar s (zwei eigene Böden übereinander gehen nicht)."],
+                          {2: "Befahrbar a: " + held}))
+        self.assertEqual(on(solid, entry("a", far, offen=True)), ([], {1: "Befahrbar a: " + held}))
+        for kw in ({}, {"offen": True, "spezial": "toedlich"}):
+            self.assertEqual(on(entry("a", far, **kw)), (["Befahrbar a: " + held], {}))
+        e, lost = on(entry("a", far, offen=True, section=0))
+        self.assertEqual((len(e), lost), (1, {}))
+        self.assertEqual(on(entry("a", slab(9000, 9500), offen=True)),
+                         (["Befahrbar a: liegt außerhalb der Strecke."], {}))
+
+    def test_own_section(self):
+        """The plate is built in the new section; the other bridge is chosen as without it."""
+        pay = self.road()
+        es = [entry("r", ramp_up()), entry("p", slab(), offen=True), entry("q", slab(4500, 5000), offen=True)]
+        plain, chosen, e = [], [], []
+        drive.apply(pay, es, 3, e, PATTERNS, NODES, plain)
+        own = drive.own_sections(pay, drive.faces(es), [([0, 1], [1])], e)
+        self.assertEqual((e, own.sections, own.payload[4:len(pay)]), ([], {1: 2}, pay[4:]))
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen, own)
+        self.assertEqual(e, [])
+        self.assertEqual([f.section for f in chosen], [plain[0].section, 2, plain[2].section])
+        self.assertEqual([o.section for o in new_objects(own.payload, out)], sorted(f.section for f in chosen))
+        gt.Geometry(out)
+
+    def bottoms(self, pay, es, under):
+        """Bottoms of the boxes of the faces, all solid and in one new section. under: whether they have undersides."""
+        e, chosen, numbers = [], [], list(range(len(drive.faces(es))))
+        own = drive.own_sections(pay, drive.faces(es), [(numbers, numbers)], e)
+        out = drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen, own)
+        self.assertEqual(e, [])
+        self.assertEqual({f.slab for f in chosen}, {False})     # to the hints they are solid all the same
+        got, polys = new_objects(own.payload, out), objects._poly_at(gt.Geometry(out))
+        for o, f in zip(got, chosen):
+            self.assertEqual((o.section, set(o.trees)), (1, {0x3C, 0x40} if under else {0x3C}))
+            self.assertLess(o.bbox[2], o.bbox[5])
+            down = [polys[r] for r in o.refs if polys[r].normal[2] > 0]
+            self.assertEqual(len({id(q) for q in down}), under)
+            for q in down:
+                self.assertEqual(sorted(q.vertices), sorted((x, y, o.bbox[5]) for x, y, _ in f.ring))
+        return [o.bbox[5] for o in got]
+
+    def blocks(self, floor, *faces, under=False, **kw):
+        """bottoms over a floor polygon without any plane."""
+        _, pay, e = run(entry("g", up(floor)), pay=_section(0, planes=(), low=GROUND + 1000))
+        self.assertEqual(e, [])
+        return self.bottoms(pay, [entry("p", *faces, offen=True, **kw)], under)
+
+    def test_block_in_its_own_section(self):
+        """A solid face reaches down to the ground, also to one that lies lower than the whole bridge."""
+        level = [(0, 0, GROUND), (4000, 0, GROUND), (4000, 4000, GROUND), (0, 4000, GROUND)]
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 345)), [GROUND])
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 265), dicke=20), [GROUND])
+        self.assertEqual(self.blocks(level, slab(z=GROUND - 60), ramp_up(GROUND - 60)), [GROUND] * 2)
+
+    def test_block_over_sloping_ground(self):
+        def slope(z0, z1):
+            return [(0, 0, z0), (4000, 0, z1), (4000, 4000, z1), (0, 4000, z0)]
+        # 200 lower under the far end, all of it at most thickness and CLEAR under the face: no gap
+        bottom, = self.blocks(slope(GROUND - 100, GROUND + 300), slab(z=GROUND - 60))
+        self.assertIn(bottom, (GROUND + 199, GROUND + 200))
+        # 600 lower: the last point near enough, at x 1950, counts; behind it there is room below
+        self.assertEqual(self.blocks(slope(GROUND - 300, GROUND + 900), slab(z=GROUND - 60), under=True),
+                         [GROUND + 285])
+
+    def over_two_roads(self, apart, thick, beside, *faces, under=False):
+        """bottoms over a road that ends at x 3000 - beside, with another one below it."""
+        pay = _section(0, planes=[synth.plane(GROUND, (0, 0, 3000 - beside, 4096)),
+                                  synth.plane(GROUND + apart, (0, 0, 4096, 4096))])
+        return self.bottoms(pay, [entry("p", *(faces or (slab(z=GROUND - 60),)), offen=True, dicke=thick)], under)
+
+    def test_block_stops_at_the_upper_storey(self):
+        """The road below stays free, though the face reaches a bit over the edge of the upper one."""
+        for apart in (300, 400, 500, 900):
+            for thick in (100, 400):
+                for beside in (0, 1, 2):
+                    self.assertEqual(self.over_two_roads(apart, thick, beside), [GROUND], (apart, thick, beside))
+                # far over the edge the lower road counts where a slab would leave no room above it
+                counts = 60 + apart < thick + 246
+                self.assertEqual(self.over_two_roads(apart, thick, 200, under=not counts),
+                                 [GROUND + apart if counts else GROUND], (apart, thick))
+        # 245 of room is a wall in the game, with 246 a figure passes
+        self.assertEqual(self.over_two_roads(285, 100, 200), [GROUND + 285])
+        self.assertEqual(self.over_two_roads(286, 100, 200, under=True), [GROUND])
+
+    def test_underside_over_the_edge_of_a_table(self):
+        """Most of the face hangs over the lower road: without an underside every jump there would lift the figure."""
+        foot = up([(1000, 1000, GROUND), (3000, 1000, GROUND - 300), (3000, 1500, GROUND - 300), (1000, 1500, GROUND)])
+        for apart in (400, 700):
+            self.assertEqual(self.over_two_roads(apart, 100, 1900, under=True), [GROUND])
+            self.assertEqual(self.over_two_roads(apart, 100, 1900, foot, under=True), [GROUND])
+            self.assertEqual(self.over_two_roads(apart, 100, 0, foot), [GROUND])        # all of it on the table
+
+    def test_underside_without_ground(self):
+        """Over nothing the box ends at the lowest point of the face, 1 below when it is level."""
+        pay = _section(0, planes=(), low=GROUND + 1000)
+        self.assertEqual(self.bottoms(pay, [entry("p", slab(z=TOP))], True), [TOP + 1])
+        for steep in ([(1000, 1000, TOP), (2000, 1000, TOP), (2000, 2000, TOP + 300), (1000, 2000, TOP + 300)],
+                      [(1000, 1000, TOP), (2000, 1000, TOP + 200), (1000, 2000, TOP + 300)]):
+            self.assertEqual(self.bottoms(pay, [entry("p", up(steep))], True), [TOP + 300])
+
+    def test_block_without_a_point_inside(self):
+        # nothing of it lies EDGE inside: it ends at its lowest point, or 1 below when it is level
+        narrow = up([(1000, 1000, GROUND - 60), (1003, 1000, GROUND - 60), (1003, 1500, GROUND - 30),
+                     (1000, 1500, GROUND - 30)])
+        self.assertEqual(self.over_two_roads(400, 100, 0, narrow), [GROUND - 30])
+        level = up([(x, y, GROUND - 60) for x, y in ((1000, 1000), (1003, 1000), (1003, 1500), (1000, 1500))])
+        self.assertEqual(self.over_two_roads(400, 100, 0, level), [GROUND - 59])
+        # one that is narrower than the grid of points has some all the same
+        wide = up([(x, y, GROUND - 60) for x, y in ((1001, 1001), (1009, 1001), (1009, 1040), (1001, 1040))])
+        self.assertEqual(self.over_two_roads(400, 100, 0, wide), [GROUND])
+
+    def test_check_bridges(self):
+        """An elimination is lost where a section of its own may help, else an error, there on solid faces too."""
+        pay = self.road()
+        es = [entry("r", ramp_up()), entry("p", slab(1000, 2000), slab(2000, 3000), offen=True),
+              entry("s", slab(3000, 3500))]
+        chosen, e = [], []
+        drive.apply(pay, es, 3, e, PATTERNS, NODES, chosen)
+
+        def on(**kw):
+            e = []
+            return drive.check_bridges(pay, chosen, PATTERNS, NODES, e, **kw)[0], e
+        killed, said = on()
+        self.assertEqual((killed, said), ({1}, [self.KILLED % "p"]))
+        lost = {}
+        self.assertEqual(on(lost=lost), (killed, []))
+        self.assertEqual(lost, {1: self.KILLED % "p"})
+        lost = {}
+        self.assertEqual(on(own={0, 1, 2, 3}, lost=lost), (killed, [self.STRAYS % "p"]))
+        self.assertEqual(lost, {})
+        with unittest.mock.patch.object(bridge, "verdict", lambda *_: ({0, 3}, set(), {}, set())):
+            self.assertEqual(on(own={0, 1, 2, 3}, lost=lost)[1], [
+                "Befahrbar p: Auf Befahrbar %s scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten "
+                "offen sein." % n for n in "rs"])
+            self.assertEqual((on(lost=lost)[1], lost), ([], {}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 import os
+import struct
 import sys
 import unittest
 
@@ -166,6 +167,45 @@ class ApplyTest(unittest.TestCase):
     def test_unknown_style_error(self):
         _, e = run([{"name": "a", "faces": [{"v": sq(0, 0), "style": "abcd_0000"}]}])
         self.assertTrue(e and "0015_7fc0" in e[0] and "beleuchtet" in e[0], e)
+
+    def test_into_a_certain_section(self):
+        """Faces of drawn that are named go there, all others into one of the first count sections."""
+        two = payload() + payload()
+        entries = [{"name": "a", "faces": [{"v": sq(100, 100)}, {"v": sq(1200, 100)}]}]
+        errors = []
+
+        def sections(**kw):
+            """How many polygons more each section has."""
+            out = decor.apply(two, entries, {}, errors, drawn=[("x", entries[0])], **kw)
+            self.assertEqual(errors, [])
+            secs = spatial.sections(out)
+            lists = gt.Geometry(out).lists()
+            polys = [sum(s.offset < pl.start < s.end for pl in lists for _, g in pl.groups for _ in g) for s in secs]
+            old = len(gt.Geometry(payload()).polys())
+            return [n - old for n in polys]
+        first, none = sections()
+        self.assertEqual((first % 4, none), (0, 0))
+        self.assertEqual(sections(into={(0, 1): 1}), [first * 3 // 4, first // 4])
+        self.assertEqual(sections(into={(1, 1): 1}), [first, 0])
+        # a face for which no section is found goes where others of its entry go
+        entries[0]["faces"].append({"v": sq(100, 5000)})
+        decor.apply(two, [], {}, errors, drawn=[("x", entries[0])])
+        self.assertEqual(errors, ["x, Fläche 3: liegt in keiner Sektion mit Raster (außerhalb der Strecke)."])
+        out = decor.apply(two, [], {}, errors[1:], drawn=[("x", entries[0])], into={(0, 0): 1})
+        end = spatial.sections(out)[1].offset
+        self.assertEqual(sum(p.vertices[0][1] >= 5000 for pl in gt.Geometry(out).lists() if pl.start > end
+                             for _, g in pl.groups for p in g), first // 4)
+        # high above both the higher one is nearer, unless it does not count
+        high = payload() + bytes(self.raised(payload()))
+        ring = (300, 300, -9000)
+        self.assertEqual((decor.section_of(high, ring), decor.section_of(high, ring, range(1))), (1, 0))
+
+    @staticmethod
+    def raised(pay):
+        out = bytearray(pay)
+        z, = struct.unpack_from("<i", out, 0x58)
+        struct.pack_into("<i", out, 0x58, z + 4096)
+        return out
 
     def test_auto_style(self):
         ring = sq(1200, 100)

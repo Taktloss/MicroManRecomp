@@ -42,6 +42,7 @@ ABYSS = 1000                # ground further below a face than this is none to c
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
+OUTSIDE = "liegt außerhalb der Strecke."
 DEADLY_GROUND = "Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
 BEYOND = "ragt über Sektion %d hinaus; Fläche teilen%s."
 
@@ -132,7 +133,7 @@ def _place(track, ring, want, deadly=False):
             sec = decor.section_of(payload, centre)
             near = near or [sec] * (sec is not None)
             if not near:
-                return None, None, "liegt außerhalb der Strecke."
+                return None, None, OUTSIDE
             if len(near) == 1 and not _within(payload, secs[near[0]], ring):
                 return None, None, BEYOND % (near[0], " oder section angeben")
             return None, None, ("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
@@ -265,7 +266,13 @@ def _points(ring, around=0):
 
 
 def _cell(track, section, point):
-    """(flags, node, surface type) of the cell the game finds for a figure on a floor of the section at the
+    """(flags, node, surface type) of the cell the game finds (_found), or None."""
+    found = _found(track, section, point)
+    return found and (found[0][0], found[0][2], found[1])
+
+
+def _found(track, section, point):
+    """(the 8 bytes, surface type) of the cell the game finds for a figure on a floor of the section at the
     point (0x80094010), or None."""
     own = track.grids[section]
     local = _local(own, point)
@@ -279,7 +286,7 @@ def _cell(track, section, point):
     (x, y), (w, h) = local[:2], own.size
     k = 8 * (y // h * (own.ends[0] // w) + x // w)
     at = own.cells[k + 3] * 64 + y % h * 8 // h * 8 + x % w * 8 // w
-    return own.cells[k], own.cells[k + 2], track.patterns[at] if at < len(track.patterns) else ALWAYS
+    return own.cells[k:k + 8], track.patterns[at] if at < len(track.patterns) else ALWAYS
 
 
 def _real(track, x, y, z):

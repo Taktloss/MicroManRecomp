@@ -171,7 +171,8 @@ class CliTest(unittest.TestCase):
             folder, out = os.path.join(d, "a"), os.path.join(d, "x.GT")
             self.cli("export", cue, "A", folder)
             p = os.path.join(folder, "track.json")
-            for entries, rc_, want in ((case.across(), 2, "Fehler: " + case.KILLED % "quer"),
+            for entries, rc_, want in ((case.across(section=0), 2, "Fehler: " + case.BY_HAND % "quer"),
+                                       (case.across(), 0, case.CROSSING % "quer"),
                                        (case.along(dicke=50), 0, "Befahrbar längs: dicke unter 100;")):
                 j = json.load(open(p))
                 j["befahrbar"] = entries
