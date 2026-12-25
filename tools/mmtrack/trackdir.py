@@ -508,7 +508,7 @@ def _build(original_bytes, track_dir, crossings, hints):
     # problems of obstacles on own floors. early: those that no section changes; late: the section may change with
     # the next run
     floors, lost, early, late = [], {}, blocks.check(j.get("blocks"), j.get("befahrbar")), []
-    through = []                        # hints about obstacles that pass through a floor
+    through = []                        # hints about walls that stick through a floor or out from under it
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:

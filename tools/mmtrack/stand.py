@@ -147,9 +147,10 @@ def problem(block, drive_entries):
     return None if errors else on_floor(block, drive_entries)[1]
 
 
-def on_track(payload, obstacles, drive_entries):
+def on_track(payload, obstacles, drive_entries, aside=None):
     """[(Stand, number of the own face (drive.faces) it passes through or None)] of the well-formed obstacles.
-    payload: the track, with or without the own things on it."""
+    payload: the track, with or without the own things on it. aside: a list that gets (number of the obstacle, that of
+    the own face or None for a road of the track) where figures can jump over it beside this floor (limit.beside)."""
     out, ground = [], None
     for n, b in enumerate(obstacles if isinstance(obstacles, list) else [], 1):
         got = blocks._read(b, "", [])               # the build reports broken ones
@@ -157,7 +158,8 @@ def on_track(payload, obstacles, drive_entries):
             continue
         if ground is None:
             ground, planes = Ground(payload), blocks.floors_xy(payload)
-            own = [f.ring for f in drive.faces(drive_entries)]
+            faces = drive.faces(drive_entries)
+            own = [f.ring for f in faces]
             corners = [set(r) for r in own]
         ring, height, want = got[:3]
         on = section = low = None
@@ -177,6 +179,10 @@ def on_track(payload, obstacles, drive_entries):
         found, through = limit.over(ring, high - height, high, own + others)
         out.append((Stand(n, ring, section, on, low, high - height, limit.highest(high - height, found)),
                     through if through is not None and through < len(own) else None))
+        if aside is not None:
+            i = limit.beside([ring], high - height, high, out[-1][0].reach, own + others, faces)
+            if i is not None:
+                aside.append((n, i if i < len(own) else None))
     return out
 
 

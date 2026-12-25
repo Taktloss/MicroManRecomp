@@ -276,6 +276,66 @@ class ApplyTest(unittest.TestCase):
             pay, out, _ = self.build(test_drive.payload(), [self.box_at(1200, 1200)])
             self.assertEqual(self.changed(pay, out), {(0, 1): 32767})
 
+    # ---- walls that stick out from under the floor of their limit ----
+
+    BESIDE = ("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
+              "darunter und eines daneben.")
+    WALL_BESIDE = ("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens 710 "
+                   "über den Boden der Wand legen, wenn das nicht sein soll.")
+
+    def said(self, boxes, *entries, pay=None):
+        return self.build(test_drive.payload() if pay is None else pay, boxes, entries)[2]
+
+    def test_sticks_out(self):
+        def deck(z, **kw):
+            return entry("deck", sq(1000, 1000, GROUND - z), **dict({"offen": True}, **kw))
+        out, text = self.box_at(1900, 1200), [self.BESIDE % (1, "deck")]
+        self.assertEqual(self.said([out], deck(600)), text)
+        self.assertEqual(self.said([out], deck(709)), text)
+        self.assertEqual(self.said([out], deck(710)), [])               # the limit is higher than a figure jumps
+        self.assertEqual(self.said([self.box_at(1200, 1200)], deck(600)), [])
+        self.assertEqual(self.said([self.box_at(3000, 1200), out], deck(600)), [self.BESIDE % (2, "deck")])
+        self.assertEqual(self.said([out], deck(350)), text)             # the limit is the upper edge
+        self.assertEqual(self.said([out], deck(2300)), [])              # no limit
+
+    def test_flush_with_the_edge(self):
+        deck = entry("deck", sq(1000, 1000, GROUND - 600), offen=True)
+        for x, hints in ((1700, []), (1702, []), (1703, [self.BESIDE % (1, "deck")])):
+            self.assertEqual(self.said([self.box_at(x, 1200)], deck), hints)
+
+    def test_below_two_floors_together(self):
+        a = entry("a", sq(1000, 1000, GROUND - 600), offen=True)
+        for z, hints in ((600, []), (640, []), (1200, [self.BESIDE % (1, "a")])):       # 1200: room to jump under it
+            self.assertEqual(self.said([self.box_at(1900, 1200)], a, entry("b", sq(2000, 1000, GROUND - z), offen=True)),
+                             hints)
+
+    def test_below_a_ramp(self):
+        # its underside is level, from its lowest point on; that of a solid one is the ground
+        rise = up([(1000, 1000, GROUND - 600), (2000, 1000, GROUND - 1500), (2000, 2000, GROUND - 1500),
+                   (1000, 2000, GROUND - 600)])
+        for kw in ({"offen": True}, {}):
+            self.assertEqual(self.said([self.box_at(1000, 1200)], entry("rampe", rise, **kw)), [])
+            self.assertEqual(self.said([self.box_at(900, 1200)], entry("rampe", rise, **kw)), [self.BESIDE % (1, "rampe")])
+
+    def test_storey_sticks_out(self):
+        # on an own floor the height counts from there
+        es = [entry("unten", sq(1000, 1000, -700), offen=True), entry("oben", sq(1500, 1000, -1300), offen=True)]
+        self.assertEqual(self.said([self.box_at(1400, 1200, boden="unten")], *es), [self.BESIDE % (1, "oben")])
+
+    def test_original_wall_sticks_out(self):
+        pay = self.wall(test_drive.payload(), (1200, 1200, GROUND - 300, 1501, 1500, GROUND))
+        text = [self.WALL_BESIDE % (1350, 1350, "deck", "deck")]
+        for x, z, hints in ((1300, 600, text), (1300, 709, text), (1300, 710, []), (1000, 600, []), (1600, 600, [])):
+            self.assertEqual(self.said((), entry("deck", sq(x, 1000, GROUND - z), offen=True), pay=pay), hints)
+
+    def test_sticks_out_below_an_original_road(self):
+        for x, hints in ((1000, []), (1300, [self.BESIDE % (1, "der Originalstraße")])):
+            pay = test_drive._section(0, planes=[synth.plane(0, (0, 0, 4096, 4096))])
+            pay = objects.add_box(*self.carried(pay, self.box_at(1200, 1200)), (1200, 1200, -300, 1500, 1500, 0))
+            ring = [(x, 1000, -600), (x + 1000, 1000, -600), (x + 1000, 2000, -600), (x, 2000, -600)]
+            with unittest.mock.patch.object(stand.Ground, "over", lambda *a: [(ring, (0, 0, 1))]):
+                self.assertEqual(limit.apply(pay, [self.box_at(1200, 1200)], None, [1])[1], hints)
+
     def test_nothing_to_do(self):
         pay = self.wall(test_drive.payload(), self.WALL)
         for boxes, entries in ((None, None), ([], []), (5, 5)):
