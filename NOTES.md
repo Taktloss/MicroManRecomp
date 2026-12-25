@@ -1465,8 +1465,8 @@ auch Chunk 0.
 
 **Strecken-Editor Teil 15: Nicht eingebaute Vorschläge:**
 - **1500 für alle Paare** statt nur an derselben Auffahrt: 132 von 632 Ablehnungen fallen weg, 115 davon fahren durch. Preis: Echte Abkürzungen
-  bis 1500 gehen still durch (10 von 262 Querbrücken). Bleibt vorerst bei 500, weil der Entwurf „Der Build erlaubt still eine Abkürzung“
-  einen Fehlschlag nennt. Der Nutzer entscheidet.
+  bis 1500 gehen still durch (10 von 262 Querbrücken). Bleibt bei 500, weil der Entwurf „Der Build erlaubt still eine Abkürzung“
+  einen Fehlschlag nennt (vom Nutzer am 2026-12-25 so entschieden).
 - **Dazu Paare nicht zählen, wenn der Originalboden zwischen beiden Punkten trägt:** zusammen mit dem ersten fahren 141 durch. Mehr Code,
   Wände sind dabei nicht geprüft.
 - **Erhöhte Flächen ganz ignorieren:** nicht empfohlen. Es verschweigt ein mögliches Ausscheiden.
@@ -1913,8 +1913,6 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - Strecken-Editor Teil 15 (Kreuzungen):
   - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
-  - **Entscheidung des Nutzers:** Grenze 1500 statt 500 für alle Auffahrten? Weniger Fehlalarme, aber echte Abkürzungen bis 1500 gingen durch
-    (Zahlen unter „Teil 15: Nicht eingebaute Vorschläge“).
   - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.
   - Zellbyte 5: `0x80093FD4` schreibt es nach Fahrer `+0x382`, dort wählt es einen Effekt (`0x80093720`). Welchen? Wir setzen 0 (so in 64 523
     von 65 462 Originalzellen). Ebenso offen: Zweck von Byte 0 Bit 1 und der Sektionsfelder `+0x2E` und `+0x4E`.
