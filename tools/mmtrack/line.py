@@ -27,6 +27,10 @@ NO_NODE = 0xFF
 DOWN = "geht es bei (%d, %d) von der Straße hinunter"
 FALLS = ("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
          "bitte im Spiel prüfen.")
+UNDER = ("Hinweis: Die Fahrlinie führt unter Hindernis %s durch, darum wird sie nicht umgelegt. Soll sie auf dem "
+         "Boden des Hindernisses fahren, zuerst ihre Punkte von Hand dort hinauf heben, dann noch einmal umlegen.")
+OVER = ("Hinweis: Die Fahrlinie führt über Hindernis %s hinweg; es sperrt dort nicht, darum wird sie nicht umgelegt. "
+        "Soll es sperren, höher machen, bis es durch die Straße der Fahrlinie ragt.")
 WALL = "steht bei (%d, %d) eine Wand"
 FORK = ("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
         "geht hier nicht.")
@@ -1365,7 +1369,8 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
     others; faces: drive.faces of "befahrbar"; ground: ground.Ground for the ways up to them, else only floors.
     Every piece of a way round can be driven at the height it has there, on the ground as far as the line itself could
     (_way_driven, _worse); hints: a list that gets a message for every place where the line falls and the way round as
-    well. Where there is no way, but nobody on the line gets to the obstacle anyway, it stays."""
+    well, and for every obstacle that the line passes above or below. Where there is no way, but nobody on the line
+    gets to the obstacle anyway, it stays."""
     if _old_format(entries):
         raise LineError([FORK])
     own = _faces(list(faces))
@@ -1379,7 +1384,7 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
             obs = [ob for ob in obs if ob is not e.ob]
             continue
         if hints is not None:
-            hints += _falling(out, obs)
+            hints += _falling(out, obs) + _missed(entries, obs)
         return out
 
 
@@ -1389,6 +1394,24 @@ def _falling(entries, obs):
     pieces = set(zip(pts, pts[1:] + pts[:1]))
     return [FALLS % (", ".join(map(str, ob.names)), *v) for ob in obs for v in dict.fromkeys(
         at for a, b, at in ob.falls if (a, b) in pieces)]
+
+
+def _missed(entries, obs):
+    """Hints about the obstacles that the line comes near to only at heights at which they are no wall. One of its
+    roads may well cross another: no hint when a piece near the obstacle, a way round it say, is at the height."""
+    out, pts = [], [_at(e) for e in entries]
+    pieces = list(zip(pts, pts[1:] + pts[:1]))
+    for ob in obs:
+        wide = _offset(ob.corners, MARGIN)
+        try:
+            if any(ob._by_height(p, q, *c[:2]) or _hit(ob, p, q) for p, q in pieces for c in [_clip(wide, p, q)] if c):
+                continue
+        except LineError:                               # through a bridge: it is at the height of the line
+            continue
+        passes = [_height(p, q, (c[0] + c[1]) / 2) for p, q in pieces for c in [_clip(ob.test, p, q)] if c]
+        if passes:                                      # smaller z is higher
+            out.append((UNDER if min(passes) > max(s.low for s in ob.stands) else OVER) % ", ".join(map(str, ob.names)))
+    return out
 
 
 def _routed(entries, obs, floors, walls, margin):

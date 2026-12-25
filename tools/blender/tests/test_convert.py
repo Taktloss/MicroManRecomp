@@ -824,6 +824,19 @@ class StandTest(unittest.TestCase):
         said = convert.assign_floors(blocks, [[-1000] * 4] * 3, [self.PLATE], self.GROUND, ["Kiste", "Kiste", "Fass"])
         self.assertEqual(said, ["Kiste: steht auf platte.", "Fass: steht auf platte."])
 
+    def test_lower_edge_off_the_floor(self):
+        block = {"polygon": [[0, 0], [100, 0], [100, 100], [0, 100]]}
+
+        def said(foot, low=0, **more):
+            return convert.off_floor([dict(block, **more)], [foot], [low], ["Klotz"])
+        for z, words in ((-512, "512 über"), (-101, "101 über"), (101, "101 unter")):
+            self.assertEqual([m[:m.index(";")] for m in said([z] * 4)], [
+                "Klotz: Die Unterkante liegt %s dem Boden, auf den der Build das Hindernis stellt (z 0)" % words])
+        for z in (-100, 0, 100):
+            self.assertEqual(said([z] * 4), [])
+        self.assertEqual(said([-300, 200, 200, -300]), [])                      # slanted, passes the floor
+        self.assertEqual(said(None) + said([-512] * 4, None) + said([-512] * 4, boden="Platte"), [])
+
     def test_feet_from_the_meshes(self):
         v = [(x, y, z) for z in (0.5, 1.5) for y in (0, -1) for x in (0, 1)]
         faces = [[4, 5, 7, 6], [0, 1, 3, 2], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]

@@ -962,6 +962,23 @@ def lost_floors(j):
     return out
 
 
+def off_floor(blocks, feet, lows, names):
+    """Warnings about obstacles drawn more than STAND_REACH above or below the original floor on which the build puts
+    them: on FROZENPO that lies far under the road. feet, names: as for assign_floors; lows: per block z of that floor,
+    None = not known."""
+    out = []
+    for b, foot, low, name in zip(blocks, feet, lows, names):
+        if foot is None or low is None or b.get("boden") is not None:
+            continue
+        above, below = low - max(foot), min(foot) - low                         # smaller z is higher
+        if max(above, below) > STAND_REACH:
+            out.append("%s: Die Unterkante liegt %d %s dem Boden, auf den der Build das Hindernis stellt (z %d); seine "
+                       "Höhe zählt von dort. Unterkante auf diesen Boden setzen und die Höhe anpassen, oder das "
+                       "Hindernis auf eine eigene Fläche stellen."
+                       % (name, max(above, below), "über" if above > below else "unter", low))
+    return list(dict.fromkeys(out))
+
+
 def pierced(blocks, feet, tops, drive_entries, names):
     """Warnings about own floors that go through the body of an obstacle standing elsewhere, as with a cube centred
     on a bridge. The body: from the lower edge up to its height, or to the highest point drawn when that is higher.

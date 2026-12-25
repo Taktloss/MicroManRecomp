@@ -1070,6 +1070,39 @@ class GroundTest(unittest.TestCase):
         entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW, (-600, 1100, 0, 10000, 3000))
         self.assertEqual([(e["y"], e["z"]) for e in LevelsTest.new(out)], [(600, -600)] * 2)
 
+    def test_line_at_another_height(self):
+        # nothing to go round, and the button has to say why
+        road, flat = (-600, 0, 0, 10000, 3000), [(1000, 1000, 0), (9000, 1000, 0), (9000, 5000, 0), (1000, 5000, 0)]
+        low, high = (dict(block(4800, 900, 5200, 1100), height=h) for h in (400, 754))
+        under = "Hinweis: Die Fahrlinie führt unter Hindernis 1 durch"
+        over = "Hinweis: Die Fahrlinie führt über Hindernis 1 hinweg"
+        beside = [(x, 1300 if y == 1000 else y, z) for x, y, z in self.ROAD]        # within the margin
+        far = [(x, 1500 if y == 1000 else y, z) for x, y, z in self.ROAD]
+        for name, pts, b, planes, said in (
+                ("under the road", self.ROAD, low, (self.LOW, road), over), ("beside", beside, low, (self.LOW, road), over),
+                ("far", far, low, (self.LOW, road), None), ("through the road", self.ROAD, high, (self.LOW, road), None),
+                ("on the road", flat, low, (road, self.LOW), under)):
+            with self.subTest(name):
+                hints = []
+                entries, out = self.route(pts, b, *planes, hints=hints)
+                self.assertEqual(out == entries, name != "through the road")
+                self.assertEqual([h[:len(said)] for h in hints] if said else hints, [said] if said else [])
+                again = []
+                self.route([(e["x"], e["y"], e["z"]) for e in out], b, *planes, hints=again)
+                self.assertEqual(again, hints)
+
+    def test_other_pass_at_another_height(self):
+        # the line goes round the obstacle on its own road, and passes over it on another one: all is well
+        pts = [(1000, 1000, 0), (9000, 1000, 0), (9000, 2500, -900), (1000, 2500, -900)]
+        both = pts[:2] + [(9000, 1500, -900), (5000, 1000, -900), (1000, 2500, -900)]
+        hints = []
+        entries, out = self.route(both, dict(block(4800, 900, 5200, 1100), height=300), self.LOW,
+                                  (-900, 0, 0, 10000, 3000), hints=hints)
+        self.assertNotEqual(out, entries)
+        self.route([(e["x"], e["y"], e["z"]) for e in out], dict(block(4800, 900, 5200, 1100), height=300), self.LOW,
+                   (-900, 0, 0, 10000, 3000), hints=hints)
+        self.assertEqual(hints, [])
+
     def test_nobody_gets_to_the_obstacle(self):
         # KIDPARTY: between two points the line lies far below its road, down to the height of the obstacle
         b = dict(block(4800, 900, 5200, 1100), height=300)

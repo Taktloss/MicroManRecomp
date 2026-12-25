@@ -983,6 +983,8 @@ In `track.json` steht der Boden beim Hindernis als `boden`. Es ist der `name` de
 - **Auf der Rampe** folgt die Unterkante der Schräge, die Oberkante bleibt waagrecht. Die Höhe zählt ab dem **höchsten** Punkt des Bodens.
 - **Platz daneben:** Einer Figur reicht eine Gasse von **150**. Der Knopf **Fahrlinie um Hindernisse legen** braucht **300** auf einer Seite.
   Auf einer 600 breiten Brücke stellst du ein 200 breites Hindernis also an den Rand, nicht in die Mitte.
+- **Neue Brücke: zuerst die Linie hinaufheben.** Der Knopf legt die Fahrlinie nur seitlich um das Hindernis. Verläuft sie noch auf der Straße
+  darunter, hebe ihre Punkte vorher von Hand auf Rampen und Brücke, auch in der Höhe.
 - **Rivalen brauchen die Linie daneben.** Im Versuch kam ohne Umweg einer von vier in 60 Sekunden nie vorbei; mit Umweg fuhren alle vorbei.
 - **Überspringen kann man ein Hindernis nicht**, auch kein niedriges: Es sperrt unsichtbar bis 1960 über seiner Oberkante.
 
@@ -1045,6 +1047,7 @@ Alle anderen Strecken bleiben bytegleich. Im Netplay brauchen danach alle das ne
 |---|---|
 | „… steht auf bruecke.“ | Nichts zu tun, nur zur Kontrolle. |
 | „… ragt durch bruecke, steht aber nicht darauf. Unterkante auf bruecke setzen, wenn es darauf stehen soll.“ | Meist sitzt die Mitte des Würfels auf der Brücke. Hochschieben. |
+| „… Die Unterkante liegt 512 über dem Boden, auf den der Build das Hindernis stellt (z 0); …“ | Ohne eigene Fläche steht ein Hindernis immer auf dem Boden der Strecke, auf FROZENPO also unter der sichtbaren Straße. Unterkante dorthin setzen und so hoch bauen, dass es durch die Straße ragt, oder eine eigene Fläche darunterlegen. |
 | „… hat denselben Umriss in mehreren Höhen; nur das unterste Hindernis bleibt. …“ | Für jedes Stockwerk ein eigenes Objekt nehmen. |
 | „Die Szene stammt aus einem älteren Import; die Höhe mancher Hindernisse zählt darum nicht. …“ | Strecke neu importieren. |
 | „Der Eintrag boden geht beim nächsten Export verloren, …“ (beim Import) | Der Satz davor nennt den Grund. Hindernis auf seine Fläche stellen. |
@@ -1082,6 +1085,7 @@ Alle anderen Strecken bleiben bytegleich. Im Netplay brauchen danach alle das ne
 | „Hindernis N blockiert die Fahrlinie an der Auffahrt von bruecke, …“ | Hindernis vom Fuß der Auffahrt wegschieben. |
 | „Hindernis N: Die Fahrlinie läuft bei (x, y) durch bruecke; …“ (auch „über die Kante von“) | Die Linie trifft dort die Brücke von der Seite. Zuerst die Kurve von Hand über die Brücke oder an ihr vorbei legen, dann wieder den Knopf drücken. |
 | „Hindernis N ragt durch bruecke und sperrt auch oben. Die Fahrlinie kann dort nicht automatisch umgelegt werden; …“ | Hindernis niedriger machen oder verschieben. |
+| „Hinweis: Die Fahrlinie führt unter Hindernis N durch, …“ (auch „über Hindernis N hinweg“) | Ist das so gewollt, nichts tun. Sonst bei „unter“ die Punkte der Linie auf die Brücke heben und den Knopf noch einmal drücken, bei „über“ das Hindernis höher machen. |
 
 Auf RATMAZE2 und NURSERY lassen sich Punkte nur verschieben; der Knopf geht dort nicht. Schiebe vorhandene Punkte von Hand um das Hindernis.
 
