@@ -220,7 +220,9 @@ schneidet. Auf einer Brücke bleibt der Umweg auf der Brücke (Teil 16). Punkte 
 werden gemeinsam umfahren. Ein zweiter Druck ändert nichts mehr. Die Kurve in Blender wird
 danach neu aufgebaut.
 
-<!-- TEIL16-OFFEN: Umweg an Stellen, an denen schon die Originallinie von der Straße fällt (Zweig teil16-5): endgültiges Verhalten und Wortlaut des geplanten Hinweises mit Ort hier eintragen. -->
+**Von der Straße hinunter** führt ein Umweg nur dort, wo auch die Linie vorher in der Nähe schon hinunterfiel, und kaum tiefer. Dann warnt der
+Knopf: „Der Umweg um Hindernis N verlässt bei (x, y) die Straße, wie die Fahrlinie dort schon vorher; bitte im Spiel prüfen.“ Das steht **nur
+beim Knopf** (und bei `line`), nicht noch einmal beim Bauen. Gibt es keinen solchen Weg, bleibt die Linie, wie sie ist, und die Meldung nennt die Stelle.
 
 Was im Hintergrund passiert: Das Spiel merkt sich in jeder Bodenzelle, auf welchen
 Linienpunkt man dort zufährt; die Computerfahrer kommen nur über diese Nummern weiter.
@@ -1088,8 +1090,8 @@ Auf RATMAZE2 und NURSERY lassen sich Punkte nur verschieben; der Knopf geht dort
 - **Naht:** Springt man unter einer Brücke **genau** auf der Kante zweier Stücke, geht man durch die Platte nach oben. Eine Einheit daneben nicht.
 - **Kein waagrechter Boden:** Auf 17 Strecken, etwa FIGEIGHT und CROQUET, fand die Prüfung keine Stelle für ein Hindernis unter einer Brücke. Dort hilft
   eine niedrige eigene Fläche als unteres Stockwerk.
-- **Englische Meldung „section N has no polygon lists“:** Diesem Abschnitt der Strecke fehlt etwas, das ein Hindernis braucht (Stellen auf CONSOLE, JAP
-  und TRAIN2). Hindernis verschieben.
+- **„Abschnitt N der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben.“:** Diesem Teil der Strecke fehlt etwas, das ein
+  Hindernis braucht (Stellen auf CONSOLE, JAP und TRAIN2).
 - **Dünne Streifen:** Flächen bis etwa 5 Einheiten Breite (Dreiecke bis 8) lassen die Sperre von unten durch.
 - **Fläche knapp über dem Boden:** Liegt eine eigene Fläche höchstens 75 über dem Boden, auf dem ein noch niedrigeres Hindernis steht, sperrt es
   darauf weiter. Einen Hinweis gibt es nicht.

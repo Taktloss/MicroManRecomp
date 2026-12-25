@@ -236,7 +236,7 @@ class CheckTest(unittest.TestCase):
         """How many slots the hint about a lap for free names."""
         got = [m for m in self.check(s, entries=entries, **kw)[1] if "Runde gutgeschrieben" in m]
         self.assertLessEqual(len(got), 1)
-        self.assertTrue(all("Start vor Punkt 0 setzen oder Punkt 0 hinter den Start legen" in m for m in got))
+        self.assertTrue(all("Start vor Punkt 0 setzen oder Punkt 0 in Fahrtrichtung weiter nach vorn legen" in m for m in got))
         return int(got[0].split("Bei ")[1].split(" von 4 ")[0]) if got else 0
 
     def test_nearer_to_point_1_than_point_0(self):
