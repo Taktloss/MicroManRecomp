@@ -1539,7 +1539,9 @@ class BridgeBuildTest(unittest.TestCase):
     def test_new_line_brings_a_solid_hint(self):
         self.assertFalse(self.solid_shortcut(2, self.line))
         more = self.line[:2] + [{"x": 4500, "y": 1000, "z": 0}] + self.line[2:]
-        self.assertTrue(self.solid_shortcut(2, more))                       # 1 and 3 now
+        with mock.patch.object(trackdir.laps, "mend", return_value={}):
+            self.assertTrue(self.solid_shortcut(2, more))                   # 1 and 3 now
+        self.assertFalse(self.solid_shortcut(2, more))                      # the ground names the new node 2
 
     def test_new_line_takes_a_solid_hint_away(self):
         self.assertTrue(self.solid_shortcut(3, self.line))
@@ -1586,7 +1588,8 @@ class BridgeBuildTest(unittest.TestCase):
                 "dahinter sind nicht geprüft."])):
             hints = []
             self.assertIsInstance(self.build(es, hints, racing_line=line), gt.Track)
-            self.assertEqual(hints, want)
+            self.assertEqual([h for h in hints if "Fahrlinie, Punkt" not in h], want)
+        self.assertNotEqual(hints, want)            # the six nodes in two cells are more than these can name
 
     def test_failed_build_gives_no_hints(self):
         hints = []

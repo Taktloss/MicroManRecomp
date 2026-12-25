@@ -120,7 +120,7 @@ class CliTest(unittest.TestCase):
             self.assertGreater(len(json.load(open(p))["racing_line"]), 4)
             rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
             self.assertEqual(rc, 0, text)
-            self.assertNotIn("Hinweis", text)
+            self.assertNotIn("läuft durch Hindernis", text)
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
 

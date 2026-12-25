@@ -271,22 +271,31 @@ def _cell(track, section, point):
     return found and (found[0][0], found[0][2], found[1])
 
 
-def _found(track, section, point):
-    """(the 8 bytes, surface type) of the cell the game finds for a figure on a floor of the section at the
-    point (0x80094010), or None."""
-    own = track.grids[section]
-    local = _local(own, point)
-    if not all(0 <= v < end for v, end in zip(local, own.ends)):
+def _spot(track, section, point):
+    """(number of the grid, offset of the cell in it, number of the part's pattern) of what the game finds for a
+    figure on a floor of the section at the point (0x80094010), or None."""
+    local = _local(track.grids[section], point)
+    if not all(0 <= v < end for v, end in zip(local, track.grids[section].ends)):
         found = [(at[2], -i, at) for i, g in enumerate(track.grids) if g.search for at in [_local(g, point)]
                  if at[2] <= 0 and all(0 <= v < end for v, end in zip(at, g.ends))]
         if not found:
             return None
         _, i, local = max(found)
-        own = track.grids[-i]
+        section = -i
+    own = track.grids[section]
     (x, y), (w, h) = local[:2], own.size
     k = 8 * (y // h * (own.ends[0] // w) + x // w)
-    at = own.cells[k + 3] * 64 + y % h * 8 // h * 8 + x % w * 8 // w
-    return own.cells[k:k + 8], track.patterns[at] if at < len(track.patterns) else ALWAYS
+    return section, k, own.cells[k + 3] * 64 + y % h * 8 // h * 8 + x % w * 8 // w
+
+
+def _found(track, section, point):
+    """(the 8 bytes, surface type) of the cell the game finds for a figure on a floor of the section at the
+    point (_spot), or None."""
+    spot = _spot(track, section, point)
+    if spot is None:
+        return None
+    i, k, at = spot
+    return track.grids[i].cells[k:k + 8], track.patterns[at] if at < len(track.patterns) else ALWAYS
 
 
 def _real(track, x, y, z):

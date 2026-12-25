@@ -944,13 +944,16 @@ auch Chunk 0.
 - **Distanz der Ideallinie:**
   - 3D-Summe entlang `next`, Knoten 0 = Rundenlänge.
   - Nachgerechnet mit Abrundung auf höchstens 4 Einheiten genau (0,9 %), aber nicht bytegleich.
-  - NURSERY (Abzweigung bei Knoten 28) weicht bis 668 ab. Die Regel für Abzweigungen ist offen.
+  - Abzweigungen (2026-12-25): Es zählt der kürzere Weg; Knoten auf dem längeren werden vom Zusammenlauf zurückgemessen. Trifft
+    NURSERY (28 → 29, `b` 30) bis auf 2 und RATMAZE2 (1 → 2, `b` 2) bis auf 3. Nur NURSERY hat zwei verschiedene Wege, die Regel
+    stützt sich also auf eine Stelle.
 - **Folge für den Bau:**
   - Gespeicherte Werte bleiben, solange sich nichts ändert.
   - Wird ein Polygon nur verschoben (gleiche Ausrichtung ±0,05°), bleibt seine Normale.
   - Sonst wird sie neu berechnet.
   - Distanzen werden nur bei geänderter Linie neu berechnet.
-  - Linien mit Abzweigung werden abgelehnt.
+  - Auf Linien mit Abzweigung lassen sich Punkte nur verschieben. Blender schreibt sie in Fahrtrichtung, `line.nodes` nimmt diese
+    Reihenfolge und die der Nummern an.
 
 **Texturen der Strecken (2026-12-14, `tools/mmtrack/vram.py`):**
 - Beide MUNG-Einträge tragen dieselben VRAM-Tiles, bei allen 41 Strecken gleich verteilt.
@@ -1682,6 +1685,16 @@ auch Chunk 0.
   der Luft: 11, 44, 52, 54, 63; 30 nur bei `+0x210` ≠ 0; 48 wirkt nur vom Polygon.
 - **Knoten der Ideallinie:** `0x8008FA38` folgt nur zu benachbarten Knoten. Nennt die Zelle einen anderen und hat Bit 5,
   scheidet eine Figur mit Kontakt aus; ohne Bit 5 bleibt der gemerkte stehen und kann beim Landen zu alt sein.
+- **Welchen Knoten das Spiel annimmt (Code von `0x8008FA38` gelesen, mit Messfahrten aus Teil 16 verglichen, 2026-12-25):** Jedes Bild liest es
+  den Knoten T der Zelle unter der Figur (`+0x2E0`), im Raster der Kontaktsektion (`+0x1F0`), sonst in allen. N = gemerkter Knoten
+  (`+0xCC`), O = `+0xD0`. Angenommen wird T, wenn T = N, T = O oder T und N (oder O → T) über `next`/`b` Nachbarn sind, auch rückwärts. Sonst
+  bleibt N stehen. Die Richtung in der Zelle spielt keine Rolle. Wer einen Knoten auslässt, hängt also fest, bis er wieder eine Zelle
+  mit einem Nachbarn von N trifft: Die Runden zählen nicht.
+  - `line.retag` gibt jeder Zelle das nächste Linienstück ihrer Mitte. Bei Stücken um eine Zellbreite kann ein Knoten leer ausgehen.
+    `laps.mend` verteilt deshalb die Zellen um einen fehlenden Knoten neu, nur an geänderten Stücken und nur, wenn einer fehlt.
+    Gerechnet: 676 Umwege auf 16 Strecken, vorher 305 mit fehlendem Knoten, nachher 1 (TRAIN1, dort kommt der Hinweis).
+  - Die Computerfahrer steuern gerade auf den Knoten der Zelle zu (`0x8008E340`): Eine zu frühe Nummer schneidet Ecken ab. `laps`
+    wählt unter den möglichen Verteilungen die mit der kleinsten Abweichung.
 - **Sektionsflag (nur Code gelesen, nicht gemessen):** Hat die Kontaktsektion in `+0xAA` den Wert 2 gesetzt, ersetzt
   `0x8008BDB8…0x8008BDDC` sie durch die Sektion des nächsten Bodens. Auf der Disc tragen es 82 von 796 Sektionen auf 18
   Strecken. `drive.py` berücksichtigt das nicht.
@@ -2007,7 +2020,10 @@ auch Chunk 0.
   - Rasterzellen: Eine verschobene Liste darf nicht in eine belegte Zelle (2048er-Raster) fallen.
     Darf der Build neue Zellen belegen oder Listen teilen, ohne dass das Spiel etwas verliert?
     Nicht getestet.
-  - Ideallinien mit Abzweigung (`b` ≠ -1, NURSERY/RATMAZE2): Distanzregel unbekannt, nicht editierbar.
+  - ~~Ideallinien mit Abzweigung (`b` ≠ -1, NURSERY/RATMAZE2): Distanzregel unbekannt, nicht editierbar.~~ → kürzerer Weg (Teil 16);
+    Punkte verschieben geht. Im Spiel nicht gefahren.
+  - Knoten beim Fahren (`laps.py`): Ein Stück unter 80 Einheiten in einer Zelle gilt als „kann verpasst werden“. Der Wert stammt aus
+    Messfahrten (25 Bilder/s, 99 % der Schritte ≤ 77); schnellere Fahrten (Turbo, Schanze) sind nicht ausgewertet.
   - Zweikampf mit Mod an 2 lokalen Pads (Multitap) nicht getestet, nur im Netplay.
   - Belege und Hypothesen: Abschnitt „Strecken-Editor – Belege“.
   - **Vorschlag Teil 3:**
