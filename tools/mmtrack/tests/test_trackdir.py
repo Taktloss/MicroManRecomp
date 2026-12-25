@@ -493,6 +493,36 @@ def started():
     return synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk()])
 
 
+class GroundPayloadTest(unittest.TestCase):
+    """The heights of the original ground as the build will have them, for Blender."""
+    def setUp(self):
+        self.track = gt.read(walled())
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(self.track, "RATMAZE1", SHA, os.path.join(d, "t"))
+            self.j = trackdir.read_json(os.path.join(d, "t"))
+
+    def heights(self):
+        before = self.track.chunk(0, 0).payload
+        out = trackdir.ground_payload(self.track, self.j)
+        self.assertEqual(self.track.chunk(0, 0).payload, before)
+        return [f["z"] for f in trackdir.objects.floors(out)], gt.Geometry(out).polys()[0].vertices[0][2]
+
+    def test_unchanged(self):
+        self.assertEqual(trackdir.ground_payload(self.track, self.j), self.track.chunk(0, 0).payload)
+
+    def test_floor_lowered_with_its_walls(self):
+        self.j["floors"][0]["z"] = 250
+        for v in self.j["lists"][0]["polys"][0]["v"]:
+            v[2] += 300
+        self.assertEqual(self.heights(), ([250], 290))
+
+    def test_floor_the_build_refuses(self):
+        self.j["floors"][0]["z"] = 250                  # its wall stayed behind: still the height asked for
+        self.assertEqual(self.heights(), ([250], -10))
+        self.j["lists"].pop()
+        self.assertEqual(self.heights(), ([250], -10))
+
+
 class StartBuildTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
