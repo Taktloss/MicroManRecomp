@@ -237,10 +237,11 @@ def _apply_polys(geo, j, errors):
                     errors.append("%s: %d Farben statt %d" % (where, len(rgb), len(p.colors)))
 
 
-def _apply_racing_line(t, j, original_bytes, errors, floors):
+def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
     """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry, and so does a changed
     one along which a node has no cell (laps.py). Returns the function that does so with a chunk-0 payload of an
-    entry (its number, payload), and the laps.Change of every entry. floors: the _Floors of the entries."""
+    entry (its number, payload), and the laps.Change of every entry. floors: the _Floors of the entries, walks: see
+    laps._Lap."""
     old = t.racing_line(0)
     try:
         got = line.nodes(j.get("racing_line", []), old)
@@ -251,6 +252,7 @@ def _apply_racing_line(t, j, original_bytes, errors, floors):
         return lambda e, payload: payload, []
     nodes, ids = got
     disc, changes, names, done = gt.read(original_bytes), [], [], {}
+    obstacles = [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or []]
 
     def relabel(e, payload):
         return laps.rename(line.retag(payload, old, nodes, ids), names[e])
@@ -258,9 +260,9 @@ def _apply_racing_line(t, j, original_bytes, errors, floors):
     for e in range(len(t.entries)):
         c = t.chunk(e, 0)
         c.payload = line.retag(c.payload, old, nodes, ids)
-        changes.append(laps.Change(disc.chunk(e, 0).payload, old, nodes, ids))
+        changes.append(laps.Change(disc.chunk(e, 0).payload, old, nodes, ids, obstacles, walks))
         own = frozenset(floors[e].own.values()) if floors else frozenset()
-        key = c.payload, changes[e].payload, own
+        key = laps.shape(c.payload, True), laps.shape(changes[e].payload, True), own
         if key not in done:                             # the entries of many tracks are alike, and it takes its time
             done[key] = laps.mend(c.payload, nodes, changes[e], own)
         names.append(done[key])
@@ -522,16 +524,17 @@ def build(original_bytes, track_dir, hints=None):
     the hints about drivable floors (drive.step_hints).
     When the sections of the track will not do for a bridge, everything is built again with one of its own for it
     (part 15), as often as there are more such bridges."""
-    crossings = []
+    crossings, walks = [], {}
     while True:
-        built, crossings = _build(original_bytes, track_dir, crossings, hints)
+        built, crossings = _build(original_bytes, track_dir, crossings, hints, walks)
         if built is not None:
             return built
 
 
-def _build(original_bytes, track_dir, crossings, hints):
+def _build(original_bytes, track_dir, crossings, hints, walks):
     """(new .GT bytes, crossings), or (None, crossings with at least one more) when other bridges need a section of
-    their own as well. crossings: [(numbers of its faces, those that go into the section)], see drive.bridges."""
+    their own as well. crossings: [(numbers of its faces, those that go into the section)], see drive.bridges.
+    walks: what laps keeps."""
     j = read_json(track_dir)
     if j.get("format") != FORMAT:
         raise BuildError(["track.json hat Format %r, dieses Werkzeug kann Format %d"
@@ -610,7 +613,7 @@ def _build(original_bytes, track_dir, crossings, hints):
             break
         t.chunk(e, 0).payload = new
     if not errors:
-        relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors)
+        relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors, walks)
     if not errors and not lost:
         _apply_start(t, j, original_bytes, errors)
     if not errors and not lost:
