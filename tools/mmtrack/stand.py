@@ -91,6 +91,13 @@ def _lies_on(pieces, rings):
     return True
 
 
+def _covered(pieces, rings, margin):
+    """{number: ring} of the rings into which a piece of the outline reaches more than -margin."""
+    # strict conditions: what is left has an area
+    return {i: r for i, r in rings.items()
+            if any(_all((p, []), [(f, False) for f, _ in _grown(r, margin)]) for p in pieces)}
+
+
 def on_floor(block, drive_entries):
     """(On, None) for an obstacle with "boden" and a valid outline (blocks.problems), or (None, message).
     drive_entries: "befahrbar" of track.json."""
@@ -100,9 +107,7 @@ def on_floor(block, drive_entries):
         return None, (TWICE if found else UNKNOWN) % name
     pieces, rings = [p[::-1] for p in blocks.decompose(block["polygon"])], found[0]
     for margin in (-EDGE, 0):               # 0: a very small obstacle that reaches so far into none
-        # strict conditions: what is left has an area
-        covered = {i: r for i, r in rings.items()
-                   if any(_all((p, []), [(f, False) for f, _ in _grown(r, margin)]) for p in pieces)}
+        covered = _covered(pieces, rings, margin)
         if covered:
             break
     if not covered or not _lies_on(pieces, rings.values()):
@@ -112,6 +117,24 @@ def on_floor(block, drive_entries):
         return None, BEND % name
     heights = [_height(plane, x, y) for x, y in blocks.clean(block["polygon"])]
     return On(name, list(covered), plane, max(heights), min(heights)), None
+
+
+def reached(block, entry):
+    """(lowest, highest) z of the faces of an entry of "befahrbar" where the block with a valid outline
+    (blocks.problems) covers them, or None where it is only beside them. Unlike on_floor also for an outline that
+    reaches over the edge or a bend: Blender's export finds out with it which floor the obstacle is meant for."""
+    pieces = [p[::-1] for p in blocks.decompose(block["polygon"])]
+    rings = {i: f.ring for i, f in enumerate(drive.faces([entry]))}
+    covered = _covered(pieces, rings, -EDGE)
+    if not covered and _lies_on(pieces, rings.values()):        # a very small one, as in on_floor
+        covered = _covered(pieces, rings, 0)
+    heights = []
+    for ring in covered.values():
+        a, b, c = _plane(ring[0], _normal(ring[0], ring[1], ring[-1]))
+        for p in pieces:
+            part = _all((p, []), [(f, False) for f, _ in _grown(ring, 0)])
+            heights += [a * x + b * y + c for x, y in part[0]] if part else []
+    return (max(heights), min(heights)) if heights else None
 
 
 def problem(block, drive_entries):
