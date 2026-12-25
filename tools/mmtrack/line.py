@@ -649,6 +649,25 @@ class _Floors:
             now = min(after, key=lambda f: f.z(t))
         return _Drive(parts, False, now.face)
 
+    def broken(self, line):
+        """(x, y, face, over the edge or not) of the first place where the line over these points cannot be driven
+        because of a bridge: it runs into the side or the underside of the face, lies below it, or leaves it over its
+        edge. None without any."""
+        for p, q in zip(line, line[1:]):
+            z, end = self.at(p), self.at(q)
+            if z is None or end is None:
+                continue
+            way = self.drive(p, q, z)
+            face = way.parts[-1][2].face if way.parts else None
+            if way.ok and abs(way.end() - end) > STEP_WARN:
+                face = face or next((f.face for f in self.over(q, q) if f.face and f.z0 == end), None)
+                if face:
+                    return *q[:2], face, False
+            if way.by and not way.by.deadly:
+                x, y = _point(p, q, way.parts[-1][1])
+                return round(x), round(y), way.by, way.by is face
+        return None
+
     def carried(self, p, q):
         """[(t0, t1, _Over)] of the floors that carry the line piece p->q. When it cannot be driven from floor to floor
         those next to its height."""
@@ -780,8 +799,15 @@ class _Obstacle:
                     return drive._name(f.where)
         return None
 
-    def no_room(self):
-        names, foot = ", ".join(map(str, self.names)), self._foot()
+    def no_room(self, line):
+        """LineError: there is no way round. line: the points of the line that it was to replace."""
+        from . import drive                                     # here: it needs this module
+        names, foot, broken = ", ".join(map(str, self.names)), self._foot(), self.floors.broken(line)
+        if broken:                                              # then no place beside the obstacle would help
+            x, y, face, edge = broken
+            return LineError(["Hindernis %s: Die Fahrlinie läuft bei (%d, %d) %s %s; dort muss sie erst über die Brücke "
+                              "gelegt werden, vorher gibt es keinen Umweg."
+                              % (names, x, y, "über die Kante von" if edge else "durch", drive._name(face.where))])
         if self.own:
             return LineError(["Neben Hindernis %s ist auf %s kein Platz für die Fahrlinie; Hindernis %sschmaler oder "
                               "Brücke breiter bauen." % (names, self.stands[0].on.name,
@@ -897,10 +923,11 @@ def _in_the_way(ob, before, e, after):
         ob.meets(p, p) or ob.near and any(_hit(ob, _at(u), _at(v)) for u, v in ((before, e), (e, after))))
 
 
-def _rejoin(ob, a, b, flat, walls, floors):
-    """Points between a and b after the line points between them fell inside the obstacle: those of the straight piece
-    (_way) when it is fine, else the shorter valid way round the obstacle's corners. flat: see _way."""
-    p, q = _at(a), _at(b)
+def _rejoin(ob, line, flat, walls, floors):
+    """Points between the first and the last point of line after those between them fell inside the obstacle: those of
+    the straight piece (_way) when it is fine, else the shorter valid way round the obstacle's corners. flat: see
+    _way."""
+    p, q = line[0], line[-1]
     straight = None if _enters(ob.test, p, q) else _way(ob, p, [], q, [ob], walls, floors, flat)
     if straight is not None:
         return _entries(straight)
@@ -916,26 +943,31 @@ def _rejoin(ob, a, b, flat, walls, floors):
             i = (i + step) % n
             path.append(ob.corners[i])
         sides.append(path)
-    return _shorter(ob, p, sides, q, [ob], walls, floors, flat, True)
+    return _shorter(ob, line, sides, [ob], walls, floors, flat, True)
 
 
-def _shorter(ob, p, sides, q, obs, walls, floors, flat, strict=False):
-    """The shorter valid way round the obstacle (_way) of those over the corners in sides. strict: it may not touch the
-    obstacle's margin anywhere."""
-    best = None
-    for side, path in enumerate(sides):
-        if not path:
-            continue
-        path = _taut(ob, p, path, q)
-        if strict and any(_enters(ob.test, u, v) for u, v in zip([p] + path, path + [q])):
-            continue
-        way = _way(ob, p, path, q, obs, walls, floors, flat)
-        if way is not None:
-            key = (_length([p] + path + [q]), side)
+def _shorter(ob, line, sides, obs, walls, floors, flat, strict=False):
+    """The shorter valid way round the obstacle (_way) of those over the corners in sides, from the first to the last
+    point of line, the piece it replaces. strict: it may not touch the obstacle's margin anywhere."""
+    p, q = line[0], line[-1]
+
+    def shortest(paths):
+        best = None
+        for number, path in enumerate(paths):
+            if strict and any(_enters(ob.test, u, v) for u, v in zip([p] + path, path + [q])):
+                continue
+            key = _length([p] + path + [q]), number
             if best is None or key < best[0]:
-                best = (key, way)
+                way = _way(ob, p, path, q, obs, walls, floors, flat)
+                if way is not None:
+                    best = key, way
+        return best
+    sides = [path for path in sides if path]
+    best = shortest([_taut(ob, p, path, q) for path in sides])
+    if best is None and ob.floors.faces:                # a corner more may lead past the side of a ramp
+        best = shortest([path[i:k] for path in sides for i in range(len(path)) for k in range(i + 1, len(path) + 1)])
     if best is None:
-        raise ob.no_room()
+        raise ob.no_room(line)
     return _entries(best[1])
 
 
@@ -1067,13 +1099,15 @@ def _detour(ob, p, q, obs, walls, floors, flat):
     c = _clip(ob.corners, p, q)
     n = len(ob.corners)
     if ob.near and (c is None or c[2] is None or c[3] is None):
-        raise ob.no_room()                              # an end lies within the margin, on another level
+        if _inside(ob.test, p) or _inside(ob.test, q):      # on another level
+            raise ob.no_room([p, q])
+        return _rejoin(ob, [p, q], flat, walls, floors)     # an end lies just at the margin
     if c is None or c[2] is None or c[3] is None:
         raise LineError(["%r: die Fahrlinie läuft am Hindernis entlang; bitte von Hand umlegen." % ob])
     e0, e1 = c[2], c[3]
     ccw = [ob.corners[(e0 + 1 + k) % n] for k in range((e1 - e0) % n)]
     cw = [ob.corners[(e0 - k) % n] for k in range((e0 - e1) % n)]
-    return _shorter(ob, p, (ccw, cw), q, obs, walls, floors, flat)
+    return _shorter(ob, [p, q], (ccw, cw), obs, walls, floors, flat)
 
 
 def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None):
@@ -1088,24 +1122,24 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
     obs = _obstacles(blocks, floors, margin, stands, own, _Floors(list(own.values()), floors, ground))
     out = [dict(e) for e in entries]
     for ob in obs:
-        keep, gap = [], {}                            # {number of the next point kept: heights of those removed}
+        keep, gap = [], {}                            # {number of the next point kept: those removed before it}
         for i, e in enumerate(out):
             if _in_the_way(ob, out[i - 1], e, out[(i + 1) % len(out)]):
                 if e.get("id") == 0:
                     raise LineError(["Punkt 0 (Start der Rundenzählung) liegt im Hindernis %s oder näher "
                                      "als %d daran; Hindernis oder Punkt 0 verschieben." % (ob.names[0], margin)])
-                gap.setdefault(len(keep), []).append(e["z"])
+                gap.setdefault(len(keep), []).append(_at(e))
                 continue
             keep.append(e)
         if len(keep) < MIN_POINTS:
             raise LineError(["Hindernis %d verdeckt fast die ganze Fahrlinie." % ob.names[0]])
-        gap.setdefault(0, []).extend(gap.pop(len(keep), []))
+        gap[0] = gap.pop(len(keep), []) + gap.get(0, [])
         out = []
         for k, e in enumerate(keep):                  # a removed point leaves a gap: check or bridge it
             out.append(e)
             nxt = (k + 1) % len(keep)
             if gap.get(nxt):
-                out += _rejoin(ob, e, keep[nxt], _flat(ob, gap[nxt]), walls, floors)
+                out += _rejoin(ob, [_at(e), *gap[nxt], _at(keep[nxt])], _flat(ob, [v[2] for v in gap[nxt]]), walls, floors)
     for _ in range(len(obs) + 2):
         changed, nxt = False, []
         for i, e in enumerate(out):
