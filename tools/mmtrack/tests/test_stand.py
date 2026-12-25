@@ -263,5 +263,24 @@ class ReadTest(unittest.TestCase):
             self.assertEqual(objects.read(built)[-1].bbox[2], -700 + 1960)
 
 
+class ReachedTest(unittest.TestCase):
+    """The heights of the floor under an obstacle, also where on_floor refuses it."""
+    DECK = entry("deck", face(0, 0, 1000, 500, -400), face(0, 500, 1000, 1000, -400, -700))
+
+    def test_heights_in_the_shared_part(self):
+        self.assertEqual(stand.reached(block(100, 100, 400, 300), self.DECK), (-400, -400))
+        self.assertEqual(stand.reached(block(100, 500, 400, 600), self.DECK), (-400, -460))
+        self.assertEqual(stand.reached(block(100, 300, 400, 600), self.DECK), (-400, -460))       # over the bend
+        self.assertEqual(stand.reached(block(900, 600, 1400, 1100), self.DECK), (-460, -700))     # over the edge
+
+    def test_beside(self):
+        self.assertIsNone(stand.reached(block(1000, 0, 1400, 300), self.DECK))
+        self.assertIsNone(stand.reached(block(998, 0, 1400, 300), self.DECK))
+        self.assertEqual(stand.reached(block(997, 0, 1400, 300), self.DECK), (-400, -400))
+        self.assertEqual(stand.reached(block(999, 0, 1001, 2), self.DECK), (-400, -400))          # on_floor takes it
+        self.assertIsNone(stand.reached(block(0, 0, 100, 100), {"name": "deck", "faces": [WALL]}))
+        self.assertIsNone(stand.reached(block(0, 0, 100, 100), {"name": "deck"}))
+
+
 if __name__ == "__main__":
     unittest.main()
