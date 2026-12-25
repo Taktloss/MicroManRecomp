@@ -610,7 +610,8 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             folder, _, new, dirty, stands = collect(context)
             core(context)
             from mmtrack import line
-            entries, routed = line.rerouted(_original_bytes(context, new), new)
+            hints = []
+            entries, routed = line.rerouted(_original_bytes(context, new), new, hints)
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             new["racing_line"] = routed
             write_folder(context, folder, new, dirty)
@@ -626,7 +627,7 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             return {"CANCELLED"}
         for kind, m in stands:
             self.report({kind}, m)
-        for m in start_messages(context, new):
+        for m in start_messages(context, new) + hints:
             self.report({"WARNING"}, m)
         self.report({"INFO"}, "Fahrlinie: %d Umweg-Punkte eingefügt, %d entfernt."
                     % (added, len(entries) + added - len(routed)))
