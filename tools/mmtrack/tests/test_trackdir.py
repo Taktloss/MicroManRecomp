@@ -8,8 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import (bridge, decor, drive, ground, gt, images, objects, ownsection, png, respawn,  # noqa: E402
-                     sections, spatial, start, trackdir, vram)
+from mmtrack import (bridge, decor, drive, ground, gt, images, insert, objects, ownsection, png,  # noqa: E402
+                     respawn, sections, spatial, start, trackdir, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
 
@@ -1094,6 +1094,101 @@ class BridgeBuildTest(unittest.TestCase):
                 flank = {tuple(v) for v in side["v"]}
                 self.assertEqual([sum(v <= flank and len(v) == 3 for v in part) for part in shown],
                                  [4 * (section == k) for k in range(2)])
+
+    # ---- obstacles on the floors ----
+
+    @staticmethod
+    def box_on(x0, y0, x1, y1, boden="quer", **kw):
+        return dict({"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "boden": boden, "height": 300,
+                     "visible": False}, **kw)
+
+    def walls(self, t):
+        """For both entries: {section: [box]} of the objects that are walls only."""
+        out = []
+        for e in range(2):
+            out.append({})
+            for o in objects.read(t.chunk(e, 0).payload):
+                if list(o.trees) == [0x40]:
+                    out[-1].setdefault(o.section, []).append(o.bbox)
+        return out
+
+    def test_obstacle_on_a_bridge(self):
+        on = [self.box_on(1700, 800, 2000, 1100, "längs"), self.box_on(800, 800, 1000, 1100, "längs", height=200)]
+        t = self.build(self.along(), blocks=on)
+        self.assertIsInstance(t, gt.Track, t)
+        self.assertEqual(self.own(t), [0, 0])
+        self.assertEqual(self.walls(t), [{0: [(1700, 800, -700, 2000, 1100, -400),
+                                              (800, 800, -400, 1000, 1100, -120)]}] * 2)
+        self.assertEqual(self.slabs(t), [[False, True, False, True, True]] * 2)     # behind the floors
+        self.assertEqual(gt.write(t), gt.write(self.build(self.along(), blocks=on)))
+
+    def test_obstacle_beside_one_on_the_ground(self):
+        # that one stays in front of the floors, as without the other
+        ground = {"polygon": [[4500, 800], [4800, 800], [4800, 1100], [4500, 1100]], "visible": False}
+        t = self.build(self.along(), blocks=[self.box_on(1700, 800, 2000, 1100, "längs"), ground])
+        self.assertEqual(self.slabs(t), [[True, False, True, False, True]] * 2)
+        self.assertEqual(self.walls(t)[0], {0: [(4500, 800, -754, 4800, 1100, 0), (1700, 800, -700, 2000, 1100, -400)]})
+        alone = self.build(self.along(), blocks=[ground])
+        for e in range(2):
+            self.assertEqual([o.bbox for o in objects.read(t.chunk(e, 0).payload)][:-1],
+                             [o.bbox for o in objects.read(alone.chunk(e, 0).payload)])
+
+    def test_obstacle_on_a_crossing(self):
+        # the first run puts it into the section of the road, the second one into that of the bridge
+        rounds, real = [], trackdir._build
+
+        def build(*args):
+            rounds.append(len(args[2]))
+            return real(*args)
+        with mock.patch.object(trackdir, "_build", build):
+            t = self.crosses(self.across(), blocks=[self.box_on(2300, 2500, 2600, 2700)])
+        self.assertEqual(rounds, [0, 1])
+        self.assertEqual(self.walls(t), [{1: [(2300, 2500, -700, 2600, 2700, -400)]}] * 2)
+
+    def test_obstacle_on_a_bridge_no_section_holds(self):
+        # the first run builds no floors
+        es = [self.bridge(self.lane(2200, 2800, *self.BEYOND))]
+        t = self.crosses(es, blocks=[self.box_on(2300, 3800, 2600, 4100)])
+        self.assertEqual(self.walls(t), [{1: [(2300, 3800, -700, 2600, 4100, -400)]}] * 2)
+
+    def test_obstacle_too_much_for_the_section_of_the_road_only(self):
+        # what does not fit there does in the bridge's own section
+        on, real = [self.box_on(2300, 2500, 2600, 2700)], trackdir.blocks._max_overlap
+
+        def crowded(rects, new):
+            return (99, (0, 0)) if len(rects) > 3 else real(rects, new)     # of the road: with the solid ramp
+        with mock.patch.object(trackdir.blocks, "_max_overlap", crowded):
+            t = self.crosses(self.across(), blocks=on)
+            self.assertEqual(self.walls(t), [{1: [(2300, 2500, -700, 2600, 2700, -400)]}] * 2)
+            hints = []
+            self.assertEqual([m[:46] for m in self.build(self.along(), hints, blocks=[
+                self.box_on(1700, 800, 2000, 1100, "längs")])], ["Sektion 0: Bei (0, 0) liegen 99 Wand-Vorfilter"])
+            self.assertEqual(hints, [])
+
+    def test_obstacle_messages(self):
+        text = ["Hindernis 2: Den Boden deck gibt es nicht."]
+        ground = {"polygon": [[4500, 800], [4800, 800], [4800, 1100], [4500, 1100]], "visible": False}
+        for none in (self.along(), [], None):
+            self.assertEqual(self.build(none, blocks=[ground, self.box_on(1700, 800, 2000, 1100, "deck")]), text)
+        self.assertEqual(self.build(self.across(), blocks=[self.box_on(2300, 1600, 2600, 1800)]), [
+            "Hindernis 1: liegt nicht ganz auf quer; verschieben oder kleiner machen."])
+
+    def test_obstacle_drawn(self):
+        # in the bridge's own section, in the style of the track's wall and not of the other obstacle
+        wall = gt.Poly(4, synth.poly4([(5000, 100, 0), (5000, 100, -400), (5000, 300, 0), (5000, 300, -400)]))
+        t = gt.read(self.orig)
+        for e in range(2):
+            t.chunk(e, 0).payload = insert.add_to_cell(t.chunk(e, 0).payload, 0, [wall])[0]
+        self.export(gt.write(t))
+        big = {"polygon": [[3500, 300], [5500, 300], [5500, 600], [3500, 600]], "height": 2000}
+        t = self.crosses(self.across(), blocks=[self.box_on(2300, 2500, 2500, 2700, visible=True), big])
+        for e in range(2):
+            pay = t.chunk(e, 0).payload
+            starts = self.secs(t, e)[-1].list_starts()
+            shown = [p for pl in gt.Geometry(pay).lists() if pl.start in starts for _, g in pl.groups for p in g
+                     if len(set(p.vertices)) > 1]
+            self.assertEqual(len(shown), 5)                             # tiles of 200 x 400: one for each side, the top
+            self.assertEqual({v[2] for p in shown for v in p.vertices}, {-400, -700})
 
     def test_too_many_sections(self):
         for more, own in ((ownsection.MOST - 2, 1), (ownsection.MOST - 1, 0)):

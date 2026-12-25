@@ -504,7 +504,8 @@ def _build(original_bytes, track_dir, crossings, hints):
         raise BuildError(errors)
     base = t.geometry(0)
     exported = _textures(base.polys())
-    floors, lost = [], {}
+    # late: problems of obstacles on own floors; the section those go into may change with the next run
+    floors, lost, late = [], {}, []
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -530,6 +531,7 @@ def _build(original_bytes, track_dir, crossings, hints):
             new = objects.update(before, new)
             if "floors" in j:
                 new = objects.set_floors(new, j["floors"], errors)
+            source = gt.Geometry(new)
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
@@ -546,6 +548,11 @@ def _build(original_bytes, track_dir, crossings, hints):
                                   t.chunk(e, 20).payload, t.racing_line(e), floors[-1].chosen, own, gone)
                 for i, m in gone.items():
                     lost.setdefault(i, m)
+            if not errors and not lost:                                                # obstacles on these floors
+                wrong = []
+                new = blocks.apply(new, j.get("blocks", []), wrong, slots, floors[-1].chosen if floors else [], source,
+                                   j.get("befahrbar"))
+                late += [m for m in wrong if m not in late]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
@@ -560,7 +567,9 @@ def _build(original_bytes, track_dir, crossings, hints):
     if not errors and not lost:
         _apply_textures(t, j, track_dir, errors, exported)
     if not errors and not lost:             # last: only a track that is built gets hints
-        _check_floors(t, j, floors, relabel, crossings, lost, errors, hints)
+        _check_floors(t, j, floors, relabel, crossings, lost, errors, None if late else hints)
+    if not errors and not lost:
+        errors += late
     if not errors and not lost:
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
