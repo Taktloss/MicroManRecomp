@@ -1,4 +1,5 @@
-"""track.json <-> mesh data, without bpy (tested by tools/blender/tests/test_convert.py).
+"""track.json <-> mesh data, without bpy (tested by tools/blender/tests/test_convert.py). Only obstacles on own
+floors need the core library: its stand.py knows where they lie, imported there; ops.core has put it on sys.path.
 
 Coordinates: Blender (X, Y, Z) = (x, -y, -z) / 1000. The game's z grows downwards; this is a
 rotation (no mirror), so Blender's Z is up and face windings stay as in the game. Values are
@@ -8,7 +9,8 @@ Walls and obstacles to add ("blocks" in track.json) are meshes with the object p
 mm_block = 1 (optional mm_height, whole number; mm_style, a wall style name or farbe:rrggbb; mm_visible 0/1,
 default 1): every face with an area in x/y is one footprint, faces repeating one are dropped.
 Visible blocks import as solids (the footprint extruded to its height, a preview only), invisible
-ones as the flat footprint.
+ones as the flat footprint. The height of their lower edge decides on which of the own drivable floors they
+stand ("boden", assign_floors); the build does not read it.
 One mesh per polygon list ("mm_list_NNN"). Faces carry mm_poly (index in the list) and mm_wall
 (1 = footprint polygon of a wall box: moving it moves the wall). Quads are stored by the game as
 0-1-3-2 strips; the face ring is 0-1-3-2. Equal positions inside a list share one vertex, so
@@ -634,10 +636,10 @@ def _used_images(j):
 
 
 def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None,
-                decor=None, images=None, drive=None):
+                decor=None, images=None, drive=None, feet=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
-    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
+    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects, feet: see blocks_from_meshes;
     start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
     decor: MeshData of the decor meshes, None = keep j["decor"];
     drive: (MeshData list, props) of the drivable meshes, None = keep j["befahrbar"];
@@ -678,7 +680,7 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             errors.extend(e.messages)
     if blocks is not None:
         try:
-            out["blocks"] = blocks_from_meshes(blocks)
+            out["blocks"] = blocks_from_meshes(blocks, feet)
         except ConvertError as e:
             errors.extend(e.messages)
     if start is not None:
@@ -718,22 +720,51 @@ def block_name(i):
 DEFAULT_BLOCK_HEIGHT = 754
 
 
-def blocks_to_meshes(j):
-    """One mesh per block on the floor of its section (or the first floor when the block names
-    none; the build finds the section itself): visible blocks as a solid of their height (top
-    face first, in the footprint's order, so the export reads it back), invisible ones flat."""
+def _section_z(j, b):
+    """Height of the floor of the block's section, or of the first floor when the block names none."""
     zs = {f["section"]: f["z"] for f in j.get("floors", [])}
-    first = j["floors"][0]["z"] if j.get("floors") else 0
+    return zs.get(b.get("section"), j["floors"][0]["z"] if j.get("floors") else 0)
+
+
+def _outline_ok(b):
+    """Whether stand.py can take the outline of the block; the build reports what is wrong with it."""
+    from mmtrack import blocks
+    return not blocks.problems(b["polygon"])
+
+
+def _stand_heights(j, b, planes):
+    """(z of the lower edge at every corner, z of its highest point) for the import. On the own floor "boden",
+    following it; level at its highest point when the build refuses the place, so that the next export finds
+    the same floor. Else on the original plane (planes: mmtrack.blocks.floors_xy) that holds the whole outline."""
+    polygon = b["polygon"]
+    if b.get("boden") is not None and _outline_ok(b):
+        from mmtrack import stand
+        entries = j.get("befahrbar")
+        on = stand.on_floor(b, entries)[0]
+        if on is not None:
+            return [on.at(x, y) for x, y in polygon], on.high
+        for d in entries if isinstance(entries, list) else []:
+            got = stand.reached(b, d) if isinstance(d, dict) and d.get("name") == b["boden"] else None
+            if got:
+                return [math.floor(got[1])] * len(polygon), math.floor(got[1])
+    z = next((z for sec, z, x0, y0, x1, y1 in planes if b.get("section") in (None, sec)
+              and all(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in polygon)), _section_z(j, b))
+    return [z] * len(polygon), z
+
+
+def blocks_to_meshes(j, planes=()):
+    """One mesh per block on its floor (_stand_heights): visible blocks as a solid of their height (top
+    face first, in the footprint's order, so the export reads it back), invisible ones flat."""
     out = []
     for i, b in enumerate(j.get("blocks", [])):
-        z = zs.get(b.get("section"), first)
+        feet, high = _stand_heights(j, b, planes)
         m = MeshData(block_name(i))
         n = len(b["polygon"])
-        m.verts = [to_blender((p[0], p[1], z)) for p in b["polygon"]]
+        m.verts = [to_blender((p[0], p[1], z)) for p, z in zip(b["polygon"], feet)]
         m.faces = [list(range(n))]
         if b.get("visible", True) is not False:
             h = b.get("height", DEFAULT_BLOCK_HEIGHT)
-            top = z - (h if isinstance(h, int) and not isinstance(h, bool) else DEFAULT_BLOCK_HEIGHT)
+            top = high - (h if isinstance(h, int) and not isinstance(h, bool) else DEFAULT_BLOCK_HEIGHT)
             m.verts = [to_blender((p[0], p[1], top)) for p in b["polygon"]] + m.verts
             m.faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))]
             m.faces += [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)]
@@ -741,11 +772,13 @@ def blocks_to_meshes(j):
     return out
 
 
-def blocks_from_meshes(meshes):
+def blocks_from_meshes(meshes, feet=None):
     """track.json blocks from (name, world verts, faces, mm_height or None[, mm_style or None,
     mm_visible or None]), in name order; every face with an area in x/y is one block, repeats
-    of a footprint are dropped. ConvertError lists all problems."""
+    of a footprint are dropped. feet: a list that gets (name, z of the lower edge at every corner of
+    the polygon) for each block. ConvertError lists all problems."""
     out, errors = [], []
+    feet = [] if feet is None else feet
     for name, verts, faces, height, *rest in sorted(meshes, key=lambda m: m[0]):
         style, visible = (list(rest) + [None, None])[:2]
         if isinstance(visible, float) and visible.is_integer():
@@ -761,19 +794,23 @@ def blocks_from_meshes(meshes):
         if height is not None and (isinstance(height, bool) or not isinstance(height, int)):
             errors.append("%s: mm_height muss eine ganze Zahl sein (%r)." % (name, height))
             continue
-        seen, blocks = set(), []
+        seen, blocks = {}, []                       # seen: {footprint: {corner: z of the lowest face there}}
         solid = False
         for face in faces:
-            ring = [from_blender(verts[k], name, errors)[:2] for k in face]
+            points = [from_blender(verts[k], name, errors) for k in face]
+            ring = [p[:2] for p in points]
             # faces standing upright (sides of a solid) have no footprint; top and bottom repeat it
             area = sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring)))
             key = frozenset(map(tuple, ring))
             if area == 0:
                 solid = True                        # a side face: the object is a solid
                 continue
-            if key in seen:
+            new = key not in seen
+            low = seen.setdefault(key, {})
+            for x, y, z in points:
+                low[x, y] = max(z, low.get((x, y), z))
+            if not new:
                 continue
-            seen.add(key)
             b = {"polygon": ring}
             if height is not None:
                 b["height"] = height
@@ -790,6 +827,51 @@ def blocks_from_meshes(meshes):
                           "ohne Seiten zeichnen." % name)
             continue
         out.extend(blocks)
+        feet += [(name, [low[tuple(p)] for p in b["polygon"]]) for low, b in zip(seen.values(), blocks)]
     if errors:
         raise ConvertError(errors)
     return out
+
+
+STAND_REACH = 100                       # an obstacle stands on an own floor at most this far above or below it
+
+
+def known_feet(j, blocks, feet):
+    """feet for assign_floors from a scene that an older add-on imported: it put every obstacle on the floor of its
+    section or on the first one, whatever lies there. None for those of track.json j that still are as it left
+    them, or they could come to stand on a bridge of that height."""
+    left = [(b.get("polygon"), _section_z(j, b)) for b in j.get("blocks") or [] if b.get("boden") is None]
+    return [None if any(b["polygon"] == p and set(foot) == {z} for p, z in left) else foot
+            for b, foot in zip(blocks, feet)]
+
+
+def assign_floors(blocks, feet, drive_entries, floors, names=None):
+    """Writes "boden", the name of the own drivable floor it stands on, into every block that does; returns the
+    messages. An own floor counts when the outline covers a part of it and the heights of the lower edge come
+    within STAND_REACH of the heights of the floor there. The nearest one wins, before it the original ground when
+    it is as near, then the earlier entry. Also where the build will refuse the place (over the edge or a bend):
+    left out, the obstacle would silently stand on the ground below. A "section" set by hand wins.
+    feet: per block z of the lower edge at every corner, None = not known; drive_entries: "befahrbar";
+    floors: (x, y) -> heights of the original ground there; names: of the objects, for the messages."""
+    if not isinstance(drive_entries, list) or not drive_entries:
+        return []
+    from mmtrack import stand
+    out = []
+    for i, (b, foot) in enumerate(zip(blocks, feet)):
+        if foot is None or b.get("section") is not None or not _outline_ok(b):
+            continue
+        best = None
+        for d in drive_entries:
+            got = stand.reached(b, d) if isinstance(d, dict) and isinstance(d.get("name"), str) else None
+            if got:
+                away = max(0, min(foot) - got[0], got[1] - max(foot))
+                if away <= STAND_REACH and (best is None or away < best[0]):
+                    best = away, d["name"]
+        if best is None:
+            continue
+        # corner by corner: ground of that height under a part of the outline does not carry it
+        near = [min((abs(h - z) for h in floors(x, y)), default=math.inf) for (x, y), z in zip(b["polygon"], foot)]
+        if max(near) > best[0]:
+            b["boden"] = best[1]
+            out.append("%s: steht auf %s." % (names[i] if names else "Hindernis %d" % (i + 1), best[1]))
+    return list(dict.fromkeys(out))             # one object can hold several obstacles

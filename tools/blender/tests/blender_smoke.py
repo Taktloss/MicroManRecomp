@@ -144,6 +144,7 @@ def main():
     drive_smoke(tmp)
     section_smoke(tmp)
     open_smoke(tmp)
+    stand_smoke(tmp)
     names_smoke(tmp)
     build_reports_smoke(tmp)
     image_smoke(tmp)
@@ -558,6 +559,77 @@ def open_smoke(tmp):
               and "mmtrack" not in bpy.data.collections, "import refuses %s: %s" % (bad, msg))
     _write(folder, j)
     check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import open floor again")
+
+
+def _obstacle(name, x0, y0, x1, y1, z, height=None):
+    """A new obstacle in the scene, its lower edge at the game's height z: a solid, or invisible and flat."""
+    ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    verts = [(x / 1000, -y / 1000, -z / 1000) for x, y in ring]
+    faces = [[0, 1, 2, 3]]
+    if height is not None:
+        verts += [(x, y, z + height / 1000) for x, y, z in verts]
+        faces += [[7, 6, 5, 4]] + [[k, (k + 1) % 4, 4 + (k + 1) % 4, 4 + k] for k in range(4)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    ob = bpy.data.objects.new(name, me)
+    bpy.data.collections["mmtrack"].objects.link(ob)
+    ob["mm_block"] = 1
+    if height is None:
+        ob["mm_visible"] = 0
+    else:
+        ob["mm_height"] = height
+    return ob
+
+
+def stand_smoke(tmp):
+    """Obstacles on a bridge, on its ramp and under both: the export finds the floor, a re-import keeps it."""
+    from types import SimpleNamespace
+    from mmtrack_blender import ops
+    ramp = _floor("rampe", 0, offen=True, dicke=100)
+    ramp["faces"] = [{"v": [[1000, 1000, 0], [1000, 1500, 0], [2000, 1500, -600], [2000, 1000, -600]]}]
+    top = _floor("platte", 0, offen=True, dicke=100)
+    top["faces"] = [{"v": [[2000, 1000, -600], [2000, 1500, -600], [3000, 1500, -600], [3000, 1000, -600]]}]
+    folder, cue = _drive_track(tmp, "sta", befahrbar=[top, ramp])
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import bridge")
+    _obstacle("a_oben", 2100, 1100, 2300, 1300, -620, 200)
+    _obstacle("b_unten", 2100, 1100, 2300, 1300, 0, 200)
+    _obstacle("c_flach", 2600, 1100, 2800, 1300, -600)
+    _obstacle("d_rampe", 1500, 1100, 1700, 1300, -350, 200)
+    _obstacle("e_boden", 1500, 1600, 1700, 1800, 0)
+    got = []
+    r = ops.MMTRACK_OT_export.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m))), bpy.context)
+    check(r == {"FINISHED"}, "export obstacles on a bridge: %s" % got)
+    floors = [b.get("boden") for b in _json(folder)["blocks"]]
+    check(floors == ["platte", None, "platte", "rampe", None], "floors of the obstacles: %s" % floors)
+    check([m for kind, m in got if kind == {"INFO"}][:-1]
+          == ["a_oben: steht auf platte.", "c_flach: steht auf platte.", "d_rampe: steht auf rampe."], "told: %s" % got)
+    before = _text(folder)
+    for n in range(2):
+        _reset_scene()
+        check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import obstacles on a bridge")
+        zs = [sorted({round(-1000 * v.co.z) for v in bpy.data.objects["mm_block_%03d" % i].data.vertices})
+              for i in range(5)]
+        check(zs == [[-800, -600], [-200, 0], [-600], [-620, -420, -300], [0]], "heights of the obstacles: %s" % zs)
+        check(bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _text(folder) == before, "obstacles keep their floors")
+    from mmtrack import cli
+    j = _json(folder)
+    _write(folder, dict(j, blocks=[dict(b, visible=False) for b in j["blocks"]]))     # the track has no wall to copy
+    check(cli.main(["build", cue, folder, "--out", os.path.join(tmp, "sta", "x.GT")]) == 0, "build them")
+    bpy.data.objects["mm_drive_platte"].name = "mm_drive_neu"
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}
+          and [b.get("boden") for b in _json(folder)["blocks"]] == ["neu", None, "neu", "rampe", None], "renamed floor")
+    # a scene of an older import, which put every obstacle on the first floor: here as high as the plate
+    del bpy.data.collections["mmtrack"]["mm_stand_ok"]
+    j = _json(folder)
+    j["blocks"] = [j["blocks"][1]]
+    _write(folder, dict(j, floors=[dict(j["floors"][0], z=-600)]))
+    for n in range(5):
+        if n != 1:
+            bpy.data.objects.remove(bpy.data.objects["mm_block_%03d" % n])
+    for v in bpy.data.objects["mm_block_001"].data.vertices:
+        v.co.z += 0.6
+    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _json(folder)["blocks"] == j["blocks"],
+          "older scene unchanged")
 
 
 def names_smoke(tmp):
