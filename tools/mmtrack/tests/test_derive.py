@@ -39,9 +39,18 @@ class DeriveTest(unittest.TestCase):
         ns[1].z = 100                       # 0->1 = 1004.98..., 1->2 = 1004.98...
         self.assertEqual(derive.racing_distances(ns), [4009, 1004, 2009, 3009])
 
-    def test_racing_distances_fork_rejected(self):
+    def test_racing_distances_fork_shorter_way_counts(self):
+        # as NURSERY: 1 -> 2 -> 3 or straight from 1 to 3; node 2 is measured back from where the ways meet
         ns = self._square()
-        ns[2].b = 0
+        ns[1].b = 3
+        self.assertEqual(derive.racing_distances(ns), [3414, 1000, 1414, 2414])
+        ns = self._square()
+        ns[1].b = 2                         # RATMAZE2: both ways lead to the same node
+        self.assertEqual(derive.racing_distances(ns), [4000, 1000, 2000, 3000])
+
+    def test_racing_distances_fork_to_nowhere(self):
+        ns = self._square()
+        ns[1].b = 9
         with self.assertRaises(ValueError):
             derive.racing_distances(ns)
 
