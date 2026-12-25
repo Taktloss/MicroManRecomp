@@ -1173,6 +1173,37 @@ class BridgeBuildTest(unittest.TestCase):
         self.assertEqual(self.build(self.across(), blocks=[self.box_on(2300, 1600, 2600, 1800)]), [
             "Hindernis 1: liegt nicht ganz auf quer; verschieben oder kleiner machen."])
 
+    def test_obstacle_messages_with_others(self):
+        # what does not depend on the section comes with the other errors of the build
+        bad = [self.box_on(2300, 2500, 2600, 2700, "deck"), self.box_on(2300, 2500, 2600, 2700, section=0),
+               self.box_on(2300, 1600, 2600, 1800), {"boden": "quer"}]
+        text = ["Hindernis 1: Den Boden deck gibt es nicht.",
+                "Hindernis 2: boden und section gehen nicht zusammen; section weglassen.",
+                "Hindernis 3: liegt nicht ganz auf quer; verschieben oder kleiner machen.",
+                "Hindernis 4: Feld polygon (Liste von [x, y]) fehlt."]
+        self.assertEqual(self.build(self.across(), blocks=bad), text)
+        ground = {"polygon": [[0, 0], [9000, 0], [0, 9000]], "visible": False}
+        solid = {"name": "klotz", "visible": False, "material": 9,
+                 "faces": [self.face(4300, 700, 5000, 1200, *[-60] * 4)]}
+        for entries, kw, other in (
+                (self.across(), dict(blocks=bad + [ground]),
+                 "Hindernis 5: liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand)."),
+                (self.across() + [solid], dict(blocks=bad),
+                 "Befahrbar klotz: material 9 gibt es nicht (Strecke hat 0 bis 2)."),
+                (self.across(), dict(blocks=bad, decor=5), "decor muss eine Liste sein.")):
+            hints = []
+            self.assertEqual(sorted(self.build(entries, hints, **dict({"decor": []}, **kw))), sorted(text + [other]))
+            self.assertEqual(hints, [])
+
+    def test_obstacle_on_a_bad_entry(self):
+        # what is wrong with the entry says nothing about the obstacle
+        ramp, plate = self.across()
+        for wrong in (dict(plate, dicke=5), dict(plate, faces=[{"v": [[0, 0, 0]]}]), dict(plate, faces=None)):
+            messages = self.build([ramp, wrong], blocks=[self.box_on(2300, 2500, 2600, 2700)])
+            self.assertEqual([m for m in messages if m.startswith("Hindernis")], [])
+        self.assertEqual(self.build(5, blocks=[self.box_on(2300, 2500, 2600, 2700)]),
+                         ["befahrbar muss eine Liste sein."])
+
     def test_obstacle_drawn(self):
         # in the bridge's own section, in the style of the track's wall and not of the other obstacle
         wall = gt.Poly(4, synth.poly4([(5000, 100, 0), (5000, 100, -400), (5000, 300, 0), (5000, 300, -400)]))

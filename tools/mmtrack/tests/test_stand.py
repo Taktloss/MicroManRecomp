@@ -23,6 +23,17 @@ def block(x0, y0, x1, y1, boden="deck"):
 OTHER = entry("davor", face(5000, 0, 5500, 500, -50), face(5000, 500, 5500, 900, -50))
 WALL = {"v": [[0, 0, 0], [0, 0, -400], [1000, 0, -400], [1000, 0, 0]]}
 
+# a steep ramp in any direction, evenly cut; the corners rounded as in Blender's export
+RAMP = [[[3000, 3000, 0], [3263, 3150, 0], [3505, 2724, -474], [3242, 2574, -474]],
+        [[3242, 2574, -474], [3505, 2724, -474], [3747, 2299, -948], [3483, 2149, -948]],
+        [[3483, 2149, -948], [3747, 2299, -948], [3989, 1873, -1422], [3725, 1723, -1422]],
+        [[3725, 1723, -1422], [3989, 1873, -1422], [4230, 1448, -1896], [3967, 1298, -1896]],
+        [[3967, 1298, -1896], [4230, 1448, -1896], [4472, 1022, -2369], [4208, 872, -2369]],
+        [[4208, 872, -2369], [4472, 1022, -2369], [4714, 596, -2843], [4450, 447, -2843]],
+        [[4450, 447, -2843], [4714, 596, -2843], [4955, 171, -3317], [4692, 21, -3317]],
+        [[4692, 21, -3317], [4955, 171, -3317], [5197, -255, -3791], [4933, -404, -3791]]]
+RAMP_OUTLINE = [[3220, 2675], [4766, -49], [4977, 71], [3430, 2794]]
+
 
 class OnFloorTest(unittest.TestCase):
     def on(self, b, *entries):
@@ -90,11 +101,34 @@ class OnFloorTest(unittest.TestCase):
     def test_not_wholly_on_it(self):
         text = "liegt nicht ganz auf deck; verschieben oder kleiner machen."
         one = entry("deck", face(0, 0, 1000, 500, -400))
-        self.assertEqual(self.problem(block(100, 100, 400, 501), one), text)
-        self.assertEqual(self.problem(block(100, 2100, 400, 2500), one), text)
-        # all four corners on it, a gap of 1 between the faces
-        gap = entry("deck", face(0, 0, 1000, 500, -400), face(0, 501, 1000, 1000, -400))
-        self.assertEqual(self.problem(block(100, 100, 400, 900), gap), text)
+        self.assertEqual(self.on(block(100, 100, 400, 502), one).faces, [0])                # rounded corners
+        for wrong in (block(100, 100, 400, 503), block(-3, 100, 400, 400), block(100, 2100, 400, 2500),
+                      block(100, 500, 400, 502)):                                           # only beside it
+            self.assertEqual(self.problem(wrong, one), text)
+        # all four corners on it, a gap between the faces
+        for y, good in ((501, True), (502, True), (503, False), (504, False)):
+            gap = entry("deck", face(0, 0, 1000, 500, -400), face(0, y, 1000, 1000, -400))
+            on, problem = stand.on_floor(block(100, 100, 400, 900), [gap])
+            self.assertEqual((on and on.faces, problem), ([0, 1], None) if good else (None, text), y)
+
+    def test_flush_with_a_slanting_edge(self):
+        # a deck turned by 3 on 10: the rounded corners lie a fraction outside
+        deck = entry("deck", {"v": [[0, 0, -400], [-300, 1000, -400], [1616, 1575, -400], [1916, 575, -400]]})
+        turned = {"polygon": [[575, 172], [1149, 344], [1063, 632], [489, 460]], "boden": "deck"}
+        self.assertEqual(self.on(turned, deck).faces, [0])
+
+    def test_corner_of_a_face_on_the_edge_of_another(self):
+        # its rounded corner lies 1 beside the long edge: a sliver of the outline is on no face
+        parts = [{"v": [list(p) + [-400] for p in ring]} for ring in (
+            ((0, 0), (0, 500), (1000, 803), (1000, 0)), ((0, 500), (0, 1000), (500, 1000), (500, 652)),
+            ((500, 652), (500, 1000), (1000, 1000), (1000, 803)))]
+        self.assertEqual(self.on(block(100, 100, 900, 900), entry("deck", *parts)).faces, [0, 1, 2])
+
+    def test_steep_slanting_ramp_in_parts(self):
+        # flat before its corners were rounded, in x and y as well
+        deck = entry("deck", *({"v": v} for v in RAMP))
+        middle = {"polygon": RAMP_OUTLINE, "boden": "deck"}
+        self.assertEqual(self.on(middle, deck).faces, list(range(len(RAMP))))
 
     def test_bend(self):
         deck = entry("deck", face(0, 0, 1000, 1200, 0, -600), face(0, 1200, 1000, 2000, -600))

@@ -213,6 +213,62 @@ def _box_rect(o):
     return (b[0] - MARGIN, b[1] - MARGIN, b[3] + MARGIN, b[4] + MARGIN, 2 if o.type == 7 else 1)
 
 
+def _read(b, name, errors):
+    """(clean ring, height, section, visible, style) of an entry of blocks; None with messages in errors when
+    something is wrong with it whatever the track looks like."""
+    if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
+        errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+        return None
+    try:
+        ring = [(p[0], p[1]) for p in b["polygon"]]
+        if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
+            raise TypeError
+    except (TypeError, IndexError, KeyError):
+        errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
+        return None
+    h = b.get("height", DEFAULT_HEIGHT)
+    if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
+        errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
+        return None
+    want = b.get("section")
+    if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
+        errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
+        return None
+    if b.get("boden") is not None and want is not None:
+        errors.append("%s: boden und section gehen nicht zusammen; section weglassen." % name)
+        return None
+    vis = b.get("visible", True)
+    if not isinstance(vis, bool):
+        errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
+        return None
+    style = b.get("style")
+    if style is not None and not isinstance(style, str):
+        errors.append("%s: style muss ein Name sein (%r)." % (name, style))
+        return None
+    if vis and h > MAX_VISIBLE_HEIGHT:
+        errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
+                      "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
+        return None
+    probs = problems(ring)
+    if probs:
+        errors.extend("%s: %s" % (name, p) for p in probs)
+        return None
+    return clean(ring), h, want, vis, style
+
+
+def check(blocks, drive_entries):
+    """Messages about the obstacles with "boden" that do not depend on the section their floor goes into: the entry
+    itself and its place on the floor (stand.problem). apply finds them as well, but only once the floors are built."""
+    from . import stand                             # see apply
+    errors = []
+    for n, b in enumerate(blocks if isinstance(blocks, list) else [], 1):
+        if isinstance(b, dict) and b.get("boden") is not None and _read(b, "Hindernis %d" % n, errors):
+            problem = stand.problem(b, drive_entries)
+            if problem is not None:
+                errors.append("Hindernis %d: %s" % (n, problem))
+    return errors
+
+
 def _ground_under(planes, pts, want):
     """(section, z, None) of the horizontal floor plane (floors_xy) the outline lies on, or (None, None, problem).
     want: the section it has to belong to, or None."""
@@ -253,44 +309,10 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         if (isinstance(b, dict) and b.get("boden") is not None) == (floors is None):
             continue
         name = "Hindernis %d" % n
-        if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
-            errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+        got = _read(b, name, errors)
+        if got is None:
             continue
-        try:
-            ring = [(p[0], p[1]) for p in b["polygon"]]
-            if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
-                raise TypeError
-        except (TypeError, IndexError, KeyError):
-            errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
-            continue
-        h = b.get("height", DEFAULT_HEIGHT)
-        if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
-            errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
-            continue
-        want = b.get("section")
-        if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
-            errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
-            continue
-        if floors is not None and want is not None:
-            errors.append("%s: boden und section gehen nicht zusammen; section weglassen." % name)
-            continue
-        vis = b.get("visible", True)
-        if not isinstance(vis, bool):
-            errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
-            continue
-        style = b.get("style")
-        if style is not None and not isinstance(style, str):
-            errors.append("%s: style muss ein Name sein (%r)." % (name, style))
-            continue
-        if vis and h > MAX_VISIBLE_HEIGHT:
-            errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
-                          "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
-            continue
-        probs = problems(ring)
-        if probs:
-            errors.extend("%s: %s" % (name, p) for p in probs)
-            continue
-        pts = clean(ring)
+        pts, h, want, vis, style = got
         # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
         on = None
         if floors is None:

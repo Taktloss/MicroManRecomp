@@ -62,11 +62,14 @@ class StylesTest(unittest.TestCase):
 
     def test_triangular_wall_is_no_style(self):
         # an obstacle on a slope has tiles that run out in a corner; decor looks for styles after the obstacles
-        flat = [WALL4[0], WALL4[1], WALL4[2], WALL4[2]]
-        for verts in (flat, flat[2:] + flat[:2]):
+        # one without its upper end corner is enough for a template and stays one
+        a, b, c, d = WALL4
+        for verts, names, near in (([a, b, d, d], ["0015_7fc0"], "0015_7fc0"),
+                                   ([b, b, c, d], ["0015_7fc0"], "0015_7fc0"),
+                                   ([a, b, c, c], ["0015_7fc0", "beleuchtet"], "beleuchtet")):
             g = gt.Geometry(synth.section((3, 1, 1), {0: [synth.poly4(verts)], 1: [poly12(WALL12, UV12)]}))
-            self.assertEqual(list(visual.wall_styles(g)), ["0015_7fc0"])
-            self.assertEqual(visual.nearest_wall_style(g, [(900, 100), (950, 100), (950, 200)]), "0015_7fc0")
+            self.assertEqual(list(visual.wall_styles(g)), names)
+            self.assertEqual(visual.nearest_wall_style(g, [(900, 100), (950, 100), (950, 200)]), near)
 
     def test_nearest_wall_style(self):
         g = geo()
