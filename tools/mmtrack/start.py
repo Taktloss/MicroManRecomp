@@ -6,10 +6,12 @@ turned with the direction; only the four measured ones are known (RATMAZE1, sing
 import math
 import struct
 
-from . import blocks as blockmod, gt, line, objects
+from . import bridge, drive, gt, limit, line, objects, stand
+from .ground import Ground
+from .sections import ABYSS, EDGE, STEP_WARN, _inside, _normal, _plane
 
 OFFSETS = ((14, -249), (-145, -70), (-16, -67), (9, 68))  # at direction +x, player first
-HEIGHT = 500            # a block or wall farther above/below the start is another level
+HEIGHT = 500            # an obstacle or wall this far above/below the start is an error, else at most a hint (_verdict)
 # No floor check: neither the floor planes nor the track polygons find the floor under the
 # original grids reliably (29 resp. 14 of 41 tracks without a floor; NOTES.md, part 8).
 NEAR = 2048             # start farther from racing line point 0 -> hint
@@ -93,48 +95,110 @@ def _in_rect(p, r):
     return r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
 
 
-def rings(blocks, floors):
-    """[(number, ring, z of its floor, height)] of the obstacles; z None: not on one floor, counts on every level."""
-    out = []
-    for n, b in enumerate(blocks or [], 1):
-        ring = line._ring(b) if isinstance(b, dict) else None
-        if ring is None:
-            continue                       # the build reports broken blocks itself
-        try:
-            level = line._place(n, ring, b, floors)[1]
-        except line.LineError:
-            level = None
-        out.append((n, ring, level, b.get("height", blockmod.DEFAULT_HEIGHT)))
+def _verdict(z, rough, top, reach, touches):
+    """What a wall does to a start at the height z: "error", "hint" or None. rough: it lies within HEIGHT, the rule
+    before part 16; what that finds stays an error unless a limit (limit.py) keeps the wall away from there. touches:
+    the game tests it there; what only that finds is a hint, for such projects were built before."""
+    if rough and not (reach is not None and top - limit.REACH <= z < reach):
+        return "error"
+    return "hint" if touches else None
+
+
+def _under(faces, p):
+    """{number of a face: its z at the point (x, y), rounded down} of the own faces (drive.faces) there."""
+    out = {}
+    for i, f in enumerate(faces):
+        if _inside(f.ring, *p, EDGE):
+            a, b, c = _plane(f.ring[0], _normal(f.ring[0], f.ring[1], f.ring[-1]))
+            out[i] = math.floor(a * p[0] + b * p[1] + c)
     return out
 
 
-def check(s, orig, orig_payload, floors, blocks, entries, full=True):
-    """(errors, hints) for the start s; orig = the original start (its slots excuse wall boxes
-    the original grid already stands in: steps and ramps). full=False: obstacles only."""
+def _beside(s, pts, faces, ground):
+    """[number of the slot] of those beside the bridge on which the start stands: over none of its faces, and on no
+    ground of the track either (Ground)."""
+    on = {i for i, z in _under(faces, (s["x"], s["y"])).items() if abs(z - s["z"]) <= STEP_WARN}
+    if not on:
+        return []
+    whole = {i for group in bridge.groups(faces) if on.intersection(group) for i in group}
+    return [n for n, p in enumerate(pts, 1) if not whole.intersection(_under(faces, p))
+            and not any(abs(g[0] - s["z"]) <= STEP_WARN for g in ground.column(*p))]
+
+
+def _behind(s, pts, entries, faces, ground):
+    """How many slots lie nearer to point 1 of the line than point 0 does. The game counts the way of a figure as the
+    distance on the line up to the node ahead less the distance in space to it (0x8002958C); a rival who starts with
+    more than nothing behind him gets a lap for free (true for 78 of 80 measured on RATMAZE1, never for the player).
+    The slots are known to about 20 units, so near the limit this is a guess. Whole numbers only. The height is that
+    of the floor on which the figure comes to stand, that of the start where none is known."""
+    zero, one = ((e["x"], e["y"], e["z"]) for e in entries[:2])
+
+    def square(p):
+        return sum((a - b) ** 2 for a, b in zip(p, one))
+
+    def stands(p):
+        found = [*_under(faces, p).values(), *(g[0] for g in ground.column(*p))]
+        return min((z for z in found if s["z"] - STEP_WARN <= z <= s["z"] + ABYSS), default=s["z"])
+    return sum(square((*p, stands(p))) < square(zero) for p in pts)
+
+
+def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=None, full=True):
+    """(errors, hints) for the start s; orig = the original start (its slots excuse wall boxes the original grid already
+    stands in: steps and ramps). orig_payload: the original track, for its walls; stands: the obstacles (stand.read);
+    entries: the racing line in driving order; drive_entries: "befahrbar"; ground: the payload with the original ground
+    as the build has it (None: orig_payload). full=False: obstacles only."""
     errors, hints = [], []
     pts = slots(s)
     z = s["z"]
     old = slots(orig)
     walls = []
+    reach = stand.original_walls(orig_payload, drive_entries) if full else {}
     for o in objects.read(orig_payload) if full else []:
         if o.type in objects.BOX_TYPES and o.bbox:
             r = (o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4])
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
-            if lo - HEIGHT <= z <= hi + HEIGHT and not any(_in_rect(p, r) for p in old):
-                walls.append(r)
-    near = [(n, ring) for n, ring, level, _ in rings(blocks, floors) if level is None or abs(level - z) <= HEIGHT]
+            high = reach.get((o.section, o.index))      # None: it has a cap, on which figures stand
+            verdict = _verdict(z, lo - HEIGHT <= z <= hi + HEIGHT, lo, high,
+                               high is not None and high <= z <= hi + limit.BELOW)
+            if verdict and not any(_in_rect(p, r) for p in old):
+                walls.append((r, verdict))
+    near = []
+    for b in stands:
+        # one on an own floor is new in part 16: there the rule of the game alone counts
+        rough = b.touches(z) if b.on is not None else b.low is None or abs(b.low - z) <= HEIGHT
+        verdict = _verdict(z, rough, b.top, b.reach, b.touches(z))
+        if verdict:
+            near.append((b, verdict))
+
+    def say(verdict, text):
+        if verdict == "error":
+            errors.append(text + ".")
+        else:
+            hints.append("Hinweis: %s; auch in der Höhe des Starts sperrt das noch." % text)
     for i, p in enumerate(pts, 1):
-        for n, ring in near:
-            if line._in_ring(ring, p) or p in ring:
-                errors.append("Startplatz: Platz %d (%d, %d) steht in Hindernis %d." % (i, p[0], p[1], n))
-        if any(_in_rect(p, r) for r in walls):
-            errors.append("Startplatz: Platz %d (%d, %d) steht in einer Wand der Strecke." % (i, p[0], p[1]))
-    if full and entries:
+        where = "Startplatz: Platz %d (%d, %d) steht in " % (i, *p)
+        for b, verdict in near:
+            if line._in_ring(b.ring, p) or p in b.ring:
+                say(verdict, where + "Hindernis %d" % b.number)
+        found = [verdict for r, verdict in walls if _in_rect(p, r)]
+        if found:
+            say(min(found), where + "einer Wand der Strecke")           # "error" before "hint"
+    if not full:
+        return errors, []
+    faces, ground = drive.faces(drive_entries), Ground(orig_payload if ground is None else ground)
+    for i in _beside(s, pts, faces, ground):
+        hints.append("Hinweis: Startplatz: Platz %d (%d, %d) steht neben der Brücke." % (i, *pts[i - 1]))
+    if entries:
         p0 = entries[0]
         d = math.hypot(p0["x"] - s["x"], p0["y"] - s["y"])
         if d > NEAR:
             hints.append("Hinweis: Der Start liegt %d Einheiten von Punkt 0 der Fahrlinie entfernt; "
                          "die Rundenzählung beginnt dort." % d)
+        count = _behind(s, pts, entries, faces, ground) if d <= NEAR and len(entries) > 1 else 0
+        if count:
+            hints.append("Hinweis: Bei %d von %d bekannten Startplätzen ist es zu Punkt 1 der Fahrlinie näher als von "
+                         "Punkt 0 aus; Rivalen dort können schon beim Start eine Runde gutgeschrieben bekommen. "
+                         "Start vor Punkt 0 setzen oder Punkt 0 hinter den Start legen." % (count, len(pts)))
         if len(entries) > 1:
             p1 = entries[1]
             want = _angle(p1["x"] - p0["x"], p1["y"] - p0["y"])
@@ -151,17 +215,19 @@ def problems(orig_bytes, j):
     user's to fix)."""
     if not isinstance(j, dict) or "start" not in j:
         return [], []
+    from . import trackdir                          # here: it needs this module
     try:
         s = parse(j["start"])
         t = gt.read(orig_bytes)
-        floors, _ = line.context(orig_bytes, j)
+        stands = stand.read(orig_bytes, j)
         if unchanged(t, s):          # only the user's own obstacles can be in the way
-            return check(s, read(t), b"", floors, j.get("blocks", []), [], full=False)[0], []
+            return check(s, read(t), b"", stands, [], full=False)[0], []
         try:
             orig_line = t.racing_line(0)
             entries = line.normalize(j.get("racing_line", line.to_json(orig_line)), orig_line)
         except line.LineError:
             entries = []                   # the build reports the line itself
-        return check(s, read(t), t.chunk(0, 0).payload, floors, j.get("blocks", []), entries)
+        return check(s, read(t), t.chunk(0, 0).payload, stands, entries, j.get("befahrbar"),
+                     trackdir.ground_payload(t, j))
     except StartError as e:
         return e.messages, []

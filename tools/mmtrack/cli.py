@@ -21,7 +21,7 @@ import sys
 
 import os
 
-from . import disc, gt, images, line, pack, start, trackdir, vram
+from . import disc, drive, gt, images, line, pack, stand, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -136,7 +136,7 @@ def _has_block_images(folder):
 def _hints(folder, orig, floors):
     """Prints the hints about a folder that was built; floors: those of the build."""
     j = trackdir.read_json(folder)
-    for m in line.crossings(j.get("racing_line", []), j.get("blocks", [])):
+    for m in line.crossings(j.get("racing_line", []), j.get("blocks", []), stand.read(orig, j)):
         print(m)
     for m in start.problems(orig, j)[1]:
         print(m)
@@ -159,7 +159,8 @@ def cmd_line(a):
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
         floors, walls = line.context(orig, j)
         entries = line.normalize(j.get("racing_line"), gt.read(orig).racing_line(0))
-        new = line.route(entries, j.get("blocks", []), floors, walls)
+        new = line.route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig, j),
+                         faces=drive.faces(j.get("befahrbar")))
     except line.LineError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)

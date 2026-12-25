@@ -571,10 +571,18 @@ class MMTRACK_OT_export(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _original_bytes(context, new):
+    """The .GT of the track on the disc."""
+    _, disc, _, _ = core(context)
+    cue = bpy.path.abspath(prefs(context).cue)
+    return disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+
+
 def _report_crossings(op, context, new):
     core(context)
-    from mmtrack import line
-    for m in line.crossings(new.get("racing_line", []), new.get("blocks", [])):
+    from mmtrack import line, stand
+    stands = stand.read(_original_bytes(context, new), new) if new.get("blocks") else []
+    for m in line.crossings(new.get("racing_line", []), new.get("blocks", []), stands):
         op.report({"WARNING"}, m)
     for m in start_messages(context, new):
         op.report({"WARNING"}, m)
@@ -585,11 +593,9 @@ def start_messages(context, new):
     the export writes anyway, the build refuses the errors."""
     if "start" not in new:
         return []
-    _, disc, _, _ = core(context)
+    core(context)
     from mmtrack import start
-    cue = bpy.path.abspath(prefs(context).cue)
-    orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
-    errors, hints = start.problems(orig, new)
+    errors, hints = start.problems(_original_bytes(context, new), new)
     return ["%s (der Build lehnt das ab)" % m for m in errors] + hints
 
 
@@ -602,13 +608,13 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
     def execute(self, context):
         try:
             folder, _, new, dirty, stands = collect(context)
-            _, disc, gt, _ = core(context)
-            from mmtrack import line
-            cue = bpy.path.abspath(prefs(context).cue)
-            orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+            _, _, gt, _ = core(context)
+            from mmtrack import drive, line, stand
+            orig = _original_bytes(context, new)
             floors, walls = line.context(orig, new)
             entries = line.normalize(new["racing_line"], gt.read(orig).racing_line(0))
-            routed = line.route(entries, new.get("blocks", []), floors, walls)
+            routed = line.route(entries, new.get("blocks", []), floors, walls, stands=stand.read(orig, new),
+                                faces=drive.faces(new.get("befahrbar")))
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             new["racing_line"] = routed
             write_folder(context, folder, new, dirty)

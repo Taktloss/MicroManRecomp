@@ -1655,6 +1655,19 @@ class RespawnBuildTest(unittest.TestCase):
         self.assertEqual(self.rows(self.build(racing_line=short, blocks=[]))[1][0], 2500)
         self.assertFalse(2300 <= self.rows(self.build(racing_line=short, blocks=[self.BLOCK]))[1][0] <= 2700)
 
+    def test_places_below_a_bridge(self):
+        # places on the road below: the obstacle on the bridge is none for them, the one on the ground is
+        def face(x0, x1, *z):
+            return {"v": [[x, y, h] for (x, y), h in zip(((x0, 700), (x0, 1300), (x1, 1300), (x1, 700)), z)]}
+        deck = [{"name": "deck", "visible": False, "offen": True, "faces": [
+            face(800, 1800, 0, 0, -600, -600), face(1800, 3200, *[-600] * 4), face(3200, 4200, -600, -600, 0, 0)]}]
+        box = {"polygon": [[2300, 800], [2700, 800], [2700, 1200], [2300, 1200]], "height": 200, "visible": False}
+        for boden, count in (({"boden": "deck"}, 0), ({}, 1)):
+            hints = []
+            built = self.build(hints, befahrbar=deck, blocks=[dict(box, **boden)])
+            self.assertEqual(self.rows(built), self.rows(self.orig))
+            self.assertEqual(len([h for h in hints if "Rücksetzort 1 (2500, 1000)" in h]), count, hints)
+
     def test_no_place_is_a_hint(self):
         line, hints = self.line(), []
         wide = {"polygon": [[2100, 300], [3700, 300], [3700, 3500], [2100, 3500]], "visible": False}

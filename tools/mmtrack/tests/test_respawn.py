@@ -7,7 +7,7 @@ import unittest.mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import derive, drive, gt, respawn, sections  # noqa: E402
+from mmtrack import derive, drive, gt, limit, respawn, sections, stand  # noqa: E402
 import synth  # noqa: E402
 from test_drive import GROUND, PATTERNS, _section, entry as face, sq  # noqa: E402
 
@@ -37,8 +37,14 @@ def places(line, holes=(), cells=None, blocks=(), faces=()):
         errors = []
         pay = drive.apply(pay, list(faces), 3, errors, PATTERNS, line)
         assert not errors, errors
-    return respawn.Places(sections._Track(pay, PATTERNS, line),
-                          [(ring, level, *(more or (754,))) for ring, level, *more in blocks])
+    return respawn.Places(sections._Track(pay, PATTERNS, line), [standing(*b) for b in blocks])
+
+
+def standing(ring, level, height=754):
+    """An obstacle on level ground without any floor above, on no clear one when level is None."""
+    if level is None:
+        return stand.Stand(1, ring, None, None, None, None, None)
+    return stand.Stand(1, ring, 0, None, level, level - height, limit.highest(level - height, None))
 
 
 def cell(x, y):
@@ -371,6 +377,56 @@ class OwnThingsTest(unittest.TestCase):
         ring = [(200, 1300), (800, 1300), (800, 1700), (200, 1700)]
         said = respawn.check(CHUNK, places(nodes(RING)), [places(nodes(RING), blocks=[(ring, GROUND)])])
         self.assertEqual([m.split(":")[1] for m in said], [" Rücksetzort 8 (500, 1500)"])
+
+
+class BridgeTest(unittest.TestCase):
+    """Obstacles below and on own floors, and two of these above each other, at the road across (x 4000)."""
+    BOX = [[3700, 1500], [4300, 1500], [4300, 2100], [3700, 2100]]
+    LOW, HIGH = GROUND - 700, GROUND - 1400
+
+    def places(self, *blocks, z=GROUND, floors=(LOW,)):
+        line = nodes(SHORT, z)
+        out = places(line, faces=[face("f%d" % i, sq(3500, 1000, h, 1300), offen=True) for i, h in enumerate(floors)])
+        entries = [face("f%d" % i, sq(3500, 1000, h, 1300), offen=True) for i, h in enumerate(floors)]
+        stands = [s for s, _ in stand.on_track(out.track.payload, list(blocks), entries)]
+        self.assertFalse([s for s in stands if s.low is None])
+        return respawn.Places(out.track, stands)
+
+    def look(self, places_, z):
+        return places_.look(4000, 1800, z, 2)
+
+    def test_obstacle_below_a_bridge(self):
+        t = self.places({"polygon": self.BOX, "height": 300})
+        self.assertEqual(self.look(t, self.LOW), (self.LOW, None))
+        self.assertEqual(self.look(t, GROUND), (None, "obstacle"))
+
+    def test_obstacle_on_a_bridge(self):
+        t = self.places({"polygon": self.BOX, "height": 300, "boden": "f0"})
+        self.assertEqual(self.look(t, self.LOW), (None, "obstacle"))
+        self.assertEqual(self.look(t, GROUND), (GROUND, None))
+
+    def test_entries_move_only_on_the_level_of_the_obstacle(self):
+        chunk = [entry(300, 500, EAST, 0), entry(4000, 1800, NORTH, 4800), entry(500, 1500, SOUTH, 12000)]
+        for z, boden, moved in ((self.LOW, {}, False), (GROUND, {}, True), (self.LOW, {"boden": "f0"}, True),
+                                (GROUND, {"boden": "f0"}, False)):
+            chunk[1] = entry(4000, 1800, NORTH, 4800, z=z)
+            free, t = self.places(z=z), self.places({"polygon": self.BOX, "height": 300, **boden}, z=z)
+            got = read(respawn.adapt(b"".join(chunk), free, [t]))[1]
+            self.assertEqual(spot(got) != (4000, 1800, z, *NORTH), moved, (z, boden, got))
+            self.assertEqual(len(respawn.check(b"".join(chunk), free, [t])), moved, (z, boden))
+
+    def test_two_storeys(self):
+        t = self.places(floors=(self.LOW, self.HIGH))
+        for z in (GROUND, self.LOW, self.HIGH):
+            self.assertEqual(self.look(t, z), (z, None))
+        self.assertEqual(self.look(t, self.HIGH - 500), (self.HIGH, None))              # it falls onto the upper one
+        self.assertEqual(self.look(t, self.LOW + 76), (GROUND, None))                   # below the lower one
+
+    def test_obstacle_on_one_of_two_storeys(self):
+        for boden, blocked in ((None, GROUND), ("f0", self.LOW), ("f1", self.HIGH)):
+            t = self.places({"polygon": self.BOX, "height": 300, "boden": boden}, floors=(self.LOW, self.HIGH))
+            for z in (GROUND, self.LOW, self.HIGH):
+                self.assertEqual(self.look(t, z), (None, "obstacle") if z == blocked else (z, None), (boden, z))
 
 
 class OrderTest(unittest.TestCase):
