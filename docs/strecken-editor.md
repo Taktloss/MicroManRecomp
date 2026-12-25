@@ -220,8 +220,12 @@ danach neu aufgebaut.
 
 Was im Hintergrund passiert: Das Spiel merkt sich in jeder Bodenzelle, auf welchen
 Linienpunkt man dort zufährt; die Computerfahrer kommen nur über diese Nummern weiter.
-Werden Punkte hinzugefügt oder gelöscht, beschriftet der Build diese Zellen mit um. Ohne
-Änderung an der Punktzahl bleiben diese Zellen, wie sie sind.
+Werden Punkte hinzugefügt oder gelöscht, beschriftet der Build diese Zellen mit um. Auch die Runden
+des Spielers zählen über diese Nummern: Er muss jeden Punkt der Reihe nach antreffen. Fehlt an einer
+geänderten Stelle einer, etwa weil Punkte dichter liegen als eine Zelle breit ist, verteilt der Build
+die Zellen dort neu. Fehlt keiner und bleibt die Punktzahl gleich, bleiben die Zellen, wie sie sind.
+Geht es nicht, sagt ein Hinweis, um welchen Punkt es geht. Der Build prüft die Fahrt auf der Linie; wer
+weit daneben fährt, kann einen Punkt weiterhin verpassen.
 
 **Rücksetzorte:** Wer ausscheidet, kommt an einem festen Ort der Strecke zurück, je nachdem, wie weit er in der Runde
 schon war. Änderst du die Fahrlinie, passt der Build diese Orte an: Orte an der neuen Linie bleiben und bekommen nur ihre
@@ -232,6 +236,7 @@ nur, wo eine Figur stehen kann. Zu tun hast du dafür nichts; ohne geänderte Li
 **Ältere Strecken einmal neu bauen:** Hast du vor Teil 15 eine Strecke mit geänderter Fahrlinie gebaut, auch per Knopf, baue sie
 einmal neu. Vorher passten die Rücksetzorte nicht zur neuen Linie. Hat sich die **Zahl** der Punkte geändert, konnte die Figur außerdem neben der
 Fahrbahn zu Unrecht ausscheiden. Am Ordner musst du nichts ändern. Im Netplay brauchen danach alle das neue Paket.
+Dasselbe gilt, wenn auf deiner Strecke nach einer geänderten Linie die Runden des Spielers nicht gezählt haben (behoben in Teil 16).
 
 Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
 erste Export aus Blender oder `line` schreibt sie im neuen Format.
@@ -243,7 +248,8 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Punkt 0 … liegt im Hindernis N oder näher als 300 daran“ | Hindernis oder den ersten Kurvenpunkt verschieben. |
 | „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
 | „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
-| „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben. |
+| „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben, auch um ein Hindernis herum; der Knopf geht dort nicht. |
+| „Hinweis: Fahrlinie, Punkt N (x, y): Das Spiel erkennt diesen Punkt … nicht“ | Die Runden des Spielers zählen nicht. N zählt ab 1 in Fahrtrichtung. Meist liegen dort zu viele Punkte in einer Bodenzelle: weiter auseinander setzen oder den Punkt löschen. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
 | „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Ein Hindernis wirkt auch weit über seiner Oberkante (bis 1960) als Wand, also auch auf einer Straße, die höher liegt. |
