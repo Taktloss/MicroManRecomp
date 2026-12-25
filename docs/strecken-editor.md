@@ -242,6 +242,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
+| „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. |
 | „Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz …“ | Die Linie kurz vor dem Start auf festen Boden legen, wenn du die Strecke im Zeitfahren nutzt. |
 
 Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Computerfahrer am
@@ -458,8 +459,8 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
   nicht. Auf RATMAZE1 mit fast vollem Tempo flog die Figur etwa 100 (klein), 210 (mittel) und
   350 (groß) hoch.
 - **Tödlich:** Die Figur scheidet bei der Berührung aus und startet kurz darauf neu. Lege tödliche
-  Flächen **nicht auf Start- oder Rücksetzpunkte**. Der Build prüft das nur für Rücksetzorte und nur, wenn auch die
-  Fahrlinie geändert ist.
+  Flächen **nicht auf Start- oder Rücksetzpunkte**. Der Build prüft das nur für Rücksetzorte: Bei originaler
+  Fahrlinie gibt er einen Hinweis, bei geänderter verlegt er den Ort.
 - **Material** ist ein Eintrag aus der Tabelle der Strecke (je nach Strecke 3 bis 25 Einträge). Er bestimmt
   unter anderem das Höchsttempo. „Material 0“ heißt **Eintrag 0 dieser Tabelle**, nicht „wie der Boden
   darunter“. Eine zu große Nummer lehnt der Build ab und nennt dabei die erlaubten. Die meisten Einträge ändern

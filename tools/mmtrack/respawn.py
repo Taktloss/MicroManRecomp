@@ -34,6 +34,10 @@ NO_PLACE = ("Hinweis: Rücksetzort %d: An der Fahrlinie um (%d, %d) ist kein sic
 NO_TRIAL = ("Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz; "
             "er bleibt, wo er war.")
 
+COVERED = ("Hinweis: Rücksetzort %d (%d, %d): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden, ein Hindernis, "
+           "ein massiver Körper oder eine Lücke; wer dort zurückkommt, kann gleich wieder ausscheiden oder festhängen. "
+           "Hindernis oder Fläche verschieben.")
+
 
 @dataclass
 class _Entry:
@@ -121,33 +125,38 @@ class Places:
                 return True
         return False
 
-    def ground(self, x, y, z, node):
-        """The height of the ground on which a figure put to the point stands, or None: there is none, it is
-        deadly, lies in a body or an obstacle, or belongs to a road other than the one to the node."""
+    def look(self, x, y, z, node):
+        """(height of the ground on which a figure put to the point stands, None), or (None, what is wrong there: an
+        obstacle, no ground, too little room, a body, deadly ground, or a road other than the one to the node)."""
         x, y, track = round(x), round(y), self.track
-        found = track.ground.under(x, y, z, STEP_WARN)
-        if found is None or found[0] - z > ABYSS:
-            return None
-        if any(0 < found[0] - g[0] < CLEAR for g in track.ground.column(x, y)):
-            return None
-        if self._buried(x, y, found[0]):
-            return None
-        cell = _cell(track, found[1], (x, y, found[0]))
-        if cell is None or (found[2] or cell[2]) in DEADLY or not (
-                cell[1] < len(track.nodes) and track.neighbours(node, cell[1])):
-            return None
         if any((level is None or abs(level - z) <= line.HEIGHT) and line._in_ring(ring, (x, y))
                for ring, level in self.blocks):
-            return None
-        return found[0]
+            return None, "obstacle"
+        found = track.ground.under(x, y, z, STEP_WARN)
+        if found is None or found[0] - z > ABYSS:
+            return None, "gap"
+        if any(0 < found[0] - g[0] < CLEAR for g in track.ground.column(x, y)):
+            return None, "low"
+        if self._buried(x, y, found[0]):
+            return None, "body"
+        cell = _cell(track, found[1], (x, y, found[0]))
+        if (found[2] or cell and cell[2]) in DEADLY:
+            return None, "deadly"
+        if cell is None or cell[1] >= len(track.nodes) or not track.neighbours(node, cell[1]):
+            return None, "road"
+        return found[0], None
+
+    def points(self, p, way, slots):
+        """look at a place p that looks along way and at the slots there, one by one."""
+        node, u, v = min(self.line.near(p))[3], way[0] / 4096, way[1] / 4096
+        for beside, ahead in ((0, 0), *slots):
+            yield self.look(p[0] + ahead * u + beside * v, p[1] + ahead * v - beside * u, p[2], node)
 
     def slots(self, p, way, slots):
         """The heights of the ground under a place p that looks along way and under the slots there, or None when
         no figure can be put to one of them."""
-        node, u, v = min(self.line.near(p))[3], way[0] / 4096, way[1] / 4096
         out = []
-        for beside, ahead in ((0, 0), *slots):
-            z = self.ground(p[0] + ahead * u + beside * v, p[1] + ahead * v - beside * u, p[2], node)
+        for z, _ in self.points(p, way, slots):
             if z is None:
                 return None
             out.append(z)
@@ -161,9 +170,11 @@ class _Change:
         self.before, self.after, self.old, self.new = before, after, before.line, after[0].line
 
     def spoilt(self, p, way):
-        """True when the first two figures could be put to a place before and cannot be any more. What the original
-        track does not keep to itself is no reason to move an entry."""
-        return self.before.slots(p, way, PAIR) is not None and any(t.slots(p, way, PAIR) is None for t in self.after)
+        """True when the place or one of the first two figures there has a fault that it did not have before. What the
+        original track does not keep to itself is no reason to move an entry."""
+        before = [fault for _, fault in self.before.points(p, way, PAIR)]
+        return any(fault not in (None, old) for t in self.after for old, (_, fault) in
+                   zip(before, t.points(p, way, PAIR)))
 
     def was(self, e):
         """_Line.near of an entry on the old line; where that passes twice, the pass that fits its distance."""
@@ -172,17 +183,17 @@ class _Change:
         return min((n for n in near if n[0] <= most), key=lambda n: abs(self.old.behind(e.distance, n[1])))
 
     def options(self, e):
-        """[(new distance, how much further from the line)] of the places on the new line at which an entry may
-        stay. What it had more or less than the distance of its place stays."""
+        """[(new distance, how far its place on the line has moved)] of the places on the new line at which an entry
+        may stay. What it had more or less than the distance of its place stays."""
         off, at, turn, _ = self.was(e)
-        more = self.old.behind(at, e.distance)
-        found = [(round(s + more), max(0.0, d - off)) for d, s, t, _ in
+        more, foot = self.old.behind(at, e.distance), self.old.at(at)[0]
+        found = [(round(s + more), math.dist(foot, self.new.at(s)[0])) for d, s, t, _ in
                  self.new.near((e.x, e.y, e.z), (e.dx, e.dy)) if d <= off + NEAR and t <= turn + TURN]
         return found if found and not self.spoilt((e.x, e.y, e.z), (e.dx, e.dy)) else []
 
     def keep(self, entries):
         """{number: new distance} of the entries [(number, entry)] that stay: as many as lie at the new line in
-        their order, and of those choices the one nearest to it."""
+        their order, and of those choices the one at which their places on the line move least."""
         steps = [(i, d, cost) for i, e in entries for d, cost in self.options(e) if 0 < d < self.new.lap]
         best = []                               # for every step: (count, -cost, the step before)
         for i, d, cost in steps:
@@ -262,6 +273,23 @@ def adapt(payload, before, after, hints=None):
     return b"".join(ENTRY.pack(*vars(e).values()) for e in entries)
 
 
+def check(payload, before, after):
+    """Hints about what now lies on an entry, for a track whose line is the original one: there chunk 11 stays."""
+    entries = [_Entry(*v) for v in ENTRY.iter_unpack(payload)]
+    change, out = _Change(before, after), []
+    olds = [e.distance for e in entries]
+    for i, e in enumerate(entries[1:], 1):
+        last = i == len(entries) - 1
+        if not last and max(olds[1:i + 1]) >= change.old.lap:
+            continue                                            # switched off, see adapt
+        end = olds[i + 1] if i + 2 < len(entries) else change.old.lap
+        way = 0 if last else max(0, min(e.reach, end - olds[i]))
+        if change.spoilt((e.x, e.y, e.z), (e.dx, e.dy)) or any(
+                change.spoilt(e.ahead(s), (e.dx, e.dy)) for s in [*range(PACE, way, PACE), way]):
+            out.append(COVERED % (i, e.x, e.y))
+    return out
+
+
 def _trial(e, change, said):
     """The last entry, from which the time trial comes up to the start: it stays, or moves to the place on the new
     line that lies as far before the start."""
@@ -273,6 +301,7 @@ def _trial(e, change, said):
     want = round(-change.old.behind(change.was(e)[1], 0)) % change.new.lap
     got = change.place(max(0, want - 1000), want, min(change.new.lap, want + 1000))
     if got is None:
+        e.distance = want
         said.append(NO_TRIAL)
         return
     e.move(*got)

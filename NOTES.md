@@ -730,7 +730,9 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   Distanz über der Runde den vorletzten Eintrag ab.
 - Steuert nicht die KI-Linie, nicht Zeit oder Rundenzählung.
 - **Build (`respawn.py`, seit Teil 15):** Bei geänderter Fahrlinie bekommen Einträge an der neuen Linie nur ihre neue Distanz, die übrigen
-  rücken auf die Linie. Ohne geänderte Linie bleibt der Chunk bytegleich.
+  rücken auf die Linie. Ohne geänderte Linie bleibt der Chunk bytegleich; liegt etwas Eigenes auf einem Eintrag, gibt es einen Hinweis.
+- 29 der 753 Originaleinträge erfüllen die Regeln für einen sicheren Platz selbst nicht (BATHROOM 15, RUNONCAR 7 …). Als verdorben gilt ein Eintrag
+  deshalb nur bei einem Mangel, den er im Original nicht hatte.
 - **Im Spiel (offscreen, Einzelrennen):** Testbrücke auf CROQUET: 13 Stürze, Orte 3–162 neben der neuen Linie (vorher bis 4400), Rechnung auf
   22 genau. 15 von 15 auf tödlichen Boden gesetzte Rivalen fanden zurück (vorher 5 von 8). Zweikampf mit Rollback, 2 Teilnehmer: drei Teilrunden bis
   zum Ende, Neustarts auf der neuen Linie, 135 von 135 Prüfsummen gleich.
