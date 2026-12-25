@@ -41,7 +41,8 @@ class Stand(NamedTuple):
     """An obstacle as the game tests it. number: in "blocks", from 1; ring: its outline; section: of the floor of the
     track it stands on, None on an own floor (the build chooses it); on: the own floor, or None; low: z of its lower
     edge; top: z of its real upper edge; reach: z of the highest feet it holds, with the limit (limit.py) where a
-    floor lies above it. All None but number and ring when it is not clear what it stands on."""
+    floor lies above it (never below top: it stays a wall on a floor that it passes through). All None but number and
+    ring when it is not clear what it stands on."""
     number: int
     ring: list
     section: int
