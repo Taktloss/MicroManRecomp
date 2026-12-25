@@ -815,7 +815,7 @@ class StandTest(unittest.TestCase):
         flat = [(0, 0, 1), (1, 0, 1), (1, -1, 2), (3, 0, 0), (4, 0, 0), (4, -1, 0)]
         feet = []
         convert.blocks_from_meshes([("b", v, faces, None), ("a", flat, [[0, 1, 2], [3, 4, 5]], None)], feet)
-        self.assertEqual(feet, [("a", [-1000, -1000, -2000]), ("a", [0, 0, 0]), ("b", [-500] * 4)])
+        self.assertEqual(feet, [("a", [-1000, -1000, -2000], -2000), ("a", [0, 0, 0], 0), ("b", [-500] * 4, -1500)])
 
     def again(self, j, planes, floors, **kw):
         """The blocks after import and export."""
@@ -823,7 +823,7 @@ class StandTest(unittest.TestCase):
         tuples = [t + (b.get("style"), 0 if b.get("visible") is False else None)
                   for m, b in zip(meshes, j["blocks"]) for t in block_tuples([m], b.get("height"))]
         out = convert.blocks_from_meshes(tuples, feet)
-        convert.assign_floors(out, [z for _, z in feet], j.get("befahrbar"), floors, **kw)
+        convert.assign_floors(out, [f[1] for f in feet], j.get("befahrbar"), floors, **kw)
         return out
 
     def test_roundtrip(self):
@@ -843,7 +843,7 @@ class StandTest(unittest.TestCase):
         named["befahrbar"][0]["name"] = "neu"
         meshes, feet = convert.blocks_to_meshes(j, planes), []
         out = convert.blocks_from_meshes(block_tuples(meshes[:1], 300), feet)
-        self.assertEqual(convert.assign_floors(out, [z for _, z in feet], named["befahrbar"], floors),
+        self.assertEqual(convert.assign_floors(out, [f[1] for f in feet], named["befahrbar"], floors),
                          ["Hindernis 1: steht auf neu."])
 
     def test_import_on_a_ramp(self):
@@ -853,13 +853,125 @@ class StandTest(unittest.TestCase):
         got = [convert.from_blender(v, "", []) for v in m.verts]
         self.assertEqual([p[2] for p in got], [-500] * 4 + [-150, -150, -300, -300])
 
+    OLD_DISC = [{"section": 0, "index": 0, "z": 0}]
+
+    def older(self, j, blocks, *heights):
+        """known_feet of a scene from an older import: which of the blocks, level at the heights, keep theirs."""
+        feet = [[z] * len(b["polygon"]) for b, z in zip(blocks, heights)]
+        got = convert.known_feet(j, dict(j, blocks=blocks), feet, self.OLD_DISC)
+        self.assertTrue(all(g is None or g == f for g, f in zip(got, feet)))
+        return [g is not None for g in got]
+
     def test_scene_of_an_older_import(self):
-        # it put obstacles without a section on the first floor: their height says nothing until they are moved
-        j = dict(track(), blocks=[rect(100, 100, 400, 400), rect(500, 500, 600, 600, boden="platte")])
-        z = j["floors"][0]["z"]
-        blocks = [rect(100, 100, 400, 400), rect(100, 100, 400, 400), rect(100, 100, 401, 400), rect(500, 500, 600, 600)]
-        feet = [[z] * 4, [z - 1] * 4, [z] * 4, [z] * 4]
-        self.assertEqual(convert.known_feet(j, blocks, feet), [None] + feet[1:])
+        # it put every obstacle on the first floor, whatever lies there; the floor was lowered since and exported
+        j = dict(track(), floors=[{"section": 0, "index": 0, "z": 500}], blocks=[rect(100, 100, 400, 400)])
+        same, moved, new = rect(100, 100, 400, 400), rect(500, 100, 800, 400), rect(600, 600, 700, 700)
+        self.assertEqual(self.older(j, [same, same, same], 0, 500, 77), [False] * 3)      # its outline is there
+        self.assertEqual(self.older(j, [moved, moved], 0, 500), [False] * 2)              # as high as a floor
+        self.assertEqual(self.older(j, [new, new], -1, -1000), [True] * 2)
+        slant = convert.known_feet(j, dict(j, blocks=[new]), [[0, 0, 0, 1]], self.OLD_DISC)
+        self.assertEqual(slant, [[0, 0, 0, 1]])
+        lowered = dict(j, blocks=[new], floors=[{"section": 0, "index": 0, "z": -1000}])  # in this export
+        self.assertEqual(convert.known_feet(j, lowered, [[-1000] * 4], self.OLD_DISC), [None])
+
+    def test_older_scene_exported_twice(self):
+        j = dict(track(), floors=[{"section": 0, "index": 0, "z": 0}], blocks=[rect(100, 100, 400, 400)],
+                 befahrbar=[self.PLATE])
+        for _ in range(2):
+            blocks = [rect(100, 100, 400, 400), rect(600, 600, 700, 700), rect(700, 100, 800, 200),
+                      rect(700, 100, 800, 200)]
+            new = dict(j, blocks=blocks)
+            feet = [[-1000] * 4, [-1000] * 4, [-1000] * 4, [0] * 4]
+            convert.assign_floors(blocks, convert.known_feet(j, new, feet, self.OLD_DISC), [self.PLATE], self.GROUND)
+            self.assertEqual([b.get("boden") for b in blocks], [None, "platte", "platte", None])
+            j = new
+
+    def test_refused_boden_keeps_its_name(self):
+        # over the joint of two objects at the same height: both are as near
+        for boden in ("platte", "rampe"):
+            before = [rect(100, 800, 400, 1200, boden=boden)]
+            blocks = [rect(100, 800, 400, 1200)]
+            convert.assign_floors(blocks, [[-1000] * 4], [self.PLATE, self.RAMP], self.GROUND, before=before)
+            self.assertEqual(blocks, before)
+        # as high as the original ground: kept only where the build refuses it
+        flush = deck("flach", 0, 0, 1000, 1000, 0)
+        for x, want in ((800, "flach"), (100, None)):
+            blocks, before = [rect(x, 100, x + 400, 400)], [rect(x, 100, x + 400, 400, boden="flach")]
+            convert.assign_floors(blocks, [[0] * 4], [flush], self.GROUND, before=before)
+            self.assertEqual(blocks[0].get("boden"), want)
+
+    def test_boden_that_the_next_export_loses(self):
+        j = dict(track(), befahrbar=[self.PLATE], blocks=[
+            rect(100, 100, 400, 400, boden="platte"), rect(100, 100, 400, 400, boden="weg"), rect(1, 1, 9, 9),
+            rect(3000, 100, 3400, 400, boden="platte"), rect(800, 100, 1200, 400, boden="platte"),
+            {"polygon": [[100, 100], [400, 400], [400, 100], [100, 400]], "boden": "platte"}])
+        got = convert.lost_floors(j)
+        self.assertEqual([m.split(":")[0] for m in got], ["Hindernis 2", "Hindernis 4", "Hindernis 6"])
+        self.assertIn("Den Boden weg gibt es nicht. ", got[0])
+        self.assertIn("liegt nicht ganz auf platte; verschieben oder kleiner machen. ", got[1])
+        self.assertTrue(all("beim nächsten Export verloren" in m for m in got))
+
+    def pierced(self, block, foot, top=None, **kw):
+        return convert.pierced([block], [[foot] * 4], [foot if top is None else top], [self.PLATE, self.RAMP], ["Kiste"])
+
+    def test_body_through_a_floor(self):
+        text = ["Kiste: ragt durch platte, steht aber nicht darauf. Unterkante auf platte setzen, wenn es darauf "
+                "stehen soll."]
+        block = rect(100, 100, 400, 400, height=300)
+        self.assertEqual(self.pierced(block, -701), text)
+        self.assertEqual(self.pierced(block, -700), [])                                   # ends at the floor
+        self.assertEqual(self.pierced(block, -1000), [])
+        self.assertEqual(self.pierced(dict(block, boden="platte"), -950), [])
+        self.assertEqual(self.pierced(rect(100, 100, 400, 400), -300), text)              # the usual height
+        self.assertEqual(self.pierced(rect(100, 100, 400, 400), 0, -2000), text)          # a cube around the floor
+        self.assertEqual(self.pierced(rect(100, 2100, 400, 2400), 0, -2000), [])
+        self.assertEqual(convert.pierced([block], [None], [0], [self.PLATE], ["Kiste"]), [])
+
+    def test_same_outline_at_two_heights(self):
+        flat = [(x, y, z) for z in (0, 1) for x, y in ((0, 0), (1, 0), (1, -1))]
+        hints, feet = [], []
+        got = convert.blocks_from_meshes([("Paar", flat, [[0, 1, 2], [3, 4, 5]], None)], feet, hints)
+        self.assertEqual((len(got), feet), (1, [("Paar", [0, 0, 0], -1000)]))
+        self.assertEqual(hints, ["Paar: hat denselben Umriss in mehreren Höhen; nur das unterste Hindernis bleibt. "
+                                 "Für die anderen eigene Objekte nehmen."])
+        hints = []
+        convert.blocks_from_meshes([("Doppelt", flat, [[0, 1, 2], [2, 1, 0]], None)], None, hints)
+        m = convert.blocks_to_meshes(dict(track(), blocks=[rect(0, 0, 100, 100)]))[0]
+        convert.blocks_from_meshes(block_tuples([m]), None, hints)
+        self.assertEqual(hints, [])
+
+
+class ShapeTest(unittest.TestCase):
+    """What the import refuses before it builds anything: entries no mesh can be made of."""
+
+    def test_sound_track(self):
+        convert.check_shape(track())
+        convert.check_shape(dict(track(), befahrbar=None))
+        convert.check_shape(dict(track(), blocks=[rect(0, 0, 9, 9, height="754")], decor=[{"name": "a", "faces": []}],
+                                 befahrbar=[deck("a", 0, 0, 9, 9, 0)]))
+
+    def test_names_the_entry(self):
+        v = [[0, 0, 0], [0, 9, 0], [9, 9, 0]]
+        for change, want in (
+                ({"blocks": None}, "blocks muss eine Liste sein."),
+                ({"blocks": [rect(0, 0, 9, 9), {}]}, "Hindernis 2: Feld polygon"),
+                ({"blocks": [None]}, "Hindernis 1: Feld polygon"),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1]]}]}, "Hindernis 1: "),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1], [2]]}]}, "Hindernis 1: "),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1], ["2", 0]]}]}, "Hindernis 1: "),
+                ({"befahrbar": {}}, "befahrbar muss eine Liste sein."),
+                ({"befahrbar": [None]}, "Befahrbar 1: Feld faces"),
+                ({"befahrbar": [{"name": "a"}]}, "Befahrbar a: Feld faces"),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v}, None]}]}, "Befahrbar a, Fläche 2: "),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v[:2]}]}]}, "Befahrbar a, Fläche 1: "),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v[:2] + [[9, 9]]}]}]}, "Befahrbar a, Fläche 1: "),
+                ({"decor": [{"faces": [{}]}]}, "Deko 1, Fläche 1: "),
+                ({"floors": None}, "floors muss eine Liste sein."),
+                ({"floors": [{}]}, "Boden {}: Felder section, index, z (ganze Zahlen) nötig.")):
+            with self.assertRaises(convert.ConvertError) as cm:
+                convert.check_shape(dict(track(), **change))
+            self.assertEqual(len(cm.exception.messages), 1, change)
+            self.assertTrue(cm.exception.messages[0].startswith(want), cm.exception.messages)
 
 
 def _core_images():

@@ -128,6 +128,52 @@ def _uv_from_clamped(uv, r):
     return _uv_from((max(u, 0.0) if u >= -eps else u, min(v, 1.0) if v <= 1.0 + eps else v), r)
 
 
+def _numbers(p, n):
+    return isinstance(p, list) and len(p) == n and all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in p)
+
+
+def check_shape(j):
+    """ConvertError with every entry of a track.json (edited by hand) of which no mesh can be made, named as in the
+    build. What else is wrong with an entry the build reports."""
+    errors = []
+    for key, label in (("befahrbar", "Befahrbar"), ("decor", "Deko")):
+        entries = j.get(key, [])
+        if entries is None and key == "befahrbar":              # the build takes that as none
+            continue
+        if not isinstance(entries, list):
+            errors.append("%s muss eine Liste sein." % key)
+            continue
+        for n, d in enumerate(entries, 1):
+            where = "%s %s" % (label, d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n)
+            if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
+                errors.append("%s: Feld faces (Liste von Flächen) fehlt." % where)
+                continue
+            for i, f in enumerate(d["faces"], 1):
+                v = f.get("v") if isinstance(f, dict) else None
+                if not isinstance(v, list) or len(v) < 3 or not all(_numbers(p, 3) for p in v):
+                    errors.append("%s, Fläche %d: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben." % (where, i))
+    blocks = j.get("blocks", [])
+    if not isinstance(blocks, list):
+        errors.append("blocks muss eine Liste sein.")
+        blocks = []
+    for n, b in enumerate(blocks, 1):
+        polygon = b.get("polygon") if isinstance(b, dict) else None
+        if not isinstance(polygon, list):
+            errors.append("Hindernis %d: Feld polygon (Liste von [x, y]) fehlt." % n)
+        elif len(polygon) < 3 or not all(_numbers(p, 2) for p in polygon):
+            errors.append("Hindernis %d: polygon braucht mindestens 3 Ecken [x, y] mit ganzen Zahlen." % n)
+    floors = j.get("floors", [])
+    if not isinstance(floors, list):
+        errors.append("floors muss eine Liste sein.")
+        floors = []
+    errors += ["Boden %r: Felder section, index, z (ganze Zahlen) nötig." % (f,) for f in floors
+               if not isinstance(f, dict) or any(isinstance(f.get(k), bool) or not isinstance(f.get(k), int)
+                                                 for k in ("section", "index", "z"))]
+    if errors:
+        raise ConvertError(errors)
+
+
 def to_meshes(j, walls, textures):
     """walls: [(list, poly)]; textures: {(list, poly): texture name} (trackdir.poly_info)."""
     walls = {tuple(w) for w in walls}
@@ -636,10 +682,11 @@ def _used_images(j):
 
 
 def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None, known=None, start=None,
-                decor=None, images=None, drive=None, feet=None):
+                decor=None, images=None, drive=None, feet=None, hints=None):
     """New track.json from edited meshes. floors: {empty name: z}; racing: [(X, Y, Z)] curve points
     with known = the curve's mm_line_ids (default: the ids of j);
-    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects, feet: see blocks_from_meshes;
+    blocks: [(name, world verts, faces, mm_height or None)] of the mm_block objects;
+    feet, hints: see blocks_from_meshes;
     start: (location, rotation about z) of the mm_start arrow, None = keep j["start"];
     decor: MeshData of the decor meshes, None = keep j["decor"];
     drive: (MeshData list, props) of the drivable meshes, None = keep j["befahrbar"];
@@ -680,7 +727,7 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             errors.extend(e.messages)
     if blocks is not None:
         try:
-            out["blocks"] = blocks_from_meshes(blocks, feet)
+            out["blocks"] = blocks_from_meshes(blocks, feet, hints)
         except ConvertError as e:
             errors.extend(e.messages)
     if start is not None:
@@ -772,13 +819,15 @@ def blocks_to_meshes(j, planes=()):
     return out
 
 
-def blocks_from_meshes(meshes, feet=None):
+def blocks_from_meshes(meshes, feet=None, hints=None):
     """track.json blocks from (name, world verts, faces, mm_height or None[, mm_style or None,
     mm_visible or None]), in name order; every face with an area in x/y is one block, repeats
-    of a footprint are dropped. feet: a list that gets (name, z of the lower edge at every corner of
-    the polygon) for each block. ConvertError lists all problems."""
+    of a footprint are dropped. feet: a list that gets (name, [z of the lower edge at every corner of
+    the polygon], z of the highest point) for each block; hints: one that gets messages about obstacles that are
+    left out. ConvertError lists all problems."""
     out, errors = [], []
     feet = [] if feet is None else feet
+    hints = [] if hints is None else hints
     for name, verts, faces, height, *rest in sorted(meshes, key=lambda m: m[0]):
         style, visible = (list(rest) + [None, None])[:2]
         if isinstance(visible, float) and visible.is_integer():
@@ -794,7 +843,7 @@ def blocks_from_meshes(meshes, feet=None):
         if height is not None and (isinstance(height, bool) or not isinstance(height, int)):
             errors.append("%s: mm_height muss eine ganze Zahl sein (%r)." % (name, height))
             continue
-        seen, blocks = {}, []                       # seen: {footprint: {corner: z of the lowest face there}}
+        seen, blocks = {}, []                       # seen: {footprint: [{corner: z} of each face with it]}
         solid = False
         for face in faces:
             points = [from_blender(verts[k], name, errors) for k in face]
@@ -806,9 +855,7 @@ def blocks_from_meshes(meshes, feet=None):
                 solid = True                        # a side face: the object is a solid
                 continue
             new = key not in seen
-            low = seen.setdefault(key, {})
-            for x, y, z in points:
-                low[x, y] = max(z, low.get((x, y), z))
+            seen.setdefault(key, []).append({(x, y): z for x, y, z in points})
             if not new:
                 continue
             b = {"polygon": ring}
@@ -827,51 +874,104 @@ def blocks_from_meshes(meshes, feet=None):
                           "ohne Seiten zeichnen." % name)
             continue
         out.extend(blocks)
-        feet += [(name, [low[tuple(p)] for p in b["polygon"]]) for low, b in zip(seen.values(), blocks)]
+        for b, levels in zip(blocks, seen.values()):
+            feet.append((name, [max(f[tuple(p)] for f in levels) for p in b["polygon"]],
+                         min(min(f.values()) for f in levels)))
+            if len({tuple(sorted(f.items())) for f in levels}) > (2 if solid else 1):     # a solid: bottom and top
+                hints.append(TWO_HEIGHTS % name)
     if errors:
         raise ConvertError(errors)
     return out
 
 
+TWO_HEIGHTS = ("%s: hat denselben Umriss in mehreren Höhen; nur das unterste Hindernis bleibt. Für die anderen eigene "
+               "Objekte nehmen.")
+OLDER_IMPORT = ("Die Szene stammt aus einem älteren Import; die Höhe mancher Hindernisse zählt darum nicht. Die Strecke "
+                "neu importieren, um Hindernisse auf Brücken zu stellen.")
 STAND_REACH = 100                       # an obstacle stands on an own floor at most this far above or below it
 
 
-def known_feet(j, blocks, feet):
+def known_feet(j, new, feet, disc_floors):
     """feet for assign_floors from a scene that an older add-on imported: it put every obstacle on the floor of its
-    section or on the first one, whatever lies there. None for those of track.json j that still are as it left
-    them, or they could come to stand on a bridge of that height."""
-    left = [(b.get("polygon"), _section_z(j, b)) for b in j.get("blocks") or [] if b.get("boden") is None]
-    return [None if any(b["polygon"] == p and set(foot) == {z} for p, z in left) else foot
-            for b, foot in zip(blocks, feet)]
+    section or on the first one, whatever lies there, so such a height must not lift one onto a bridge. None for
+    the obstacles of the new track.json whose outline is in j, the one before it, without "boden" (none of the same
+    outline has one), and for those level at the height of any floor: of j, of new or on the disc (disc_floors)."""
+    was = [b for b in j.get("blocks") or [] if isinstance(b, dict)]
+    known = [b.get("polygon") for b in was if b.get("boden") is not None]
+    left = [b.get("polygon") for b in was if b.get("polygon") not in known]
+    level = {f["z"] for floors in (j.get("floors"), new.get("floors"), disc_floors) for f in floors or []}
+    return [None if b["polygon"] in left or len(set(foot)) == 1 and foot[0] in level else foot
+            for b, foot in zip(new["blocks"], feet)]
 
 
-def assign_floors(blocks, feet, drive_entries, floors, names=None):
+def _reached(block, entries):
+    """[(name, lowest z, highest z)] of the own floors under a part of the outline, in the order of the entries."""
+    from mmtrack import stand
+    if not isinstance(entries, list) or not entries or not _outline_ok(block):
+        return []
+    got = [(d["name"], stand.reached(block, d)) for d in entries
+           if isinstance(d, dict) and isinstance(d.get("name"), str)]
+    return [(name,) + z for name, z in got if z]
+
+
+def assign_floors(blocks, feet, drive_entries, floors, names=None, before=()):
     """Writes "boden", the name of the own drivable floor it stands on, into every block that does; returns the
     messages. An own floor counts when the outline covers a part of it and the heights of the lower edge come
     within STAND_REACH of the heights of the floor there. The nearest one wins, before it the original ground when
     it is as near, then the earlier entry. Also where the build will refuse the place (over the edge or a bend):
     left out, the obstacle would silently stand on the ground below. A "section" set by hand wins.
     feet: per block z of the lower edge at every corner, None = not known; drive_entries: "befahrbar";
-    floors: (x, y) -> heights of the original ground there; names: of the objects, for the messages."""
-    if not isinstance(drive_entries, list) or not drive_entries:
-        return []
-    from mmtrack import stand
+    floors: (x, y) -> heights of the original ground there; names: of the objects, for the messages;
+    before: the blocks of the track.json so far. The "boden" of the same outline there wins over floors as near,
+    and over the original ground where the build refuses it: its message must not vanish with it."""
     out = []
     for i, (b, foot) in enumerate(zip(blocks, feet)):
-        if foot is None or b.get("section") is not None or not _outline_ok(b):
+        if foot is None or b.get("section") is not None:
             continue
-        best = None
-        for d in drive_entries:
-            got = stand.reached(b, d) if isinstance(d, dict) and isinstance(d.get("name"), str) else None
-            if got:
-                away = max(0, min(foot) - got[0], got[1] - max(foot))
-                if away <= STAND_REACH and (best is None or away < best[0]):
-                    best = away, d["name"]
-        if best is None:
+        had = [d.get("boden") for d in before or [] if isinstance(d, dict) and d.get("polygon") == b["polygon"]]
+        near = [(max(0, min(foot) - low, high - max(foot)), name not in had, name)
+                for name, low, high in _reached(b, drive_entries)]
+        best = min(near, key=lambda n: n[:2], default=None)
+        if best is None or best[0] > STAND_REACH:
             continue
         # corner by corner: ground of that height under a part of the outline does not carry it
-        near = [min((abs(h - z) for h in floors(x, y)), default=math.inf) for (x, y), z in zip(b["polygon"], foot)]
-        if max(near) > best[0]:
-            b["boden"] = best[1]
-            out.append("%s: steht auf %s." % (names[i] if names else "Hindernis %d" % (i + 1), best[1]))
+        ground = max(min((abs(h - z) for h in floors(x, y)), default=math.inf) for (x, y), z in zip(b["polygon"], foot))
+        if ground > best[0] or ground == best[0] and not best[1] and _refused(dict(b, boden=best[2]), drive_entries):
+            b["boden"] = best[2]
+            out.append("%s: steht auf %s." % (names[i] if names else "Hindernis %d" % (i + 1), best[2]))
     return list(dict.fromkeys(out))             # one object can hold several obstacles
+
+
+def _refused(b, entries):
+    """What the build says against the "boden" of a block, None when it takes it."""
+    from mmtrack import blocks, stand
+    return next(iter(blocks.problems(b["polygon"])), None) or stand.problem(b, entries)
+
+
+def lost_floors(j):
+    """Messages about the obstacles of track.json whose "boden" leads to no floor under them: in the scene they stand
+    on the original ground, and the next export would drop the name without a word."""
+    from mmtrack import stand
+    out, entries = [], j.get("befahrbar")
+    for i, b in enumerate(j.get("blocks", []), 1):
+        if b.get("boden") is None or any(name == b["boden"] for name, _, _ in _reached(b, entries)):
+            continue
+        # an entry that is no floor at all: stand.problem leaves that to the messages about the entry
+        out.append("Hindernis %d: %s Der Eintrag boden geht beim nächsten Export verloren, wenn das Hindernis nicht "
+                   "auf einen Boden gestellt wird." % (i, _refused(b, entries) or stand.on_floor(b, entries)[1]))
+    return out
+
+
+def pierced(blocks, feet, tops, drive_entries, names):
+    """Warnings about own floors that go through the body of an obstacle standing elsewhere, as with a cube centred
+    on a bridge. The body: from the lower edge up to its height, or to the highest point drawn when that is higher.
+    feet, names: as for assign_floors; tops: z of the highest point drawn."""
+    out = []
+    for b, foot, top, name in zip(blocks, feet, tops, names):
+        if foot is None:
+            continue
+        top = min(top, min(foot) - b.get("height", DEFAULT_BLOCK_HEIGHT))
+        out += ["%s: ragt durch %s, steht aber nicht darauf. Unterkante auf %s setzen, wenn es darauf stehen soll."
+                % (name, own, own) for own, low, high in _reached(b, drive_entries)
+                if own != b.get("boden") and high < max(foot) and low > top]
+    return list(dict.fromkeys(out))

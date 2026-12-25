@@ -581,9 +581,17 @@ def _obstacle(name, x0, y0, x1, y1, z, height=None):
     return ob
 
 
+def _told(op, **fields):
+    """[(kind, message)] of the reports of an operator that finishes."""
+    from types import SimpleNamespace
+    got = []
+    r = op.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m)), **fields), bpy.context)
+    check(r == {"FINISHED"}, "%s: %s" % (op.bl_idname, got))
+    return got
+
+
 def stand_smoke(tmp):
     """Obstacles on a bridge, on its ramp and under both: the export finds the floor, a re-import keeps it."""
-    from types import SimpleNamespace
     from mmtrack_blender import ops
     ramp = _floor("rampe", 0, offen=True, dicke=100)
     ramp["faces"] = [{"v": [[1000, 1000, 0], [1000, 1500, 0], [2000, 1500, -600], [2000, 1000, -600]]}]
@@ -596,9 +604,7 @@ def stand_smoke(tmp):
     _obstacle("c_flach", 2600, 1100, 2800, 1300, -600)
     _obstacle("d_rampe", 1500, 1100, 1700, 1300, -350, 200)
     _obstacle("e_boden", 1500, 1600, 1700, 1800, 0)
-    got = []
-    r = ops.MMTRACK_OT_export.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m))), bpy.context)
-    check(r == {"FINISHED"}, "export obstacles on a bridge: %s" % got)
+    got = _told(ops.MMTRACK_OT_export)
     floors = [b.get("boden") for b in _json(folder)["blocks"]]
     check(floors == ["platte", None, "platte", "rampe", None], "floors of the obstacles: %s" % floors)
     check([m for kind, m in got if kind == {"INFO"}][:-1]
@@ -628,8 +634,52 @@ def stand_smoke(tmp):
             bpy.data.objects.remove(bpy.data.objects["mm_block_%03d" % n])
     for v in bpy.data.objects["mm_block_001"].data.vertices:
         v.co.z += 0.6
-    check(bpy.ops.mmtrack.export_folder() == {"FINISHED"} and _json(folder)["blocks"] == j["blocks"],
-          "older scene unchanged")
+    _obstacle("neu", 2600, 1100, 2800, 1300, -610)
+    got = _told(ops.MMTRACK_OT_export)
+    check(_json(folder)["blocks"] == j["blocks"] + [{"polygon": [[2600, 1100], [2800, 1100], [2800, 1300], [2600, 1300]],
+                                                     "visible": False, "boden": "neu"}], "older scene unchanged")
+    old = [m for kind, m in got if kind == {"WARNING"} and "älteren Import" in m]
+    check(len(old) == 1 and "neu importieren" in old[0], "told once about the older import: %s" % got)
+    # a cube centred on the deck, and entries that no floor of the scene answers to
+    _write(folder, dict(j, floors=[dict(j["floors"][0], z=0)],
+                        blocks=[dict(j["blocks"][0], boden="weg"), dict(j["blocks"][0], boden="neu")]))
+    _reset_scene()
+    got = _told(ops.MMTRACK_OT_import, directory=folder)
+    warned = [m for kind, m in got if kind == {"WARNING"}]
+    check(len(warned) == 1 and warned[0].startswith("Hindernis 1: Den Boden weg gibt es nicht."), "lost floor: %s" % got)
+    _obstacle("Wuerfel", 2400, 1100, 2500, 1200, 400, 2000).pop("mm_height")
+    got = _told(ops.MMTRACK_OT_export)
+    check([m for kind, m in got if kind == {"WARNING"} and "Wuerfel: ragt durch neu" in m] != [], "cube: %s" % got)
+    # nothing half loaded: every mesh is made before the scene changes
+    good = _json(folder)
+    _reset_scene()
+    counts = len(bpy.data.objects), len(bpy.data.collections)
+    face = good["befahrbar"][0]["faces"][0]["v"]
+    for bad, text in (({"befahrbar": [{"name": "a", "faces": [None]}]}, "Befahrbar a, Fläche 1"),
+                      ({"befahrbar": [{"name": "a", "faces": [{"v": face[:2]}]}]}, "Befahrbar a, Fläche 1"),
+                      ({"decor": [{"name": "a", "faces": [{"v": [1, 2, 3]}]}]}, "Deko a, Fläche 1"),
+                      ({"floors": None}, "floors muss eine Liste sein"), ({"floors": [{}]}, "section, index, z"),
+                      ({"blocks": [{"polygon": 5}]}, "Hindernis 1"), ({"racing_line": [{}]}, "KeyError"),
+                      ({"lists": [{}]}, "KeyError"), ({"start": {}}, "KeyError"),
+                      ({"images": {"a": {"file": 5}}, "textures": 5}, "Error")):
+        with open(os.path.join(folder, "track.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(good, **bad), fh)
+        r, msg = run(lambda: bpy.ops.mmtrack.import_folder(directory=folder))
+        check(r == {"CANCELLED"} and text in msg and "Traceback" not in msg
+              and (len(bpy.data.objects), len(bpy.data.collections)) == counts, "import refuses %s: %s" % (bad, msg))
+    # found out only while the scene is built: a texture file is gone
+    _write(folder, good)
+    tex = os.path.join(folder, next(iter(good["textures"].values()))["file"])
+    os.rename(tex, tex + ".weg")
+    for m in list(bpy.data.materials):
+        bpy.data.materials.remove(m)
+    for im in list(bpy.data.images):
+        bpy.data.images.remove(im)
+    r, msg = run(lambda: bpy.ops.mmtrack.import_folder(directory=folder))
+    check(r == {"CANCELLED"} and "Traceback" not in msg
+          and (len(bpy.data.objects), len(bpy.data.collections)) == counts, "missing texture: %s" % msg)
+    os.rename(tex + ".weg", tex)
+    check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import works after all that")
 
 
 def names_smoke(tmp):
