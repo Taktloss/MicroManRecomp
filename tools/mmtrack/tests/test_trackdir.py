@@ -978,6 +978,70 @@ class BridgeBuildTest(unittest.TestCase):
         self.assertEqual(self.held_by(t, es), [0, 1, 1, 0, 2, 2])
         self.assertEqual(self.said, [self.CROSSING % "quer", self.CROSSING % "quer 2"])
 
+    # ---- one bridge over another ----
+
+    ROOM = "Befahrbar %s: Über %s sind nur %d Einheiten Platz, nötig sind 246; höher legen oder dicke verringern."
+
+    def bodies(self, t, e=0):
+        """{(lowest x, lowest y): (highest z, lowest z, whether open below)} of the floors built."""
+        return {o.bbox[:2]: (o.bbox[2], o.bbox[5], 0x40 in o.trees)
+                for o in objects.read(t.chunk(e, 0).payload) if o.type == 1}
+
+    def test_bridge_over_bridge(self):
+        over = self.bridge(self.lane(2000, 2600, (100, 0), (700, -746), (1200, -746), (1900, 0)), "oben")
+        es = self.along() + [over]
+        t = self.crosses(es, own=0)
+        for e in range(2):
+            got = self.bodies(t, e)
+            self.assertEqual(len(got), 6)
+            self.assertEqual((got[1500, 700], got[2000, 700]), ((-400, -300, True), (-746, -646, True)))
+        self.assertEqual(gt.write(t), gt.write(self.build(es)))
+        self.crosses(es[::-1], own=0)
+        low = self.bridge(self.lane(2000, 2600, (100, 0), (700, -745), (1200, -745), (1900, 0)), "oben")
+        for entries in (self.along() + [low], [low] + self.along()):
+            self.assertEqual(self.build(entries), [self.ROOM % ("oben", "längs", 245)])
+
+    def test_bridge_over_bridge_and_another_road(self):
+        # the upper one gets a section of its own, the lower one stays in that of its road
+        ramp = {"name": "rampe", "visible": False, "faces": self.lane(2200, 2800, (100, 0), (700, -800))}
+        over = self.bridge(self.lane(2200, 2800, (700, -800), (1200, -800), (2600, -800), (3500, -800)))
+        es = self.along() + [ramp, over]
+        t = self.crosses(es)
+        self.assertEqual(self.held_by(t, es), [0, 0, 0, 0, 1, 1, 1])
+        self.assertEqual(self.bodies(t)[2200, 700], (-800, -700, True))
+        self.crosses(es[::-1])
+
+    def test_both_bridges_with_a_section(self):
+        # both leave their roads for the other one, one over the other
+        low = self.bridge(self.lane(2200, 2800, (700, 0), (1700, -400), (2600, -400), (3500, -400)), "unten")
+        ramp = self.bridge([self.face(700, 2600, 1700, 3100, 0, 0, -900, -900)], "auf")
+        high = self.bridge([self.face(1700, 2600, 3200, 3100, *[-900] * 4)], "oben")
+        far = self.bridge([self.face(1700, 1400, 2150, 2600, *[-900] * 4)], "weiter")
+        es = [low, ramp, high, far]
+        t = self.crosses(es, own=2)
+        self.assertEqual([self.held_by(t, es)[k] for k in (0, 1, 2)], [1] * 3)
+        self.assertEqual(self.held_by(t, es)[3:], [2] * 3)
+
+    def test_overlap_is_not_forgotten(self):
+        # no section holds the bridge: the first run ends before the overlap can be judged
+        over = self.bridge(self.lane(2200, 2800, *self.BEYOND))
+        rounds, real = [], trackdir._build
+
+        def build(*args):
+            rounds.append(len(args[2]))
+            return real(*args)
+        for z, want in ((-54, None), (-55, [self.ROOM % ("quer", "klotz", 245)])):
+            under = {"name": "klotz", "visible": False, "faces": [self.face(2300, 3750, 2700, 4000, *[z] * 4)]}
+            for es in ([over, under], [under, over]):
+                rounds.clear()
+                with mock.patch.object(trackdir, "_build", build):
+                    got = self.build(es)
+                self.assertEqual(rounds, [0, 1])
+                if want:
+                    self.assertEqual(got, want)
+                else:
+                    self.assertIsInstance(got, gt.Track, got)
+
     # up from the second road and out over the end of the grid
     BEYOND = [(2700, 0), (3700, -400), (4300, -400)]
 

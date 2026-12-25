@@ -16,6 +16,7 @@ Drawing the faces of the visible entries (drawn) is decor's job. Messages are Ge
 - The game ignores a floor more than CORNER_REACH above the section's upper corners (the figure
   falls through and bounces for ever): those corners are raised. Nor does it look for floors more
   than sections.CORNER_SIDE beside or sections.CORNER_BELOW under the section: such faces are errors.
+- Own floors above each other: two at most, the upper one a slab with room under it (_check_overlaps).
 - Open below: what hangs too low over a face is an error (headroom.py).
 - The choice of the section: sections.py; for entries open below by the drive over the whole bridge: bridge.py.
 - Where no section of the track will do for a bridge, trackdir builds again with one of its own for it
@@ -59,6 +60,9 @@ SOLID_RAMP = "Auf %s scheidet die Figur aus; für eine Kreuzung müssen auch die
 CROSSING = ("Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf die "
             "fremde Straße fällt, scheidet aus.")
 NO_TEMPLATE = "Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage."
+NARROW = "Über %s sind nur %d Einheiten Platz, nötig sind %d; höher legen oder dicke verringern."
+STANDS_ON = "steht massiv auf %s; Rampe neben der Fläche beginnen lassen oder unten offen setzen."
+STACKED = "mehr als zwei eigene Böden übereinander gehen nicht."
 MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."
 
 
@@ -269,13 +273,52 @@ def _overlap(p, q):
     return not any(all(_turn(a[i - 1], a[i], v) <= 0 for v in b) for a, b in ((p, q), (q, p)) for i in range(len(a)))
 
 
-def _check_overlaps(entries, errors):
-    for i, (where, _, rings) in enumerate(entries):
-        if any(_overlap(r, q) for k, r in enumerate(rings) for q in rings[:k]):
-            errors.append("%s: überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht)." % where)
-        for other, _, rings2 in entries[:i]:
-            if any(_overlap(r, q) for r in rings for q in rings2):
-                errors.append("%s: überdeckt %s (zwei eigene Böden übereinander gehen nicht)." % (where, other))
+def _name(where):
+    """The name alone, for messages about two entries."""
+    return where[len("Befahrbar "):]
+
+
+def _check_overlaps(floors, thickness, errors):
+    """Errors for own floors above each other: the upper one has to be a slab with at least CLEAR between its
+    underside and the lower one, and no place may have three. floors: all Floors of apply's plan, thickness: that of
+    each one's entry. One message for two entries, about the place with the least room. Exact, in the part that
+    two faces have in common; edges in common are none. A solid face has no room under it at all, also where it has
+    an underside (_block_bottom). The order of the entries does not matter: the faces are taken by name."""
+    every = sorted(zip(floors, thickness), key=lambda v: (v[0].where, v[0].ring, v[1]))
+    planes = [_plane(f.ring[0], _normal(f.ring[0], f.ring[1], f.ring[-1])) for f, _ in every]      # as in clearance
+    shared, pairs, stacks = [set() for _ in every], {}, set()
+
+    def heights(i, piece):
+        a, b, c = planes[i]
+        return [a * x + b * y + c for x, y in piece[0]]
+    for i, (f, _) in enumerate(every):
+        for k, (g, _) in enumerate(every[:i]):
+            piece = _overlap(f.ring, g.ring) and _all(([p[:2] for p in f.ring], []),
+                                                      [(e, False) for e in _outline(g.ring)])
+            if not piece:
+                continue
+            here, there = heights(i, piece), heights(k, piece)
+            up, low = (i, k) if sum(here) <= sum(there) else (k, i)
+            apart = [q - p for p, q in zip(here, there)]
+            if min(apart) < 0 < max(apart) or not any(apart):       # one passes through the other or lies in it
+                rank = 1, 0
+            elif not every[up][0].slab:
+                rank = 0, 0
+            else:
+                rank = 1, min(heights(low, piece)) - _bottom(every[up][0].ring, every[up][1])
+            if rank < (1, CLEAR):
+                found = rank, every[up][0].where, every[low][0].where
+                pairs[g.where, f.where] = min(found, pairs.get((g.where, f.where), found))
+            for m in shared[k] & shared[i]:
+                both = _all(piece, [(e, False) for e in _outline(every[m][0].ring)])
+                if both:
+                    top = min((i, k, m), key=lambda n: (sum(heights(n, both)), n))
+                    stacks.add(every[top][0].where)
+            shared[i].add(k)
+    for (hollow, room), up, low in pairs.values():
+        errors.append("%s: %s" % (up, NARROW % (_name(low), max(0, math.floor(room)), CLEAR) if hollow else
+                                  STANDS_ON % _name(low)))
+    errors += ["%s: %s" % (where, STACKED) for where in sorted(stacks)]
 
 
 def _bottom(ring, thickness):
@@ -381,6 +424,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
     secs, top = track.secs, min(63, materials - 1)
     bodies = headroom.Bodies(track) if any(d.get("offen") for _, d, _ in entries) else None
     settled = own.sections if own else {}
+    thickness = []  # of the faces in plan
     plan = []       # (Floor, whether its section is settled, surface word, ground z, z of the underside or None)
     gone, end = {}, 0
     for where, d, rings in entries:
@@ -432,10 +476,14 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
             plan.append((Floor(where, ring, sec, is_open, deadly, slab, body is not None),
                          want is not None or not is_open or deadly or i in settled,
                          surface_word(SPEZIAL[spezial], material), ground, below))
-    _check_overlaps(entries, errors)
+            thickness.append(thick)
     if lost is not None:
         lost.update(gone)
     if len(errors) > first or gone:
+        return payload
+    # only now is the plan complete. Faces in gone get here in the run with a section of their own
+    _check_overlaps([p[0] for p in plan], thickness, errors)
+    if len(errors) > first:
         return payload
     templates = _templates(payload)
     if 0 not in templates:
