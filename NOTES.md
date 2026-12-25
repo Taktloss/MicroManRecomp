@@ -112,7 +112,7 @@ Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“.
 Strecken-Editor Teil 15 (Branch strecken-editor-teil15-kreuzungen, 2026-12-24): Kreuzungen. Eine Brücke über einen fremden
 Streckenteil bekommt von selbst eine eigene, angehängte Sektion (`ownsection.py`); der Build läuft dafür noch einmal.
 `crossing.py` lehnt Abkürzungen ab und beschriftet die Zellen. Kein neues Feld. `respawn.py` passt die Rücksetzorte (Chunk 11) an eine
-geänderte Fahrlinie an, `line.retag` nummeriert auch Zellen mit Bit 0 um (8df337c, ff60a8a, 2b146a8). Projekte mit originaler Linie
+geänderte Fahrlinie an, `line.retag` nummeriert auch Zellen mit Bit 0 um (8df337c, ff60a8a, 2b146a8 und die Korrekturrunde nach be28b0d). Projekte mit originaler Linie
 bleiben bytegleich, solche mit geänderter Linie sollten einmal neu gebaut werden. Bau, Spieltest und Doku fertig (2026-12-25), im Netplay
 mit 2 Teilnehmern belegt. Abschnitte unter „Teil 15: …“, Reste unter „Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
 
@@ -734,6 +734,15 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   rücken auf die Linie. Ohne geänderte Linie bleibt der Chunk bytegleich; liegt etwas Eigenes auf einem Eintrag, gibt es einen Hinweis.
 - 29 der 753 Originaleinträge erfüllen die Regeln für einen sicheren Platz selbst nicht (BATHROOM 15, RUNONCAR 7 …). Als verdorben gilt ein Eintrag
   deshalb nur bei einem Mangel, den er im Original nicht hatte.
+- 52 Einträge auf 12 Strecken hängen mehr als 500 über dem Boden (FROZENPO 13 von 15, je 507). Das Spiel lässt die Figur dort fallen, der Build
+  prüft deshalb den Boden darunter. Ein Hindernis zählt dabei wie im Vorfilter `0x8008A1FC`: für Füße von 1960 über seiner Oberkante bis 245
+  unter seinem Boden. Liegt es noch tiefer (RUNONCAR 4, FLYONBEE 8: Straße über 3600 über der Oberkante), gibt es richtig keinen Hinweis.
+  Im Spiel belegt (offscreen, RUNONCAR Eintrag 4, Straße z -4350): Oberkante 1861 unter der Straße, 5 von 5 Fahrten enden am Hindernis;
+  Oberkante 3607 darunter, 5 von 5 fahren durch.
+  Offen: Der automatische Umweg (`line.py`) und die Startprüfung (`start.py`) nehmen noch 500 zum Boden des Hindernisses als Grenze; auf FROZENPO
+  (Linie 610 darüber) bleibt ein Hindernis dort unbeachtet.
+- `respawn.py` rechnet wie `start.py` mit Kommazahlen (`atan2`, `dist`, `hypot`), die Ergebnisse sind gerundet. Weichen zwei Rechner doch einmal
+  ab, fällt das im Netplay beim Vergleich der Pakete auf.
 - **Im Spiel (offscreen, Einzelrennen):** Testbrücke auf CROQUET: 13 Stürze, Orte 3–162 neben der neuen Linie (vorher bis 4400), Rechnung auf
   22 genau. 15 von 15 auf tödlichen Boden gesetzte Rivalen fanden zurück (vorher 5 von 8). Zweikampf mit Rollback, 2 Teilnehmer: drei Teilrunden bis
   zum Ende, Neustarts auf der neuen Linie, 135 von 135 Prüfsummen gleich.

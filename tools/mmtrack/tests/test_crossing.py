@@ -109,6 +109,12 @@ def short_ramps(x):
         lane(x - 300, x + 300, (1000, GROUND), (1800, top), (6000, top), (10200, top), (11000, GROUND))
 
 
+def shortcut(ride, group):
+    """The numbers of the points that the message about a shortcut names (trackdir._shortcut), or None."""
+    found = crossing.forbidden(ride, group)
+    return found and crossing.numbers(ride.track.nodes, *found)
+
+
 class LengthTest(unittest.TestCase):
     def test_is_shortcut(self):
         for line, over, want in ((8000, 6000, False), (8000, 5999, True), (1000, 500, False), (1000, 499, True),
@@ -185,7 +191,7 @@ class WaysTest(unittest.TestCase):
         self.assertEqual({w.face for w in crossing.ways(ride, group)}, {0, 3})
         ride.starts[3] = {}
         self.assertEqual({w.face for w in crossing.ways(ride, group)}, {0})
-        self.assertIsNone(crossing.shortcut(ride, group))
+        self.assertIsNone(shortcut(ride, group))
 
     def test_look(self):
         sec = bytearray(_section(0, cells2=(0, 7, 0)))
@@ -200,12 +206,12 @@ class WaysTest(unittest.TestCase):
 
 
 class ShortcutTest(unittest.TestCase):
-    def shortcut(self, nodes, faces):
+    def of(self, nodes, faces):
         _, ride, group = scene(nodes, faces)
-        return crossing.shortcut(ride, group)
+        return shortcut(ride, group)
 
     def test_detour(self):
-        self.assertIsNone(self.shortcut(two_roads(), around()))
+        self.assertIsNone(self.of(two_roads(), around()))
 
     def test_connection_without_line(self):
         nodes = two_roads()
@@ -214,7 +220,7 @@ class ShortcutTest(unittest.TestCase):
         a, b = found[0].node, next(w.node for w in found if w.face == 3)
         self.assertIn(a, (6, 7))
         self.assertIn(b, (28, 29))
-        self.assertEqual(crossing.shortcut(ride, group), (a + 1, b + 1))
+        self.assertEqual(shortcut(ride, group), (a + 1, b + 1))
 
     def test_forbidden(self):
         """The two ways up themselves, the pair that shortcut names."""
@@ -222,7 +228,7 @@ class ShortcutTest(unittest.TestCase):
         a, b = crossing.forbidden(ride, group)
         found = crossing.ways(ride, group)
         self.assertEqual((a, b), (found[0], next(w for w in found if w.face == 3)))
-        self.assertEqual(crossing.shortcut(ride, group), (a.node + 1, b.node + 1))
+        self.assertEqual(shortcut(ride, group), (a.node + 1, b.node + 1))
         _, ride, group = scene(two_roads(), around())
         self.assertIsNone(crossing.forbidden(ride, group))
 
@@ -236,10 +242,10 @@ class ShortcutTest(unittest.TestCase):
         _, ride, group = scene(nodes, cross())
         found = crossing.ways(ride, group)
         a, b = found[0].node, next(w.node for w in found if w.face == 3)
-        self.assertEqual(crossing.shortcut(ride, group), (-a % n + 1, -b % n + 1))
+        self.assertEqual(shortcut(ride, group), (-a % n + 1, -b % n + 1))
         nodes[20].b = 18                                        # with a fork they are listed by number
         _, ride, group = scene(nodes, cross())
-        self.assertEqual(crossing.shortcut(ride, group), (a + 1, b + 1))
+        self.assertEqual(shortcut(ride, group), (a + 1, b + 1))
 
     def test_two_roads_at_one_place(self):
         # a plate 40 high: its long sides lie on the ground all the way from one road to the other
@@ -248,7 +254,7 @@ class ShortcutTest(unittest.TestCase):
         _, ride, group = scene(nodes, lane(1500, 2100, (1300, GROUND - 40), (3000, GROUND - 40)))
         self.assertEqual(len(ride.places(group)), 1)
         self.assertEqual([w.node for w in crossing.ways(ride, group)], [1, 3])
-        self.assertEqual(crossing.shortcut(ride, group), (2, 4))
+        self.assertEqual(shortcut(ride, group), (2, 4))
 
     def test_low_plate_along_its_road(self):
         # many nodes at one place, over the middle of the road and beside it, also round its corner
@@ -258,10 +264,10 @@ class ShortcutTest(unittest.TestCase):
             _, ride, group = scene(nodes, lane(x, x + 600, *profile[skip:]))
             self.assertEqual(len(ride.places(group)), 1)
             self.assertGreater(len(crossing.ways(ride, group)), 6)
-            self.assertIsNone(crossing.shortcut(ride, group), x)
+            self.assertIsNone(shortcut(ride, group), x)
         faces = lane(11700, 12300, (700, GROUND - 40), (1300, GROUND - 40), *profile[1:])
         faces += [flat(x, 700, x + 900, 1300, GROUND - 40) for x in range(9000, 11700, 900)]
-        self.assertIsNone(self.shortcut(nodes, faces))
+        self.assertIsNone(self.of(nodes, faces))
 
     def test_foot_inside_a_corner(self):
         # the line turns at (12000, 1000); the foot beside it lies on cells of two nodes, on the same ground
@@ -273,12 +279,12 @@ class ShortcutTest(unittest.TestCase):
                              for a, b, z0, z1 in ((8000, x - 1200, top, top), (x - 1200, x, top, GROUND))]
                     _, ride, group = scene(nodes, faces)
                     seen.add(tuple(w.node for w in crossing.ways(ride, group)))
-                    self.assertIsNone(crossing.shortcut(ride, group), (width, x, y))
+                    self.assertIsNone(shortcut(ride, group), (width, x, y))
         self.assertIn((12, 13), seen)
 
     def test_low_plate_inside_a_corner(self):
         _, ride, group = scene(two_roads(), lane(11200, 11800, *[(y, GROUND - 40) for y in range(1500, 9501, 1000)]))
-        self.assertIsNone(crossing.shortcut(ride, group))
+        self.assertIsNone(shortcut(ride, group))
 
     def test_least_saving(self):
         """More at one place than between two."""
@@ -296,14 +302,14 @@ class ShortcutTest(unittest.TestCase):
             over = crossing.over(ride, group, *found)
             for more, want in ((0, False), (1, True)):
                 with mock.patch.object(crossing, "along", return_value=over + least + more):
-                    self.assertEqual(crossing.shortcut(ride, group) is not None, want, (least, more))
+                    self.assertEqual(shortcut(ride, group) is not None, want, (least, more))
 
     def test_wide_foot_on_two_nodes(self):
         nodes, seen = two_roads(), set()
         for x in range(4000, 5000, 100):
             _, ride, group = scene(nodes, lane(x, x + 900, (1000, GROUND), (2200, TOP), (4000, TOP)))
             seen.add(len(crossing.ways(ride, group)))
-            self.assertIsNone(crossing.shortcut(ride, group), x)
+            self.assertIsNone(shortcut(ride, group), x)
         self.assertIn(2, seen)
 
     def test_only_the_second_and_third_way(self):
@@ -318,10 +324,10 @@ class ShortcutTest(unittest.TestCase):
             for near in a:
                 self.assertFalse(crossing.is_shortcut(crossing.along(nodes, near, far),
                                                       crossing.over(ride, group, near, far)))
-        self.assertEqual(crossing.shortcut(ride, group), (b[0].node + 1, c[0].node + 1))
+        self.assertEqual(shortcut(ride, group), (b[0].node + 1, c[0].node + 1))
 
     def test_connection_with_line(self):
-        self.assertIsNone(self.shortcut(over_it(), cross()))
+        self.assertIsNone(self.of(over_it(), cross()))
 
     def test_third_way(self):
         # three roads, the line over the bridge from the first to the second one. The third branch goes on to the
@@ -330,13 +336,13 @@ class ShortcutTest(unittest.TestCase):
         nodes = closed((0, 1000), (9300, 1000), (9300, 2200, top), (9300, 3800, top), (9300, 5000), (1000, 5000),
                        (1000, 11000), (12000, 11000), (12000, 12000), (0, 12000))
         faces = lane(9000, 9600, (1000, GROUND), (2200, top), (3800, top), (5000, GROUND))
-        self.assertIsNone(self.shortcut(nodes, faces))
+        self.assertIsNone(self.of(nodes, faces))
         faces += [flat(9600, 2800, 10400, 3400, top)] + lane(10400, 11000, (2800, top), (9800, top), (11000, GROUND))
         _, ride, group = scene(nodes, faces)
         found = crossing.ways(ride, group)
         self.assertEqual(sorted({w.face for w in found}), [0, 2, 5])
         far = next(w for w in found if w.face == 5)
-        self.assertEqual(crossing.shortcut(ride, group), (found[0].node + 1, far.node + 1))
+        self.assertEqual(shortcut(ride, group), (found[0].node + 1, far.node + 1))
 
 
 class LabelsTest(unittest.TestCase):
@@ -484,8 +490,8 @@ class LabelsTest(unittest.TestCase):
 
     def test_same_in_every_run(self):
         code = ("import test_crossing as c; _, r, g = c.scene(c.over_it(), c.cross()); "
-                "print(c.crossing.ways(r, g), c.cells(r, g), c.crossing.shortcut(r, g), r.places(g)); "
-                "_, r, g = c.scene(c.two_roads(), c.cross()); print(c.cells(r, g), c.crossing.shortcut(r, g))")
+                "print(c.crossing.ways(r, g), c.cells(r, g), c.shortcut(r, g), r.places(g)); "
+                "_, r, g = c.scene(c.two_roads(), c.cross()); print(c.cells(r, g), c.shortcut(r, g))")
         runs = {subprocess.run([sys.executable, "-c", code], cwd=HERE, check=True, capture_output=True,
                                env=dict(os.environ, PYTHONHASHSEED=seed)).stdout for seed in ("1", "2")}
         self.assertEqual(len(runs), 1)

@@ -1652,9 +1652,9 @@ class OwnTest(unittest.TestCase):
     """What trackdir needs from drive for bridges with a section of their own (part 15)."""
     ROAD = BridgeTest.ROAD
     KILLED = BridgeTest.KILLED
-    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß "
-              "zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder "
-              "schmaler bauen.")
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie "
+              "dort zu viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher "
+              "zusammen. Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
 
     def road(self):
         """Section 0 has the ground; over the plate its cells and those of section 1 name another road."""

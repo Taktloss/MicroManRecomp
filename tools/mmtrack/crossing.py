@@ -112,12 +112,6 @@ def is_shortcut(line, over, least=SPARED):
     return 4 * (line - over) > line and line - over > least
 
 
-def shortcut(ride, group):
-    """The numbers of the points of the racing line at the ways up that forbidden gives, or None."""
-    found = forbidden(ride, group)
-    return found and numbers(ride.track.nodes, *found)
-
-
 def numbers(nodes, a, b):
     """(point, point) of the racing line for two ways up, as the messages about it number them: from 1 in driving
     order."""

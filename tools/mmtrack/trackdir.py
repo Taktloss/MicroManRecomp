@@ -21,6 +21,7 @@ TWO_POINTS = ("verbinden Punkt %d und Punkt %d der Fahrlinie und lassen das Stü
               "Brücke legen oder die Brücke auf die eigene Straße zurückführen.")
 ONE_POINT = ("gehören beide zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. "
              "Fahrlinie über die Brücke legen oder die Brücke verschieben.")
+ONE_FOOT = " Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen."
 GRAZES = " Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen."
 
 
@@ -283,7 +284,7 @@ def _shortcut(where, nodes, a, b):
     """The error for a bridge that is a shortcut between the ways up a and b."""
     m, n = crossing.numbers(nodes, a, b)
     points = ONE_POINT % m if m == n else TWO_POINTS % (m, n)
-    return SHORTCUT % (where, *a.point, *b.point) + points + GRAZES
+    return SHORTCUT % (where, *a.point, *b.point) + points + GRAZES + (ONE_FOOT if a.place == b.place else "")
 
 
 def _label(t, every, floors, relabel, crossings, errors):
@@ -358,7 +359,7 @@ def _apply_respawn(t, j, original_bytes, hints):
     if same and all(t.chunk(e, 0).payload == old.chunk(e, 0).payload for e in range(len(t.entries))):
         return
     levels, _ = line.context(original_bytes, j)
-    obstacles = [(ring, level) for _, ring, level in start.rings(j.get("blocks"), levels)]
+    obstacles = [v[1:] for v in start.rings(j.get("blocks"), levels)]
 
     def track(t, e):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))

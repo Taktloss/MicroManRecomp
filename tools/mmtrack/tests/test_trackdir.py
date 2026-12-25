@@ -801,9 +801,9 @@ class BridgeBuildTest(unittest.TestCase):
     """Folder to .GT with entries that are open below."""
     KILLED = ("Befahrbar %s: Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; "
               "meist führt sie über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
-    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß "
-              "zwei Straßen aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder "
-              "schmaler bauen.")
+    STRAYS = ("Befahrbar %s: Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie "
+              "dort zu viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher "
+              "zusammen. Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
     SHORTCUT = ("Befahrbar %s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) verbinden Punkt "
                 "%d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder "
                 "die Brücke auf die eigene Straße zurückführen. Streift die Brücke dort nur eine erhöhte Fläche, höher "
@@ -812,6 +812,7 @@ class BridgeBuildTest(unittest.TestCase):
                   "zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie "
                   "über die Brücke legen oder die Brücke verschieben. Streift die Brücke dort nur eine erhöhte Fläche, "
                   "höher oder daneben bauen.")
+    ONE_FOOT = " Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen."
     BY_HAND = "Befahrbar %s: Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen."
     CROSSING = ("Befahrbar %s: Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. "
                 "Wer von ihr auf die fremde Straße fällt, scheidet aus.")
@@ -1044,6 +1045,14 @@ class BridgeBuildTest(unittest.TestCase):
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1100, -400), (2900, -400), (3700, 0)))]
         self.assertEqual(self.build(es), [self.SAME_POINT % ("quer", 2500, 300, 2500, 3700, 2)])
 
+    def test_shortcut_at_one_foot(self):
+        # two ways up at one place: only there moving the foot helps
+        a = trackdir.crossing.Way(0, (2500, 300), 0, 1, 0)
+        for b, more in ((a._replace(node=4, point=(2600, 300)), self.ONE_FOOT), (a._replace(node=4, place=1), "")):
+            said = trackdir._shortcut("Befahrbar quer", gt.read(crossing()).racing_line(0), a, b)
+            self.assertEqual(said.endswith(self.ONE_FOOT), bool(more), said)
+            self.assertTrue(said.startswith(self.SHORTCUT.split(" Streift")[0] % ("quer", 2500, 300, *b.point, 2, 5)))
+
     def test_eliminated_in_its_own_section(self):
         # the foot stands on the nodes 1 and 3, both in the first cell of the new section
         self.export(renamed([(0, 600), (1950, 600), (2050, 600), (2150, 600), (5500, 600), (5500, 3400), (0, 3400),
@@ -1218,7 +1227,8 @@ class BridgeBuildTest(unittest.TestCase):
     def test_every_bad_entry_is_named(self):
         es = [self.bridge(self.lane(2200, 2800, (300, 0), (1300, -400), (2700, -400), (3700, 0)))]
         self.assertEqual(self.build(es + self.left(es, -900)),
-                         [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5), self.SHORTCUT % ("quer 2", 1600, 300, 1600, 3700, 2, 6)])
+                         [self.SHORTCUT % ("quer", 2500, 300, 2500, 3700, 2, 5),
+                          self.SHORTCUT % ("quer 2", 1600, 300, 1600, 3700, 2, 6)])
 
     def solid_shortcut(self, node, line):
         """Whether a solid face gets the hint about shortcuts; nothing is open below. The ground, section 0, names

@@ -200,11 +200,12 @@ Abweichungen des Baus vom Entwurf, Stand a3c6842. Der Text oben ist sonst unver�
 
 ## Nachträge (2026-12-25)
 
-- **N9, Rücksetzorte (8df337c, 2b146a8):** Der Entwurf ließ Chunk 11 unverändert. Der Spieltest zeigte, dass die Orte, an denen Figuren zurückkommen, nach
+- **N9, Rücksetzorte (8df337c, 2b146a8, Korrekturrunde nach be28b0d):** Der Entwurf ließ Chunk 11 unverändert. Der Spieltest zeigte, dass die Orte, an denen Figuren zurückkommen, nach
   einer Verbindung neben der Linie liegen; im Zweikampf schieden alle immer wieder aus. Neu ist `respawn.py`: Bei **geänderter Linie** behalten Einträge an
   der neuen Linie ihren Ort und bekommen eine neue Distanz, die übrigen rücken auf die Linie. Verlegte Orte meiden tödlichen Boden, Lücken, massive Körper,
   eigene Hindernisse und fremde Straßen; findet sich keiner, gilt der Ort davor, mit Hinweis. Anzahl und Reihenfolge bleiben gleich. Bei **unveränderter
   Linie** bleibt der Chunk bytegleich; liegt etwas Eigenes auf einem Rücksetzort, gibt es einen Hinweis.
+  Eigene Hindernisse zählen in der Höhe, in der das Spiel sie als Wand prüft (bis 1960 über der Oberkante, 245 unter dem Boden).
 - **N10, Zellen mit Bit 0 (ff60a8a):** `line.retag` nummeriert jetzt auch sie um. Der Fehler stammt aus Teil 7: Das Spiel liest ihre Punktnummer, mit einer alten schied
   die Figur zu Unrecht aus (auf ROLLERCO gemessen).
 - **Folge für das Anti-Ziel „andere Bytes“:** Projekte mit geänderter Linie bauen durch N9 und N10 absichtlich anders als vorher und sollten einmal neu gebaut

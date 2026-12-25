@@ -162,5 +162,14 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(h, [])
 
 
+
+class RingsTest(unittest.TestCase):
+    def test_floor_and_height(self):
+        ring, far = [[0, 0], [100, 0], [100, 100]], [[900, 0], [1000, 0], [1000, 100]]
+        got = start.rings([{"polygon": ring}, {"polygon": ring, "height": 2500}, {"polygon": far}, 5],
+                          [(0, -300, 0, 0, 500, 500)])
+        self.assertEqual([(n, z, height) for n, _, z, height in got], [(1, -300, 754), (2, -300, 2500), (3, None, 754)])
+
+
 if __name__ == "__main__":
     unittest.main()

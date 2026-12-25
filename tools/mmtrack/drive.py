@@ -41,8 +41,9 @@ SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten
              "Fläche verschieben%s.")
 OTHER_ROAD = ("Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie "
               "über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
-STRAYS = ("Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist stoßen an einem Fuß zwei Straßen "
-          "aneinander oder Punkte der Fahrlinie, die nicht aufeinander folgen; Fuß verschieben oder schmaler bauen.")
+STRAYS = ("Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie dort zu "
+          "viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher zusammen. Sonst "
+          "stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
 NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
            "verringern.")
 THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
