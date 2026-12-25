@@ -157,7 +157,8 @@ def cmd_line(a):
         if j.get("disc_sha256") != sha:
             raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
-        entries, new = line.rerouted(orig, j)
+        hints = []
+        entries, new = line.rerouted(orig, j, hints)
     except line.LineError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)
@@ -167,6 +168,8 @@ def cmd_line(a):
     if new != j.get("racing_line"):
         j["racing_line"] = new
         trackdir.write_json(os.path.join(a.dir, "track.json"), j)
+    for m in hints:
+        print(m)
     print("%d Umweg-Punkte eingefügt, %d entfernt" % (added, removed))
     return 0
 

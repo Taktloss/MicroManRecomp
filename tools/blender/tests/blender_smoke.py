@@ -193,6 +193,16 @@ def route_smoke(tmp):
     check(bpy.ops.mmtrack.export_folder() == {"FINISHED"}, "export after route")
     j2 = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))
     check(j2["racing_line"] == j["racing_line"], "export keeps the routed line and its ids")
+    # places where a way round leaves the road as the line did (line.route) come as warnings
+    from types import SimpleNamespace
+    from mmtrack_blender import ops
+    said, falling = [], line._falling
+    line._falling = lambda entries, obs: [line.FALLS % ("1", 20, 30)]
+    try:
+        ops.MMTRACK_OT_route_line.execute(SimpleNamespace(report=lambda kind, m: said.append((kind, m))), bpy.context)
+    finally:
+        line._falling = falling
+    check(({"WARNING"}, line.FALLS % ("1", 20, 30)) in said, "hint of the route button: %s" % said)
 
 
 def start_smoke(tmp):
