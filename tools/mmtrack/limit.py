@@ -3,15 +3,15 @@
 The game tests a wall for feet from REACH over the upper edge of its box to BELOW under its lower edge
 (0x8008A1FC), whatever lies between: what stands under a bridge is a wall on top of it as well. So the box of a wall
 under a floor gets another z min, the limit + REACH: it holds feet up to GAP under the floor, and always up to its
-real upper edge. That may make z min larger than z max; the game does not mind (driven, part 16). The whole box has one
-limit: beside the floor as well the wall holds nothing higher.
+real upper edge, so on a floor that it passes through it stays a wall. That may make z min larger than z max; the game
+does not mind (driven, part 16). The whole box has one limit: beside the floor as well the wall holds nothing higher.
 Smaller z is higher; whole numbers and fractions only. Messages are German.
 """
 import math
 import struct
 
 from . import blocks as blockmod, drive, gt, headroom, objects, spatial
-from .sections import STEP_WARN, _all, _normal, _outline, _plane
+from .sections import EDGE, STEP_WARN, _all, _edge, _normal, _outline, _plane
 
 REACH, BELOW = objects.Z_BELOW, objects.Z_ABOVE
 GAP = 100
@@ -21,15 +21,25 @@ ORIGINAL = (1,)
 THROUGH = "Hindernis %d ragt durch %s und sperrt auch oben."
 
 
+def _enters(pieces, surface):
+    """True when a piece reaches more than EDGE into the surface: rounded corners do not, as in drive.clearance."""
+    ring = [p[:2] for p in surface]
+    ring = ring if blockmod._area2(ring) > 0 else ring[::-1]
+    inner = [(_edge(p, q, EDGE), False) for p, q in zip(ring, ring[1:] + ring[:1]) if p != q]
+    return any(_all(p, inner) for p in pieces)
+
+
 def over(ring, top, base, surfaces):
-    """(z of the highest feet that the wall still holds, None) for a wall over the outline ring with the upper edge
-    top on a floor at base; (None, i) when it passes through surfaces[i]; (None, None) when no surface matters.
-    surfaces: rings (x, y, z) of floors. Each counts with the part that shares an area with the outline: over the wall
-    when all of it lies higher than top, of no matter when it is at most STEP_WARN higher than base. Of those over it
-    the lowest decides, and only when the wall reaches it."""
+    """(limit, through) for a wall over the outline ring with the upper edge top on a floor at base. limit: z of the
+    highest feet that it still holds below the surfaces over it, None without any that it reaches; never below top, so
+    a wall that passes through one surface still ends below the next. through: number of the first surface that it
+    passes through, or None. surfaces: rings (x, y, z) of floors.
+    Each counts with the part that shares an area with the outline. At most STEP_WARN higher than base it belongs to
+    the floor the wall stands on, also over the top of a low wall. Else it is over the wall when all of it lies higher
+    than top; of those the lowest gives the limit. Else the wall passes through it when the outline _enters it."""
     pieces = [(p, []) for p in blockmod.decompose(ring)]
     lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
-    lowest = None
+    lowest = through = None
     for i, surface in enumerate(surfaces):
         if any(max(p[k] for p in surface) <= lo[k] or min(p[k] for p in surface) >= hi[k] for k in (0, 1)):
             continue
@@ -39,16 +49,16 @@ def over(ring, top, base, surfaces):
         a, b, c = _plane(surface[0], n)
         inside = [(f, False) for f in _outline(surface)]            # strict: what is left has an area
         heights = [a * x + b * y + c for p in pieces for part in [_all(p, inside)] if part for x, y in part[0]]
-        if not heights:
+        if not heights or base - min(heights) <= STEP_WARN:
             continue
         low = math.floor(max(heights))                              # rounded as in drive.clearance
         if low < top:
             lowest = low if lowest is None else max(lowest, low)
-        elif base - min(heights) > STEP_WARN:
-            return None, i
+        elif through is None and _enters(pieces, surface):
+            through = i
     if lowest is None or lowest < top - REACH:
-        return None, None
-    return min(lowest + GAP, top), None
+        return None, through
+    return min(lowest + GAP, top), through
 
 
 def highest(top, limit):
@@ -57,14 +67,11 @@ def highest(top, limit):
 
 
 def _original(o, base, polys, surfaces):
-    """The limit of a wall of the track: its outline are the polygons at the leaves of its chain."""
-    limits = []
-    for ring, _, _ in headroom._leaves(o, 0x40, base, polys):
-        limit, through = over([p[:2] for p in ring], o.bbox[2], o.bbox[5], surfaces)
-        if through is not None:
-            return None
-        limits.append(limit)
-    return max((v for v in limits if v is not None), default=None)  # the lowest
+    """The limit of a wall of the track, or None. Its outline are the polygons at the leaves of its chain, which may
+    cover less than its box; the lowest limit over any of them is that of the whole box."""
+    limits = [over([p[:2] for p in ring], o.bbox[2], o.bbox[5], surfaces)[0]
+              for ring, _, _ in headroom._leaves(o, 0x40, base, polys)]
+    return max((v for v in limits if v is not None), default=None)
 
 
 def apply(payload, blocks, drive_entries, count):
