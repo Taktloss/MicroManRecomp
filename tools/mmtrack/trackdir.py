@@ -10,10 +10,11 @@ Messages are German: they are shown to the person editing the circuit.
 import json
 import os
 import re
+import struct
 from typing import NamedTuple
 
-from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, line, objects, ownsection, png, respawn,
-               sections, spatial, start, visual, vram)
+from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, limit, line, objects, ownsection, png,
+               respawn, sections, spatial, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -507,6 +508,7 @@ def _build(original_bytes, track_dir, crossings, hints):
     # problems of obstacles on own floors. early: those that no section changes; late: the section may change with
     # the next run
     floors, lost, early, late = [], {}, blocks.check(j.get("blocks"), j.get("befahrbar")), []
+    through = []                        # hints about obstacles that pass through a floor
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -533,6 +535,7 @@ def _build(original_bytes, track_dir, crossings, hints):
             if "floors" in j:
                 new = objects.set_floors(new, j["floors"], errors)
             source = gt.Geometry(new)
+            held = [struct.unpack_from("<H", new, s.offset + 0x9E)[0] for s in spatial.sections(new)]
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
@@ -554,6 +557,10 @@ def _build(original_bytes, track_dir, crossings, hints):
                 new = blocks.apply(new, j.get("blocks", []), wrong, slots, floors[-1].chosen if floors else [], source,
                                    j.get("befahrbar"))
                 late += [m for m in wrong if m not in early + late]
+            # walls end below the floors above them: after all that builds walls or looks at their boxes
+            if not errors and not lost and not early and not late:
+                new, more = limit.apply(new, j.get("blocks"), j.get("befahrbar"), held)
+                through += [m for m in more if m not in through]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
@@ -572,6 +579,8 @@ def _build(original_bytes, track_dir, crossings, hints):
     if not errors and not lost:
         errors += late
     if not errors and not lost and not early:
+        if hints is not None:
+            hints += through
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)

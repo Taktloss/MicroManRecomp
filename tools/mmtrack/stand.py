@@ -1,16 +1,20 @@
-"""What an obstacle of track.json ("blocks") stands on: its "boden", the name of an entry of "befahrbar".
+"""What an obstacle of track.json ("blocks") stands on, and the heights at which the game tests it (Stand, read).
+"boden" is the name of an entry of "befahrbar"; without it the obstacle stands on a level floor of the track.
 
-The obstacle lies wholly on the faces of that entry that become floor, and those it covers lie in one plane: the
+With "boden" it lies wholly on the faces of that entry that become floor, and those it covers lie in one plane: the
 level upper edge and the box know only one floor. It covers a face when it reaches more than EDGE into it, as in
 drive.clearance, or an obstacle at the foot of a ramp would lie over a bend. The outline may reach EDGE beyond the
-faces, and gaps between them may be as wide: rounded corners lie a fraction beside a slanting edge.
+faces, and gaps between them may be as wide: rounded corners lie a fraction beside a slanting edge. Where the faces
+it covers do not carry it alone, those it only shares an area with count as well: a ramp may be cut into strips that
+are too narrow to reach into.
 Messages are German, without the obstacle's name.
 """
 import math
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import blocks, drive
+from . import blocks, drive, gt, limit, objects, spatial
+from .ground import Ground
 from .sections import EDGE, _all, _edge, _minus, _normal, _plane
 
 UNKNOWN = "Den Boden %s gibt es nicht."
@@ -31,6 +35,24 @@ class On(NamedTuple):
     def at(self, x, y):
         """z of the floor at the point, rounded down as in drive.clearance."""
         return _height(self.plane, x, y)
+
+
+class Stand(NamedTuple):
+    """An obstacle as the game tests it. number: in "blocks", from 1; ring: its outline; section: of the floor of the
+    track it stands on, None on an own floor (the build chooses it); on: the own floor, or None; low: z of its lower
+    edge; top: z of its real upper edge; reach: z of the highest feet it holds, with the limit (limit.py) where a
+    floor lies above it. All None but number and ring when it is not clear what it stands on."""
+    number: int
+    ring: list
+    section: int
+    on: On
+    low: int
+    top: int
+    reach: int
+
+    def touches(self, z):
+        """True when the obstacle is a wall for feet at the height z; always when its floor is not clear."""
+        return self.low is None or self.reach <= z <= self.low + limit.BELOW
 
 
 def _height(plane, x, y):
@@ -99,11 +121,11 @@ def on_floor(block, drive_entries):
     if len(found) != 1:
         return None, (TWICE if found else UNKNOWN) % name
     pieces, rings = [p[::-1] for p in blocks.decompose(block["polygon"])], found[0]
-    for margin in (-EDGE, 0):               # 0: a very small obstacle that reaches so far into none
+    for margin in (-EDGE, 0):               # 0: when those it reaches so far into do not carry it, or there are none
         # strict conditions: what is left has an area
         covered = {i: r for i, r in rings.items()
                    if any(_all((p, []), [(f, False) for f, _ in _grown(r, margin)]) for p in pieces)}
-        if covered:
+        if covered and _lies_on(pieces, covered.values()):
             break
     if not covered or not _lies_on(pieces, rings.values()):
         return None, BESIDE % name
@@ -122,3 +144,52 @@ def problem(block, drive_entries):
     errors = []
     drive._entries([d for d in drive_entries or [] if isinstance(d, dict) and d.get("name") == block["boden"]], errors)
     return None if errors else on_floor(block, drive_entries)[1]
+
+
+def on_track(payload, obstacles, drive_entries):
+    """[(Stand, number of the own face (drive.faces) it passes through or None)] of the well-formed obstacles.
+    payload: the track, with or without the own things on it."""
+    out, ground = [], None
+    for n, b in enumerate(obstacles if isinstance(obstacles, list) else [], 1):
+        got = blocks._read(b, "", [])               # the build reports broken ones
+        if got is None:
+            continue
+        if ground is None:
+            ground, planes = Ground(payload), blocks.floors_xy(payload)
+            own = [f.ring for f in drive.faces(drive_entries)]
+            corners = [set(r) for r in own]
+        ring, height, want = got[:3]
+        on = section = low = None
+        if b.get("boden") is None:
+            section, low, _ = blocks._ground_under(planes, ring, want)
+            high = low
+        else:
+            on, _ = on_floor(b, drive_entries)
+            if on is not None:
+                low, high = on.low, on.high
+        if low is None:
+            out.append((Stand(n, ring, None, None, None, None, None), None))
+            continue
+        lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
+        # own floors that are built already are among the ground, maybe cut in two: they count once, as drawn
+        others = [r for r, _ in ground.over(lo, hi) if not any(c.issuperset(r) for c in corners)]
+        found, through = limit.over(ring, high - height, high, own + others)
+        out.append((Stand(n, ring, section, on, low, high - height, limit.highest(high - height, found)),
+                    through if through is not None and through < len(own) else None))
+    return out
+
+
+def read(orig_gt, j):
+    """The Stand of every well-formed obstacle of track.json j on the original .GT bytes, as the build gives it."""
+    from . import trackdir                          # here: it needs this module
+    t = gt.read(orig_gt)
+    geo, payload, errors = t.geometry(0), t.chunk(0, 0).payload, []
+    trackdir._apply_polys(geo, j, errors)
+    moved = geo.encode()
+    if not errors and moved != payload:             # what is wrong with the polygons the build reports
+        try:
+            payload = objects.update(payload, spatial.build(gt.Geometry(moved)))
+        except gt.FormatError:
+            pass
+    payload = objects.set_floors(payload, j.get("floors", []), errors)
+    return [s for s, _ in on_track(payload, j.get("blocks"), j.get("befahrbar"))]

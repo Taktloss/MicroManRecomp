@@ -1,9 +1,13 @@
 import os
+import struct
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import stand  # noqa: E402
+sys.path.insert(0, os.path.dirname(__file__))
+from mmtrack import drive, gt, insert, objects, spatial, stand, trackdir  # noqa: E402
+import test_trackdir  # noqa: E402
 
 
 def face(x0, y0, x1, y1, z0, z1=None):
@@ -157,6 +161,19 @@ class OnFloorTest(unittest.TestCase):
         self.assertIn("Knick", self.problem(block(100, 998, 400, 1002), deck))
         self.assertEqual(self.on(block(500, 100, 501, 400), deck).faces, [0])
 
+    def test_strips_beside_a_slab(self):
+        # a curved ramp of strips 3 wide: the outline reaches more than 2 into none of them, but the slab alone does
+        # not carry it
+        slab, strips, z = face(0, 0, 1000, 1000, -400), [], -400
+        for k in range(10):
+            strips.append(face(0, 1000 + 3 * k, 1000, 1003 + 3 * k, z, z - k // 2))
+            z -= k // 2
+        self.assertEqual(self.problem(block(100, 700, 400, 1030), entry("deck", slab, *strips)),
+                         "liegt über einem Knick von deck; dort teilen.")
+        self.assertEqual(self.on(block(100, 700, 400, 1002), entry("deck", slab, *strips)).faces, [0])
+        level = [face(0, 1000 + 3 * k, 1000, 1003 + 3 * k, -400) for k in range(3)]
+        self.assertEqual(self.on(block(100, 700, 400, 1009), entry("deck", slab, *level)).faces, [0, 1, 2, 3])
+
     def test_bend(self):
         deck = entry("deck", face(0, 0, 1000, 1200, 0, -600), face(0, 1200, 1000, 2000, -600))
         self.assertEqual(self.problem(block(100, 1000, 400, 1400), deck),
@@ -165,6 +182,85 @@ class OnFloorTest(unittest.TestCase):
         self.assertIn("Knick", self.problem(block(100, 100, 400, 900), step))
         step["faces"][1] = face(0, 500, 1000, 1000, -401)
         self.assertEqual(self.on(block(100, 100, 400, 900), step).low, -400)
+
+
+def track():
+    """test_trackdir's floored(): level floor at z -50 over x/y 0..6000."""
+    return test_trackdir.floored()
+
+
+class ReadTest(unittest.TestCase):
+    DECK = entry("deck", face(1000, 1000, 2000, 2000, -650))
+    RAMP = entry("rampe", face(3000, 1000, 4000, 2200, -650, -1250))
+
+    def read(self, blocks, *entries, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(gt.read(track()), "RATMAZE1", "0" * 64, d)
+            j = trackdir.read_json(d)
+        return stand.read(track(), dict(j, blocks=blocks, befahrbar=list(entries), **kw))
+
+    @staticmethod
+    def on_ground(x0, y0, x1, y1, height=300, **kw):
+        return dict({"polygon": block(x0, y0, x1, y1)["polygon"], "height": height}, **kw)
+
+    def test_on_the_ground(self):
+        s, = self.read([self.on_ground(3000, 3000, 3200, 3200)])
+        self.assertEqual(s, (1, [(3000, 3000), (3200, 3000), (3200, 3200), (3000, 3200)], 0, None, -50, -350, -2310))
+        self.assertEqual([s.touches(z) for z in (-2311, -2310, 195, 196)], [False, True, True, False])
+
+    def test_below_and_on_a_floor(self):
+        under, on, ramp = self.read([self.on_ground(1100, 1100, 1300, 1300),
+                                     self.on_ground(1100, 1100, 1300, 1300, boden="deck"),
+                                     self.on_ground(3100, 1200, 3300, 1400, boden="rampe")], self.DECK, self.RAMP)
+        self.assertEqual((under.section, under.on, under.low, under.top, under.reach), (0, None, -50, -350, -550))
+        self.assertEqual([under.touches(z) for z in (-650, -551, -550, 195)], [False, False, True, True])
+        self.assertEqual((on.section, on.on.name, on.low, on.top, on.reach), (None, "deck", -650, -950, -2910))
+        self.assertEqual((ramp.low, ramp.on.high, ramp.top, ramp.reach), (-750, -850, -1150, -3110))
+        self.assertEqual([on.touches(z) for z in (-650, -405, -404)], [True, True, False])
+
+    def test_unclear_floor_counts_everywhere(self):
+        for b in (self.on_ground(5900, 0, 6100, 100), self.on_ground(0, 0, 100, 100, boden="deck"),
+                  self.on_ground(0, 0, 100, 100, boden="weg")):
+            s, = self.read([b], self.DECK)
+            self.assertEqual((s.number, s.section, s.on, s.low, s.top, s.reach), (1, None, None, None, None, None))
+            self.assertTrue(s.touches(-30000) and s.touches(30000))
+
+    def test_broken_ones_are_left_out(self):
+        good = self.on_ground(3000, 3000, 3200, 3200)
+        self.assertEqual([s.number for s in self.read([5, dict(good, height=0), good, {"polygon": [[0, 0]]}])], [3])
+        self.assertEqual([self.read(b) for b in (None, 5, [])], [[], [], []])
+
+    def test_floor_height_of_the_project(self):
+        floors = [{"section": 0, "index": 0, "z": -80}]
+        s, = self.read([self.on_ground(3000, 3000, 3200, 3200)], floors=floors)
+        self.assertEqual((s.low, s.top), (-80, -380))
+
+    def test_moved_road_of_the_project(self):
+        # a road of the track over the obstacle, moved up in the folder; the build reads its height from there too
+        orig = gt.read(test_trackdir.drivable())
+        for e in range(2):
+            pay = orig.chunk(e, 0).payload
+            road = drive._carrier([(2200, 2200, -600), (3200, 2200, -600), (3200, 3200, -600), (2200, 3200, -600)],
+                                  drive._templates(pay)[4], 0xC000)
+            pay, (off,) = insert.add_polys(pay, 0, [road])
+            head = bytearray(objects.BOX_HEAD)
+            struct.pack_into("<hhhHhhh", head, 0, 2200, 2200, -600, 1, 3200, 3200, -500)
+            struct.pack_into("<I", head, 0x3C, len(head))
+            base = objects._base(spatial.sections(pay)[0])
+            orig.chunk(e, 0).payload = objects.add_object(pay, 0, head, drive.cap_chain((off - base) // 4, 4))
+        orig = gt.write(orig)
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(gt.read(orig), "RATMAZE1", "0" * 64, d)
+            j = trackdir.read_json(d)
+            j["blocks"] = [self.on_ground(2400, 2400, 2600, 2600, visible=False)]
+            self.assertEqual(stand.read(orig, j)[0].reach, -500)
+            for pl in j["lists"]:
+                for p in pl["polys"]:
+                    p["v"] = [[x, y, -800 if z == -600 else z] for x, y, z in p["v"]]
+            self.assertEqual(stand.read(orig, j)[0].reach, -700)
+            trackdir.write_json(os.path.join(d, "track.json"), j)
+            built = gt.read(trackdir.build(orig, d)).chunk(0, 0).payload
+            self.assertEqual(objects.read(built)[-1].bbox[2], -700 + 1960)
 
 
 if __name__ == "__main__":
