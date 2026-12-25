@@ -9,6 +9,7 @@ Messages are German: they are shown to the person editing the circuit.
 """
 import json
 import os
+import struct
 import re
 from typing import NamedTuple
 
@@ -393,6 +394,27 @@ def _check_textures(j, errors):
                   and min(e["rect"][2:]) >= 1):
             errors.append("Textur %s: rect muss [u, v, Breite, Höhe] aus ganzen Zahlen sein; neu exportieren."
                           % name)
+
+
+def ground_payload(track, j):
+    """The first entry's payload with the original ground as _build will have it, to look up heights (Blender): the
+    polygons and walls moved, then the floor heights, as walls move together with their floor. Where the build
+    refuses the polygons, those of the original; a floor height always counts, also one the build refuses."""
+    before = out = track.chunk(0, 0).payload
+    geo, errors = track.geometry(0), []
+    _apply_polys(geo, j, errors)
+    if not errors:
+        try:
+            out = objects.update(before, spatial.build(gt.Geometry(geo.encode())))
+        except gt.FormatError:
+            pass
+    out = bytearray(out)
+    want = {(f["section"], f["index"]): f["z"] for f in j.get("floors", [])}
+    for o in objects.read(before):
+        z = want.get((o.section, o.index))
+        if o.type == objects.FLOOR_TYPE and isinstance(z, int) and -32768 <= z <= 32767:
+            struct.pack_into("<h", out, o.offset + 4, z)
+    return bytes(out)
 
 
 def _apply_textures(t, j, track_dir, errors, exported):
