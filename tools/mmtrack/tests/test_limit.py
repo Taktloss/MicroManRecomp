@@ -1,0 +1,222 @@
+import os
+import struct
+import sys
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+from mmtrack import blocks, drive, gt, insert, limit, objects, sections, spatial, stand  # noqa: E402
+import synth  # noqa: E402
+import test_drive  # noqa: E402
+from test_drive import GROUND, entry, sq, up  # noqa: E402
+
+RING = [(0, 0), (400, 0), (400, 400), (0, 400)]
+
+
+def level(z, x0=-100, y0=-100, x1=500, y1=500):
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
+class OverTest(unittest.TestCase):
+    """An obstacle on a floor at z 0, 300 high unless it says otherwise."""
+
+    def over(self, *surfaces, top=-300, base=0, ring=RING):
+        got = limit.over(ring, top, base, list(surfaces))
+        self.assertEqual(limit.over(ring[::-1], top, base, [s[::-1] for s in surfaces]), got)
+        return got
+
+    def test_values(self):
+        self.assertEqual((limit.REACH, limit.BELOW, limit.GAP), (1960, 245, 100))
+
+    def test_floor_above(self):
+        self.assertEqual(self.over(level(-600)), (-500, None))
+        self.assertEqual(self.over(level(-350)), (-300, None))          # never below the upper edge
+        self.assertEqual(self.over(level(-400)), (-300, None))
+        self.assertEqual(self.over(level(-401)), (-301, None))
+
+    def test_reach(self):
+        self.assertEqual(self.over(level(-300 - 1960)), (-300 - 1860, None))
+        self.assertEqual(self.over(level(-300 - 1961)), (None, None))
+
+    def test_lower_of_two(self):
+        for two in ((level(-600), level(-1200)), (level(-1200), level(-600))):
+            self.assertEqual(self.over(*two), (-500, None))
+
+    def test_ramp(self):
+        # -500 at x -100 to -1100 at x 500: the lowest point over the outline is at x 0
+        ramp = [(-100, -100, -500), (500, -100, -1100), (500, 500, -1100), (-100, 500, -500)]
+        self.assertEqual(self.over(ramp), (-500, None))
+        self.assertEqual(self.over(ramp, top=-599), (-599, None))       # above by 1 there
+        self.assertEqual(self.over(ramp, top=-600), (None, 0))
+
+    def test_passes_through(self):
+        self.assertEqual(self.over(level(-300)), (None, 0))
+        self.assertEqual(self.over(level(-600), level(-200)), (None, 1))        # also with another one above
+        self.assertEqual(self.over(level(-76)), (None, 0))
+        self.assertEqual(self.over(level(-600), level(-75)), (-500, None))      # what it stands on
+        self.assertEqual(self.over(level(500)), (None, None))
+
+    def test_edge_in_common_only(self):
+        for x0, x1 in ((400, 900), (-900, 0), (401, 900)):
+            self.assertEqual(self.over(level(-600, x0, -100, x1)), (None, None))
+        self.assertEqual(self.over(level(-600, 399, -100, 900)), (-500, None))
+
+    def test_part_of_the_outline(self):
+        ell = [(0, 0), (400, 0), (400, 100), (100, 100), (100, 400), (0, 400)]
+        self.assertEqual(self.over(level(-600, 100, 100), ring=ell), (None, None))      # in its notch
+        self.assertEqual(self.over(level(-600, 99, 100), ring=ell), (-500, None))
+
+    def test_surface_without_area(self):
+        self.assertEqual(self.over(level(-600, 100, 0, 100, 400)), (None, None))
+
+
+class ApplyTest(unittest.TestCase):
+    """A track with a level floor at GROUND, over x/y 0..4096."""
+    WALL = (1200, 1200, GROUND - 754, 1500, 1500, GROUND)
+
+    def wall(self, pay, bbox, field=0x40):
+        """pay with a wall as the original tracks have them, over the rectangle of its box."""
+        x0, y0, _, x1, y1, z = bbox
+        pay, (off,) = insert.add_polys(pay, 0, [gt.Poly(4, synth.poly4([(x0, y0, z), (x0, y1, z), (x1, y0, z),
+                                                                        (x1, y1, z)]))])
+        pay = objects.add_box(pay, 0, [(off, 4, k) for k in range(4)], bbox)
+        if field != 0x40:
+            o = objects.read(pay)[-1]
+            pay = bytearray(pay)
+            struct.pack_into("<II", pay, o.offset + 0x3C, 0x44, 0x44 if field is None else 0)
+        return bytes(pay)
+
+    def build(self, pay, boxes=(), entries=()):
+        """(payload as trackdir gives it to limit.apply, that with the limits, the hints)."""
+        boxes, entries, errors, made = list(boxes), list(entries), [], []
+        count = [struct.unpack_from("<H", pay, s.offset + 0x9E)[0] for s in spatial.sections(pay)]
+        source = gt.Geometry(pay)
+        pay = blocks.apply(pay, boxes, errors)
+        pay = drive.apply(pay, entries, 3, errors, test_drive.PATTERNS, test_drive.NODES, made)
+        pay = blocks.apply(pay, boxes, errors, None, made, source, entries)
+        self.assertEqual(errors, [])
+        out, hints = limit.apply(pay, boxes, entries, count)
+        self.assertEqual(len(out), len(pay))
+        return pay, out, hints
+
+    def changed(self, before, after):
+        """{(section, index): new highest z of the box}; nothing else may have changed."""
+        out, bare = {}, bytearray(after)
+        for a, b in zip(objects.read(before), objects.read(after)):
+            if a.bbox != b.bbox:
+                out[a.section, a.index] = b.bbox[2]
+                bare[a.offset + 4:a.offset + 6] = before[a.offset + 4:a.offset + 6]
+        self.assertEqual(bytes(bare), before)
+        return out
+
+    @staticmethod
+    def box_at(x, y, n=300, height=300, **kw):
+        return dict({"polygon": [[x, y], [x + n, y], [x + n, y + n], [x, y + n]], "height": height,
+                     "visible": False}, **kw)
+
+    def test_obstacle_below_a_floor(self):
+        pay, out, hints = self.build(test_drive.payload(), [self.box_at(1200, 1200), self.box_at(3000, 3000)],
+                                     [entry("deck", sq(1000, 1000, GROUND - 600), offen=True)])
+        self.assertEqual((self.changed(pay, out), hints), ({(0, 1): GROUND - 500 + 1960}, []))
+
+    def test_obstacle_in_several_pieces(self):
+        # one limit for all of them, also for those beside the floor
+        ell = {"polygon": [[900, 1200], [1500, 1200], [1500, 1500], [1000, 1500], [1000, 2500], [900, 2500]],
+               "height": 300, "visible": False}
+        pay, out, _ = self.build(test_drive.payload(), [ell], [entry("deck", sq(1000, 1000, GROUND - 600), offen=True)])
+        self.assertEqual(self.changed(pay, out), {(0, 1): GROUND + 1460, (0, 2): GROUND + 1460})
+
+    def test_original_wall(self):
+        base = self.wall(test_drive.payload(), self.WALL)
+        pay, out, hints = self.build(base, (), [entry("deck", sq(1000, 1000, GROUND - 1000), offen=True)])
+        self.assertEqual((self.changed(pay, out), hints), ({(0, 1): GROUND - 900 + 1960}, []))
+        # it passes through, does not reach so far, stands beside it
+        for z, x in ((GROUND - 600, 1000), (GROUND - 754 - 1961, 1000), (GROUND - 1000, 1500)):
+            pay, out, hints = self.build(base, (), [entry("deck", sq(x, 1000, z), offen=True)])
+            self.assertEqual((out, hints), (pay, []))
+
+    def test_original_walls_can_be_left_alone(self):
+        base = self.wall(test_drive.payload(), self.WALL)
+        with unittest.mock.patch.object(limit, "ORIGINAL", ()):
+            pay, out, _ = self.build(base, (), [entry("deck", sq(1000, 1000, GROUND - 1000), offen=True)])
+        self.assertEqual(out, pay)
+
+    def test_original_wall_below_an_original_floor(self):
+        base = test_drive._section(0, planes=[synth.plane(GROUND, (0, 0, 4096, 4096)),
+                                              synth.plane(GROUND - 1000, (1000, 1000, 1000, 1000))])
+        pay, out, _ = self.build(self.wall(base, self.WALL), (), [entry("deck", sq(3000, 3000, GROUND - 1000))])
+        self.assertEqual(out, pay)
+
+    def test_original_with_a_cap(self):
+        for field in (0x3C, None):                  # the cap alone, and with a wall chain
+            base = self.wall(test_drive.payload(), self.WALL, field)
+            self.assertIn(0x3C, objects.read(base)[1].trees)
+            pay, out, _ = self.build(base, (), [entry("deck", sq(1000, 1000, GROUND - 1500))])
+            self.assertEqual(out, pay)
+
+    def test_other_types_stay(self):
+        for kind in (6, 7):
+            base = bytearray(self.wall(test_drive.payload(), self.WALL))
+            at = objects.read(bytes(base))[1].offset + 6
+            base[at] = base[at] & 0x80 | kind
+            pay, out, _ = self.build(bytes(base), (), [entry("deck", sq(1000, 1000, GROUND - 1000), offen=True)])
+            self.assertEqual(out, pay)
+
+    def test_two_storeys(self):
+        es = [entry("unten", sq(1000, 1000, -700), offen=True), entry("oben", sq(1000, 1000, -1700), offen=True)]
+        pay, out, hints = self.build(test_drive.payload(), [
+            self.box_at(1200, 1200, boden="oben"), self.box_at(1200, 1200, boden="unten"), self.box_at(1200, 1200)], es)
+        tops = {o.bbox[2]: (o.section, o.index) for o in objects.read(pay) if list(o.trees) == [0x40]}
+        self.assertEqual(self.changed(pay, out), {tops[-1000]: -1600 + 1960, tops[GROUND - 300]: -600 + 1960})
+        self.assertEqual(hints, [])
+
+    def test_obstacle_on_a_ramp(self):
+        # its own floor rises by more than a step under it, and is not what it passes through
+        ramp = entry("rampe", up([(1000, 1000, GROUND), (2000, 1000, -600), (2000, 2000, -600), (1000, 2000, GROUND)]))
+        for more, z in ((), None), ((entry("oben", sq(1000, 1000, -1500), offen=True),), -1400 + 1960):
+            pay, out, hints = self.build(test_drive.payload(), [self.box_at(1200, 1200, boden="rampe")], [ramp, *more])
+            self.assertEqual((list(self.changed(pay, out).values()), hints), ([z] if z else [], []))
+
+    def test_passes_through(self):
+        es = [entry("neben", sq(3000, 3000, -400)), entry("deck", sq(1000, 1000, GROUND - 600), offen=True)]
+        pay, out, hints = self.build(test_drive.payload(), [self.box_at(3000, 100), self.box_at(1200, 1200, height=754)],
+                                     es)
+        self.assertEqual((out, hints), (pay, ["Hindernis 2 ragt durch deck und sperrt auch oben."]))
+
+    def test_below_an_original_road(self):
+        def track(z):
+            return test_drive._section(0, planes=[synth.plane(0, (0, 0, 4096, 4096)),
+                                                  synth.plane(z, (1000, 1000, 1000, 1000))])
+        box = self.box_at(1200, 1200, height=754)
+        want = {"section": 0}
+        # FROZENPO: the road 512 over the floor, through which it passes; no hint about what is not the user's
+        for z, new in ((-512, {}), (-1570, {(0, 2): -1470 + 1960})):                                    # BATH
+            base = track(z)
+            surfaces = [r for r, _ in sections.Ground(base).over((1200, 1200), (1500, 1500))]
+            self.assertEqual(len(surfaces), 2)
+            got = objects.add_box(*self.carried(base, box), (1200, 1200, -754, 1500, 1500, 0))
+            with unittest.mock.patch.object(blocks, "_ground_under", lambda *a: (0, 0, None)):
+                out, hints = limit.apply(got, [dict(box, **want)], None, [2])
+            self.assertEqual((self.changed(got, out), hints), (new, []))
+
+    @staticmethod
+    def carried(pay, box):
+        """The arguments of objects.add_box before the box, for a square obstacle at z 0."""
+        rings, edges = blocks.carriers(blocks.decompose(box["polygon"])[0])
+        pay, offs = insert.add_polys(pay, 0, [blocks._carrier_poly(r, 0) for r in rings])
+        return pay, 0, [(offs[j], 4, k) for j, k in edges]
+
+    def test_highest_value(self):
+        with unittest.mock.patch.object(limit, "over", lambda *a: (31000, None)):
+            pay, out, _ = self.build(test_drive.payload(), [self.box_at(1200, 1200)])
+            self.assertEqual(self.changed(pay, out), {(0, 1): 32767})
+
+    def test_nothing_to_do(self):
+        pay = self.wall(test_drive.payload(), self.WALL)
+        for boxes, entries in ((None, None), ([], []), (5, 5)):
+            self.assertEqual(limit.apply(pay, boxes, entries, [2, 0]), (pay, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import (bridge, decor, drive, ground, gt, images, insert, objects, ownsection, png,  # noqa: E402
-                     respawn, sections, spatial, start, trackdir, vram)
+                     respawn, sections, spatial, stand, start, trackdir, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
 
@@ -1284,6 +1284,73 @@ class BridgeBuildTest(unittest.TestCase):
                      if len(set(p.vertices)) > 1]
             self.assertEqual(len(shown), 5)                             # tiles of 200 x 400: one for each side, the top
             self.assertEqual({v[2] for p in shown for v in p.vertices}, {-400, -700})
+
+    # ---- walls end below the floors above them ----
+
+    def limited(self, entries, **kw):
+        """(track, the same built without that step, hints)."""
+        hints = []
+        t = self.build(entries, hints, **kw)
+        self.assertIsInstance(t, gt.Track, t)
+        with mock.patch.object(trackdir.limit, "apply", lambda payload, *_: (payload, [])):
+            return t, self.build(entries, **kw), hints
+
+    @staticmethod
+    def on_ground(x0, y0, x1, y1, **kw):
+        return dict({"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "height": 200, "visible": False}, **kw)
+
+    def test_nothing_above_no_change(self):
+        for entries, boxes in (([], [self.on_ground(1700, 800, 2000, 1100)]), (self.along(), []),
+                               (self.along(), [self.on_ground(4500, 800, 4800, 1100),
+                                               self.box_on(1700, 800, 2000, 1100, "längs")])):
+            t, bare, _ = self.limited(entries, blocks=boxes)
+            self.assertEqual(gt.write(t), gt.write(bare))
+
+    def test_obstacle_below_a_bridge(self):
+        boxes = [self.on_ground(1700, 800, 2000, 1100), self.box_on(1700, 800, 2000, 1100, "längs")]
+        t, bare, hints = self.limited(self.along(), blocks=boxes)
+        self.assertEqual(self.walls(bare), [{0: [(1700, 800, -200, 2000, 1100, 0),
+                                             (1700, 800, -700, 2000, 1100, -400)]}] * 2)
+        self.assertEqual(self.walls(t), [{0: [(1700, 800, 1660, 2000, 1100, 0),
+                                             (1700, 800, -700, 2000, 1100, -400)]}] * 2)
+        self.assertEqual([h for h in hints if h.startswith("Hindernis")], [])
+        for e in range(2):
+            a, b = (x.chunk(e, 0).payload for x in (bare, t))
+            self.assertEqual((len(a), sum(p != q for p, q in zip(a, b))), (len(b), 2))
+        self.assertEqual(gt.write(t), gt.write(self.build(self.along(), blocks=boxes)))
+
+    def test_obstacle_below_a_crossing(self):
+        # the sections of their own come after those of the original; the drawn and the other things stay
+        boxes = [self.on_ground(2300, 2700, 2600, 3000, visible=True),
+                 self.box_on(2300, 2500, 2600, 2700)]
+        wall = gt.Poly(4, synth.poly4([(5000, 100, 0), (5000, 100, -400), (5000, 300, 0), (5000, 300, -400)]))
+        t = gt.read(self.orig)
+        for e in range(2):
+            t.chunk(e, 0).payload = insert.add_to_cell(t.chunk(e, 0).payload, 0, [wall])[0]
+        self.export(gt.write(t))
+        t = self.crosses(self.across(), blocks=boxes)
+        self.assertEqual(self.walls(t), [{0: [(2300, 2700, 1660, 2600, 3000, 0)],
+                                          1: [(2300, 2500, -700, 2600, 2700, -400)]}] * 2)
+
+    def test_obstacle_through_a_bridge(self):
+        # once for both entries of the file, and only for a track that is built
+        boxes = [self.on_ground(1700, 800, 2000, 1100, height=500)]
+        t, bare, hints = self.limited(self.along(), blocks=boxes)
+        self.assertEqual(gt.write(t), gt.write(bare))
+        text = "Hindernis 1 ragt durch längs und sperrt auch oben."
+        self.assertEqual(hints.count(text), 1)
+        hints = []
+        self.assertIsInstance(self.build(self.along(), hints, blocks=boxes + [self.box_on(0, 0, 9, 9)]), list)
+        self.assertEqual(hints, [])
+
+    def test_read_agrees_with_the_build(self):
+        boxes = [self.on_ground(1700, 800, 2000, 1100), self.box_on(1700, 800, 2000, 1100, "längs"),
+                 self.on_ground(3500, 1500, 3800, 1800), self.box_on(800, 800, 1000, 1100, "längs", height=100),
+                 self.on_ground(800, 1000, 900, 1400, height=10)]
+        t = self.build(self.along(), blocks=boxes)
+        built = sorted(b for section in self.walls(t)[0].values() for b in section)
+        stands = stand.read(self.orig, trackdir.read_json(self.dir))
+        self.assertEqual(sorted((s.reach + 1960, s.low) for s in stands), sorted((b[2], b[5]) for b in built))
 
     def test_too_many_sections(self):
         for more, own in ((ownsection.MOST - 2, 1), (ownsection.MOST - 1, 0)):
