@@ -201,7 +201,8 @@ def _segment_d2(c, a, b):
 def retag(payload, old, new, ids):
     """Chunk-0 payload whose grid cells name the new node numbers. A cell naming old node B lay
     on the old stretch "last kept node before B -> first kept node from B on"; it gets the end
-    node of the nearest new piece of that stretch (distance in the grid plane)."""
+    node of the nearest new piece of that stretch (distance in the grid plane). That goes for cells
+    without road (bit 0) too: the game reads their node all the same (0x8002963C)."""
     if len(new) == len(old) and ids == list(range(len(old))):
         return payload
     newidx = {o: i for i, o in enumerate(ids) if o is not None}
@@ -209,8 +210,8 @@ def retag(payload, old, new, ids):
     n = len(new)
     out = bytearray(payload)
     for at, centre, local in _grids(payload):
-        flags, tag = out[at], out[at + 2]
-        if flags & 1 or tag == NO_NODE or tag >= len(old):
+        tag = out[at + 2]
+        if tag == NO_NODE or tag >= len(old):
             continue
         end = tag
         for _ in range(len(old)):
