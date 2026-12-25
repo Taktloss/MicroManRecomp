@@ -115,6 +115,11 @@ Streckenteil bekommt von selbst eine eigene, angehängte Sektion (`ownsection.py
 geänderte Fahrlinie an, `line.retag` nummeriert auch Zellen mit Bit 0 um (8df337c, ff60a8a, 2b146a8 und die Korrekturrunde nach be28b0d). Projekte mit originaler Linie
 bleiben bytegleich, solche mit geänderter Linie sollten einmal neu gebaut werden. Bau, Spieltest und Doku fertig (2026-12-25), im Netplay
 mit 2 Teilnehmern belegt. Abschnitte unter „Teil 15: …“, Reste unter „Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
+Strecken-Editor Teil 16 (Zweige teil16-*, 2026-12-25): Hindernisse, Start und zwei Stockwerke auf eigenen Böden. Neues Feld `boden` am Hindernis
+(Blender trägt es ein); `stand.py` weiß, worauf ein Hindernis steht und in welchen Höhen es sperrt; `limit.py` setzt die Obergrenze (`zmin` im
+Quader) unter Flächen darüber; `laps.py` gibt dem Spieler nach geänderter Linie jeden Knoten. Bau, Prüfung an der Disc und Spieltest (Schritte 1, 2, 3, 5, 6)
+fertig. Abschnitte unter „Teil 16: …“, Reste unter „Offene Fragen“, Anleitung „Hindernisse und Start auf Brücken (Teil 16)“.
+<!-- TEIL16-OFFEN: Umweg an Stellen, an denen die Originallinie fällt (teil16-5), und Rennen mit Umweg im Spiel (Schritt 4): Stand nachtragen. -->
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -739,8 +744,7 @@ Werkzeug: `tools/mmtrack/` (Plan `docs/superpowers/plans/2026-12-14-strecken-edi
   unter seinem Boden. Liegt es noch tiefer (RUNONCAR 4, FLYONBEE 8: Straße über 3600 über der Oberkante), gibt es richtig keinen Hinweis.
   Im Spiel belegt (offscreen, RUNONCAR Eintrag 4, Straße z -4350): Oberkante 1861 unter der Straße, 5 von 5 Fahrten enden am Hindernis;
   Oberkante 3607 darunter, 5 von 5 fahren durch.
-  Offen: Der automatische Umweg (`line.py`) und die Startprüfung (`start.py`) nehmen noch 500 zum Boden des Hindernisses als Grenze; auf FROZENPO
-  (Linie 610 darüber) bleibt ein Hindernis dort unbeachtet.
+  Seit Teil 16 rechnen auch der automatische Umweg (`line.py`) und die Startprüfung (`start.py`) nach dieser Regel samt Obergrenze.
 - `respawn.py` rechnet wie `start.py` mit Kommazahlen (`atan2`, `dist`, `hypot`), die Ergebnisse sind gerundet. Weichen zwei Rechner doch einmal
   ab, fällt das im Netplay beim Vergleich der Pakete auf.
 - **Im Spiel (offscreen, Einzelrennen):** Testbrücke auf CROQUET: 13 Stürze, Orte 3–162 neben der neuen Linie (vorher bis 4400), Rechnung auf
@@ -1393,6 +1397,101 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 16: Regeln des Spiels (2026-12-25; Code gelesen, dazu offscreen gemessen auf RATMAZE1, wenn nichts anderes dabeisteht):**
+- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`; Berichte in
+  `.superpowers/sdd/2026-12-25-strecken-editor-teil16-hindernisse-auf-bruecken/`.
+- **`zmin` eines Quaders** (`+0x04`) liest nur `0x8008A270`: zwei getrennte Vergleiche, `Füße < zmin − 1960` und `Füße > zmax + 245`. `zmin > zmax` schadet nicht;
+  im Original gibt es das nicht. `0x80088ED8` liest `zmin` der **Sektion** (`+0x60`). Figuren und übrige Bodenabfragen laufen durch dieselbe Funktion
+  `0x8008746C`. Gesucht wurde statisch über alle Wörter von `game.bin` und `exe.bin`; berechnete Adressen und Lesezugriffe zur Laufzeit sind nicht ausgeschlossen.
+- **Folge:** Eine Wand sperrt auch auf einer Brücke über ihr (oben 10 von 10 Wand). Mit `zmin` = Fläche + 100 + 1960 ist es oben frei, unten hält sie.
+- **Bit 0 von `+0x0E`** (378 Quader der Disc, darunter 20 reine Wände): Wer den Vorfilter besteht, ändert `+0x214` am Fahrer. Vermutlich nur Schattierung.
+- **Wahl des Bodens:** kleinster Abstand unter den Füßen, bis 80 darüber (Code). Reihenfolge der Objekte von oben egal, 24 von 24.
+- **Zwei Böden:** 246 Platz frei, 245 eine Wand (je 5 von 5), wie über dem Originalboden.
+- **Sprunghöhe** 600 bis 608. 24 der 399 reinen Originalwände sind niedriger als 608, auf 18 Strecken.
+- **Runde beim Start** (`0x8002958C`): Weg = Streckenlänge bis zum nächsten Knoten minus **räumlicher** Abstand dorthin. Ist ein Rivale beim Start schon bei Knoten 1
+  und sein Weg größer als 0, bekommt er sofort eine Runde. Trifft 78 von 80 Rivalen; die zwei Ausnahmen (Start 300 dahinter) sind nicht erklärt. Der
+  Spieler bekam sie nie (0 von 20 Rennen, später 0 von 8); warum, ist offen. Rivalen mit Sofortrunde, von 4:
+
+  | Start hinter Punkt 0 | −185 (Original) | −40 bis −10 | 0 | 22 | 50 | 110 | 150 bis 250 | 300 | 350, 422 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 1. Rennen | 0 | 0 | 2 | 1 | 3 | 3 | 4 | 3 | 4 |
+
+  Originale (gerechnet): Der Weg aller Plätze ist kleiner als 0, außer auf BONUS1 bis BONUS4.
+- **Hindernis über zwei Abschnitte:** hält, egal welcher von beiden es trägt (je 20 von 20; ein geerbter neben einem eigenen).
+
+**Strecken-Editor Teil 16: Bau und Regeln des Builds (Stand b14d120):**
+- **`boden`:** Der Umriss darf 2 (`EDGE`) über den Rand ragen; eine Fläche zählt erst, wenn er mehr als 2 in sie hineinreicht. Alle gezählten Flächen in einer Ebene
+  (Grenze 1). Unterkante = tiefster, Höhe ab höchstem Punkt. Sektion = kleinste Nummer. Gebaut nach den Böden.
+- **Obergrenze** (`limit.over`): 100 (`GAP`) unter der niedrigsten Fläche darüber, nie unter der echten Oberkante. Flächen bis 75 über dem Standboden zählen nicht. Ragt die Wand durch eine
+  Fläche, gilt die Grenze der nächsthöheren trotzdem. Bei Originalwänden nur Typ 1 und nur unter eigenen Flächen; Umriss = Polygone an den
+  Blättern, denn bei 54 der 399 ist der Quader größer als die Wand. Typ 6 und 7 haben mit `+0x40` immer auch `+0x3C`.
+- **Hinweis „ragt unter … hervor“** (`limit.beside`): Grenze weniger als 610 (`JUMP`) über dem höchsten Platz an der Wand. Flächen derselben Brücke (`bridge.groups`) zählen
+  nicht als Absprung.
+- **Zwei Stockwerke** (`drive._check_overlaps`): obere Fläche offen, mindestens 246, höchstens zwei. `drive.clearance` kennt die eigenen Böden nicht.
+- **Start:** Hinweis, sobald ein bekannter Platz räumlich näher an Punkt 1 liegt als Punkt 0; nur bis 2048 von Punkt 0. Die Plätze sind auf etwa 20 bekannt.
+- **Blender:** Fangweite 100. Bei Gleichstand gewinnt der Originalboden.
+- **Fahrlinie:** `route` fährt jedes Umwegstück ab (Stufe höchstens 75, 246 Platz, keine Lücke). Runden nach geänderter Linie: siehe „Welchen Knoten das Spiel annimmt“.
+
+**Strecken-Editor Teil 16: Belege im Spiel (2026-12-25, offscreen):**
+- **Vorversuch mit gebauter Grenze** (RATMAZE1): Platte 600 mit Hindernis 300 und Platte 347 mit Hindernis 100: oben je 10 von 10 frei, ohne Grenze 0 von 10; unten hält es 5 von 5.
+  Originalwände S1 O34/O35 (754 hoch) unter Brücke 1000: oben 10 von 10 frei, unten, daneben und bei Sprüngen hält sie. Rennen 90 s: 11 Durchfahrten der Rivalen
+  mit und ohne Grenze; 80 gezielt vor die Wand gesetzte Rivalen, keiner durch. Kamera: 8 Bildpaare ohne Unterschied.
+- **Aus Blender gebaut, je Zeile 5 Fahrten je Richtung:**
+
+  | | RATMAZE1 | FIGEIGHT (eigene Sektion) | RAMPSTEP (zwei Stellen) |
+  |---|---|---|---|
+  | Hindernis auf Platte hält | 10 von 10 | 10 von 10 | 39 von 40 |
+  | auf Rampe hält | 10 von 10 | 10 von 10 | 40 von 40 |
+  | vorbei / darunter frei | 10/10, 10/10 | 15/15, 5/5 | 40/40, 20/20 |
+  | Hindernis unter der Brücke: oben frei / unten hält | 10/10, 10/10 | 10/10, 10/10 (unteres Stockwerk) | 20/20, 20/20 |
+  | ohne Grenze oben frei | 0 von 10 | 0 von 10 | 0 von 10 |
+
+- **Originalwand** unter Brücke 1000 (Grenze 900) und 870 (Grenze 770): oben frei, unten und daneben hält sie, auch bei Sprüngen. **Nur RATMAZE1.**
+- **Teilen an der Brückenkante:** Hindernis 300 unter Brücke 600, das hervorragt: Sprünge daneben hält es 14 von 20 (gerade) und 13 von 20 (schräg), geteilt je 20 von 20;
+  oben je 10 von 10 frei.
+- **Zwei Stockwerke:** RATMAZE1 (500/1000) und FIGEIGHT (600/1000, zwei eigene Sektionen): beide Ebenen und der Boden darunter befahren, Hindernisse halten oben und unten je 10 von 10,
+  über das untere hinweg 10 von 10. Sturz auf das untere: RATMAZE1 12 von 15 bleiben dort, 3 rollen weiter; FIGEIGHT 10 von 10 treffen es. Im Vorversuch 74 von 75 Fahrten sauber.
+  Sprung unter einer Platte: 245 hoch bei 600 Abstand, 145 bei 500, 45 bei 400.
+- **Naht:** Standsprung genau auf der Kante zweier Stücke geht durch die Platte: 5 von 5 und 6 von 6, daneben 0 von 30 und 0 von 54. Die Lücke ist 1 Einheit breit.
+- **Start** auf Platte, Rampe (hinauf, hinab) und oberem Stockwerk, RATMAZE1 und FIGEIGHT (oberes Stockwerk nur RATMAZE1): 21 Rennen, 105 von 105 Figuren stehen; Zähler gleich gefahrene Runden bei
+  65 von 65. Vorsprung bis 39: 0 von 8 Rivalen mit Sofortrunde; 75 bis 121: 5 von 6; ab 125: 16 von 16. Der Hinweis fehlte nie.
+  Vorversuch: Rampen 18° und 33°, Rücksetzen auf der Brücke 120 von 120.
+- **Rivalen auf der Brücke:** mit Umweglinie 14 von 14 vorbei (Linie von Hand), ohne kam einer von vier in 60 s nie vorbei. FROZENPO (13350, 7095), Hindernis ohne Umweg: 0 von 8 Durchgängen
+  durch die Stelle, ohne Hindernis 9 von 10.
+- **Rivalen verfehlen Rampen:** FIGEIGHT, Auffahrt etwa 300 hinter einer Kurve: 22 von 41 Durchgängen fahren unter die Platte und hängen meist 4 bis 6 s. RATMAZE1, zwei Stockwerke: einer hing von
+  38 s bis zum Ende, zweimal etwa 4 s; mit fast ganz überdecktem Eingang nach unten 0 von 2 Rennen.
+- **Nachgeholt aus Teil 15:** zwei Kreuzungen auf FIGEIGHT je 10 von 10 in beide Richtungen und darunter, Rennen 170 s mit 5 Figuren, zwei Stürze. Fliegender Start im Zeitfahren
+  5 von 5 auf dem Eintrag (CROQUET `vb`, RATMAZE1). Zweikampf mit 5 Figuren auf CROQUET: ein Match, 4 gemeinsame Rücksetzungen, alle auf der Fläche.
+- **Netplay, 2 Teilnehmer, FIGEIGHT**, einer oben, einer unten: 5 Läufe Rollback, 2 Delay, alle Prüfsummen gleich (125 bis 149 je Lauf). Gegenprobe 7 von 7 erkannt. `mispredict` = 0 in
+  jedem Lauf: Das Spiel hat nie wirklich zurückgespult.
+- **Fehler A, gefunden und behoben (Korrektur gerechnet, nicht gefahren):** Nach dem Knopf „Fahrlinie um Hindernisse legen“ zählten die Runden des Spielers nie: RATMAZE1 `zt` (Knoten 14 fehlt) und `zw`
+  (Knoten 8), Rennen und Zeitfahren je 0 Runden; Gegenprobe `zu` 3 Runden. Rivalen betrifft es nicht. Steckte schon in Teil 7. Behoben mit 9f9be75, 2574812.
+- **Fehler B, behoben (65f96a3, b14d120):** RATMAZE2 ließ sich über Blender nicht bauen, NURSERY nicht mit verschobenem Punkt (Reihenfolge der Nummern an der Abzweigung).
+<!-- TEIL16-OFFEN: Schritt 4 im Spiel: Runden nach dem Umweg (zt, zw), Knopf auf einer Brücke, FROZENPO, JAP, RATMAZE2. -->
+
+**Strecken-Editor Teil 16: Zahlen (gerechnet, 41 Strecken):**
+- **Bytegleich** gegen master 2d4efc8 (Stand 85dc9e3, 233 Projekte): 41 Exporte und 167 Ordner gleich, 13 auf beiden abgelehnt, 4 nur neu baubar, 8 anders. Außer bei `ra` (nutzt `boden`) nur `zmin`:
+  RATMAZE1 `ro`, `rn` (Originalwände), `rs`, `rt`, `ru`, `rv`, RUNONCAR `hs`.
+- **`laps.py`** gegen 9f9be75 und 4e70359: 41 Exporte gleich; andere Bytes haben von 255 Ordnern nur `zt`, `zw`, `fk` und `verbindung_rollerco_kamera`, alle mit geänderter Linie.
+  RATMAZE2 `r0`, `r2`, `r2w` bauen erst jetzt.
+- **Muster** (Brücken 400/600/1000, Hindernis oben, unten, halb darunter …): 3321 + 290 Fälle, 0 Abstürze im Bau, 0 unsichtbare Wände. Gegenprobe mit falscher Grenze schlägt an.
+  Auf 17 Strecken ließ sich kein Hindernis unter einer Brücke bauen (meist kein waagrechter Boden an der Stelle).
+- **Alte 500er-Regel** für die Linie: 76 von 523 Paaren aus Linienpunkt und Boden falsch, auf 10 Strecken, FROZENPO 28 von 28.
+- **Originalwände unter Brücken**, 1120 Linienkanten: 0 Fälle bei Höhe 400 und 600, 22 bei 1000, 42 bei 1500.
+- **Umwege** (Stand 85dc9e3): an den 76 Stellen 56 Umwege, 14 unverändert, 6 mit Meldung. 4068 Fälle an Brücken: 5 Abstürze und 30 unbefahrbare Umwege in `line.py`; Korrektur auf teil16-5.
+<!-- TEIL16-OFFEN: Endstand der Umwege (teil16-5, nach 6fb791d) samt Zahlen und der Regel für Stellen, an denen die Originallinie fällt. -->
+- **Bauzeit** mit neu verteilten Zellen: `zt` 0,6 → 1,5 s, `fk` 5,6 → 18,6 s, ROLLERCO 8,7 → 26 s, schlimmster Fall 68 s je Eintrag (FLUME, unter Last).
+
+**Strecken-Editor Teil 16: Bekannte Lücken:**
+- Originalwände mit Quaderunterkante unter ihrer Straße: FLYONBEE S2 O10, S3 O6 können auf der Straße die Wirkung verlieren, wenn ein eigener Boden weniger als 100 darüber liegt (über 1300 von der Linie).
+  RAMPSTEP S0 O43 hat dieselbe Lage.
+- TOYSWEEP: Originalwand S1 O5 ragt durch den Rampenfuß, der Hinweis „steht ein Hindernis im Weg“ fehlt (`headroom.py`, schon vor Teil 16).
+- Führt eine Rampe vom unteren zum oberen Stockwerk, gelten beide als eine Brücke; der Hinweis „ragt hervor“ fehlt dann.
+- Flächen bis etwa 5 breit (Dreiecke bis 8) geben keine Grenze. Platte bis 75 über dem Boden über einem niedrigeren Hindernis: sperrt weiter, ohne Hinweis.
+- „section N has no polygon lists“: JAP, TRAIN2, CONSOLE nehmen an manchen Stellen kein Hindernis an.
+- Runden ±200 neben der Linie: nur bestmöglich, ohne Hinweis.
+- `crossing.numbers` zählt auf Linien mit Abzweigung nach Nummer: Auf RATMAZE2 kann eine Meldung über Kreuzungen ab Punkt 31 einen anderen Punkt nennen.
+
 **Strecken-Editor Teil 15: Belege (2026-12-24/25, offscreen, über `build` und `pack`):**
 - **Stand der Läufe:** Alles bis „Netplay“ mit ae1768e, also mit den alten Rücksetzorten. Danach änderten sich an der gebauten Datei nur
   Rücksetzorte und Zellen mit Bit 0, beides nur bei geänderter Linie. Einzelfahrten: Figur per RAM an den Start gesetzt, dann nur Tasten, Rivalen geparkt.
@@ -1421,7 +1520,7 @@ auch Chunk 0.
   600 langen Flächen fehlen nur die Beine. Vermutung: hängt an der Kamera. Beim Kopfstoß unter dünner Platte ist die Figur kurz durch sie hindurch zu sehen.
 - **Aus dem Vorversuch** (Abschnitte von Hand gebaut): Der Lader `0x8002740C` nimmt die Anzahl aus dem Kopf von Chunk 0, danach läuft alles über die Zeigerkette ab
   `0x80065050`. 56 Sektionen luden auf LASER. Zellbytes: 0 Bit 5 = fremder Punkt scheidet aus, 1 Richtung, 2 Punkt, 3 Untergrund, 4 Kamera, 7 Material.
-- **Nicht geprüft:** Zeitfahren (fliegender Start), Delay und mehr als 2 Teilnehmer mit den neuen Rücksetzorten, Überfahrt im Netplay auf FIGEIGHT,
+- **Nicht geprüft** (Stand Teil 15; fliegender Start in Teil 16 nachgeholt): Zeitfahren (fliegender Start), Delay und mehr als 2 Teilnehmer mit den neuen Rücksetzorten, Überfahrt im Netplay auf FIGEIGHT,
   Rennen auf den Verbindungen `croquet_kamera` und `rollerco_kamera`. Der natürliche Sturz eines Rivalen kam nur einmal vor.
 
 **Strecken-Editor Teil 15: Bau und Regeln des Builds (Stand a3c6842, Rücksetzorte siehe „Chunk 11“):**
@@ -1931,6 +2030,22 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 16 (Hindernisse, Start, Stockwerke):
+  - **Naht:** Die Lücke zwischen zwei Plattenstücken bleibt; eine Behebung änderte die Bytes jeder Brücke. Wie oft trifft ein Sprung sie im echten Spiel?
+  - **Ausreißer RAMPSTEP:** Eine Fahrt kam 15 neben der Seitenkante am Hindernis vorbei (S7 O9). 40 von 40 Nachfahrten und 24 von 24 mit schiebendem Rivalen halten. Vermutung (geschoben) nicht belegt.
+  - **Ausreißer im Vorversuch:** eine von 75 Fahrten über zwei Böden brauchte 124 statt etwa 25 Proben, endete aber richtig. Ungeklärt.
+  - **40 Böden im Abstand 2**, aufsteigend gebaut, tragen nicht richtig (3 von 5 hängen in der Luft, 2 von 5 sinken), absteigend 5 von 5. Nicht erklärt, praktisch belanglos.
+  - **`blocks.MAX_OVERLAP`** (16): Begründung „34 Treffer“ gilt je Objekt, nicht für alle zusammen; mit 40 Körpern an einem Punkt trägt auch der vierzigste, 5 von 5. Lockern?
+  - **Rollback:** kein Lauf hat wirklich zurückgespult (`mispredict` = 0, auch mit 35 und 60 ms künstlicher Verzögerung). Hindernisse auf Brücken mit Resimulation sind nicht belegt.
+  - **Rivalen unter Brücken nach einer Kurve:** Wann verfehlen sie die Rampe? Gemessen nur FIGEIGHT und RATMAZE1; der Build prüft es nicht.
+  - **Figur auf dem unteren Stockwerk** wird über die obere Platte gezeichnet (FIGEIGHT). Zeigen das auch Originalbrücken? Nicht verglichen.
+  - **Sofortrunde:** Schwelle liegt zwischen 39 und 75 Vorsprung (FIGEIGHT, 600 hoch), auf RATMAZE1 tritt sie schon ab 0 auf. Warum bekommt der Spieler sie nie? Fahren auf BONUS1 bis BONUS4 Rivalen?
+  - **Originalwände mit Grenze:** nur auf RATMAZE1 gefahren, Grenze 770 und 900. Quader mit Bit 0 von `+0x0E` und Grenze: nicht gefahren.
+  - Sprünge höher als 608 (Gegenstände, Schanzen) sind nicht gemessen; die Hinweisgrenze 610 deckt sie nicht ab.
+  - Von oben mitten in ein Hindernis gefallen: 1 von 5 hing fest (ohne Grenze gemessen).
+  - Zweikampf mit 5 Figuren auf einer Brücke: nur ein Match.
+  - Umwegpunkt bis 3 neben der Außenkante einer Brücke: im Spiel nicht geprüft.
+<!-- TEIL16-OFFEN: Reste aus Schritt 4 im Spiel und aus dem Umweg an fallenden Originalstücken hier ergänzen oder Zeile löschen. -->
 - Strecken-Editor Teil 15 (Kreuzungen):
   - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
   - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.
@@ -1940,8 +2055,8 @@ auch Chunk 0.
   - Sektionsnummern: Andere Chunks als Chunk 0 sind nicht vollständig darauf gelesen. Auf vier Strecken fiel nichts auf.
   - Mehr als 56 Sektionen: nie im Spiel versucht. 56 lud auf LASER.
   - ~~Netplay auf einer Verbindung mit wechselnden Punkten~~ → belegt mit 2 Teilnehmern, Rollback und Delay gleich, Überfahrten aber nur auf CROQUET.
-    Offen: mehr als 2 Teilnehmer, Überfahrt auf FIGEIGHT, Delay mit den neuen Rücksetzorten.
-  - Fliegender Start im Zeitfahren mit geänderter Linie: gerechnet, nicht gefahren.
+    Offen: mehr als 2 Teilnehmer, Delay mit den neuen Rücksetzorten. Auf FIGEIGHT fuhr in Teil 16 einer auf der Brücke, Prüfsummen gleich.
+  - ~~Fliegender Start im Zeitfahren mit geänderter Linie: gerechnet, nicht gefahren.~~ → gefahren in Teil 16 (CROQUET, RATMAZE1).
   - Rücksetzorte: Dünne Originalwände an verlegten Orten und Eintrag 0 (Start) prüft der Build nicht.
   - Figur an den Nähten verdeckt (CROQUET): Hängt es wirklich an der Kamera?
   - Die Ursachen „gestreifte Fläche“ und „Originalboden trägt auch ohne Brücke“ sind gerechnet, nicht im Spiel geprüft.
@@ -1993,7 +2108,7 @@ auch Chunk 0.
   - Wo steht der 5. Fahrer (Slot 4 ohne Position)? Aufstellung im Vs-Modus mit bis zu 8 Fahrern?
     Die Prüfung kennt nur die vier vermessenen Plätze (RATMAZE1-Versätze, für alle Strecken angenommen).
   - Sind die Versätze auf allen Strecken gleich? Nur RATMAZE1 vermessen.
-  - Zählt eine Runde bei weit verschobenem Start richtig?
+  - Zählt eine Runde bei weit verschobenem Start richtig? Teilweise beantwortet (Teil 16): vor Punkt 0 ja (RATMAZE1, FIGEIGHT), dahinter bekommen Rivalen eine geschenkt.
 - Strecken-Editor Teil 4 (Spike):
   - Kosten vieler Quader auf echter Hardware (Gast-Takte) nicht gemessen; 1000 Objekte laufen im Recompiler ohne Bildzeitverlust.
   - Bedeutung der 8 Eckpunkte im Sektionskopf (`+0x5C`); Hindernisse höher als die z-Spanne der Sektion sind nicht getestet.
@@ -2029,7 +2144,7 @@ auch Chunk 0.
     Nicht getestet.
   - ~~Ideallinien mit Abzweigung (`b` ≠ -1, NURSERY/RATMAZE2): Distanzregel unbekannt, nicht editierbar.~~ → kürzerer Weg (Teil 16);
     Punkte verschieben geht. Im Spiel nicht gefahren.
-  - Knoten beim Fahren (`laps.py`): Liegt der Boden 300 bis 1000 unter der Linie, prüft der Build beides, rollend und fliegend. Was die
+  - Knoten beim Fahren (`laps.py`): Liegt der Boden mehr als 300 (`HIGH`, angenommen) unter der Linie, prüft der Build beides, rollend und fliegend. Was die
     Figur dort wirklich tut, ist nicht gemessen (JAP, Stücke zu Punkt 5 und 11).
   - Knoten beim Fahren (`laps.py`): Ein Stück unter 80 Einheiten in einer Zelle gilt als „kann verpasst werden“. Der Wert stammt aus
     Messfahrten (25 Bilder/s, 99 % der Schritte ≤ 77); schnellere Fahrten (Turbo, Schanze) sind nicht ausgewertet.

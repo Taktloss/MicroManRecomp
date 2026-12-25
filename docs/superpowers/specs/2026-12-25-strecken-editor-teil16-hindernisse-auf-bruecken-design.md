@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 16: Hindernisse, Start und Stockwerke auf Brücken – Entwurf
 
-Stand 2026-12-25, vom Nutzer freigegeben. Grundlage: `.superpowers/research/teil16-versuche.md` (git-ignoriert; die Belege kommen mit
+Stand 2026-12-25, vom Nutzer freigegeben. Abweichungen aus der Umsetzung stehen am Ende unter „Nachträge“ (N1 bis N24). Grundlage: `.superpowers/research/teil16-versuche.md` (git-ignoriert; die Belege kommen mit
 diesem Teil in NOTES.md). Baut auf Teil 14 und 15 auf.
 
 ## Absicht
@@ -178,3 +178,67 @@ Alles steht in der `.GT`; der vorhandene Paketabgleich erzwingt gleiche Daten.
 ## Dem Bauenden überlassen
 
 Schnitt der Module, Reihenfolge der Aufgaben nach der ersten, Verfahren für die Ebenenprüfung.
+
+## Nachträge (2026-12-25)
+
+Entscheidungen aus der Umsetzung, die vom Text oben abweichen oder ihn ergänzen. Es gilt der Nachtrag.
+
+**Hindernis auf einem eigenen Boden**
+
+- **N1 Rand (zu 1):** Der Umriss darf bis 2 Einheiten über den Rand ragen. Grund: Durch das Runden an schrägen Kanten wurden bündige Geländer in 328 von 500
+  Fällen abgelehnt.
+- **N2 Knick (zu 1):** Eine Fläche zählt erst, wenn der Umriss mehr als 2 in sie hineinreicht. Grund: Bündig am schrägen Knick wurden 317 von 500 abgelehnt. Das
+  Hindernis kann dafür bis 2 über dem Knick hängen.
+- **N3 Doppelter Name (zu 1):** `blocks.apply` bekommt dafür zusätzlich die Einträge aus `befahrbar`. Grund: Aus den fertigen Böden ist ein doppelter Name nicht zu erkennen.
+- **N4 Sektion (zu 1):** „Kleinste Nummer“ ist im Spiel bestätigt; die andere Wahl geht auch.
+
+**Obergrenze**
+
+- **N5 Tor:** Die gebaute Grenze trägt bei Hindernissen und Originalwänden. Ansatz 2 (Deckel) war nicht nötig.
+- **N6 Durchragen (zu 2):** Ragt ein Hindernis durch eine Fläche, gilt die Grenze unter der nächsthöheren trotzdem. Grund: Auf FROZENPO blieb sonst an 28 von 28 Stellen eine
+  unsichtbare Wand ohne Hinweis.
+- **N7 Rand (zu 2):** Eine Fläche gibt nur eine Grenze oder gilt als durchragt, wenn der Umriss mehr als 2 in sie hineinreicht. Grund: Sonst hilft das empfohlene Teilen an
+  schrägen Kanten nicht (588 von 800), und Rundungssplitter gäben falsche Hinweise. Ein höchstens 2 breiter Streifen am Rand kann weiter sperren.
+- **N8 Standboden (zu 2):** Flächen bis 75 über dem Boden der Wand geben keine Grenze. Grund: Sie gehören zu ihrem Boden, das Hindernis soll dort sperren.
+- **N9 Überspringbar (zu „Nicht-Ziele“):** Ragt eine Wand unter einer niedrigen Fläche hervor, kann man sie daneben überspringen (5 von 5). Die Grenze wird trotzdem gesetzt,
+  dazu kommt ein Hinweis mit dem Rat zu teilen. Grund: Eine unsichtbare Wand auf der Brücke wäre schlimmer, und Teilen behebt es (20 von 20). Das weicht von „nicht überspringbar“ ab.
+- **N10 Wann der Hinweis kommt:** Wenn die Grenze weniger als 610 über dem höchsten Platz liegt, auf dem eine Figur an der Wand stehen kann. Flächen derselben Brücke zählen
+  nicht als Absprung, sonst käme er bei fast jeder Brücke über einer Wand.
+- **N11 Originalwände:** Nur Typ 1, und es zählt der wirkliche Umriss statt des Quaders, weil dieser bei 54 von 399 größer ist.
+
+**Zwei Böden, Start**
+
+- **N12 `drive.clearance` (zu 4):** Rechnet die eigenen Böden nicht mit. Grund: Die Prüfung der Paare deckt dieselben Fälle ab und kann das fehlende Maß nennen.
+- **N13 Runde beim Start (zu 3, Meldungen, „110“):** Die Grenze 110 ist falsch; bei 110 bekamen 3 von 4 Rivalen eine Runde, auch direkt auf Punkt 0 noch 2 von 4. Der Hinweis kommt jetzt,
+  sobald ein bekannter Platz räumlich näher an Punkt 1 liegt als Punkt 0. Das ist die Regel des Spiels. Knapp davor (bis etwa 20) kann er zu viel warnen. Der Text ist entsprechend anders.
+- **N14 Fehler oder Hinweis am Start (zu 3):** Was vorher Fehler war, bleibt Fehler, außer eine Obergrenze gibt den Platz frei. Hindernisse mit `boden` sind immer Fehler, denn alte Projekte haben keine.
+  Der Text „steht neben der Brücke“ fehlte in der Tabelle.
+
+**Fahrlinie**
+
+- **N15 Befahrbar (zu 5):** Jedes Stück eines Umwegs muss auf seiner Höhe befahrbar sein (Stufe höchstens 75), auch neben Rampen und ohne eigene Böden; sonst eine Meldung. Grund: Die Prüfung auf allen Strecken
+  fand Umwege durch Wände und über Straßenkanten. Manche Umwege muss man deshalb von Hand legen.
+- **N16 Höhe (zu 5):** Verläuft die Linie mehr als 500 über dem Boden des Hindernisses, behält der Umweg die Höhe der Linie (FROZENPO).
+- **N17 „kein Platz“ (Meldungen):** Beim Knopf ist das ein Fehler, kein Hinweis, denn es gibt dann keine neue Linie. Der Build ist nicht betroffen. Weitere Texte: Linie läuft durch eine Brücke,
+  Auffahrt blockiert, Hindernis ragt durch die Brücke.
+<!-- TEIL16-OFFEN: N15 ergänzen: Umweg an Stellen, an denen schon die Originallinie fällt (teil16-5). -->
+
+**Blender**
+
+- **N18 Ragt durch (zu 6):** Ragt ein Hindernis durch einen eigenen Boden, ohne darauf zu stehen, warnt der Export. Grund: Ein mittig auf die Brücke gesetzter Würfel landete sonst still darunter.
+- **N19 Ältere Szenen (zu 6):** In Szenen aus einem älteren Import bekommt ein Hindernis kein `boden`, wenn es schon ohne in `track.json` steht oder genau auf einer Bodenhöhe liegt. Grund: Vorhandene Projekte
+  dürfen sich nicht ändern. Dafür einmal neu importieren; der Export warnt.
+
+**Zusätzlich behoben**
+
+- **N20 Runden des Spielers („Gewollte Änderungen“):** Nach einem automatischen Umweg zählten die Runden des Spielers manchmal nie (im Spiel 2 von 3 Szenen). Der Build verteilt dort jetzt die Zellen neu. **Dritte gewollte Änderung an Bytes:**
+  Projekte mit geänderter Linie, denen auf der Linie oder bis 100 daneben ein Knoten fehlt. Hat die Originallinie daneben dieselbe Lücke, zählt sie nicht. Geht es nicht, kommt ein Hinweis; bis 200
+  daneben nur bestmöglich und ohne Hinweis.
+- **N21 Abzweigungen:** RATMAZE2 ließ sich über Blender gar nicht bauen, NURSERY nicht mit verschobenen Punkten. Punkte verschieben geht jetzt; der Knopf bleibt dort gesperrt.
+
+**Nicht gebaut, Prüfung**
+
+- **N22 Rivalen unter der Brücke:** Sie verfehlen Rampen kurz nach einer Kurve. Nur ein Rat in der Anleitung, keine Prüfung. Grund: Ihre Lenkung verlässlich vorherzusagen ist ein eigener Teil.
+- **N23 TOYSWEEP:** Der fehlende Hinweis auf eine Originalwand im Rampenfuß bleibt, wie er vor Teil 16 war. Eine Änderung hätte die Bedeutung des Hinweises verändert.
+- **N24 Prüfung:** Originalwände unter einer Brücke sind nur auf RATMAZE1 gefahren. Im Netplay hat das Spiel nie wirklich zurückgespult. Die letzten Prüfungen wurden auf Wunsch des Nutzers verkürzt.
+<!-- TEIL16-OFFEN: N24 ergänzen: Ergebnis des Rennens mit Umweg im Spiel (Schritt 4). -->

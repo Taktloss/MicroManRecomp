@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 15:
+SLES-01921) und spielst sie als Mod. Stand Teil 16:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -16,7 +16,8 @@ SLES-01921) und spielst sie als Mod. Stand Teil 15:
   einer Palette je Bildblock (Teil 12),
 - eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13),
 - Brücken bauen: oben fahren, unten hindurch (Teil 14),
-- Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15).
+- Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15),
+- Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16).
 
 Ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
 
@@ -105,8 +106,9 @@ sind sie im Spiel auch zu sehen (Wände und Deckel im Stil einer Originalwand de
 siehe „Hindernisse sichtbar machen“). Mit `visible: false` bleiben sie unsichtbar wie in Teil 4.
 
 1. Eine Fläche auf den Boden zeichnen, als eigenes Mesh-Objekt (z. B. Ebene oder Kreis,
-   Ecken in der Draufsicht setzen). Jede Fläche des Objekts wird ein Hindernis; die Höhe der
-   Ecken zählt nicht, nur x/y.
+   Ecken in der Draufsicht setzen). Jede Fläche des Objekts wird ein Hindernis. Die Höhe der
+   Unterkante entscheidet nur, ob es auf einem deiner eigenen Böden steht (siehe „Hindernisse und
+   Start auf Brücken (Teil 16)“); auf dem Boden der Strecke zählt nur x/y.
 2. Objekt auswählen, **Als Hindernis markieren**. Das setzt die Eigenschaft `mm_block = 1`
    und hängt das Objekt in die Sammlung `mmtrack`.
 3. Optional die Höhe über dem Boden: Eigenschaft `mm_height` (ganze Zahl, Spieleinheiten,
@@ -118,7 +120,7 @@ Regeln:
 
 - Die Form darf beliebig sein (auch L- oder U-förmig), sich aber nicht selbst schneiden.
   Der Build zerlegt sie in konvexe Stücke; jedes Stück ist ein Wand-Quader.
-- Ein Hindernis liegt ganz auf **einer** Bodenebene (Sektion). Über eine Sektionsgrenze
+- Auf dem Boden der Strecke liegt ein Hindernis ganz auf **einer** Bodenebene (Sektion). Über eine Sektionsgrenze
   hinweg: in zwei Flächen teilen. Wo sich zwei Bodenebenen überdecken, `section` in
   `track.json` angeben.
 - **Die Computerfahrer bleiben daran hängen**, wenn ihre Fahrlinie hindurchführt: Sie fahren
@@ -137,7 +139,7 @@ Meldungen und was hilft:
 | „Weniger als 3 Ecken“ / „Die Fläche ist 0“ | Fläche mit mindestens 3 Ecken zeichnen. |
 | „Der Umriss schneidet oder berührt sich selbst“ | Ecken so legen, dass sich keine Kanten kreuzen; sonst in zwei Flächen teilen. |
 | „liegt über mehreren Sektionen“ | An der Sektionsgrenze in zwei Flächen teilen. |
-| „liegt auf keiner waagrechten Bodenebene“ | Fläche ganz auf einen Boden legen (Rampen und schräge Böden gehen nicht). |
+| „liegt auf keiner waagrechten Bodenebene“ | Fläche ganz auf einen waagrechten Boden der Strecke legen. Ihre Rampen und schrägen Böden gehen nicht; dort eine eigene befahrbare Fläche darüberlegen und das Hindernis daraufstellen (Teil 16). |
 | „liegt auf mehreren Bodenebenen … section angeben“ | In `track.json` beim Hindernis `"section": N` eintragen. |
 | „… Objekte (Grenze 1000)“ | Weniger oder größere Hindernisse in dieser Sektion. |
 | „Wand-Vorfilter übereinander (Grenze 16)“ | Hindernisse weiter auseinander stellen oder zu größeren Flächen zusammenfassen. |
@@ -214,9 +216,11 @@ verschieben darfst du ihn, löschen nicht. Ein neuer Punkt übernimmt die übrig
 `python3 -m tools.mmtrack line <cue> <ORDNER>`) schreibt erst die Szene in den Ordner und legt
 dann die Linie mit 300 Einheiten Abstand um jedes Hindernis: auf der kürzeren Seite, die ganz
 auf dem Boden des Hindernisses liegt und keine Originalwand und kein anderes Hindernis
-schneidet. Punkte zu nah am Hindernis fallen weg. Dicht beieinanderliegende Hindernisse
+schneidet. Auf einer Brücke bleibt der Umweg auf der Brücke (Teil 16). Punkte zu nah am Hindernis fallen weg. Dicht beieinanderliegende Hindernisse
 werden gemeinsam umfahren. Ein zweiter Druck ändert nichts mehr. Die Kurve in Blender wird
 danach neu aufgebaut.
+
+<!-- TEIL16-OFFEN: Umweg an Stellen, an denen schon die Originallinie von der Straße fällt (Zweig teil16-5): endgültiges Verhalten und Wortlaut des geplanten Hinweises mit Ort hier eintragen. -->
 
 Was im Hintergrund passiert: Das Spiel merkt sich in jeder Bodenzelle, auf welchen
 Linienpunkt man dort zufährt; die Computerfahrer kommen nur über diese Nummern weiter.
@@ -237,15 +241,18 @@ nur, wo eine Figur stehen kann. Zu tun hast du dafür nichts; ohne geänderte Li
 **Ältere Strecken einmal neu bauen:** Hast du vor Teil 15 eine Strecke mit geänderter Fahrlinie gebaut, auch per Knopf, baue sie
 einmal neu. Vorher passten die Rücksetzorte nicht zur neuen Linie. Hat sich die **Zahl** der Punkte geändert, konnte die Figur außerdem neben der
 Fahrbahn zu Unrecht ausscheiden. Am Ordner musst du nichts ändern. Im Netplay brauchen danach alle das neue Paket.
-Dasselbe gilt, wenn auf deiner Strecke nach einer geänderten Linie die Runden des Spielers nicht gezählt haben (behoben in Teil 16).
+Dasselbe gilt seit Teil 16 für einige weitere Strecken, siehe „Welche Strecken einmal neu bauen?“.
+
+**Bauzeit:** Muss der Build nach einer geänderten Linie Zellen neu verteilen, dauert er länger. Beispiele: 1,5 statt 0,6 s auf RATMAZE1,
+18,6 statt 5,6 s auf FIGEIGHT, 26 statt 8,7 s auf ROLLERCO. Im schlimmsten Fall (FLUME, Rechner ausgelastet) waren es gut eine Minute je Eintrag der Datei.
 
 Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
 erste Export aus Blender oder `line` schreibt sie im neuen Format.
 
 | Meldung | Was hilft |
 |---|---|
-| „Hinweis: Die Fahrlinie läuft durch Hindernis N (zwischen Punkt i und j)“ | Knopf **Fahrlinie um Hindernisse legen** oder die Kurve von Hand herumführen. Nur ein Hinweis, der Build geht trotzdem. |
-| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ | Auf keiner Seite sind 300 Einheiten Platz bis zur Wand oder zum Bodenrand. Hindernis schmaler machen oder versetzen, oder die Linie von Hand legen. |
+| „Hinweis: Die Fahrlinie läuft durch Hindernis N (zwischen Punkt i und j)“ | i und j zählen ab 1. Knopf **Fahrlinie um Hindernisse legen** oder die Kurve von Hand herumführen. Nur ein Hinweis, der Build geht trotzdem. |
+| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ | Auf keiner Seite sind 300 Einheiten Platz bis zur Wand oder zum Bodenrand. Hindernis schmaler machen oder versetzen, oder die Linie von Hand legen. Folgt „Daneben geht es bei (x, y) von der Straße hinunter“ oder „Daneben steht bei (x, y) eine Wand“, siehst du dort, woran es liegt. Weitere Meldungen zum Knopf an Brücken stehen in Teil 16. |
 | „Punkt 0 … liegt im Hindernis N oder näher als 300 daran“ | Hindernis oder den ersten Kurvenpunkt verschieben. |
 | „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
 | „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
@@ -254,7 +261,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „… nicht überall, wenn man bis zu 100 neben der Linie fährt“ | Auf der Linie zählen die Runden, knapp daneben kann ein Punkt ausfallen. Punkte dort weiter auseinander setzen, oder das Stück gerader führen. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
-| „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Ein Hindernis wirkt auch weit über seiner Oberkante (bis 1960) als Wand, also auch auf einer Straße, die höher liegt. |
+| „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Unter freiem Himmel wirkt ein Hindernis bis 1960 über seiner Oberkante als Wand; liegt eine Straße oder eigene Fläche darüber, endet es seit Teil 16 darunter. |
 | „Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz …“ | Die Linie kurz vor dem Start auf festen Boden legen, wenn du die Strecke im Zeitfahren nutzt. |
 
 Im Test (RATMAZE1, Klotz 400 × 400 auf der Linie): Ohne Umweg bleiben die Computerfahrer am
@@ -273,10 +280,12 @@ Plätze lassen sich nicht verschieben, die Abstände stehen im Spielprogramm.
 - **Fehler** (der Build bricht ab): Ein Platz steht in einem eigenen Hindernis auf derselben
   Ebene oder in einer Wand der Strecke. Blender warnt schon beim Exportieren.
 - **Hinweise** (der Build läuft): Der Start liegt mehr als 2048 Einheiten von Punkt 0 der
-  Fahrlinie entfernt (dort beginnt die Rundenzählung), oder die Startrichtung weicht mehr als 90°
-  von der Fahrlinie ab.
-- Ob die Fahrer auf Boden stehen, prüft das Werkzeug nicht: die Bodenerkennung ist dafür nicht
-  verlässlich. Die Höhe `z` kommt aus dem Pfeil; setz ihn auf den Boden.
+  Fahrlinie entfernt (dort beginnt die Rundenzählung), die Startrichtung weicht mehr als 90°
+  von der Fahrlinie ab, oder Rivalen können beim Start eine Runde geschenkt bekommen (siehe
+  „Start auf einer Brücke“ in Teil 16; das gilt auch ohne Brücke).
+- Ob die Fahrer auf dem Boden der Strecke stehen, prüft das Werkzeug nicht: die Bodenerkennung ist dafür nicht
+  verlässlich. Nur beim Start auf einer eigenen Fläche meldet es Plätze, die daneben liegen. Die Höhe `z`
+  kommt aus dem Pfeil; setz ihn auf den Boden.
 - Unbekannt sind der Platz des 5. Fahrers und die Aufstellung im Vs-Modus mit bis zu 8 Fahrern.
 - Bleibt der Pfeil, wo er war, ändert sich an den Startdaten nichts.
 
@@ -503,15 +512,15 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
 - **Stufen:** Bis 75 Einheiten fährt die Figur hinauf, ab 90 wirkt die Kante als Wand (dazwischen nicht geprüft).
 - **Massiv:** Ohne `offen` ist jeder Boden ein Klotz bis hinunter zum Grund, niemand kann darunter durchfahren.
   Unten offen geht es mit „Brücken (Teil 14)“.
-- **Nicht übereinander:** Zwei befahrbare Flächen dürfen in der Draufsicht nicht übereinanderliegen; an Kanten und Ecken berühren
-  dürfen sie sich.
+- **Übereinander** dürfen zwei befahrbare Flächen nur liegen, wenn die obere unten offen ist und genug Platz lässt, siehe „Zwei
+  Stockwerke“ in Teil 16. An Kanten und Ecken berühren dürfen sie sich immer.
 - **Unter dem Boden der Strecke** hat eine Fläche keine Wirkung, und der Build sagt dazu nichts. Genau auf
   Bodenhöhe wirkt sie; so lässt sich ein Stück Boden tödlich machen (belegt auf waagrechten Bodenebenen).
 - **Hohe Böden** sind erlaubt; der Build passt die Höhengrenze der Strecke selbst an (3000 über dem Grund
   gefahren).
 - **Die Computerfahrer kennen die Böden nicht:** Sie folgen ihrer Fahrlinie und bleiben an Kanten hängen, die
   als Wand wirken.
-- Hindernisse und der Startplatz lassen sich nicht auf eigene Böden setzen. Extras der Strecke bleiben auf ihrer
+- Hindernisse und der Startplatz dürfen auf eigenen Böden stehen (Teil 16). Extras der Strecke bleiben auf ihrer
   alten Höhe und können in einem Boden stecken.
 
 ### Vorsicht bei großen und langen Böden
@@ -573,8 +582,7 @@ Zahlen und Namen sind Beispiele.
 | Meldung | Ursache | Abhilfe |
 |---|---|---|
 | „keine Fläche ist befahrbar (flacher als 60° und nach oben)“ | Alle Flächen sind zu steil oder zeigen nach unten. | Flacher bauen; in Blender die Flächen umdrehen (Normalen nach oben). |
-| „überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht).“ | Zwei Flächen des Objekts liegen in der Draufsicht übereinander. Auch bei eingebuchteten Vielecken mit mehr als 4 Ecken, etwa einem L. | Flächen trennen; Vielecke in Blender in Dreiecke oder Vierecke teilen. |
-| „überdeckt Befahrbar plateau (zwei eigene Böden übereinander gehen nicht).“ | Zwei Objekte liegen in der Draufsicht übereinander, auch bei einer Brücke über einem eigenen Boden. | Eines verschieben oder kürzen. |
+| „Über plateau sind nur 0 Einheiten Platz, nötig sind 246; …“ | Zwei Flächen liegen in der Draufsicht übereinander, und die obere lässt nicht genug Platz. Steht dort der eigene Name, überdeckt das Objekt sich selbst, auch bei eingebuchteten Vielecken mit mehr als 4 Ecken, etwa einem L. | Flächen trennen; Vielecke in Blender in Dreiecke oder Vierecke teilen. Soll es ein zweites Stockwerk sein: siehe Teil 16. |
 | „Die Kanten kreuzen sich.“ | Die Ecken eines Vierecks stehen in falscher Reihenfolge. | Ecken der Reihe nach um die Fläche herum angeben. |
 | „Der Untergrund der Strecke ist hier tödlich (Sektion 0); Fläche verschieben.“ | In jeder Sektion, die die Fläche tragen könnte, ist der Untergrund darunter tödlich. Eine normale Fläche oder Schanze würde das übernehmen. | Fläche verschieben. |
 | „… Fläche verschieben oder andere section angeben.“ | Nur die von Hand gewählte Sektion ist dort tödlich. | `section` weglassen oder ändern. |
@@ -678,7 +686,7 @@ Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an
 
 - **Breite Brücken verdecken die Figur.** Wer darunter fährt, sieht sich selbst nicht. Lieber schmal bauen.
 - **Figur oben an den Nähten kaum zu sehen?** Stücke von etwa 300 Länge nehmen, siehe „Regeln“ in Teil 13.
-- **Sprung genau auf einer Linie:** Springt man unter der Brücke **genau** auf der Linie zwischen zwei Stücken, landet
+- **Sprung genau auf einer Linie (Naht):** Springt man unter der Brücke **genau** auf der Linie zwischen zwei Stücken, landet
   man oben. Eine Einheit daneben passiert das nicht. Dreiecke bringen zusätzliche Linien mit, darum Vierecke.
 - **Absprung vor der Brücke:** Wer an der Kante schon hoch genug ist, landet ebenfalls oben.
 - **Brücke längs der Fahrbahn:** Wer unter ihr geradeaus fährt, endet am massiven Fuß der Rampe und muss seitlich
@@ -687,7 +695,8 @@ Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an
 - **Wieder einsetzen:** Nach dem Ausscheiden landet die Figur nie oben auf der Platte, meist unten auf der Fahrbahn
   darunter (20 von 22 im Test). Liegt die Stelle im massiven Rampenfuß, steht sie auf der Rampe und fährt
   weiter (2 von 22).
-- **Rivalen** folgen ihrer Fahrlinie. Führt sie über die Brücke, fahren sie hinüber.
+- **Rivalen** folgen ihrer Fahrlinie. Führt sie über die Brücke, fahren sie hinüber, wenn sie die Rampe treffen. Wie du ihnen
+  dabei hilfst, steht unter „Damit Rivalen die Rampe treffen“ in Teil 16.
 - **Bündig ansetzen:** Rampe und Platte gelten als verbunden, wenn ihre Kanten höchstens 8 Einheiten auseinander
   liegen und höchstens 75 Höhenunterschied haben. Sie dürfen auch zwei Objekte sein.
 
@@ -760,11 +769,6 @@ werten …“ aus Teil 13 dazukommen: Der Build fährt sie zusammen mit der Brü
 
 Steht in Blender ein falscher Wert am Objekt, heißt es beim Schreiben „mm_drive_bruecke: mm_offen muss 0 oder 1 sein
 ('ja').“ oder „mm_drive_bruecke: mm_dicke muss eine ganze Zahl von 20 bis 1000 sein (5).“
-
-### Noch nicht möglich
-
-- Zwei eigene Böden übereinander: keine Brücke über einem eigenen Plateau und keine über einer eigenen Brücke.
-- Hindernisse und der Startplatz auf der Brücke.
 
 ### Stand Teil 14
 
@@ -931,7 +935,6 @@ Findet der Build eine Abkürzung, fährt er die Brücken in diesem Lauf nicht me
 
 - Erlaubte Abkürzungen, also eine Verbindung ohne verlegte Fahrlinie.
 - Schutz beim Herunterfallen auf die andere Straße.
-- Zwei eigene Böden übereinander, Hindernisse und der Startplatz auf der Brücke, wie in Teil 14.
 
 ### Stand Teil 15
 
@@ -947,11 +950,173 @@ Findet der Build eine Abkürzung, fährt er die Brücken in diesem Lauf nicht me
 - **Netplay**, zwei Spieler und drei Rivalen im Zweikampf auf CROQUET, mit Fahrten über die Brücke: beide Netzarten (Rollback und
   Delay) ohne Abweichung. Mit den angepassten Rücksetzorten ist nur Rollback gefahren, dort bis zum Ende des Zweikampfs.
 
-**Nicht geprüft:** Zeitfahren, Netplay mit mehr als zwei Spielern, Delay mit den angepassten Rücksetzorten, eine Fahrt über die Kreuzung im
-Netplay auf FIGEIGHT (dort erreichte niemand die Brücke). Dass ein Rivale im Rennen von selbst von der Brücke fällt, kam nur einmal
+**Nachgeholt mit Teil 16:** zwei Kreuzungen auf einer Strecke, Zeitfahren mit fliegendem Start, Zweikampf mit fünf Figuren.
+
+**Nicht geprüft:** Netplay mit mehr als zwei Spielern, Delay mit den angepassten Rücksetzorten. Dass ein Rivale im Rennen von selbst von der Brücke fällt, kam nur einmal
 vor; er fuhr danach weiter.
 
 Einzelheiten: `NOTES.md`, „Strecken-Editor Teil 15: Belege“.
+
+## Hindernisse und Start auf Brücken (Teil 16)
+
+Auf eigenen Böden, also auf Brücken, Rampen und Plateaus, dürfen Hindernisse und der Start stehen. Außerdem darf eine Brücke über
+eine andere führen. Neue Schalter gibt es nicht.
+
+### Hindernis auf eine Brücke stellen
+
+1. Das Hindernis wie in Teil 4 bauen und **Als Hindernis markieren**.
+2. Seine **Unterkante auf die Fläche** setzen. Bis 100 Einheiten (0,1 m in Blender) darüber oder darunter zählt es noch. Achtung beim
+   Würfel: Sein Nullpunkt sitzt in der Mitte, nicht unten.
+3. Exportieren. Im Info-Editor steht der Boden, zum Beispiel „Cube: steht auf bruecke.“ **Fehlt die Zeile, steht das Hindernis
+   auf dem Boden der Strecke**, also unter der Brücke.
+4. **Mod bauen** und probefahren.
+
+In `track.json` steht der Boden beim Hindernis als `boden`. Es ist der `name` des Eintrags aus `befahrbar`:
+
+```json
+"blocks": [{"polygon": [[11700, 9950], [11900, 9950], [11900, 10150], [11700, 10150]], "height": 300, "boden": "bruecke"}]
+```
+
+- **Ein Hindernis, eine Ebene:** Es darf nicht über den Knick zwischen Rampe und Platte ragen. Dort teilen.
+- **Auf der Rampe** folgt die Unterkante der Schräge, die Oberkante bleibt waagrecht. Die Höhe zählt ab dem **höchsten** Punkt des Bodens.
+- **Platz daneben:** Einer Figur reicht eine Gasse von **150**. Der Knopf **Fahrlinie um Hindernisse legen** braucht **300** auf einer Seite.
+  Auf einer 600 breiten Brücke stellst du ein 200 breites Hindernis also an den Rand, nicht in die Mitte.
+- **Rivalen brauchen die Linie daneben.** Im Versuch kam ohne Umweg einer von vier in 60 Sekunden nie vorbei; mit Umweg fuhren alle vorbei.
+- **Überspringen kann man ein Hindernis nicht**, auch kein niedriges: Es sperrt unsichtbar bis 1960 über seiner Oberkante.
+
+### Hindernis oder Originalwand unter einer Brücke
+
+Liegt eine Fläche darüber, endet die Sperre **100 unter dieser Fläche**. Oben fährt man frei, unten hält das Hindernis wie immer. Das gilt
+für deine Hindernisse unter eigenen Flächen und unter Straßen der Strecke, und für Originalwände unter eigenen Flächen.
+
+**Ragt es neben der Brücke hervor**, endet die Sperre auch dort so tief. Liegt die Brücke niedrig, kann man es daneben überspringen; eine Figur
+springt gut 600 hoch. Der Build sagt es dir. **Teile das Hindernis genau entlang der Brückenkante:** eines darunter, eines daneben. Im Spiel
+hielt das äußere Stück danach jeden Sprung auf, und oben blieb es frei, bei gerader wie bei schräger Kante. Eine Originalwand kannst du nicht teilen. Dort
+hilft nur eine höhere Brücke.
+
+### Zwei Stockwerke
+
+- Die obere Fläche muss **unten offen** sein. Zwischen ihrer Unterseite und der unteren Fläche müssen überall **mindestens 246** frei sein.
+  Mit Dicke 100 liegt sie also mindestens 346 höher. Bei genau diesem Maß kann man unten kaum springen; mit 600 Abstand springt man 245 hoch.
+- **Rampen beginnen neben der unteren Fläche**, nicht auf ihr: Das unterste Stück einer Rampe ist massiv.
+- Höchstens **zwei** eigene Böden übereinander. Beide dürfen Hindernisse tragen, und beide dürfen eine andere Straße kreuzen.
+- Wer oben herunterfällt, landet auf dem unteren Stockwerk oder rollt von dort weiter auf den Boden.
+
+### Start auf einer Brücke
+
+1. Den Pfeil `mm_start` auf die Fläche setzen, auch in der Höhe. Platte, Rampe und oberes Stockwerk gehen.
+2. **Alle vier Kugeln** müssen über der Brücke liegen, sonst kommt ein Hinweis.
+3. Der Start gehört **vor** Punkt 0 der Fahrlinie, also dorthin, wo man ankommt, bevor man Punkt 0 erreicht.
+
+**Warum vor Punkt 0?** Stehen Rivalen schon dahinter, bekommen sie beim Losfahren eine Runde geschenkt, der Spieler nie. Das Rennen
+endet dann für ihn eine Runde zu früh. Das gilt auch ohne Brücke. Im Hinweis dazu heißt der erste Punkt der Kurve „Punkt 0“ und der nächste „Punkt 1“.
+
+### Damit Rivalen die Rampe treffen
+
+Rivalen steuern grob. Auf FIGEIGHT begann eine Auffahrt etwa 300 hinter einer Kurve: In 22 von 41 Durchgängen fuhren sie an der Rampe vorbei,
+unter der Brücke weiter und hingen dort meist 4 bis 6 Sekunden. Auf RATMAZE1 hing einer bis zum Ende des Rennens. **Der Build merkt das nicht.** Darum:
+
+- Rampen **nicht direkt hinter eine Kurve** setzen,
+- Rampen **so breit wie die Straße** bauen,
+- den **Weg unter der Brücke verschließen**, wenn dort niemand fahren soll, zum Beispiel mit einem Hindernis,
+- ein ganzes Rennen mit Rivalen ansehen.
+
+### Welche Strecken einmal neu bauen?
+
+Am Ordner musst du nichts ändern. Baue den Mod einmal neu, wenn auf deiner Strecke
+
+- ein Hindernis unter einer eigenen Fläche oder unter einer Straße der Strecke steht,
+- eine eigene Fläche über einer Originalwand liegt, vor allem bei hohen Brücken (gerechnet: bei 600 Höhe kein Fall, bei 1000 schon),
+- die Fahrlinie geändert ist, auch per Knopf. Nach manchen Umwegen zählten die Runden des Spielers nie. Wo nichts fehlt, bleibt der Mod gleich.
+
+Alle anderen Strecken bleiben bytegleich. Im Netplay brauchen danach alle das neue Paket.
+
+**Szenen aus einem älteren Import:** Willst du darin Hindernisse auf Brücken stellen, importiere die Strecke neu.
+
+<!-- TEIL16-OFFEN: Rennen mit Umweg im Spiel (Schritt 4: Runden nach dem Umweg, Knopf auf einer Brücke, FROZENPO, JAP, RATMAZE2). Bis dahin ist die Korrektur der Rundenzählung nur gerechnet. -->
+
+### Meldungen
+
+**Beim Export aus Blender** (vorn steht der Name des Objekts):
+
+| Meldung | Was hilft |
+|---|---|
+| „… steht auf bruecke.“ | Nichts zu tun, nur zur Kontrolle. |
+| „… ragt durch bruecke, steht aber nicht darauf. Unterkante auf bruecke setzen, wenn es darauf stehen soll.“ | Meist sitzt die Mitte des Würfels auf der Brücke. Hochschieben. |
+| „… hat denselben Umriss in mehreren Höhen; nur das unterste Hindernis bleibt. …“ | Für jedes Stockwerk ein eigenes Objekt nehmen. |
+| „Die Szene stammt aus einem älteren Import; die Höhe mancher Hindernisse zählt darum nicht. …“ | Strecke neu importieren. |
+| „Der Eintrag boden geht beim nächsten Export verloren, …“ (beim Import) | Der Satz davor nennt den Grund. Hindernis auf seine Fläche stellen. |
+
+**Fehler beim Bauen** (der Build bricht ab):
+
+| Meldung | Was hilft |
+|---|---|
+| „Hindernis N: Den Boden bruecke gibt es nicht.“ | `boden` muss der `name` eines Eintrags aus `befahrbar` sein. In Blender neu exportieren. |
+| „Hindernis N: Der Name bruecke kommt mehrmals vor; Boden umbenennen.“ | Jedem Eintrag in `befahrbar` einen eigenen Namen geben. |
+| „Hindernis N: liegt nicht ganz auf bruecke; verschieben oder kleiner machen.“ | Es ragt mehr als 2 Einheiten über den Rand. |
+| „Hindernis N: liegt über einem Knick von bruecke; dort teilen.“ | An der Kante zwischen Rampe und Platte in zwei Hindernisse teilen. |
+| „Hindernis N: boden und section gehen nicht zusammen; section weglassen.“ | `section` in `track.json` löschen. |
+| „Befahrbar oben: Über unten sind nur 212 Einheiten Platz, nötig sind 246; höher legen oder dicke verringern.“ | Obere Fläche höher legen oder dünner machen. Überdecken sich zwei Flächen nur um einen schmalen Streifen: auseinanderrücken. |
+| „Befahrbar oben: steht massiv auf unten; Rampe neben der Fläche beginnen lassen oder unten offen setzen.“ | Rampe verschieben, oder **Unten offen** einschalten und genug Platz lassen. |
+| „Befahrbar oben: mehr als zwei eigene Böden übereinander gehen nicht.“ | Ein Stockwerk weglassen. |
+| „Startplatz: Platz N (x, y) steht in Hindernis M.“ | Start oder Hindernis verschieben. |
+
+**Hinweise beim Bauen** (der Build läuft durch):
+
+| Meldung | Was hilft |
+|---|---|
+| „Hindernis N ragt durch bruecke und sperrt auch oben.“ | Niedriger machen, wenn man oben frei fahren soll. |
+| „Hindernis N ragt unter bruecke hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines darunter und eines daneben.“ | Entlang der Brückenkante teilen, oder das Überspringen hinnehmen. |
+| „Originalwand bei (x, y) ragt unter bruecke hervor: Daneben kann man sie überspringen. bruecke mindestens 710 über … legen, wenn das nicht sein soll.“ | Brücke so hoch legen, oder hinnehmen. |
+| „Hinweis: Startplatz: Platz N (x, y) steht neben der Brücke.“ | Brücke breiter bauen, oder den Pfeil verschieben. |
+| „Hinweis: Startplatz: Platz N (x, y) steht in Hindernis M; auch in der Höhe des Starts sperrt das noch.“ (auch „in einer Wand der Strecke“) | Das Hindernis liegt tiefer oder höher als der Start, sperrt dort aber trotzdem. Verschieben. |
+| „Hinweis: Bei N von 4 bekannten Startplätzen ist es zu Punkt 1 der Fahrlinie näher als von Punkt 0 aus; …“ | Start zurückschieben oder Punkt 0 in Fahrtrichtung weiter nach vorn. Knapp an der Grenze kommt der Hinweis etwas zu früh. |
+
+**Beim Knopf „Fahrlinie um Hindernisse legen“** (die Linie bleibt dann, wie sie ist):
+
+| Meldung | Was hilft |
+|---|---|
+| „Neben Hindernis N ist auf bruecke kein Platz für die Fahrlinie; …“ | Auf einer Seite 300 Platz schaffen: Hindernis an den Rand rücken, schmaler machen, oder Brücke verbreitern. Oder die Linie von Hand legen. |
+| „Hindernis N blockiert die Fahrlinie an der Auffahrt von bruecke, …“ | Hindernis vom Fuß der Auffahrt wegschieben. |
+| „Hindernis N: Die Fahrlinie läuft bei (x, y) durch bruecke; …“ (auch „über die Kante von“) | Die Linie trifft dort die Brücke von der Seite. Zuerst die Kurve von Hand über die Brücke oder an ihr vorbei legen, dann wieder den Knopf drücken. |
+| „Hindernis N ragt durch bruecke und sperrt auch oben. Die Fahrlinie kann dort nicht automatisch umgelegt werden; …“ | Hindernis niedriger machen oder verschieben. |
+
+Auf RATMAZE2 und NURSERY lassen sich Punkte nur verschieben; der Knopf geht dort nicht. Schiebe vorhandene Punkte von Hand um das Hindernis.
+
+### Seltene Grenzen
+
+- **Naht:** Springt man unter einer Brücke **genau** auf der Kante zweier Stücke, geht man durch die Platte nach oben. Eine Einheit daneben nicht.
+- **Kein waagrechter Boden:** Auf 17 Strecken, etwa FIGEIGHT und CROQUET, fand die Prüfung keine Stelle für ein Hindernis unter einer Brücke. Dort hilft
+  eine niedrige eigene Fläche als unteres Stockwerk.
+- **Englische Meldung „section N has no polygon lists“:** Diesem Abschnitt der Strecke fehlt etwas, das ein Hindernis braucht (Stellen auf CONSOLE, JAP
+  und TRAIN2). Hindernis verschieben.
+- **Dünne Streifen:** Flächen bis etwa 5 Einheiten Breite (Dreiecke bis 8) lassen die Sperre von unten durch.
+- **Fläche knapp über dem Boden:** Liegt eine eigene Fläche höchstens 75 über dem Boden, auf dem ein noch niedrigeres Hindernis steht, sperrt es
+  darauf weiter. Einen Hinweis gibt es nicht.
+- **Eigener Boden genau auf Höhe der Strecke:** Der Export lässt das Hindernis dann auf dem Boden der Strecke.
+- **Rampe vom unteren zum oberen Stockwerk:** Der Build hält beide für eine Brücke. Kann man vom unteren aus über eine Wand springen, fehlt der Hinweis.
+- **Originalwand im Fuß einer Rampe:** Sie kann ohne Hinweis im Weg stehen (gefunden auf TOYSWEEP).
+- **Zwei Wände auf FLYONBEE:** Liegt ein eigener Boden weniger als 100 über ihrer Straße, halten sie dort womöglich nicht mehr. Sie stehen weit
+  neben der Fahrlinie.
+- **Weit neben der Linie:** Fährt man mehr als 100 neben einer geänderten Fahrlinie, kann ein Punkt ohne Hinweis ausfallen und die Runde nicht zählen.
+- **Start weit weg:** Liegt er mehr als 2048 von Punkt 0 entfernt, prüft der Build die geschenkte Runde nicht.
+- **Sturz in ein Hindernis:** Wer aus großer Höhe genau in die Mitte fällt, kann stecken bleiben (einer von fünf Versuchen).
+- **Nur Bild:** Eine Figur auf dem unteren Stockwerk wird manchmal über die obere Platte gezeichnet. Liegt eine Fläche dicht über einer schrägen Straße,
+  scheinen Teile der Straße durch (RAMPSTEP).
+
+### Stand Teil 16
+
+**Im Spiel gefahren (belegt)**, aus Blender gebaut:
+
+- Hindernisse auf Platte und Rampe und unter der Brücke auf RATMAZE1, FIGEIGHT und RAMPSTEP. Eine von 40 Fahrten gegen das Hindernis auf der Platte von RAMPSTEP kam
+  vorbei. Sie ließ sich nicht wiederholen und ist nicht erklärt.
+- Originalwände unter einer Brücke, **nur auf RATMAZE1**.
+- Zwei Stockwerke auf RATMAZE1 und FIGEIGHT, dort beide mit eigenem Abschnitt.
+- Start auf Platte und Rampe (RATMAZE1, FIGEIGHT) und auf dem oberen Stockwerk (RATMAZE1): Alle fünf Figuren stehen, die Runden zählen richtig.
+- Netplay mit zwei Spielern auf FIGEIGHT, einer oben, einer unten, Rollback und Delay: gleiche Prüfsummen. Im Rollback musste das Spiel dabei nie wirklich
+  zurückspulen; dieser Fall ist also nicht belegt.
+
+Einzelheiten: `NOTES.md`, „Strecken-Editor Teil 16“.
 
 ## Größere Strecken (Teil 3a)
 
@@ -1018,9 +1183,9 @@ Der Build prüft und meldet Folgendes verständlich:
 
 Noch nicht möglich:
 
-- zwei eigene Böden übereinander, also auch keine Brücke über einem eigenen Plateau oder einer eigenen Brücke;
+- mehr als zwei eigene Böden übereinander;
+- Hindernisse, auf die man springen kann;
 - erlaubte Abkürzungen: Eine Brücke auf eine andere Straße geht nur, wenn die Fahrlinie darüberführt;
-- Hindernisse und der Startplatz auf einer Brücke;
 - Sprungfedern: Ihr Auslöser ist nicht geklärt;
 - neue Materialien (Grip, Geräusch); wählbar sind die Einträge der Strecke;
 - anderer Untergrund für die Originalböden (Ausweg: eine befahrbare Fläche darüberlegen).
