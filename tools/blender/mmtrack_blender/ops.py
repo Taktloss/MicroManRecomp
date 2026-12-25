@@ -47,24 +47,33 @@ def original(context, j):
 
 
 def stand_messages(track, j, new, feet, old):
-    """Writes into the obstacles of the new track.json on which own floors they stand; returns the messages
+    """Writes into the obstacles of the new track.json on which own floors they stand; returns the messages, also about
+    those far from the floor of the track that the build puts them on
     [(kind of report, text)]. feet: from convert.blocks_from_meshes; old: the scene comes from an import without
     heights for obstacles."""
-    if not feet or not new.get("befahrbar"):
+    if not feet:
         return []
-    from mmtrack import ground, objects, trackdir
+    from mmtrack import ground, objects, stand, trackdir
     names, zs, tops = zip(*feet)
-    column = ground.Ground(trackdir.ground_payload(track, new)).column
+    payload = trackdir.ground_payload(track, new)
+    known = convert.known_feet(j, new, zs, objects.floors(track.chunk(0, 0).payload)) if old else zs
+
+    def off():
+        lows = {s.number: s.low for s, _ in stand.on_track(payload, new["blocks"], new.get("befahrbar"))}
+        return [("WARNING", m) for m in convert.off_floor(
+            new["blocks"], known, [lows.get(n) for n in range(1, len(new["blocks"]) + 1)], names)]
+    if not new.get("befahrbar"):
+        return off()
+    column = ground.Ground(payload).column
 
     def assign(blocks, zs):
         return convert.assign_floors(blocks, zs, new["befahrbar"], lambda x, y: [g[0] for g in column(x, y)], names,
                                      j.get("blocks"))
-    known = convert.known_feet(j, new, zs, objects.floors(track.chunk(0, 0).payload)) if old else zs
     unknown = [None if k else z for k, z in zip(known, zs)]
     out = [("INFO", m) for m in assign(new["blocks"], known)]
     if assign([dict(b) for b in new["blocks"]], unknown):        # copies: only to see whether one is left out
         out.append(("WARNING", convert.OLDER_IMPORT))
-    return out + [("WARNING", m) for m in convert.pierced(new["blocks"], known, tops, new["befahrbar"], names)]
+    return out + off() + [("WARNING", m) for m in convert.pierced(new["blocks"], known, tops, new["befahrbar"], names)]
 
 
 class MMTRACK_Prefs(bpy.types.AddonPreferences):

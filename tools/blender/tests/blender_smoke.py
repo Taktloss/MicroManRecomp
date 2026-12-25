@@ -203,6 +203,14 @@ def route_smoke(tmp):
     finally:
         line._falling = falling
     check(({"WARNING"}, line.FALLS % ("1", 20, 30)) in said, "hint of the route button: %s" % said)
+    # an obstacle far above the floor that the build puts it on; as imported or drawn on the floor nothing is said
+    for z, n in ((0.0, 0), (0.512, 1)):
+        ob.location.z = z
+        bpy.context.view_layer.update()
+        said.clear()
+        ops.MMTRACK_OT_export.execute(SimpleNamespace(report=lambda kind, m: said.append(m)), bpy.context)
+        check(sum("Die Unterkante liegt 512 über dem Boden" in m for m in said) == n
+              and sum("Die Unterkante" in m for m in said) == n, "lower edge at %s: %s" % (z, said))
 
 
 def start_smoke(tmp):
