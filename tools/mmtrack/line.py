@@ -125,17 +125,18 @@ def _old(entries, orig):
 
 
 def _forked(ids, orig):
-    """The numbers of all points of a line with a fork. The list has to keep the order of the numbers or, from
-    Blender, the driving order; a point without id is the one that was at its place."""
-    orders = [list(range(len(orig)))]
+    """The numbers of all points of a line with a fork: in the order of the numbers, every one with its own, or from
+    Blender in driving order. A point without id is the one that was at its place there; deleted and drawn anew at
+    the same place comes to the same line."""
+    if ids == list(range(len(orig))):
+        return ids
     try:
-        orders.insert(0, _loop(orig))
+        order = _loop(orig)
     except ValueError:
-        pass
-    for order in orders:
-        if len(ids) == len(order) and all(i in (None, o) for i, o in zip(ids, order)):
-            return order
-    raise LineError([FORK])
+        order = []
+    if len(ids) != len(order) or any(i not in (None, o) for i, o in zip(ids, order)):
+        raise LineError([FORK])
+    return order
 
 
 def nodes(entries, orig):

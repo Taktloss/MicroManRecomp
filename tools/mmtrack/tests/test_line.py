@@ -161,6 +161,19 @@ class ForkTest(unittest.TestCase):
                   self.driven[:2] + [self.driven[3], self.driven[2]] + self.driven[4:]):
             self.assertIn("Abzweigung", err(line.nodes, j, self.orig))
 
+    def test_deleted_and_added_at_the_end_is_refused(self):
+        """Not the order of the numbers with a moved last point (RATMAZE2 without 35): the new point stands behind 4."""
+        j = [e for e in self.driven if e["id"] != 5] + [{"x": 0, "y": 500, "z": 0}]
+        self.assertEqual([e.get("id") for e in j], [0, 1, 2, 3, 4, None])
+        self.assertIn("Abzweigung", err(line.nodes, j, self.orig))
+
+    def test_deleted_and_added_in_its_place_is_a_move(self):
+        j = [dict(e) for e in self.driven]
+        j[3] = {"x": 2900, "y": 100, "z": 0}
+        nodes, ids = line.nodes(j, self.orig)
+        order = line._loop(nodes)
+        self.assertEqual([(nodes[i].x, nodes[i].y) for i in order], [(e["x"], e["y"]) for e in j])
+
     def test_no_way_round_an_obstacle(self):
         """The button would add points, which the build refuses."""
         j = {"track": "T", "racing_line": self.driven, "blocks": []}
