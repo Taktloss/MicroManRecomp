@@ -1690,11 +1690,18 @@ auch Chunk 0.
   (`+0xCC`), O = `+0xD0`. Angenommen wird T, wenn T = N, T = O oder T und N (oder O → T) über `next`/`b` Nachbarn sind, auch rückwärts. Sonst
   bleibt N stehen. Die Richtung in der Zelle spielt keine Rolle. Wer einen Knoten auslässt, hängt also fest, bis er wieder eine Zelle
   mit einem Nachbarn von N trifft: Die Runden zählen nicht.
+  - Nennt eine Zelle mit Bit 5 einen anderen Knoten und hat die Figur Kontakt, scheidet sie dort aus. Auch ein kurzes Stück kann schaden: Nennt
+    es den Knoten davor, geht N zurück, und der übernächste wird danach abgelehnt.
+  - Findet `0x80094010` die Zelle nicht in der Kontaktsektion, sucht es in allen und **merkt sich die gefundene Sektion** (`0x800940C8`,
+    `sw v1, 0x1f0(s0)`). In der Luft geht es also mit der gefundenen weiter, nicht mit der letzten berührten.
   - `line.retag` gibt jeder Zelle das nächste Linienstück ihrer Mitte. Bei Stücken um eine Zellbreite kann ein Knoten leer ausgehen.
-    `laps.mend` verteilt deshalb die Zellen um einen fehlenden Knoten neu, nur an geänderten Stücken und nur, wenn einer fehlt.
-    Gerechnet: 676 Umwege auf 16 Strecken, vorher 305 mit fehlendem Knoten, nachher 1 (TRAIN1, dort kommt der Hinweis).
+    `laps.mend` verteilt deshalb die Zellen um einen fehlenden Knoten neu, nur an geänderten Stücken und nur, wenn einer fehlt: auf der
+    Linie oder bis 100 daneben (in Schritten zu 10). Lücken, die die Originallinie dort genauso hat, zählen daneben nicht mit.
+    Gerechnet mit einer zweiten, unabhängigen Rechnung (30 bis 80 Einheiten je Bild, alle Phasen, 0 bis ±100 daneben): 676 Umwege und
+    358 von Hand geänderte Linien. Ein Knoten fehlt nur mit `retag` bei 357 und 86, mit `mend` bei 8 und 6. Davon ohne Hinweis 3 und 1:
+    SK8BOARD (Anfang des Prüfstücks, über die ganze Runde fehlt dort nichts) und WEBWARS (hat die Originallinie auch).
   - Die Computerfahrer steuern gerade auf den Knoten der Zelle zu (`0x8008E340`): Eine zu frühe Nummer schneidet Ecken ab. `laps`
-    wählt unter den möglichen Verteilungen die mit der kleinsten Abweichung.
+    wählt unter den gleich guten Verteilungen die mit der kleinsten Abweichung.
 - **Sektionsflag (nur Code gelesen, nicht gemessen):** Hat die Kontaktsektion in `+0xAA` den Wert 2 gesetzt, ersetzt
   `0x8008BDB8…0x8008BDDC` sie durch die Sektion des nächsten Bodens. Auf der Disc tragen es 82 von 796 Sektionen auf 18
   Strecken. `drive.py` berücksichtigt das nicht.
@@ -2022,6 +2029,8 @@ auch Chunk 0.
     Nicht getestet.
   - ~~Ideallinien mit Abzweigung (`b` ≠ -1, NURSERY/RATMAZE2): Distanzregel unbekannt, nicht editierbar.~~ → kürzerer Weg (Teil 16);
     Punkte verschieben geht. Im Spiel nicht gefahren.
+  - Knoten beim Fahren (`laps.py`): Liegt der Boden 300 bis 1000 unter der Linie, prüft der Build beides, rollend und fliegend. Was die
+    Figur dort wirklich tut, ist nicht gemessen (JAP, Stücke zu Punkt 5 und 11).
   - Knoten beim Fahren (`laps.py`): Ein Stück unter 80 Einheiten in einer Zelle gilt als „kann verpasst werden“. Der Wert stammt aus
     Messfahrten (25 Bilder/s, 99 % der Schritte ≤ 77); schnellere Fahrten (Turbo, Schanze) sind nicht ausgewertet.
   - Zweikampf mit Mod an 2 lokalen Pads (Multitap) nicht getestet, nur im Netplay.

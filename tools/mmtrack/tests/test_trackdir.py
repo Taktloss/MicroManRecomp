@@ -1588,7 +1588,7 @@ class BridgeBuildTest(unittest.TestCase):
                 "dahinter sind nicht geprüft."])):
             hints = []
             self.assertIsInstance(self.build(es, hints, racing_line=line), gt.Track)
-            self.assertEqual([h for h in hints if "Fahrlinie, Punkt" not in h], want)
+            self.assertEqual([h for h in hints if "Fahrlinie, " not in h], want)
         self.assertNotEqual(hints, want)            # the six nodes in two cells are more than these can name
 
     def test_failed_build_gives_no_hints(self):
