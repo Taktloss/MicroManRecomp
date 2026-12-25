@@ -111,9 +111,10 @@ Unterseite (`+0x40`), sonst massiv. `bridge.py` rechnet die Fahrt über die ganz
 Fragen“, Anleitung docs/strecken-editor.md „Brücken (Teil 14)“.
 Strecken-Editor Teil 15 (Branch strecken-editor-teil15-kreuzungen, 2026-12-24): Kreuzungen. Eine Brücke über einen fremden
 Streckenteil bekommt von selbst eine eigene, angehängte Sektion (`ownsection.py`); der Build läuft dafür noch einmal.
-`crossing.py` lehnt Abkürzungen ab und beschriftet die Zellen. Kein neues Feld. Projekte, die vorher bauten, bleiben bytegleich
-(gerechnet). Bau und Doku fertig, der Spieltest mit dem fertigen Build läuft noch. Abschnitte unter „Teil 15: …“, Reste unter
-„Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
+`crossing.py` lehnt Abkürzungen ab und beschriftet die Zellen. Kein neues Feld. `respawn.py` passt die Rücksetzorte (Chunk 11) an eine
+geänderte Fahrlinie an, `line.retag` nummeriert auch Zellen mit Bit 0 um (8df337c, ff60a8a, 2b146a8). Projekte mit originaler Linie
+bleiben bytegleich, solche mit geänderter Linie sollten einmal neu gebaut werden. Bau, Spieltest und Doku fertig (2026-12-25), im Netplay
+mit 2 Teilnehmern belegt. Abschnitte unter „Teil 15: …“, Reste unter „Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1380,7 +1381,38 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
-**Strecken-Editor Teil 15: Bau und Regeln des Builds (Stand a3c6842):**
+**Strecken-Editor Teil 15: Belege (2026-12-24/25, offscreen, über `build` und `pack`):**
+- **Stand der Läufe:** Alles bis „Netplay“ mit ae1768e, also mit den alten Rücksetzorten. Danach änderten sich an der gebauten Datei nur
+  Rücksetzorte und Zellen mit Bit 0, beides nur bei geänderter Linie. Einzelfahrten: Figur per RAM an den Start gesetzt, dann nur Tasten, Rivalen geparkt.
+- **Umweg FIGEIGHT** (`u`, wie das Beispiel der Anleitung, Platte in 8 statt 3 Stücken): hin 5 von 5, zurück 5 von 5, unten durch langsam 10 von 10,
+  schnell 14 von 20. Die 6 hingen an der Ecke des Originalkörpers O16 bei (11133, 16517); Gegenprobe mit gleichen Starts: Original 5 von 64, mit Brücke
+  5 von 64. Sturz auf die fremde Straße: 5 von 5 scheiden aus und starten neu.
+- **Verbindung ohne eigene Sektion** (`v2`, FIGEIGHT): 5 von 5 hin, 5 von 5 zurück.
+- **Verbindungen mit eigener Sektion:** CROQUET hin 10 von 10, zurück 5 von 5 bei Tempo 600; mit Kamerawechsel 0 → 26 hin 6 von 6, zurück 3 von 3, Bild
+  gleichmäßig. FIGEIGHT (`verbindung_figeight_gerade`, kreuzt 4-5) hin 5 von 5, zurück 5 von 5 ab der Originalbrücke. Bei Tempo 1200 zurück auf CROQUET 0 von 8:
+  Die Teststeuerung verfehlt die Rampe am Knick (91° und 115°).
+- **Aus Blender:** dieselbe CROQUET-Verbindung als ein Objekt, Linie als Kurve, „Mod bauen“: gleiche Körper, hin 10 von 10, zurück 5 von 5 (600).
+- **Rennen mit 4 Rivalen:** 11 (FIGEIGHT), 12 (CROQUET) und 12 (Blender) Überfahrten der Rivalen, 0 Ausscheiden, Runden zählen.
+- **RAMPSTEP** (Polygonboden): hin 5 von 5, zurück 5 von 5 ab dem oberen Ende. **Unsichtbar** (FIGEIGHT): 5 von 5 und 5 von 5, unten durch 4 von 5
+  (einmal die Ecke von O16).
+- **Unterseite massiver Flächen** (SCAFFOLD, FIGEIGHT), Sprünge darunter: 0 von 93 landen oben, ohne Unterseite (1629082) 79 von 82. Vom Tisch auf
+  den Fuß und zurück: 162 von 162 gültigen Fahrten ohne Hängen (SCAFFOLD, STUDENT).
+- **Netplay, 2 Teilnehmer und 3 Rivalen, Zweikampf:** CROQUET Rollback 11 Überfahrten (2 Menschen, 9 Rivalen), Delay 3 und 4 (zwei Läufe): je 135 von 135 Prüfsummen
+  gleich. FIGEIGHT 136 von 136 und 135 von 135 gleich, aber **niemand erreichte die Brücke**, das belegt dort keine Überfahrt. Gegenprobe: Im Rollback weichen auf CROQUET
+  die Prüfsummen ab, `desync` bleibt 0; Delay bricht mit „core desync“ ab. Auf FIGEIGHT schlug die Gegenprobe im Rollback nicht an.
+- **Fehler F1, gefunden und behoben:** Nach einer Verbindung passten die Rücksetzorte nicht zur Linie (CROQUET 1773–5784 daneben, Original 1–134); im
+  Zweikampf schieden alle immer wieder aus. Behoben mit 8df337c und 2b146a8, Messungen unter „Chunk 11“. Dabei fiel auf, dass Zellen mit Bit 0
+  alte Punktnummern behielten (seit Teil 7), behoben mit ff60a8a, Messung bei den Zellen mit Bit 0 (Teil 7).
+- **Nach der Korrektur gefahren:** CROQUET Einzelrennen und Zweikampf mit Rollback bis zum Ende. Im Rennen fiel ein Rivale von selbst von der Brücke und fuhr weiter.
+  FIGEIGHT, eigene Linie ohne Brücke: Einträge 7 bis 13 gezielt ausgelöst, alle leben (2b146a8).
+- **Bild:** Auf CROQUET verdeckt die nächste Fläche die Figur kurz vor der Naht, an 2 von 9 Orten bleibt nur der Helm, mit und ohne eigene Sektion. Mit 300 statt
+  600 langen Flächen fehlen nur die Beine. Vermutung: hängt an der Kamera. Beim Kopfstoß unter dünner Platte ist die Figur kurz durch sie hindurch zu sehen.
+- **Aus dem Vorversuch** (Abschnitte von Hand gebaut): Der Lader `0x8002740C` nimmt die Anzahl aus dem Kopf von Chunk 0, danach läuft alles über die Zeigerkette ab
+  `0x80065050`. 56 Sektionen luden auf LASER. Zellbytes: 0 Bit 5 = fremder Punkt scheidet aus, 1 Richtung, 2 Punkt, 3 Untergrund, 4 Kamera, 7 Material.
+- **Nicht geprüft:** Zeitfahren (fliegender Start), Delay und mehr als 2 Teilnehmer mit den neuen Rücksetzorten, Überfahrt im Netplay auf FIGEIGHT,
+  Rennen auf den Verbindungen `croquet_kamera` und `rollerco_kamera`. Der natürliche Sturz eines Rivalen kam nur einmal vor.
+
+**Strecken-Editor Teil 15: Bau und Regeln des Builds (Stand a3c6842, Rücksetzorte siehe „Chunk 11“):**
 - **Auslöser** (`trackdir.build`, `_more`): Scheitert der erste Lauf an Flächen mit `offen` und ohne `section`, weil die Figur ausscheidet oder keine
   vorhandene Sektion trägt oder der Untergrund tödlich ist, bekommt die ganze zusammenhängende Brücke eine eigene Sektion. Der Bau wird
   wiederholt, bis keine mehr dazukommt; die Sektionen der übrigen Flächen bleiben festgehalten. „liegt außerhalb der Strecke“ löst nichts aus.
@@ -1401,7 +1433,8 @@ auch Chunk 0.
 
 **Strecken-Editor Teil 15: Zahlen (alles gerechnet, 41 Strecken):**
 - **Bytegleich** gegen master: 466 Fälle, nämlich 41 frische Exporte, 123 von 140 Ordnern und 302 von 501 Rasterbrücken (die übrigen bauen auf
-  master nicht).
+  master nicht). Das war Stand a3c6842. Seit 8df337c und ff60a8a gilt es nur noch bei originaler Linie; mit geänderter Linie weichen Rücksetzorte und
+  Zellen mit Bit 0 ab (175 Bauten verglichen).
 - **1210 Querbrücken** (2500 × 600, 600 hoch, mit Rampen): 487 gebaut (310 mit eigener, 177 mit vorhandener Sektion), 200 Abkürzung,
   2 Ausscheiden trotz eigener Sektion (ROLLERCO 22, SK8BOARD 0), 179 tödlicher Untergrund ohne Auffahrt, 162 zu wenig Platz darüber,
   175 außerhalb, ragt hinaus oder keine Sektion trägt, 5 Koordinate über 32767.
@@ -1879,7 +1912,11 @@ auch Chunk 0.
   - Sehr lange Verbindungen: gefahren sind höchstens 4900 Einheiten mit wenigen Linienpunkten.
   - Sektionsnummern: Andere Chunks als Chunk 0 sind nicht vollständig darauf gelesen. Auf vier Strecken fiel nichts auf.
   - Mehr als 56 Sektionen: nie im Spiel versucht. 56 lud auf LASER.
-  - Netplay auf einer Verbindung mit wechselnden Punkten: im Vorversuch nicht geprüft.
+  - ~~Netplay auf einer Verbindung mit wechselnden Punkten~~ → belegt mit 2 Teilnehmern, Rollback und Delay gleich, Überfahrten aber nur auf CROQUET.
+    Offen: mehr als 2 Teilnehmer, Überfahrt auf FIGEIGHT, Delay mit den neuen Rücksetzorten.
+  - Fliegender Start im Zeitfahren mit geänderter Linie: gerechnet, nicht gefahren.
+  - Rücksetzorte: Dünne Originalwände an verlegten Orten und Eintrag 0 (Start) prüft der Build nicht.
+  - Figur an den Nähten verdeckt (CROQUET): Hängt es wirklich an der Kamera?
   - Die Ursachen „gestreifte Fläche“ und „Originalboden trägt auch ohne Brücke“ sind gerechnet, nicht im Spiel geprüft.
 - Strecken-Editor Teil 14 (Brücken):
   - Netplay mit Unterseite: nur 2 Teilnehmer auf einem Rechner, nur RATMAZE1, Sprünge nur unter ebenen Platten. Mehr Teilnehmer nicht gefahren.
@@ -1888,7 +1925,7 @@ auch Chunk 0.
   - Wie oft trifft ein Sprung im echten Spiel genau eine Fuge oder Dreiecks-Diagonale? Nur gezielt ausgelöst.
   - SK8BOARD 7-8 mit 900 Breite: vermutlich zu Unrecht abgelehnt, nicht gefahren.
   - Scheidet die Figur auf einer massiven Kreuzung über fremder Straße wirklich aus? Nur gerechnet; gefahren ist die offene.
-  - Brücken mit verlegter Fahrlinie: nur gerechnet und getestet, nicht gefahren.
+  - ~~Brücken mit verlegter Fahrlinie: nicht gefahren~~ → gefahren in Teil 15 (CROQUET, FIGEIGHT).
   - ~~Brücken in eigener Sektion: Spricht das Spiel Sektionen über ihre Nummer an? Bedeutung der Zellbytes 1 und 4?~~ → Teil 15: Es geht
     über eine Zeigerkette, kein Zugriff über die Nummer gefunden. Byte 1 = Fahrtrichtung, Byte 4 = Kamera. Rest siehe Teil 15.
   - Originalobjekte ohne Unterseite über einer Brücke prüft der Build nicht; im Spiel nicht geprüft.
