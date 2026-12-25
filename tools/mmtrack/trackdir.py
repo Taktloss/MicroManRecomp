@@ -349,12 +349,13 @@ def _apply_start(t, j, original_bytes, errors):
 
 
 def _apply_respawn(t, j, original_bytes, hints):
-    """The rest of chunk 11, the places where figures are put back, for a changed racing line (respawn.py). Comes
-    after everything that changes the ground, its cells or the start."""
+    """The rest of chunk 11, the places where figures are put back, for a changed racing line (respawn.py);
+    with the original one only hints. Comes after everything that changes the ground, its cells or the start."""
     if len([c for c in t.entries[0] if c.type == 11]) != 1:
         return
     old = gt.read(original_bytes)
-    if t.racing_line(0) == old.racing_line(0):
+    same = t.racing_line(0) == old.racing_line(0)
+    if same and all(t.chunk(e, 0).payload == old.chunk(e, 0).payload for e in range(len(t.entries))):
         return
     levels, _ = line.context(original_bytes, j)
     obstacles = [(ring, level) for _, ring, level in start.rings(j.get("blocks"), levels)]
@@ -362,7 +363,12 @@ def _apply_respawn(t, j, original_bytes, hints):
     def track(t, e):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
     after = [respawn.Places(track(t, e), obstacles) for e in range(len(t.entries))]
-    new = respawn.adapt(t.chunk(0, 11).payload, respawn.Places(track(old, 0)), after, hints)
+    before, payload = respawn.Places(track(old, 0)), t.chunk(0, 11).payload
+    if same:
+        if hints is not None:
+            hints += respawn.check(payload, before, after)
+        return
+    new = respawn.adapt(payload, before, after, hints)
     for e in range(len(t.entries)):         # the same in every entry, as on all tracks
         t.chunk(e, 11).payload = new
 

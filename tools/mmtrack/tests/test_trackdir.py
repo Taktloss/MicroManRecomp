@@ -8,8 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import (bridge, decor, drive, ground, gt, images, objects, ownsection, png, sections,  # noqa: E402
-                     spatial, start, trackdir, vram)
+from mmtrack import (bridge, decor, drive, ground, gt, images, objects, ownsection, png, respawn,  # noqa: E402
+                     sections, spatial, start, trackdir, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
 
@@ -1345,6 +1345,41 @@ class RespawnBuildTest(unittest.TestCase):
         self.assertLessEqual(new[2][0], 3000)
         t, u = gt.read(built), gt.read(self.orig)
         self.assertEqual([c.type for c in t.entries[0]], [c.type for c in u.entries[0]])
+
+    BLOCK = {"polygon": [[2300, 600], [2700, 600], [2700, 1400], [2300, 1400]], "visible": False}
+
+    def test_own_things_on_the_places(self):
+        line, hints = self.line(), []
+        built = self.build(hints, blocks=[self.BLOCK])                          # the line runs through it: a hint too
+        self.assertEqual(self.rows(built), self.rows(self.orig))
+        self.assertEqual(len([h for h in hints if "Rücksetzort 1 (2500, 1000)" in h]), 1, hints)
+        self.build(None, blocks=[self.BLOCK])
+        short = line[:2] + line[4:]
+        self.assertEqual(self.rows(self.build(racing_line=short, blocks=[]))[1][0], 2500)
+        self.assertFalse(2300 <= self.rows(self.build(racing_line=short, blocks=[self.BLOCK]))[1][0] <= 2700)
+
+    def test_no_place_is_a_hint(self):
+        line, hints = self.line(), []
+        wide = {"polygon": [[2100, 300], [3700, 300], [3700, 3500], [2100, 3500]], "visible": False}
+        self.build(hints, racing_line=line[:2] + line[4:], blocks=[wide])
+        self.assertTrue([h for h in hints if h.startswith("Hinweis: Rücksetzort")], hints)
+
+    def test_every_entry_of_the_file_is_looked_at(self):
+        # the ground is deadly under entry 1 of chunk 11 in the second one only
+        t = gt.read(self.orig)
+        pay = bytearray(t.chunk(1, 0).payload)
+        t.chunk(1, 20).payload = bytes(64) + b"\x01" * 64
+        t.chunk(1, 20).count = 2
+        at = struct.unpack_from("<I", pay, 0xB8)[0]
+        for k in range(6):
+            pay[at + 8 * k + 3] = 1
+        t.chunk(1, 0).payload = bytes(pay)
+        line = self.line()
+        line = line[:2] + line[4:]
+        with mock.patch.object(respawn, "adapt", wraps=respawn.adapt) as spy:
+            self.orig = gt.write(t)
+            self.build(racing_line=line)
+        self.assertEqual([p.track.patterns[64:65] for p in spy.call_args[0][2]], [b"", b"\x01"])
 
     def test_moved_start_stays_with_a_changed_line(self):
         line = self.line()
