@@ -6,7 +6,7 @@ import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import blocks, drive, gt, insert, limit, objects, sections, spatial, stand  # noqa: E402
+from mmtrack import blocks, bridge, drive, gt, insert, limit, objects, sections, spatial, stand  # noqa: E402
 import synth  # noqa: E402
 import test_drive  # noqa: E402
 from test_drive import GROUND, entry, sq, up  # noqa: E402
@@ -357,6 +357,37 @@ class ApplyTest(unittest.TestCase):
             low, high = entry("unten", sq(x, 1000, GROUND - 600), offen=True), entry(
                 "oben", sq(1350, 1000, GROUND - 1000), offen=True)
             self.assertEqual(self.said((), low, high, pay=wall), [text] * out)
+
+    @staticmethod
+    def ramp_and_slab(h):
+        """Rings of a ramp over x 1000 to 1600 and the slab behind it, h over the ground, from y 1350 on."""
+        z = GROUND - h
+        return (up([(1000, 1350, GROUND), (1600, 1350, z), (1600, 2350, z), (1000, 2350, GROUND)]),
+                sq(1600, 1350, z))
+
+    def test_through_the_ramp_of_the_same_bridge(self):
+        # its ramp is no place to jump from over the wall below its slab: nobody gets there from beside the bridge
+        for h, tall, out in ((600, 300, True), (1000, 754, False)):
+            ramp, slab = self.ramp_and_slab(h)
+            pay = self.wall(test_drive.payload(), (1200, 1200, GROUND - tall, 1800, 1500, GROUND))
+            box = {"polygon": [[1200, 1200], [1800, 1200], [1800, 1500], [1200, 1500]], "height": tall, "visible": False}
+            for es, foot, deck in (([entry("bruecke", ramp, slab, offen=True)], "bruecke", "bruecke"),
+                                   ([entry("rampe", ramp, offen=True), entry("deck", slab, offen=True)], "rampe", "deck"),
+                                   ([entry("deck", slab, offen=True), entry("rampe", ramp)], "rampe", "deck")):
+                text = self.WALL_BESIDE % (1500, 1350, deck, deck, "den Boden der Wand")
+                self.assertEqual(self.said((), *es, pay=pay), [text] * out)
+                self.assertEqual(self.said([box], *es), ["Hindernis 1 ragt durch %s und sperrt auch oben." % foot]
+                                 + [self.BESIDE % (1, deck)] * out)
+
+    def test_storeys_of_one_entry_are_two_bridges(self):
+        # they do not hang together: from the lower one figures still jump
+        es = [entry("beide", sq(1000, 1000, GROUND - 600), sq(1350, 1000, GROUND - 1000), offen=True)]
+        self.assertEqual(bridge.groups(drive.faces(es)), [[0], [1]])
+        wall = self.wall(test_drive.payload(), (1200, 1200, GROUND - 754, 1500, 1500, GROUND))
+        self.assertEqual(self.said((), *es, pay=wall),
+                         [self.WALL_BESIDE % (1350, 1350, "beide", "beide", "die Fläche darunter")])
+        self.assertEqual(self.said([self.box_at(1200, 1200, height=754)], *es), [
+            "Hindernis 1 ragt durch beide und sperrt auch oben.", self.BESIDE % (1, "beide")])
 
     def test_through_an_original_road_and_sticks_out(self):
         # FROZENPO: the limit is high over the floor of the wall, but not over the road
