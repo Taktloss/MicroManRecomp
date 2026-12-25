@@ -11,6 +11,7 @@ import math
 import struct
 
 from . import blocks as blockmod, drive, gt, headroom, objects, spatial
+from .ground import Ground
 from .sections import EDGE, STEP_WARN, _all, _edge, _normal, _outline, _plane
 
 REACH, BELOW = objects.Z_BELOW, objects.Z_ABOVE
@@ -23,8 +24,8 @@ THROUGH = "Hindernis %d ragt durch %s und sperrt auch oben."
 BESIDE = ("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
           "darunter und eines daneben.")
 WALL_BESIDE = ("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens "
-               + str(JUMP + GAP) + " über den Boden der Wand legen, wenn das nicht sein soll.")
-ROAD = "der Originalstraße"
+               + str(JUMP + GAP) + " über %s legen, wenn das nicht sein soll.")
+ROAD, THE_ROAD, FLOOR = "der Originalstraße", "die Originalstraße", "den Boden der Wand"
 
 
 def _seen(surface):
@@ -41,8 +42,8 @@ def _enters(pieces, surface):
 
 
 def _shared(pieces, base, surfaces):
-    """[(number, z of the lowest point, z of the highest)] of the surfaces that share an area with the pieces, in the
-    part they share, but for those of the floor that a wall at base stands on."""
+    """[(number, z of the lowest point, z of the highest)] of the surfaces that a piece _enters, in the part they
+    share, but for those of the floor that a wall at base stands on."""
     points, out = [v for p, _ in pieces for v in p], []
     lo, hi = ([f(p[k] for p in points) for k in (0, 1)] for f in (min, max))
     for i, surface in enumerate(surfaces):
@@ -54,7 +55,7 @@ def _shared(pieces, base, surfaces):
         a, b, c = _plane(surface[0], n)
         inside = [(f, False) for f in _outline(surface)]            # strict: what is left has an area
         heights = [a * x + b * y + c for p in pieces for part in [_all(p, inside)] if part for x, y in part[0]]
-        if heights and base - min(heights) > STEP_WARN:
+        if heights and base - min(heights) > STEP_WARN and _enters(pieces, surface):
             out.append((i, math.floor(max(heights)), min(heights)))         # rounded as in drive.clearance
     return out
 
@@ -64,15 +65,16 @@ def over(ring, top, base, surfaces):
     highest feet that it still holds below the surfaces over it, None without any that it reaches; never below top, so
     a wall that passes through one surface still ends below the next. through: number of the first surface that it
     passes through, or None. surfaces: rings (x, y, z) of floors.
-    Each counts with the part that shares an area with the outline. At most STEP_WARN higher than base it belongs to
-    the floor the wall stands on, also over the top of a low wall. Else it is over the wall when all of it lies higher
-    than top; of those the lowest gives the limit. Else the wall passes through it when the outline _enters it."""
+    Each counts when the outline _enters it, with the part that they share: a wall split along a slanting edge of a
+    bridge would else have a limit beside it too. At most STEP_WARN higher than base it belongs to the floor the wall
+    stands on, also over the top of a low wall. Else it is over the wall when all of it lies higher than top; of those
+    the lowest gives the limit. Else the wall passes through it."""
     pieces = [(p, []) for p in blockmod.decompose(ring)]
     lowest = through = None
     for i, low, _ in _shared(pieces, base, surfaces):
         if low < top:
             lowest = low if lowest is None else max(lowest, low)
-        elif through is None and _enters(pieces, surfaces[i]):
+        elif through is None:
             through = i
     if lowest is None or lowest < top - REACH:
         return None, through
@@ -84,18 +86,24 @@ def highest(top, limit):
     return top - REACH if limit is None else min(limit, 32767 - REACH)
 
 
-def beside(rings, top, base, reach, surfaces, own):
-    """Number of the surface that gives a wall its limit when figures can jump over the wall next to it, else None.
+def beside(rings, top, base, reach, surfaces, own, ceilings=None):
+    """(number of the surface that gives a wall its limit, number of the surface from which figures jump over the wall
+    next to it or None for the floor of the wall); None when they cannot.
     rings: the outlines of the wall; reach: z of the highest feet it holds; own: the drive.Faces that come first in
-    surfaces; the rest as for over.
+    surfaces; ceilings: only so many of the surfaces give limits (all); the rest as for over.
+    Figures jump from the highest place at the wall: its floor, or the highest point of a surface it passes through.
     Under a surface the head stops at it before the feet are higher than reach. That needs a surface over the wall at
     most HEAD higher than reach: an own one with its lowest point, where its level underside begins; a solid own one
     leaves no room at all. What they leave open of the outline (but for EDGE) is where the figure gets over."""
     from . import stand                             # see apply
-    if base - reach >= JUMP:
+    if reach == top - REACH:                        # no limit
         return None
     pieces = [p[::-1] for ring in rings for p in blockmod.decompose(ring)]
-    above = [v for v in _shared([(p, []) for p in pieces], base, surfaces) if v[1] < top]
+    shared = _shared([(p, []) for p in pieces], base, surfaces)
+    start, floor = min(((high, i) for i, low, high in shared if low >= top), default=(base, None))
+    if start - reach >= JUMP:
+        return None
+    above = [v for v in shared if v[1] < top and (ceilings is None or v[0] < ceilings)]
     roofs = []
     for i, _, high in above:
         if i < len(own):
@@ -104,7 +112,7 @@ def beside(rings, top, base, reach, surfaces, own):
             roofs.append(_seen(surfaces[i]))
     if not above or stand._lies_on(pieces, roofs):
         return None
-    return max(above, key=lambda v: (v[1], -v[0]))[0]
+    return max(above, key=lambda v: (v[1], -v[0]))[0], floor
 
 
 def _original(o, base, polys, surfaces):
@@ -122,7 +130,7 @@ def apply(payload, blocks, drive_entries, count):
     from . import stand                             # here: it needs this module
     own = drive.faces(drive_entries)
     surfaces = [f.ring for f in own]
-    aside = []
+    aside, ground = [], None
     stands = stand.on_track(payload, blocks, drive_entries, aside)
     hints = [THROUGH % (s.number, drive._name(own[i].where)) for s, i in stands if i is not None]
     hints += [BESIDE % (n, ROAD if i is None else drive._name(own[i].where)) for n, i in aside]
@@ -141,13 +149,17 @@ def apply(payload, blocks, drive_entries, count):
             if o.type not in ORIGINAL:
                 continue
             reach = highest(o.bbox[2], _original(o, objects._base(secs[o.section]), polys, surfaces))
-            if o.bbox[5] - reach < JUMP:            # that needs a limit
+            if reach != o.bbox[2] - REACH:          # it has a limit
                 leaves = headroom._leaves(o, 0x40, objects._base(secs[o.section]), polys)
                 rings = [[p[:2] for p in ring] for ring, _, _ in leaves]
-                i = beside(rings, o.bbox[2], o.bbox[5], reach, surfaces, own)
-                if i is not None:
+                ground = ground or Ground(payload)
+                found = beside(rings, o.bbox[2], o.bbox[5], reach,
+                               surfaces + stand.roads(ground, o.bbox[:2], o.bbox[3:5], surfaces), own, len(own))
+                if found:
                     x, y = ((o.bbox[k] + o.bbox[k + 3]) // 2 for k in (0, 1))
-                    hints.append(WALL_BESIDE % (x, y, *[drive._name(own[i].where)] * 2))
+                    name, i = drive._name(own[found[0]].where), found[1]
+                    floor = FLOOR if i is None else drive._name(own[i].where) if i < len(own) else THE_ROAD
+                    hints.append(WALL_BESIDE % (x, y, name, name, floor))
         else:                                       # the carriers of a piece have just its corners
             corners = frozenset(v[:2] for r in o.refs for v in polys[r].vertices)
             reach = todo[corners, o.bbox[2], o.bbox[5]].pop(0)
