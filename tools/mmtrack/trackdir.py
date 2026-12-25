@@ -504,8 +504,9 @@ def _build(original_bytes, track_dir, crossings, hints):
         raise BuildError(errors)
     base = t.geometry(0)
     exported = _textures(base.polys())
-    # late: problems of obstacles on own floors; the section those go into may change with the next run
-    floors, lost, late = [], {}, []
+    # problems of obstacles on own floors. early: those that no section changes; late: the section may change with
+    # the next run
+    floors, lost, early, late = [], {}, blocks.check(j.get("blocks"), j.get("befahrbar")), []
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -552,7 +553,7 @@ def _build(original_bytes, track_dir, crossings, hints):
                 wrong = []
                 new = blocks.apply(new, j.get("blocks", []), wrong, slots, floors[-1].chosen if floors else [], source,
                                    j.get("befahrbar"))
-                late += [m for m in wrong if m not in late]
+                late += [m for m in wrong if m not in early + late]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
@@ -567,15 +568,15 @@ def _build(original_bytes, track_dir, crossings, hints):
     if not errors and not lost:
         _apply_textures(t, j, track_dir, errors, exported)
     if not errors and not lost:             # last: only a track that is built gets hints
-        _check_floors(t, j, floors, relabel, crossings, lost, errors, None if late else hints)
+        _check_floors(t, j, floors, relabel, crossings, lost, errors, None if early or late else hints)
     if not errors and not lost:
         errors += late
-    if not errors and not lost:
+    if not errors and not lost and not early:
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)
-    if errors:
-        raise BuildError(errors)
+    if errors or early and not lost:        # else the next run says more
+        raise BuildError(errors + early)
     if lost:
         return None, crossings
     images.install(t.container, tiles)      # same new tiles in every entry

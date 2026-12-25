@@ -76,7 +76,8 @@ def _walls(geo):
                 continue
             for p in polys:
                 roles = _vertical(p)
-                if roles and len(roles) == 4 and not _semi(p):         # not one with two corners in one point
+                # a tile that runs out in a corner (_wall_tiles) lacks one that _template needs
+                if roles and {(0, 0), (1, 0), (0, 1)} <= roles.keys() and not _semi(p):
                     yield (LIT if kind == 4 else _key_name(vram.texture_key(p))), p, roles
 
 
