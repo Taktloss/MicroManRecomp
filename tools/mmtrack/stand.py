@@ -172,9 +172,17 @@ def problem(block, drive_entries):
     return None if errors else on_floor(block, drive_entries)[1]
 
 
-def on_track(payload, obstacles, drive_entries):
+def roads(ground, lo, hi, own):
+    """The rings of the floors of the track (Ground) that may share an area with the rectangle lo..hi. own: the rings
+    of the own floors: where these are built already they are among the ground, maybe cut in two."""
+    corners = [set(r) for r in own]
+    return [r for r, _ in ground.over(lo, hi) if not any(c.issuperset(r) for c in corners)]
+
+
+def on_track(payload, obstacles, drive_entries, aside=None):
     """[(Stand, number of the own face (drive.faces) it passes through or None)] of the well-formed obstacles.
-    payload: the track, with or without the own things on it."""
+    payload: the track, with or without the own things on it. aside: a list that gets (number of the obstacle, that of
+    the own face or None for a road of the track) where figures can jump over it beside this floor (limit.beside)."""
     out, ground = [], None
     for n, b in enumerate(obstacles if isinstance(obstacles, list) else [], 1):
         got = blocks._read(b, "", [])               # the build reports broken ones
@@ -182,8 +190,8 @@ def on_track(payload, obstacles, drive_entries):
             continue
         if ground is None:
             ground, planes = Ground(payload), blocks.floors_xy(payload)
-            own = [f.ring for f in drive.faces(drive_entries)]
-            corners = [set(r) for r in own]
+            faces = drive.faces(drive_entries)
+            own = [f.ring for f in faces]
         ring, height, want = got[:3]
         on = section = low = None
         if b.get("boden") is None:
@@ -197,11 +205,14 @@ def on_track(payload, obstacles, drive_entries):
             out.append((Stand(n, ring, None, None, None, None, None), None))
             continue
         lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
-        # own floors that are built already are among the ground, maybe cut in two: they count once, as drawn
-        others = [r for r, _ in ground.over(lo, hi) if not any(c.issuperset(r) for c in corners)]
+        others = roads(ground, lo, hi, own)
         found, through = limit.over(ring, high - height, high, own + others)
         out.append((Stand(n, ring, section, on, low, high - height, limit.highest(high - height, found)),
                     through if through is not None and through < len(own) else None))
+        if aside is not None:
+            found = limit.beside([ring], high - height, high, out[-1][0].reach, own + others, faces)
+            if found:
+                aside.append((n, found[0] if found[0] < len(own) else None))
     return out
 
 
