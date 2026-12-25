@@ -1373,6 +1373,15 @@ class BridgeBuildTest(unittest.TestCase):
         self.assertIsInstance(self.build(self.along(), hints, blocks=boxes + [self.box_on(0, 0, 9, 9)]), list)
         self.assertEqual(hints, [])
 
+    def test_obstacle_sticks_out(self):
+        # once for both entries; the hint changes nothing in the track
+        boxes, hints = [self.on_ground(1700, 1100, 2000, 1400)], []
+        t = self.build(self.along(), hints, blocks=boxes)
+        self.assertEqual([h for h in hints if h.startswith("Hindernis")], [
+            "Hindernis 1 ragt unter längs hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
+            "darunter und eines daneben."])
+        self.assertEqual(self.walls(t), [{0: [(1700, 1100, 1660, 2000, 1400, 0)]}] * 2)
+
     def test_read_agrees_with_the_build(self):
         boxes = [self.on_ground(1700, 800, 2000, 1100), self.box_on(1700, 800, 2000, 1100, "längs"),
                  self.on_ground(3500, 1500, 3800, 1800), self.box_on(800, 800, 1000, 1100, "längs", height=100),
