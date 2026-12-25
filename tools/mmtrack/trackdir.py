@@ -237,20 +237,20 @@ def _apply_polys(geo, j, errors):
                     errors.append("%s: %d Farben statt %d" % (where, len(rgb), len(p.colors)))
 
 
-def _apply_racing_line(t, j, errors, floors):
+def _apply_racing_line(t, j, original_bytes, errors, floors):
     """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry, and so does a changed
     one along which a node has no cell (laps.py). Returns the function that does so with a chunk-0 payload of an
-    entry (its number, payload), and the numbers of the nodes at changed pieces. floors: the _Floors of the entries."""
+    entry (its number, payload), and the laps.Change of every entry. floors: the _Floors of the entries."""
     old = t.racing_line(0)
     try:
         got = line.nodes(j.get("racing_line", []), old)
     except line.LineError as e:
         errors.extend("Ideallinie: %s" % m for m in e.messages)
-        return None, set()
+        return None, []
     if got is None:
-        return lambda e, payload: payload, set()
+        return lambda e, payload: payload, []
     nodes, ids = got
-    changed, names = laps.touched(old, nodes, ids), []
+    disc, changes, names, done = gt.read(original_bytes), [], [], {}
 
     def relabel(e, payload):
         return laps.rename(line.retag(payload, old, nodes, ids), names[e])
@@ -258,9 +258,14 @@ def _apply_racing_line(t, j, errors, floors):
     for e in range(len(t.entries)):
         c = t.chunk(e, 0)
         c.payload = line.retag(c.payload, old, nodes, ids)
-        names.append(laps.mend(c.payload, nodes, changed, set(floors[e].own.values()) if floors else ()))
+        changes.append(laps.Change(disc.chunk(e, 0).payload, old, nodes, ids))
+        own = frozenset(floors[e].own.values()) if floors else frozenset()
+        key = c.payload, changes[e].payload, own
+        if key not in done:                             # the entries of many tracks are alike, and it takes its time
+            done[key] = laps.mend(c.payload, nodes, changes[e], own)
+        names.append(done[key])
         c.payload = laps.rename(c.payload, names[e])
-    return relabel, changed
+    return relabel, changes
 
 
 class _Floors(NamedTuple):
@@ -605,7 +610,7 @@ def _build(original_bytes, track_dir, crossings, hints):
             break
         t.chunk(e, 0).payload = new
     if not errors:
-        relabel, changed = _apply_racing_line(t, j, errors, floors)
+        relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors)
     if not errors and not lost:
         _apply_start(t, j, original_bytes, errors)
     if not errors and not lost:
@@ -617,8 +622,8 @@ def _build(original_bytes, track_dir, crossings, hints):
     if not errors and not lost and not early:
         if hints is not None:
             hints += through
-            hints += dict.fromkeys(m for e in range(len(t.entries) if changed else 0)
-                                   for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), changed))
+            hints += dict.fromkeys(m for e, change in enumerate(changes)
+                                   for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change))
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)

@@ -224,8 +224,9 @@ Werden Punkte hinzugefügt oder gelöscht, beschriftet der Build diese Zellen mi
 des Spielers zählen über diese Nummern: Er muss jeden Punkt der Reihe nach antreffen. Fehlt an einer
 geänderten Stelle einer, etwa weil Punkte dichter liegen als eine Zelle breit ist, verteilt der Build
 die Zellen dort neu. Fehlt keiner und bleibt die Punktzahl gleich, bleiben die Zellen, wie sie sind.
-Geht es nicht, sagt ein Hinweis, um welchen Punkt es geht. Der Build prüft die Fahrt auf der Linie; wer
-weit daneben fährt, kann einen Punkt weiterhin verpassen.
+Geht es nicht, sagt ein Hinweis, um welchen Punkt es geht. Der Build prüft die Fahrt auf der Linie und bis zu
+100 Einheiten links und rechts davon, an den geänderten Stellen. Wer weiter daneben fährt, kann einen Punkt
+verpassen, ohne dass ein Hinweis kommt. Lücken, die schon die Originallinie dort hat, meldet er nicht.
 
 **Rücksetzorte:** Wer ausscheidet, kommt an einem festen Ort der Strecke zurück, je nachdem, wie weit er in der Runde
 schon war. Änderst du die Fahrlinie, passt der Build diese Orte an: Orte an der neuen Linie bleiben und bekommen nur ihre
@@ -249,7 +250,8 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
 | „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
 | „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben, auch um ein Hindernis herum; der Knopf geht dort nicht. |
-| „Hinweis: Fahrlinie, Punkt N (x, y): Das Spiel erkennt diesen Punkt … nicht“ | Die Runden des Spielers zählen nicht. N zählt ab 1 in Fahrtrichtung. Meist liegen dort zu viele Punkte in einer Bodenzelle: weiter auseinander setzen oder den Punkt löschen. |
+| „Hinweis: Fahrlinie, Punkt N (x, y): Das Spiel erkennt diesen Punkt … nicht“ | Die Runden des Spielers zählen nicht. N zählt ab 1 in Fahrtrichtung. Meist liegen dort zu viele Punkte in einer Bodenzelle: weiter auseinander setzen oder den Punkt löschen. Bei mehr als fünf Punkten nennt ein Hinweis alle zusammen. |
+| „… nicht überall, wenn man bis zu 100 neben der Linie fährt“ | Auf der Linie zählen die Runden, knapp daneben kann ein Punkt ausfallen. Punkte dort weiter auseinander setzen, oder das Stück gerader führen. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
 | „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Ein Hindernis wirkt auch weit über seiner Oberkante (bis 1960) als Wand, also auch auf einer Straße, die höher liegt. |

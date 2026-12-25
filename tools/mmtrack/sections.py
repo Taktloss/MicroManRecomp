@@ -273,9 +273,9 @@ def _cell(track, section, point):
 
 def _spot(track, section, point):
     """(number of the grid, offset of the cell in it, number of the part's pattern) of what the game finds for a
-    figure on a floor of the section at the point (0x80094010), or None."""
-    local = _local(track.grids[section], point)
-    if not all(0 <= v < end for v, end in zip(local, track.grids[section].ends)):
+    figure on a floor of the section (None: of none) at the point (0x80094010), or None."""
+    local = section is not None and _local(track.grids[section], point)
+    if not local or not all(0 <= v < end for v, end in zip(local, track.grids[section].ends)):
         found = [(at[2], -i, at) for i, g in enumerate(track.grids) if g.search for at in [_local(g, point)]
                  if at[2] <= 0 and all(0 <= v < end for v, end in zip(at, g.ends))]
         if not found:

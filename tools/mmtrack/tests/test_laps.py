@@ -15,6 +15,13 @@ CORNERS = [(250, 250), (5750, 250), (5750, 1250), (250, 1250)]
 CELLS = [1] * 12 + [0] + [NONE] * 10 + [2] + [3] * 12
 
 
+def change(nodes, touched):
+    """Every node of touched may lack a cell, whatever the original line does."""
+    out = laps.Change(section(), nodes, nodes, [None] * len(nodes))
+    out.touched = touched
+    return out
+
+
 def section(cells=CELLS, z=0, flags=()):
     grid = b"".join(bytes([dict(flags).get(k, 0), 0, node, 0, 0, 0, 0, 0]) for k, node in enumerate(cells))
     out = bytearray(synth.section((3, 1, 1), {0: [synth.poly0([(0, 0, z), (9, 0, z), (0, 9, z)])]},
@@ -43,12 +50,12 @@ class LapsTest(unittest.TestCase):
         entries[1:1] = [{"x": x, "y": y, "z": 0} for x, y in new]
         nodes, ids = line.nodes(entries, old)
         tagged = line.retag(payload or section(), old, nodes, ids)
-        self.nodes, self.touched = nodes, laps.touched(old, nodes, ids)
-        built = laps.rename(tagged, laps.mend(tagged, nodes, self.touched))
-        return tagged, built, laps.hints(built, nodes, self.touched)
+        self.nodes, self.change = nodes, laps.Change(payload or section(), old, nodes, ids)
+        built = laps.rename(tagged, laps.mend(tagged, nodes, self.change))
+        return tagged, built, laps.hints(built, nodes, self.change)
 
     def hints(self, payload):
-        return laps.hints(payload, self.nodes, self.touched)
+        return laps.hints(payload, self.nodes, self.change)
 
     def test_nothing_missing_nothing_changed(self):
         tagged, built, hints = self.changed([(2000, 250), (4000, 250)])
@@ -74,20 +81,66 @@ class LapsTest(unittest.TestCase):
         self.assertEqual(row, sorted(row))
         self.assertEqual(set(row), {1, 2, 3, 4, 5})
 
-    def test_too_many_points_give_a_hint(self):
-        new = [(2510 + 20 * k, 250) for k in range(20)]
-        _, _, hints = self.changed(new)
+    def test_too_many_points_give_one_hint(self):
+        _, _, hints = self.changed([(2510 + 20 * k, 250) for k in range(12)])
+        many = [h for h in hints if " Punkte: " in h]
+        self.assertEqual(len(many), 1)
+        self.assertRegex(many[0], r"^Hinweis: Fahrlinie, \d+ Punkte: Das Spiel erkennt sie beim Fahren entlang der "
+                                  r"Linie nicht, .* Es sind die Punkte \d+( bis \d+ ab)? \(\d+, 250\)")
+
+    def test_few_points_give_a_hint_each(self):
+        nodes = nodes_of(CORNERS)
+        cells = [NONE] * 11 + [1] + [NONE] * 11 + [2] + [NONE] * 11 + [3]
+        hints = laps.hints(section(cells), nodes, change(nodes, {0, 3}))
         self.assertTrue(hints)
-        self.assertRegex(hints[0], r"^Hinweis: Fahrlinie, Punkt \d+ \(\d+, 250\): Das Spiel erkennt diesen Punkt")
+        for h in hints:
+            self.assertRegex(h, r"^Hinweis: Fahrlinie, Punkt \d+ \(\d+, \d+\): Das Spiel erkennt diesen Punkt")
+
+    def lacking(self, payload, nodes, touched, beside=0):
+        lap, wanted = laps._Lap(payload, nodes), change(nodes, touched)
+        return sorted(laps._lacking(lap, wanted, laps._ways(lap, wanted, [beside]))[beside])
 
     def test_beside_the_line(self):
-        # the detour bends into the middle row; ways 100 and 200 beside it find the nodes as well
+        # the detour bends into the middle row; every way up to 100 beside it finds the nodes as well
         cells = [1] * 24 + [3] * 12
         _, built, hints = self.changed([(2000, 250), (2300, 750), (3300, 750), (3600, 250)], section(cells))
         self.assertEqual(hints, [])
-        lap = laps._Lap(built, self.nodes)
-        for beside in laps.BESIDE:
-            self.assertEqual([p for p in lap.missing(lap.visits(beside)) if p in self.touched], [], beside)
+        for beside in range(-100, 101, 5):
+            self.assertEqual(self.lacking(built, self.nodes, {1, 2, 3, 4, 5}, beside), [], beside)
+
+    def bump(self, y):
+        """The line touches the middle row between node 1 and node 3 as far as y."""
+        return nodes_of([(250, 250), (2000, 250), (2750, y), (3500, 250), (5750, 250), (5750, 1250), (250, 1250)])
+
+    def test_gap_on_a_way_beside_the_line(self):
+        """zw, 70 beside the line: only the line itself and ways far from it find the node."""
+        nodes = nodes_of([(250, 250), (2000, 560), (3500, 560)] + CORNERS[1:])
+        cells = [1] * 4 + [3] * 8 + [1] * 4 + [2] * 3 + [3] * 4 + [4] + [0] + [5] * 11
+        payload, touched = section(cells), {1, 2, 3}
+        self.assertEqual(self.lacking(payload, nodes, touched), [])
+        self.assertTrue(self.lacking(payload, nodes, touched, 100) or self.lacking(payload, nodes, touched, -100))
+        hints = laps.hints(payload, nodes, change(nodes, touched))
+        self.assertIn("erkennt diesen Punkt nicht überall, wenn man bis zu 100 neben der Linie fährt", hints[0])
+        names = laps.mend(payload, nodes, change(nodes, touched))
+        self.assertTrue(names)
+        self.assertEqual(laps.hints(laps.rename(payload, names), nodes, change(nodes, touched)), [])
+
+    def test_gap_of_the_original_line_is_left(self):
+        nodes = nodes_of([(250, 250), (2000, 560), (3500, 560)] + CORNERS[1:])
+        cells = [1] * 4 + [3] * 8 + [1] * 4 + [2] * 3 + [3] * 4 + [4] + [0] + [5] * 11
+        same = laps.Change(section(cells), nodes, nodes, list(range(6)))
+        same.touched = {1, 2, 3}
+        self.assertEqual((laps.mend(section(cells), nodes, same), laps.hints(section(cells), nodes, same)), ({}, []))
+
+    def test_gap_of_the_original_line_on_the_line_is_mended_but_no_hint(self):
+        nodes = nodes_of([(250, 250), (3000, 250)] + CORNERS[1:])
+        payload = section([1] * 6 + [3] * 6 + [0] + [NONE] * 10 + [3] + [4] * 12)
+        same = laps.Change(payload, nodes, nodes, list(range(5)))
+        same.touched = {1, 2, 3}
+        self.assertEqual(laps.hints(payload, nodes, same), [])
+        self.assertIn(2, laps.mend(payload, nodes, same).values())
+        same.touched = {1}                              # the node where the figure gets stuck
+        self.assertIn(2, laps.mend(payload, nodes, same).values())
 
     def test_cells_without_a_node_stay(self):
         cells = [1] * 4 + [NONE] * 3 + [1] * 5 + CELLS[12:]
@@ -105,20 +158,48 @@ class LapsTest(unittest.TestCase):
         for flags in (0, 0x20):
             payload = section(cells, flags=[(k, flags) for k in range(13, 23)])
             tagged = line.retag(payload, old, nodes, ids)
-            names = laps.mend(tagged, nodes, laps.touched(old, nodes, ids))
+            names = laps.mend(tagged, nodes, change(nodes, {1, 2, 3}))
             middle = {k // 8 for _, k in names} & set(range(13, 23))
             self.assertEqual(bool(middle), not flags)
 
     def test_short_stretch_may_be_missed(self):
-        nodes = nodes_of([(250, 250), (3000 + 50, 250)] + CORNERS[1:])
-        for x, want in ((3050, False), (3000 + laps.STRIDE + 20, False)):
-            nodes[1].x = x
-            cells = [1] * 6 + [2] * 6 + [0] + [NONE] * 10 + [3] + [4] * 12
-            self.assertEqual(bool(laps.hints(section(cells), nodes, {0, 1, 2, 3, 4})), want)
-        # the line only touches the cell with 2, on 60 units of its corner
-        nodes = nodes_of([(250, 250), (2470, 250), (2530, 530), (2590, 250), (5750, 250), (5750, 1250), (250, 1250)])
-        cells = [1] * 5 + [3] + [4] * 6 + [0] + [NONE] * 3 + [NONE, 2] + [NONE] * 5 + [5] + [6] * 12
-        self.assertTrue(laps.hints(section(cells), nodes, {2}))
+        # only the cell in the middle row names node 2: 73 units of the line are too few, 90 are enough
+        cells = [1] * 5 + [3] * 2 + [4] * 5 + [NONE] * 5 + [2] + [NONE] * 5 + [5] + [0] + [6] * 11
+        for y, want in ((512, [2]), (515, [])):
+            self.assertEqual(self.lacking(section(cells), self.bump(y), {2}), want)
+
+    def test_short_stretch_may_push_back(self):
+        """BARBEQUE without point 48: whoever reads the 40 units that name node 1 is not let on to node 3."""
+        nodes = nodes_of([(250, 250), (2000, 250), (2990, 510), (3990, 250)] + CORNERS[1:])
+        cells = [1] * 4 + [2] * 2 + [3] * 2 + [4] * 4 + [NONE] * 5 + [1] + [NONE] * 5 + [5] + [0] + [6] * 11
+        payload, everything = section(cells), {1, 2, 3, 4}
+        self.assertEqual(self.lacking(payload, nodes, everything), [3])
+        self.assertEqual(self.lacking(laps.rename(payload, {(0, 8 * 17): 2}), nodes, everything), [])
+        names = laps.mend(payload, nodes, change(nodes, everything))
+        self.assertEqual(laps.hints(laps.rename(payload, names), nodes, change(nodes, everything)), [])
+
+    def test_high_over_the_ground_it_may_drive_or_fly(self):
+        """JAP: the line runs 500 over the road. Whoever flies there reads the section above it."""
+        nodes = nodes_of([(250, 250), (3000, 250)] + CORNERS[1:])
+        good = [1] * 6 + [2] * 6 + [0] + [NONE] * 10 + [3] + [4] * 12
+        bad = [1] * 6 + [3] * 6 + good[12:]
+        for road, above, want in ((good, good, []), (bad, good, [2]), (good, bad, [2])):
+            high = bytearray(section(above, z=5000))
+            struct.pack_into("<3hH", high, 0xBC, 0, 0, -100, 1)
+            self.assertEqual(self.lacking(section(road, z=500) + bytes(high), nodes, {1, 2, 3}), want)
+
+    def test_figure_in_the_air_keeps_the_section_it_found(self):
+        """RUNONCAR: the line runs high over the ground. Behind the grid of section 0 the game finds section 1 and
+        stays there, though section 2 comes nearer (0x800940C8)."""
+        def grid(first, count, z):
+            out = bytearray(section([1] * 36, z=5000))
+            struct.pack_into("<4H", out, 0xB0, 500, 500, count, 3)
+            struct.pack_into("<3hH", out, 0xBC, -500 * first, 0, -z, 1)
+            return bytes(out)
+        nodes = nodes_of(CORNERS)
+        lap = laps._Lap(grid(0, 6, 300) + grid(5, 7, 300) + grid(8, 4, 100), nodes)
+        self.assertEqual([v.cell[0] for v in lap.visits(1, 1) if v.cell][5:8], [0, 1, 1])
+        self.assertEqual({v.cell[0] for v in lap.visits(1, 1) if v.cell}, {0, 1})
 
     def test_only_the_ground_under_the_line_counts(self):
         # a second storey names every node, the road itself does not
@@ -126,19 +207,19 @@ class LapsTest(unittest.TestCase):
         good = [1] * 6 + [2] * 6 + [0] + [NONE] * 10 + [3] + [4] * 12
         bad = [1] * 6 + [3] * 6 + good[12:]
         everything = {0, 1, 2, 3, 4}
-        self.assertEqual(laps.hints(section(good) + section(bad, z=-900), nodes, everything), [])
-        self.assertTrue(laps.hints(section(bad) + section(good, z=-900), nodes, everything))
+        self.assertEqual(laps.hints(section(good) + section(bad, z=-900), nodes, change(nodes, everything)), [])
+        self.assertTrue(laps.hints(section(bad) + section(good, z=-900), nodes, change(nodes, everything)))
 
     def test_fork_leads_past_a_node(self):
         nodes = nodes_of([(250, 250), (2000, 250), (3000, 250)] + CORNERS[1:])
         cells = [1] * 4 + [3] * 8 + [0] + [NONE] * 10 + [4] + [5] * 12       # no cell names 2
-        self.assertTrue(laps.hints(section(cells), nodes, {2, 3, 4}))
+        self.assertTrue(laps.hints(section(cells), nodes, change(nodes, {2, 3, 4})))
         nodes[1].b = 3
-        self.assertEqual(laps.hints(section(cells), nodes, {3, 4}), [])
+        self.assertEqual(laps.hints(section(cells), nodes, change(nodes, {3, 4})), [])
 
     def test_section_filled_in_later_is_not_judged(self):
         nodes = nodes_of([(250, 250), (3000, 250)] + CORNERS[1:])
-        self.assertEqual(laps.mend(section([NONE] * 36), nodes, {0, 1, 2, 3, 4}, {0}), {})
+        self.assertEqual(laps.mend(section([NONE] * 36), nodes, change(nodes, {0, 1, 2, 3, 4}), {0}), {})
 
     def test_touched(self):
         old = nodes_of(CORNERS)
@@ -160,7 +241,7 @@ class BuildTest(unittest.TestCase):
             hints = []
             built = trackdir.build(orig, tmp, hints)
             self.assertEqual(built, trackdir.build(orig, tmp))
-        return orig, gt.read(built), [h for h in hints if "Fahrlinie, Punkt" in h]
+        return orig, gt.read(built), [h for h in hints if "Fahrlinie, " in h]
 
     def test_unchanged(self):
         orig, built, hints = self.build(lambda entries: None)
@@ -176,7 +257,7 @@ class BuildTest(unittest.TestCase):
 
     def test_hint_once(self):
         def change(entries):
-            entries[1:1] = [{"x": 2510 + 20 * k, "y": 250, "z": 0} for k in range(20)]
+            entries[1:1] = [{"x": 2510 + 20 * k, "y": 250, "z": 0} for k in range(12)]
         _, _, hints = self.build(change)
         self.assertTrue(hints)
         self.assertEqual(len(hints), len(set(hints)))
