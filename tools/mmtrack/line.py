@@ -13,22 +13,25 @@ import struct
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import blocks as blockmod, bridge, derive, gt, objects, spatial
+from . import blocks as blockmod, bridge, derive, gt, headroom, objects, spatial
 from .sections import CLEAR, STEP_WARN, _all, _edge, _normal as _normal3, _outline, _plane
 
 MIN_POINTS, MAX_POINTS = 3, 255      # grid cells hold the node number in one byte, 0xFF = none
 HEIGHT = 500            # a line higher over an obstacle's floor stays at its height on the way round (FROZENPO)
 NEXT = 100              # places along the line, this far apart, from which an obstacle has to be out of reach
+ROUNDING = 3            # the corners of obstacle, face and way round are rounded: so far a point may lie beside an edge
 MARGIN = 300            # detour distance from an obstacle (spike: AI strays up to ~200 off the line)
 NO_NODE = 0xFF
+WALL = "steht bei (%d, %d) eine Wand"
 FORK = ("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
         "geht hier nicht.")
 
 
 class LineError(Exception):
-    def __init__(self, messages):
+    """ob: the _Obstacle that route finds no way round."""
+    def __init__(self, messages, ob=None):
         super().__init__("; ".join(messages))
-        self.messages = messages
+        self.messages, self.ob = messages, ob
 
 
 def walk(nodes):
@@ -258,7 +261,8 @@ def context(orig_gt, j):
     """(floors, walls) for route, on the ground as the build will have it (trackdir.ground_payload): horizontal floor
     rects [(section, z, x0, y0, x1, y1)] and the original wall boxes [(x0, y0, x1, y1, z of the highest feet it holds,
     z of the lowest)], highest > lowest when it holds nobody. Boxes the original line runs through are steps and ramps
-    the drivers cross, not walls (BATHROOM)."""
+    the drivers cross, not walls (BATHROOM). But a wall without a cap has a seventh value then, its outlines: a slanted
+    wall fills only a part of its box (DOMESTIC), and nobody gets onto it."""
     from . import stand, trackdir                   # here: they need this module
     t = gt.read(orig_gt)
     payload = trackdir.ground_payload(t, j)
@@ -269,17 +273,24 @@ def context(orig_gt, j):
         order = list(range(len(ns)))
     pts = [(ns[i].x, ns[i].y) for i in order]
     walls, reach = [], stand.original_walls(payload, j.get("befahrbar"))
+    secs, polys = spatial.sections(payload), objects._poly_at(gt.Geometry(payload))
     for old, o in zip(objects.read(t.chunk(0, 0).payload), objects.read(payload)):
         if o.type not in objects.BOX_TYPES:
             continue
-        r = old.bbox[0], old.bbox[1], old.bbox[3], old.bbox[4]          # the original line met it at its old place
+        # the original line met it at its old place
+        r, rings = (old.bbox[0], old.bbox[1], old.bbox[3], old.bbox[4]), ()
         if any(_rect_hit(r, pts[i - 1], pts[i]) or (r[0] < pts[i][0] < r[2] and r[1] < pts[i][1] < r[3])
                for i in range(len(pts))):
-            continue
+            if list(o.trees) != [0x40]:
+                continue
+            rings = tuple(tuple(v[:2] for v in ring) for ring, _, _ in headroom._leaves(
+                o, 0x40, objects._base(secs[o.section]), polys))
+            if not rings:
+                continue
         # on a cap figures stand, up to a step below its top they get onto it
         high = reach.get((o.section, o.index), o.bbox[2] + STEP_WARN + 1)
         lowest = o.bbox[5] + objects.Z_ABOVE if o.trees else high - 1
-        wall = o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4], high, lowest
+        wall = o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4], high, lowest, *([rings] if rings else [])
         if wall not in walls:
             walls.append(wall)
     return blockmod.floors_xy(payload), walls
@@ -337,6 +348,8 @@ def _round_out(poly):
         p = (math.floor(x) if x < cx else math.ceil(x), math.floor(y) if y < cy else math.ceil(y))
         if not out or out[-1] != p:
             out.append(p)
+    if len(out) > 1 and out[0] == out[-1]:
+        out.pop()                                       # an edge without a length has no direction (_normal)
     return out
 
 
@@ -523,10 +536,14 @@ def _faces(faces):
 
 def _near(ring):
     """The conditions (a, b, c), a * x + b * y + c >= 0, for a ring of either direction grown by half a joint, so that
-    the floors of a road have no gaps between them."""
+    the floors of a road have no gaps between them (_joined)."""
+    return _conditions(ring, bridge.JOIN // 2)
+
+
+def _conditions(ring, more):
     if blockmod._area2([v[:2] for v in ring]) < 0:
         ring = ring[::-1]
-    return [_edge(p, q, -(bridge.JOIN // 2)) for p, q in zip(ring, ring[1:] + ring[:1]) if p[:2] != q[:2]]
+    return [_edge(p, q, -more) for p, q in zip(ring, ring[1:] + ring[:1]) if p[:2] != q[:2]]
 
 
 def _values(conditions, p, q):
@@ -567,6 +584,30 @@ class _Over(NamedTuple):
         return self.z0 + t * (self.z1 - self.z0)
 
 
+def _joined(over):
+    """The floors [(span up to the edge (ROUNDING) or None, _Over with the span grown by half a joint)] over a segment
+    as [_Over]: a floor reaches half a joint beyond its edge only as far as another one within a step of it goes on
+    there. An outer edge is where the figure falls (RATMAZE1: a point 4 beside a ramp)."""
+    out = []
+    for i, (s, f) in enumerate(over):
+        others = [g for k, (_, g) in enumerate(over) if k != i] if s != f[:2] else []
+
+        def beyond(t0, t1):
+            """Spans of the other floors at the height of f over its part t0..t1."""
+            spans = [(max(t0, g.lo), min(t1, g.hi), g) for g in others]
+            return [(u, v) for u, v, g in spans if u <= v and any(_step(f, g, t) for t in (u, v))]
+        if s is None:                                   # along the joint
+            lo, hi = f.hi, f.lo
+            found = beyond(f.lo, f.hi)
+        else:
+            lo, hi = s
+            found = beyond(f.lo, lo) + beyond(hi, f.hi)
+        lo, hi = min([lo, *(u for u, _ in found)]), max([hi, *(v for _, v in found)])
+        if lo < hi:
+            out.append(f._replace(lo=lo, hi=hi))
+    return out
+
+
 class _Drive(NamedTuple):
     """What carries a figure along a segment. parts: [(t0, t1, _Over)]; ok: it gets to the end; by: the own face that
     stopped it or that it would fall from, None for the original ground."""
@@ -600,14 +641,16 @@ class _Floors:
         for f in self.faces:
             s = _span(_values(f.near, a, b))
             if s:
-                out.append(_Over(*s, *(f.plane[0] * v[0] + f.plane[1] * v[1] + f.plane[2] for v in (a, b)), f))
+                out.append((_span(_values(_conditions(f.ring, ROUNDING), a, b)), _Over(
+                    *s, *(f.plane[0] * v[0] + f.plane[1] * v[1] + f.plane[2] for v in (a, b)), f)))
         lo, hi = ([f(a[k], b[k]) + d for k in (0, 1)] for f, d in ((min, -bridge.JOIN), (max, bridge.JOIN)))
         for ring, n in self.level if self.ground is None else self.ground.over(lo, hi):
             s = _span(_values(_near(ring), a, b))
             if s:
                 pa, pb, pc = _plane(ring[0], n)
-                out.append(_Over(*s, *(pa * v[0] + pb * v[1] + pc for v in (a, b)), None))
-        return out
+                out.append((_span(_values(_conditions(ring, ROUNDING), a, b)),
+                            _Over(*s, *(pa * v[0] + pb * v[1] + pc for v in (a, b)), None)))
+        return _joined(out)
 
     def at(self, p):
         """z of the floor that carries the line at its point p, or None without any: of the one next to the height of
@@ -643,11 +686,20 @@ class _Floors:
             if now.hi == 1:
                 return _Drive(parts, True, None)
             t = now.hi
-            after = [f for f in over if f.lo <= t < f.hi and abs(f.z(t) - now.z(t)) <= STEP_WARN]
+            after = [f for f in over if f.lo <= t < f.hi and _step(now, f, t)]
             if not after:
                 return _Drive(parts, False, now.face)
             now = min(after, key=lambda f: f.z(t))
         return _Drive(parts, False, now.face)
+
+    def fits(self, p, q):
+        """(_Drive or None, True or False) of the line piece p->q: does a figure get from the floor that carries the
+        line at p to the one that does at q?"""
+        z, end = self.at(p), self.at(q)
+        if z is None or end is None:
+            return None, False
+        way = self.drive(p, q, z)
+        return way, way.ok and abs(way.end() - end) <= STEP_WARN
 
     def broken(self, line):
         """(x, y, face, over the edge or not) of the first place where the line over these points cannot be driven
@@ -676,11 +728,9 @@ class _Floors:
         return self.known[p, q]
 
     def _carried(self, p, q):
-        z, end = self.at(p), self.at(q)
-        if z is not None and end is not None:
-            way = self.drive(p, q, z)
-            if way.ok and abs(way.end() - end) <= STEP_WARN:
-                return way.parts
+        way, fits = self.fits(p, q)
+        if fits:
+            return way.parts
         over = self.over(p, q)
         n = max(1, int(math.hypot(q[0] - p[0], q[1] - p[1]) // NEXT))
         ts = sorted({Fraction(i, n) for i in range(n + 1)}.union(*((f.lo, f.hi) for f in over)))
@@ -691,6 +741,13 @@ class _Floors:
             if here:
                 out.append((t0, t1, min(here, key=lambda f: (abs(f.z(m) - _height(p, q, m)), f.z(m)))))
         return out
+
+
+def _step(f, g, t):
+    """The two floors are at most a step apart there. On the original ground that goes by the whole numbers which the
+    game has (ground.Ground.column): FROZENPO has roads 75 and a bit apart."""
+    a, b = f.z(t), g.z(t)
+    return abs(a - b) <= STEP_WARN or not f.face and not g.face and abs(math.floor(a) - math.floor(b)) <= STEP_WARN
 
 
 def _event(now, f, t):
@@ -705,7 +762,9 @@ def _event(now, f, t):
         if d1 <= 0:
             return None
         at, d = lo + (hi - lo) * d0 / (d0 - d1), 0
-    elif d0 < reach or d0 == STEP_WARN:
+    elif _step(now, f, lo):
+        at, d = lo, 0
+    elif d0 < reach:
         at, d = lo, d0
     elif d1 < reach:
         at, d = lo + (hi - lo) * (d0 - reach) / (d0 - d1), reach
@@ -728,6 +787,8 @@ class _Obstacle:
         self.test = _offset(hull, margin - 2)          # rounding moves an edge in by < 1.5
         # without an own face near it an obstacle counts by the height of the line alone, as before there were bridges
         self.near = own or any(_overlap([v[:2] for v in f.ring], self.test) for f in floors.faces)
+        self.fault = None                              # where a way round could not be driven, from _faults
+        self.least = None                              # (length, way) that falls no more often than the line did (_way)
 
     def __repr__(self):
         return "Hindernis %d" % self.names[0]
@@ -761,15 +822,17 @@ class _Obstacle:
                     return True
         return False
 
-    def _reached(self, s, p, q, a, b, f):
+    def _reached(self, s, p, q, a, b, f, ahead=False):
         """A figure gets from the part a..b of p->q, carried by f, straight to s where that is a wall. One on a bridge
-        does not matter to a line on the ground beside the bridge."""
+        does not matter to a line on the ground beside the bridge. ahead: only where s does not lie behind it."""
         if self.own and not f.face:
             return False
         n = int((b - a) * math.hypot(q[0] - p[0], q[1] - p[1])) // NEXT + 1
         for t in [a + (b - a) * i / n for i in range(n + 1)]:
             v = tuple(round(k) for k in _point(p, q, t))
             to = _nearest(s.ring, v)
+            if ahead and (to[0] - v[0]) * (q[0] - p[0]) + (to[1] - v[1]) * (q[1] - p[1]) < 0:
+                continue
             way = self.floors.drive(v, to, f.z(t))
             if way.ok:
                 z = way.end()
@@ -779,6 +842,31 @@ class _Obstacle:
             elif not way.by and not way.own() and s.touches(_height(p, q, t)):
                 return True                             # nothing of the project's own between them
         return False
+
+    def passed(self, line):
+        """True when the closed line passes the obstacle without a bridge near it although it has the height of a wall
+        there: the road that carries the line is known everywhere within the margin, and nobody on it is held or gets to
+        the wall ahead (WARGAME, where the line lies beside its road; KIDPARTY, where it runs over the obstacle on a
+        road and falls down behind it)."""
+        if self.near or self.floors.ground is None:
+            return False
+        for p, q in zip(line, line[1:] + line[:1]):
+            c = _clip(self.test, p, q)
+            if c is None:
+                continue
+            done = c[0]
+            for a, b, f in self.floors.carried(p, q):
+                a, b = max(a, c[0]), min(b, c[1])
+                if a > b:
+                    continue
+                if a > done or any(self._reached(s, p, q, a, b, f, True) or any(
+                        s.touches(f.z(max(a, u)), f.z(min(b, v))) for u, v in _crossed(s.ring, p, q)
+                        if max(a, u) < min(b, v)) for s in self.stands):
+                    return False
+                done = b
+            if done < c[1]:
+                return False
+        return True
 
     def _refuse(self, s, at, z, face):
         """LineError when the own face at the height z lies above the floor of the obstacle s."""
@@ -805,17 +893,19 @@ class _Obstacle:
         names, foot, broken = ", ".join(map(str, self.names)), self._foot(), self.floors.broken(line)
         if broken:                                              # then no place beside the obstacle would help
             x, y, face, edge = broken
-            return LineError(["Hindernis %s: Die Fahrlinie läuft bei (%d, %d) %s %s; dort muss sie erst über die Brücke "
-                              "gelegt werden, vorher gibt es keinen Umweg."
-                              % (names, x, y, "über die Kante von" if edge else "durch", drive._name(face.where))])
+            return LineError(["Hindernis %s: Die Fahrlinie läuft bei (%d, %d) %s %s; erst dort die Fahrlinie über die "
+                              "Brücke oder weiter an ihr vorbei legen oder die Brücke schließen, vorher gibt es keinen "
+                              "Umweg." % (names, x, y, "über die Kante von" if edge else "durch",
+                                          drive._name(face.where))], self)
+        why = " Daneben %s." % (self.fault[2] % self.fault[:2]) if self.fault else ""
         if self.own:
             return LineError(["Neben Hindernis %s ist auf %s kein Platz für die Fahrlinie; Hindernis %sschmaler oder "
-                              "Brücke breiter bauen." % (names, self.stands[0].on.name,
-                                                         "vom Fuß der Auffahrt weg verschieben, " if foot else "")])
+                              "Brücke breiter bauen.%s" % (names, self.stands[0].on.name, "vom Fuß der Auffahrt weg "
+                                                           "verschieben, " if foot else "", why)], self)
         if foot:
             return LineError(["Hindernis %s blockiert die Fahrlinie an der Auffahrt von %s, kein Platz zum Ausweichen; "
-                              "Hindernis vom Fuß der Auffahrt weg verschieben." % (names, foot)])
-        return LineError(["Hindernis %s blockiert die Fahrlinie, kein Platz zum Ausweichen." % names])
+                              "Hindernis vom Fuß der Auffahrt weg verschieben.%s" % (names, foot, why)], self)
+        return LineError(["Hindernis %s blockiert die Fahrlinie, kein Platz zum Ausweichen.%s" % (names, why)], self)
 
 
 def _nearest(ring, p):
@@ -927,8 +1017,8 @@ def _rejoin(ob, line, flat, walls, floors):
     """Points between the first and the last point of line after those between them fell inside the obstacle: those of
     the straight piece (_way) when it is fine, else the shorter valid way round the obstacle's corners. flat: see
     _way."""
-    p, q = line[0], line[-1]
-    straight = None if _enters(ob.test, p, q) else _way(ob, p, [], q, [ob], walls, floors, flat)
+    p, q, ob.fault, ob.least = line[0], line[-1], None, None
+    straight = None if _enters(ob.test, p, q) else _way(ob, line, [], [ob], walls, floors, flat)
     if straight is not None:
         return _entries(straight)
     n = len(ob.corners)
@@ -958,14 +1048,16 @@ def _shorter(ob, line, sides, obs, walls, floors, flat, strict=False):
                 continue
             key = _length([p] + path + [q]), number
             if best is None or key < best[0]:
-                way = _way(ob, p, path, q, obs, walls, floors, flat)
+                way = _way(ob, line, path, obs, walls, floors, flat)
                 if way is not None:
                     best = key, way
         return best
     sides = [path for path in sides if path]
     best = shortest([_taut(ob, p, path, q) for path in sides])
-    if best is None and ob.floors.faces:                # a corner more may lead past the side of a ramp
+    least = ob.least
+    if best is None and (ob.floors.faces or ob.fault):  # a corner more may lead past the side of a ramp
         best = shortest([path[i:k] for path in sides for i in range(len(path)) for k in range(i + 1, len(path) + 1)])
+    best = best or least or ob.least
     if best is None:
         raise ob.no_room(line)
     return _entries(best[1])
@@ -984,19 +1076,47 @@ def _taut(ob, p, path, q):
     return path
 
 
-def _way(ob, p, path, q, obs, walls, floors, flat):
-    """The points (x, y, z) of the way from the line point p over the corners path to the line point q, or None when it
-    leaves the floor of the obstacle or meets a wall or an obstacle. flat: on the ground they lie on the floor of the
-    obstacle, else at the height of the line. As soon as an own face lies under the way: _way_driven."""
+def _way(ob, line, path, obs, walls, floors, flat):
+    """The points (x, y, z) of the way from the first point of line, the piece it replaces, over the corners path to the
+    last one, or None when it leaves the floor of the obstacle, meets a wall or an obstacle or cannot be driven. flat:
+    on the ground they lie on the floor of the obstacle, else at the height of the line. As soon as an own face lies
+    under the way, or a figure does not get along it so: _way_driven. Some original lines drop from one road to another
+    themselves (FROZENPO); a way that falls no more often than that is kept as ob.least, for where there is no other."""
+    p, q = line[0], line[-1]
     chain = [p, *path, q]
     if ob.own or any(ob.floors.has_own(u, v) for u, v in zip(chain, chain[1:])):
         return _way_driven(ob, p, path, q, obs, walls)
-    ends, z, total, gone = [p, *path, q], ob.z, _length([p, *path, q]), 0
+    z, total, gone = ob.z, _length(chain), 0
     way = []
-    for u, v in zip(ends, path):
+    for u, v in zip(chain, path):
         gone += math.hypot(v[0] - u[0], v[1] - u[1])
         way.append((*v[:2], z if flat else round(_height(p, q, gone / total))))
-    return way if _valid(ob, p, way, q, obs, walls, floors) else None
+    if not _valid(ob, p, way, q, obs, walls, floors):
+        return None
+    faults = _faults(ob.floors, [p, *way, q], walls)
+    if not faults:
+        return way
+    ob.fault = ob.fault or faults[0]
+    driven, key = _way_driven(ob, p, path, q, obs, walls), _length([p, *way, q])
+    if driven is None and all(f[2] != WALL for f in faults) and len(faults) <= len(_faults(ob.floors, line, [])) \
+            and (ob.least is None or key < ob.least[0]):
+        ob.least = key, way
+    return driven
+
+
+def _faults(floors, line, walls):
+    """[(x, y, reason % (x, y))] of the pieces of a line along which a figure does not get, each with the first place.
+    On the ground, when it is known, it has to get from floor to floor. walls: _valid sees to those without outlines."""
+    out, walls = [], [w for w in walls if len(w) == 7]
+    for a, b in zip(line, line[1:]):
+        drive, fits = floors.fits(a, b) if floors.ground is not None else (None, True)
+        t, reason = _wall_on(floors.carried(a, b), a, b, walls), WALL
+        if t is None and not fits:
+            t = drive.parts[-1][1] if drive and drive.parts else 0
+            reason = "geht es bei (%d, %d) von der Straße hinunter"
+        if t is not None:
+            out.append((*(round(v) for v in _point(a, b, t)), reason))
+    return out
 
 
 def _valid(ob, p, path, q, obs, walls, floors):
@@ -1010,7 +1130,7 @@ def _valid(ob, p, path, q, obs, walls, floors):
             pass
         elif not _covered(rects, a, b):
             return False
-        if _blocked(ob, a, b, obs, i == len(chain) - 2) or any(_rect_hit(w, a, b) for w in walls):
+        if _blocked(ob, a, b, obs, i == len(chain) - 2) or any(_rect_hit(w, a, b) for w in walls if len(w) < 7):
             return False
     return True
 
@@ -1053,8 +1173,11 @@ def _way_driven(ob, p, path, q, obs, walls):
         return None
     pts = [p, *((*v, math.floor(z)) for v, z in zip(chain[1:-1], zs[1:-1])), q]
     for i, (a, b) in enumerate(zip(pts, pts[1:])):
-        if _blocked(ob, a, b, obs, i >= last) or _wall_on(
-                [(t0, f.z(t0), t1, f.z(t1)) for t0, t1, f in ways[i].parts], a, b, walls):
+        if _blocked(ob, a, b, obs, i >= last):
+            return None
+        t = _wall_on(ways[i].parts, a, b, walls)
+        if t is not None:
+            ob.fault = ob.fault or (*(round(v) for v in _point(a, b, t)), WALL)
             return None
     return pts[1:-1]
 
@@ -1074,21 +1197,30 @@ def _bend(way, a, b, z0, z1):
     return None
 
 
-def _wall_on(profile, a, b, walls):
-    """True when a->b with these heights runs into an original wall that holds figures there."""
+def _wall_on(parts, a, b, walls):
+    """The part of a->b, driven as parts say (_Drive), at which it runs into an original wall (context) that holds
+    figures there, else None."""
     for w in walls:
-        c = _clip(_corners(w), a, b) if _rect_hit(w, a, b) else None
-        if c is None:
-            continue
-        if len(w) == 4:                                         # nothing known about its heights
-            return True
-        for t0, z0, t1, z1 in profile:
-            lo, hi = max(t0, c[0]), min(t1, c[1])
-            if lo <= hi:
-                z = [z0 + (t - t0) / (t1 - t0) * (z1 - z0) for t in (lo, hi)]
-                if w[4] <= max(z) and min(z) <= w[5]:
-                    return True
-    return False
+        for u, v in _in_wall(w, a, b):
+            if len(w) == 4:                                     # nothing known about its heights
+                return u
+            for t0, t1, f in parts:
+                lo, hi = max(t0, u), min(t1, v)
+                if lo <= hi:
+                    z = f.z(lo), f.z(hi)
+                    if w[4] <= max(z) and min(z) <= w[5]:
+                        return lo
+    return None
+
+
+def _in_wall(w, a, b):
+    """[(t0, t1)] of the parts of a->b in the outlines of a wall when they are known, else in its box."""
+    if not _rect_hit(w, a, b):
+        return []
+    if len(w) < 7:
+        return [_clip(_corners(w), a, b)[:2]]
+    ln = math.hypot(b[0] - a[0], b[1] - a[1])
+    return [(t0, t1) for ring in w[6] for t0, t1 in _crossed(ring, a, b) if (t1 - t0) * ln > 0.5]
 
 
 def _length(chain):
@@ -1096,14 +1228,14 @@ def _length(chain):
 
 
 def _detour(ob, p, q, obs, walls, floors, flat):
-    c = _clip(ob.corners, p, q)
+    c, ob.fault, ob.least = _clip(ob.corners, p, q), None, None
     n = len(ob.corners)
     if ob.near and (c is None or c[2] is None or c[3] is None):
         if _inside(ob.test, p) or _inside(ob.test, q):      # on another level
             raise ob.no_room([p, q])
         return _rejoin(ob, [p, q], flat, walls, floors)     # an end lies just at the margin
     if c is None or c[2] is None or c[3] is None:
-        raise LineError(["%r: die Fahrlinie läuft am Hindernis entlang; bitte von Hand umlegen." % ob])
+        raise LineError(["%r: die Fahrlinie läuft am Hindernis entlang; bitte von Hand umlegen." % ob], ob)
     e0, e1 = c[2], c[3]
     ccw = [ob.corners[(e0 + 1 + k) % n] for k in range((e1 - e0) % n)]
     cw = [ob.corners[(e0 - k) % n] for k in range((e0 - e1) % n)]
@@ -1115,11 +1247,23 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
     LineError when a point 0 is too close, the line has a fork, or there is no room. Unchanged entries when clear.
     floors, walls: from context; stands: from stand.read, needed for obstacles with "boden" and for the floors above
     others; faces: drive.faces of "befahrbar"; ground: ground.Ground for the ways up to them, else only floors.
-    Near own faces every piece of a way round can be driven at the height it has there (_way_driven)."""
+    Every piece of a way round can be driven at the height it has there, on the ground as far as the line itself could
+    (_way_driven, _faults). Where there is no way, but nobody on the line gets to the obstacle anyway, it stays."""
     if _old_format(entries):
         raise LineError([FORK])
     own = _faces(list(faces))
     obs = _obstacles(blocks, floors, margin, stands, own, _Floors(list(own.values()), floors, ground))
+    while True:
+        try:
+            return _routed(entries, obs, floors, walls, margin)
+        except LineError as e:
+            if e.ob is None or not e.ob.passed([_at(v) for v in entries]):
+                raise
+            obs = [ob for ob in obs if ob is not e.ob]
+
+
+def _routed(entries, obs, floors, walls, margin):
+    """route round obs."""
     out = [dict(e) for e in entries]
     for ob in obs:
         keep, gap = [], {}                            # {number of the next point kept: those removed before it}
@@ -1127,12 +1271,12 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
             if _in_the_way(ob, out[i - 1], e, out[(i + 1) % len(out)]):
                 if e.get("id") == 0:
                     raise LineError(["Punkt 0 (Start der Rundenzählung) liegt im Hindernis %s oder näher "
-                                     "als %d daran; Hindernis oder Punkt 0 verschieben." % (ob.names[0], margin)])
+                                     "als %d daran; Hindernis oder Punkt 0 verschieben." % (ob.names[0], margin)], ob)
                 gap.setdefault(len(keep), []).append(_at(e))
                 continue
             keep.append(e)
         if len(keep) < MIN_POINTS:
-            raise LineError(["Hindernis %d verdeckt fast die ganze Fahrlinie." % ob.names[0]])
+            raise LineError(["Hindernis %d verdeckt fast die ganze Fahrlinie." % ob.names[0]], ob)
         gap[0] = gap.pop(len(keep), []) + gap.get(0, [])
         out = []
         for k, e in enumerate(keep):                  # a removed point leaves a gap: check or bridge it
@@ -1173,7 +1317,7 @@ def rerouted(orig_gt, j):
     floors, walls = context(orig_gt, j)
     entries, faces = normalize(j.get("racing_line"), t.racing_line(0)), drive.faces(j.get("befahrbar"))
     return entries, route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
-                          ground=Ground(trackdir.ground_payload(t, j)) if faces else None)
+                          ground=Ground(trackdir.ground_payload(t, j)))
 
 
 def _flat(ob, heights):
