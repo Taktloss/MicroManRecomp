@@ -71,22 +71,22 @@ class OverTest(unittest.TestCase):
         beside = [(202, 61), (799, 240), (888, -52), (291, -231)]
         self.assertEqual(self.over(deck, ring=beside, top=-754), (None, None))
         self.assertEqual(self.over(deck, level(-1200, -500, -500, 1500, 1500), ring=beside, top=-754), (-1100, None))
-        self.assertEqual(self.over(deck, ring=beside), (-300, None))            # every shared area gives a limit
+        self.assertEqual(self.over(deck, ring=beside), (None, None))            # nor is it over the wall
 
-    def test_passed_through_from_more_than_the_margin(self):
-        for x, i in ((398, None), (397, 0)):
+    def test_counts_from_more_than_the_margin(self):
+        for x, i, z in ((398, None, None), (397, 0, -500)):
             self.assertEqual(self.over(level(-200, x, -100, 900)), (None, i))
-            self.assertEqual(self.over(level(-600, x, -100, 900)), (-500, None))
+            self.assertEqual(self.over(level(-600, x, -100, 900)), (z, None))
 
     def test_edge_in_common_only(self):
         for x0, x1 in ((400, 900), (-900, 0), (401, 900)):
             self.assertEqual(self.over(level(-600, x0, -100, x1)), (None, None))
-        self.assertEqual(self.over(level(-600, 399, -100, 900)), (-500, None))
+        self.assertEqual(self.over(level(-600, 390, -100, 900)), (-500, None))
 
     def test_part_of_the_outline(self):
         ell = [(0, 0), (400, 0), (400, 100), (100, 100), (100, 400), (0, 400)]
         self.assertEqual(self.over(level(-600, 100, 100), ring=ell), (None, None))      # in its notch
-        self.assertEqual(self.over(level(-600, 99, 100), ring=ell), (-500, None))
+        self.assertEqual(self.over(level(-600, 90, 100), ring=ell), (-500, None))
 
     def test_surface_without_area(self):
         self.assertEqual(self.over(level(-600, 100, 0, 100, 400)), (None, None))
@@ -281,7 +281,7 @@ class ApplyTest(unittest.TestCase):
     BESIDE = ("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
               "darunter und eines daneben.")
     WALL_BESIDE = ("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens 710 "
-                   "über den Boden der Wand legen, wenn das nicht sein soll.")
+                   "über %s legen, wenn das nicht sein soll.")
 
     def said(self, boxes, *entries, pay=None):
         return self.build(test_drive.payload() if pay is None else pay, boxes, entries)[2]
@@ -324,9 +324,52 @@ class ApplyTest(unittest.TestCase):
 
     def test_original_wall_sticks_out(self):
         pay = self.wall(test_drive.payload(), (1200, 1200, GROUND - 300, 1501, 1500, GROUND))
-        text = [self.WALL_BESIDE % (1350, 1350, "deck", "deck")]
+        text = [self.WALL_BESIDE % (1350, 1350, "deck", "deck", "den Boden der Wand")]
         for x, z, hints in ((1300, 600, text), (1300, 709, text), (1300, 710, []), (1000, 600, []), (1600, 600, [])):
             self.assertEqual(self.said((), entry("deck", sq(x, 1000, GROUND - z), offen=True), pay=pay), hints)
+
+    def test_split_along_a_slanting_edge(self):
+        # as the hint says: the rounded corners of the outer part still lie a fraction under the deck
+        deck = entry("deck", up([(1500, 1000, GROUND - 600), (1200, 2000, GROUND - 600), (2116, 2275, GROUND - 600),
+                                 (2416, 1275, GROUND - 600)]), offen=True)
+        for y in range(1400, 1410):
+            a, b = [[round(1500 - 0.3 * (v - 1000)), v] for v in (y, y + 301)]
+            for ys in ((0, 1), (1, 0)):
+                parts = [{"polygon": [a, [x, y], [x, y + 301], b], "height": 300, "visible": False} for x in (1700, 1100)]
+                parts = [parts[k] for k in ys]
+                pay, out, hints = self.build(test_drive.payload(), parts, [deck])
+                self.assertEqual((self.changed(pay, out), hints), ({(0, 1 + ys.index(0)): GROUND - 500 + 1960}, []))
+        whole = {"polygon": [[1100, 1400], [1700, 1400], [1700, 1701], [1100, 1701]], "height": 300, "visible": False}
+        self.assertEqual(self.said([whole], deck), [self.BESIDE % (1, "deck")])
+
+    def test_through_a_floor_and_sticks_out(self):
+        # a figure on the floor it passes through starts higher than on that of the wall
+        low = entry("unten", sq(1000, 1000, GROUND - 600), offen=True)
+        box, through = self.box_at(1200, 1200, height=754), "Hindernis 1 ragt durch unten und sperrt auch oben."
+        wall = self.wall(test_drive.payload(), (1200, 1200, GROUND - 754, 1500, 1500, GROUND))
+        text = self.WALL_BESIDE % (1350, 1350, "oben", "oben", "unten")
+        for x, z, out in ((1350, 400, True), (1350, 709, True), (1350, 710, False), (1000, 400, False)):
+            high = entry("oben", sq(x, 1000, GROUND - 600 - z), offen=True)
+            self.assertEqual(self.said([box], low, high), [through] + [self.BESIDE % (1, "oben")] * out)
+            self.assertEqual(self.said((), low, high, pay=wall), [text] * out)
+        # beside that floor or at most its margin inside it does not count
+        for x, out in ((1498, False), (1497, True)):
+            low, high = entry("unten", sq(x, 1000, GROUND - 600), offen=True), entry(
+                "oben", sq(1350, 1000, GROUND - 1000), offen=True)
+            self.assertEqual(self.said((), low, high, pay=wall), [text] * out)
+
+    def test_through_an_original_road_and_sticks_out(self):
+        # FROZENPO: the limit is high over the floor of the wall, but not over the road
+        base = test_drive._section(0, planes=[synth.plane(0, (0, 0, 4096, 4096)),
+                                              synth.plane(-610, (1000, 1000, 1000, 1000))])
+        box, bbox = self.box_at(1200, 1200, height=754), (1200, 1200, -754, 1500, 1500, 0)
+        pay = objects.add_box(*self.carried(base, box), bbox)
+        text = self.WALL_BESIDE % (1350, 1350, "deck", "deck", "die Originalstraße")
+        for x, z, out in ((1350, 350, True), (1350, 709, True), (1350, 710, False), (1000, 350, False)):
+            deck = [entry("deck", sq(x, 1000, -610 - z), offen=True)]
+            with unittest.mock.patch.object(blocks, "_ground_under", lambda *a: (0, 0, None)):
+                self.assertEqual(limit.apply(pay, [box], deck, [2])[1], [self.BESIDE % (1, "deck")] * out)
+            self.assertEqual(limit.apply(pay, [], deck, [3])[1], [text] * out)
 
     def test_sticks_out_below_an_original_road(self):
         for x, hints in ((1000, []), (1300, [self.BESIDE % (1, "der Originalstraße")])):
