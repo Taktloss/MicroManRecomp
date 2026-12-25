@@ -100,8 +100,8 @@ class CheckTest(unittest.TestCase):
         ground = b"".join(synth.section((1, 1, 1), {0: [synth.poly0([(0, 0, 0)] * 3)]}, objects=[
             synth.plane(z, (x0, y0, x1 - x0, y1 - y0))]) for _, z, x0, y0, x1, y1 in floors)
         payload = payload or synth.geometry_payload([synth.poly0([(0, 0, 0)] * 3)])
-        return start.check(s, ORIG, payload, [v for v, _ in stand.on_track(ground, list(blocks_), drive)], entries,
-                           drive, ground)
+        return start.check(s, ORIG, payload + ground, [v for v, _ in stand.on_track(ground, list(blocks_), drive)],
+                           entries, drive)
 
     def test_clean(self):
         self.assertEqual(self.check(ORIG), ([], []))
@@ -185,6 +185,18 @@ class CheckTest(unittest.TestCase):
             e, h = self.wall(z)
             self.assertEqual((len(e), len(h)), (errors, hints), (z, e, h))
         self.assertEqual(self.wall(-5500, field=0x3C), ([], []))                # a cap: that is ground
+
+    def test_moved_wall_counts_at_its_new_place(self):
+        # a wall that moved with its polygons (trackdir.ground_payload)
+        def track(x, y):
+            return synth.section((1, 1, 1), {0: [synth.poly0([(0, 0, 0)] * 3)]}, objects=[
+                synth.box((x - 30, y - 30, -4400, x + 30, y + 30, -4000), {0x40: synth.quad_tree(1)})])
+        moved = dict(ORIG, x=10500)
+        (x, y), old = start.slots(moved)[2], start.slots(ORIG)[2]
+        for before, now, errors in (((x, y), (x + 900, y), 0), ((x + 900, y), (x, y), 1), ((x, y), (x, y), 1),
+                                    (old, (x, y), 0)):          # the original grid stood in it: no real wall
+            e, _ = start.check(moved, ORIG, track(*before), [], [], None, track(*now))
+            self.assertEqual(len(e), errors, (before, now, e))
 
     def test_wall_below_the_floor_of_the_start(self):
         self.assertEqual(len(self.wall(-4594)[0]), 1)

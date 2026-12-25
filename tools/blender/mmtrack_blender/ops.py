@@ -608,13 +608,9 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
     def execute(self, context):
         try:
             folder, _, new, dirty, stands = collect(context)
-            _, _, gt, _ = core(context)
-            from mmtrack import drive, line, stand
-            orig = _original_bytes(context, new)
-            floors, walls = line.context(orig, new)
-            entries = line.normalize(new["racing_line"], gt.read(orig).racing_line(0))
-            routed = line.route(entries, new.get("blocks", []), floors, walls, stands=stand.read(orig, new),
-                                faces=drive.faces(new.get("befahrbar")))
+            core(context)
+            from mmtrack import line
+            entries, routed = line.rerouted(_original_bytes(context, new), new)
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             new["racing_line"] = routed
             write_folder(context, folder, new, dirty)

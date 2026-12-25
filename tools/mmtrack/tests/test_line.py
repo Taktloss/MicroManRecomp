@@ -1,4 +1,6 @@
+import math
 import os
+import random
 import struct
 import sys
 import tempfile
@@ -530,6 +532,233 @@ class LevelsTest(unittest.TestCase):
         with self.assertRaises(line.LineError) as c:
             line.route(self.over(), [b], FLOOR, [])
         self.assertIn("Hindernis 1 ist ungültig", c.exception.messages[0])
+
+
+class DrivableTest(unittest.TestCase):
+    """Every piece of a detour can be driven at the height it has there (review of part 16, task 5)."""
+    BRIDGE = deck("deck", *LevelsTest.RAMPS, LevelsTest.SLAB)
+
+    def route(self, pts, blocks, *entries, closed=((9000, 1000, 0), (9000, 3500, 0), (500, 3500, 0))):
+        """The new line for the points pts and then closed on level ground; checked by walked."""
+        entries = list(entries) or [self.BRIDGE]
+        full = [{"id": i, "x": x, "y": y, "z": z} for i, (x, y, z) in enumerate([*pts, *closed])]
+        stands = LevelsTest.stands(self, blocks, *entries)
+        out = line.route(full, blocks, [(0, *FLOOR[0][1:])], [], stands=stands, faces=drive.faces(entries))
+        self.assertIsNone(walked(out, stands, entries))
+        return full, out
+
+    def refused(self, *args, **kw):
+        with self.assertRaises(line.LineError) as c:
+            self.route(*args, **kw)
+        return " ".join(c.exception.messages)
+
+    OVER = [(1000, 1000, 0), (2000, 1000, 0), (3000, 1000, -600), (7000, 1000, -600), (8000, 1000, 0)]
+
+    def test_ground_obstacle_under_a_ramp(self):
+        b = dict(block(2350, 900, 2600, 1100), height=60)
+        full, out = self.route(self.OVER, [b])
+        self.assertEqual(out, full)                                             # no wall for the line
+        # nearer to the foot, a wall for the ground in front of it, but the ramp leads over it
+        full, out = self.route(self.OVER, [dict(block(2200, 900, 2300, 1100), height=40)])
+        self.assertEqual(out, full)
+
+    def test_ground_obstacle_beside_a_narrow_ramp(self):
+        narrow = deck("deck", (2000, 850, 3000, 1150, 0, -600), (3000, 850, 7000, 1150, -600, -600),
+                      (7000, 850, 8000, 1150, -600, 0))
+        full, out = self.route(self.OVER, [dict(block(2700, 1200, 3000, 1500), height=754)], narrow)
+        self.assertEqual(out, full)
+        # in front of the foot the way round would come onto the ramp from the side
+        self.assertEqual(self.refused(self.OVER, [block(1700, 900, 1900, 1100)], narrow),
+                         "Hindernis 1 blockiert die Fahrlinie an der Auffahrt von deck, kein Platz zum Ausweichen; "
+                         "Hindernis vom Fuß der Auffahrt weg verschieben.")
+
+    def test_obstacle_of_the_lower_storey_through_the_upper(self):
+        low = deck("unten", (2000, 300, 3000, 1700, 0, -600), (3000, 300, 7000, 1700, -600, -600))
+        high = deck("oben", (1000, 300, 3000, 1700, -1200, -1200), (3000, 300, 8000, 1700, -1200, -1200))
+        up = [(1200, 1000, -1200), (7800, 1000, -1200)]
+        entries = [{"id": i, "x": x, "y": y, "z": z} for i, (x, y, z) in enumerate(
+            [*up, (7800, 1600, -1200), (1200, 1600, -1200)])]
+        def go(**kw):
+            blocks = [dict(block(4800, 900, 5200, 1100), boden="unten", **kw)]
+            return line.route(entries, blocks, [(0, *FLOOR[0][1:])], [], faces=drive.faces([low, high]),
+                              stands=LevelsTest.stands(self, blocks, low, high))
+        self.assertEqual(go(height=300), entries)
+        with self.assertRaises(line.LineError) as c:
+            go(height=754)
+        self.assertEqual(c.exception.messages, [
+            "Hindernis 1 ragt durch oben und sperrt auch oben. Die Fahrlinie kann dort nicht automatisch umgelegt werden; "
+            "Hindernis niedriger machen oder verschieben."])
+
+    def test_diagonal_entry_onto_a_ramp(self):
+        for pts, b in (([(1900, 1900, 0), (2100, 1590, -60), (5000, 1500, -600), (7000, 1000, -600), (8000, 1000, 0)],
+                        block(2300, 1200, 2500, 1400)),
+                       ([(1700, 1900, 0), (2050, 1650, -30), (2900, 1600, -540), (7000, 1000, -600), (8000, 1000, 0)],
+                        block(2200, 1300, 2400, 1500))):
+            try:
+                self.route(pts, [dict(b, boden="deck", height=100)])            # walked by route
+            except line.LineError as e:
+                self.assertIn("Neben Hindernis 1 ist auf deck kein Platz", e.messages[0])
+                self.assertIn("vom Fuß der Auffahrt weg", e.messages[0])
+
+    def test_bend_when_a_point_is_removed(self):
+        pts = [(1000, 1400, 0), (2000, 1400, 0), (2500, 1400, -300), (3000, 1100, -600), (3500, 1400, -600),
+               (7000, 1000, -600), (8000, 1000, 0)]
+        b = dict(block(3010, 700, 3300, 900), boden="deck", height=100)
+        full, out = self.route(pts, [b])
+        self.assertNotIn(3, [e.get("id") for e in out])
+        self.assertEqual([(e["x"], e["y"], e["z"]) for e in LevelsTest.new(out)], [(3000, 1400, -600)])
+
+    def test_other_side_when_an_obstacle_through_the_bridge_is_in_the_way(self):
+        blocks = [dict(block(4800, 950, 5200, 1250), boden="deck"), block(4900, 310, 5100, 400)]
+        full, out = self.route(self.OVER, blocks)
+        self.assertEqual([(e["x"], e["y"], e["z"]) for e in LevelsTest.new(out)], [(4500, 1550, -600), (5500, 1550, -600)])
+
+    def test_random_cases(self):
+        # 3521: off the side of a ramp by a step of 74, with the ground 115 below the line
+        # 26812: a point 4 beside a ramp
+        got = [random_case(seed) for seed in (*range(120), 3521, 26812)]
+        self.assertGreater(got.count("routed"), 40)
+
+
+def surfaces(entries):
+    """[(edges, plane)] of the faces of "befahrbar", for floors_at."""
+    out = []
+    for ring in [f.ring for f in drive.faces(list(entries))]:
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = ring[0], ring[1], ring[-1]
+        u, v = (bx - ax, by - ay, bz - az), (cx - ax, cy - ay, cz - az)
+        n = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+        a, b = -n[0] / n[2], -n[1] / n[2]
+        edges = [(p[1] - q[1], q[0] - p[0], p[0] * q[1] - p[1] * q[0], math.dist(p[:2], q[:2]))
+                 for p, q in zip(ring, ring[1:] + ring[:1])]
+        out.append((edges, (a, b, az - a * ax - b * ay)))
+    return out
+
+
+def floors_at(x, y, own, joint=4.5):
+    """[(z, own)] at the point, the highest first. own: from surfaces, which reach half a joint beyond their edges, and
+    a bit; the ground is level."""
+    out = [(0, False)] if 0 <= x <= WIDE[0] and 0 <= y <= WIDE[1] else []
+    for edges, (a, b, c) in own:
+        for e, f, g, length in edges:
+            if e * x + f * y + g + joint * length < 0:
+                break
+        else:
+            out.append((a * x + b * y + c, True))
+    return sorted(out)
+
+
+WIDE = 14000, 8000
+STEP, SLACK = 2, 8                  # the check goes in steps of 2; slopes and rounding within them
+
+
+def walked(entries, stands, own):
+    """What a figure meets that drives the line exactly, or None: a second, plain implementation of the rule, which
+    knows nothing of line.py. own: entries of "befahrbar"."""
+    rings = surfaces(own)
+    pts = [(e["x"], e["y"], e["z"]) for e in entries]
+    for i, (p, q) in enumerate(zip(pts, pts[1:] + pts[:1])):
+        here = [z for z, _ in floors_at(*p[:2], rings)]
+        z = min(here, key=lambda v: abs(v - p[2]), default=None)
+        if z is None or abs(z - p[2]) > SLACK:
+            return "point %d off its floor" % i
+        count = max(1, int(math.dist(p[:2], q[:2]) // STEP))
+        for k in range(count + 1):
+            t = k / count
+            x, y = p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])
+            floors = floors_at(x, y, rings)
+            near = [v for v, _ in floors if abs(v - z) <= 75 + SLACK]
+            if not near:
+                return "gap or edge in piece %d at %d, %d, %d" % (i, x, y, z)
+            z = min(near)
+            if any(75 + SLACK < z - v < 246 - SLACK for v, mine in floors if mine):
+                return "side or underside in piece %d at %d, %d, %d" % (i, x, y, z)
+            if abs(p[2] + t * (q[2] - p[2]) - z) > 75 + SLACK:
+                return "piece %d beside its floor at %d, %d, %d" % (i, x, y, z)
+            for s in stands:
+                if line._in_ring(s.ring, (x, y)) and s.reach + SLACK < z < s.low + 245 - SLACK:
+                    return "obstacle %d in piece %d at %d, %d, %d" % (s.number, i, x, y, z)
+        # just at half a joint beside an edge it may stand on either floor
+        strict = min((v for v, _ in floors_at(*q[:2], rings, 3.5) if abs(v - z) <= 75 + SLACK), default=z)
+        if min(abs(z - q[2]), abs(strict - q[2])) > SLACK:
+            return "piece %d ends on another floor: %d, not %d" % (i, z, q[2])
+    return None
+
+
+def random_case(seed):
+    """Lays a random line that can be driven around random obstacles near a random bridge; AssertionError when the
+    result cannot. "routed", "same", "refused", or "unfit" for a line or an obstacle that is none."""
+    r = random.Random(seed)
+    x0, up, long, high = 2500, r.randint(500, 2200), r.randint(600, 4000), r.randint(250, 1200)
+    y0 = r.randint(1500, 2500)
+    y1, x1 = y0 + r.randint(300, 2000), x0 + up
+    x2, down = x1 + long, r.randint(500, 2200)
+    own = [deck("deck", (x0, y0, x1, y1, 0, -high), (x1, y0, x2, y1, -high, -high), (x2, y0, x2 + down, y1, -high, 0))]
+    if r.random() < .5:                                         # another one above it or beside its ramps
+        z, a, w = -high - r.randint(250, 1300), r.randint(x0 - 600, x2), r.randint(400, 3000)
+        b0 = r.randint(y0 - 500, y1 - 100)
+        own.append(deck("oben", (a, b0, a + w, b0 + r.randint(300, 2000), z, z)))
+    rings = surfaces(own)
+
+    def at(x, y, of=0):
+        """The floor there: of the bridge, or the lowest."""
+        zs = [z for z, mine in floors_at(x, y, rings[:3]) if mine == (of == 0)]
+        return [x, y, math.floor(zs[0])] if zs else [x, y, 0]
+
+    def y():
+        return r.randint(y0 + 5, y1 - 5)
+    kind = r.random()
+    if kind < .65:                                              # over the bridge, sometimes onto it from the side
+        side = r.random() < .3
+        pts = [[r.randint(300, x0 - 5), y() if not side else r.choice((y0 - 200, y1 + 200)), 0]]
+        if side or r.random() < .5:
+            pts.append(at(x0 + r.randint(0, max(1, 70 * up // high)), y0 + 30 if pts[0][1] < y0 else y1 - 30 if side else y()))
+        else:
+            pts.append(at(x0, y()))
+        if r.random() < .5:
+            pts.append(at(r.randint(pts[-1][0] + 1, x1 - 1), y()))
+        pts.append(at(x1, y()))
+        pts += [at(x, y()) for x in sorted(r.sample(range(x1 + 20, x2 - 20), r.randint(0, 3)))]
+        pts += [at(x2, y()), at(x2 + down, y()), [r.randint(x2 + down + 5, 13500), y(), 0]]
+    elif kind < .85:                                            # below or beside it
+        pts = [[r.randint(300, 13500), r.randint(300, 1400), 0] for _ in range(2)]
+        x = r.randint(x0, x2 + down)
+        pts += [[x, y0 - 400, 0], [x + r.randint(-300, 300), y1 + 400, 0]]
+    elif len(own) > 1:                                          # round on the upper one
+        v = own[1]["faces"][0]["v"]
+        a, b, c, d = v[0][0], v[0][1], v[2][0], v[2][1]
+        pts = [[r.randint(a + 5, c - 5), r.randint(b + 5, d - 5), v[0][2]] for _ in range(4)]
+    else:
+        return "unfit"
+    if pts[-1][2] == 0 and pts[0][2] == 0:
+        pts += [[r.randint(9000, 13500), r.randint(6000, 7500), 0], [r.randint(300, 2000), r.randint(6000, 7500), 0]]
+    entries = [{"id": i, "x": x, "y": v, "z": z} for i, (x, v, z) in enumerate(pts)]
+    if walked(entries, [], own):
+        return "unfit"
+    ground, blocks = [(0, 0, 0, 0, *WIDE)], []
+    for _ in range(12):                                         # up to three that stand somewhere
+        near = r.choice(pts[1:-1])
+        w, h = r.randint(40, 400), r.randint(40, 400)
+        x, v = near[0] + r.randint(-700, 700), near[1] + r.randint(-700, 700)
+        shape = [[x, v], [x + w, v], [x + w, v + h], [x, v + h]]
+        if r.random() < .3:
+            shape = [[x, v], [x + w, v + h // 3], [x + w // 3, v + h]]
+        b = dict({"polygon": shape, "height": r.choice((40, 60, 100, 300, 754, r.randint(20, 1500)))},
+                 **({"boden": r.choice(own)["name"]} if r.random() < .6 else {}))
+        stands = LevelsTest.stands(None, blocks + [b], *own, floors=ground)
+        if len(stands) > len(blocks) and stands[-1].low is not None:
+            blocks.append(b)
+        if len(blocks) == 1 + seed % 3:
+            break
+    stands = LevelsTest.stands(None, blocks, *own, floors=ground)
+    given = dict(stands=stands, faces=drive.faces(own))
+    try:
+        out = line.route(entries, blocks, ground, [], **given)
+    except line.LineError:
+        return "refused"
+    wrong = walked(out, stands, own)
+    assert wrong is None, "seed %d: %s" % (seed, wrong)
+    assert line.route(out, blocks, ground, [], **given) == out, "seed %d: the second time it changes again" % seed
+    return "same" if out == entries else "routed"
 
 
 class ContextTest(unittest.TestCase):
