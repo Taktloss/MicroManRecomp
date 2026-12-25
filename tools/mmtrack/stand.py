@@ -1,9 +1,9 @@
 """What an obstacle of track.json ("blocks") stands on: its "boden", the name of an entry of "befahrbar".
 
 The obstacle lies wholly on the faces of that entry that become floor, and those it covers lie in one plane: the
-level upper edge and the box know only one floor. Faces that merely share an edge with the outline do not count,
-or an obstacle at the foot of a ramp would lie over a bend. The outline may reach EDGE beyond the faces, and gaps
-between them may be as wide: rounded corners lie a fraction beside a slanting edge.
+level upper edge and the box know only one floor. It covers a face when it reaches more than EDGE into it, as in
+drive.clearance, or an obstacle at the foot of a ramp would lie over a bend. The outline may reach EDGE beyond the
+faces, and gaps between them may be as wide: rounded corners lie a fraction beside a slanting edge.
 Messages are German, without the obstacle's name.
 """
 import math
@@ -20,7 +20,7 @@ BEND = "liegt über einem Knick von %s; dort teilen."
 
 
 class On(NamedTuple):
-    """The floor under an obstacle. faces: the numbers (drive.faces) of those it covers in part; plane: (a, b, c),
+    """The floor under an obstacle. faces: the numbers (drive.faces) of those it covers; plane: (a, b, c),
     z = a * x + b * y + c; low, high: z of the lowest and the highest point of the floor under the outline."""
     name: str
     faces: list
@@ -99,9 +99,12 @@ def on_floor(block, drive_entries):
     if len(found) != 1:
         return None, (TWICE if found else UNKNOWN) % name
     pieces, rings = [p[::-1] for p in blocks.decompose(block["polygon"])], found[0]
-    # strict conditions: they share an area
-    covered = {i: r for i, r in rings.items()
-               if any(_all((p, []), [(f, False) for f, _ in _grown(r, 0)]) for p in pieces)}
+    for margin in (-EDGE, 0):               # 0: a very small obstacle that reaches so far into none
+        # strict conditions: what is left has an area
+        covered = {i: r for i, r in rings.items()
+                   if any(_all((p, []), [(f, False) for f, _ in _grown(r, margin)]) for p in pieces)}
+        if covered:
+            break
     if not covered or not _lies_on(pieces, rings.values()):
         return None, BESIDE % name
     plane = _common_plane(list(covered.values()))
