@@ -124,6 +124,19 @@ class CliTest(unittest.TestCase):
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
 
+    def test_line_prints_the_hints(self):
+        # places where the way round leaves the road as the line itself did (line.route)
+        from unittest import mock
+        from mmtrack import line
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            with mock.patch.object(line, "_falling", lambda entries, obs: [line.FALLS % ("1", 20, 30)]):
+                rc, text = self.cli("line", cue, folder)
+            self.assertEqual(rc, 0, text)
+            self.assertIn("Hinweis: Der Umweg um Hindernis 1 verlässt bei (20, 30) die Straße", text)
+
     def test_line_reports_lists_it_cannot_write(self):
         from mmtrack import trackdir
         with tempfile.TemporaryDirectory() as d:

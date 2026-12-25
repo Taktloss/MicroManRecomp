@@ -5,11 +5,12 @@ import struct
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import derive, drive, gt, line, sections, stand, trackdir  # noqa: E402
+from mmtrack import blocks, derive, drive, ground, gt, line, sections, stand, trackdir  # noqa: E402
 import synth  # noqa: E402
 
 # driving order 0 -> 1 -> 2 -> 5 -> 3 -> 4 -> 0 (nodes 5 appended later, as on CONSOLE)
@@ -182,6 +183,7 @@ class ForkTest(unittest.TestCase):
                 mock.patch.object(line, "context", return_value=([], [])), \
                 mock.patch("mmtrack.stand.read", return_value=[]), \
                 mock.patch("mmtrack.trackdir.list_problems", return_value=[]), \
+                mock.patch("mmtrack.trackdir.ground_payload"), mock.patch("mmtrack.ground.Ground"), \
                 mock.patch.object(line, "route", side_effect=lambda entries, *a, **k: entries) as route:
             self.assertEqual(line.rerouted(b"", j), (self.driven, self.driven))
             route.side_effect = lambda entries, *a, **k: entries + [{"x": 0, "y": 500, "z": 0}]
@@ -708,12 +710,22 @@ class DrivableTest(unittest.TestCase):
         self.assertEqual(self.refused(pts, [dict(block(5200, 900, 5300, 1100), boden="deck", height=100)]),
                          self.THROUGH % (5000, 1000))
 
-    THROUGH = ("Hindernis 1: Die Fahrlinie läuft bei (%d, %d) durch deck; dort muss sie erst über die Brücke gelegt werden, "
-               "vorher gibt es keinen Umweg.")
+    THROUGH = ("Hindernis 1: Die Fahrlinie läuft bei (%d, %d) durch deck; erst dort die Fahrlinie über die Brücke oder "
+               "weiter an ihr vorbei legen oder die Brücke schließen, vorher gibt es keinen Umweg.")
+
+    def test_no_point_beside_the_outer_edge(self):
+        # RATMAZE1: only where another floor goes on a face reaches half a joint beyond its edge
+        for y, free in ((600, True), (597, True), (596, False)):                # 3 may come from rounding
+            b = [dict(block(4800, y, 5200, 1500), boden="deck", height=100)]
+            if free:
+                full, out = self.route(self.OVER, b)
+                self.assertEqual({e["y"] for e in LevelsTest.new(out)}, {y - 300})
+            else:
+                self.assertIn("ist auf deck kein Platz", self.refused(self.OVER, b))
 
     def test_line_over_the_edge_of_the_bridge(self):
         pts = [(1000, 1000, 0), (2000, 1000, 0), (3000, 1000, -600), (5000, 2500, 0)]
-        self.assertIn("Die Fahrlinie läuft bei (3939, 1704) über die Kante von deck",
+        self.assertIn("Die Fahrlinie läuft bei (3937, 1703) über die Kante von deck",
                       self.refused(pts, [dict(block(3400, 1200, 3500, 1300), boden="deck", height=100)]))
 
     def test_random_cases(self):
@@ -744,16 +756,15 @@ def surfaces(entries):
 
 
 def floors_at(x, y, own, joint=4.5):
-    """[(z, GROUND, OWN or DEADLY)] at the point, the highest first. own: from surfaces, which reach half a joint beyond their edges, and
-    a bit; the ground is level."""
-    out = [(0, GROUND)] if WIDE[0] <= x <= WIDE[2] and WIDE[1] <= y <= WIDE[3] else []
+    """[(z, GROUND, OWN or DEADLY)] at the point, the highest first. own: from surfaces. Where another floor goes on they reach half a
+    joint beyond their edges, and a bit; else only as far as rounding needs. The ground is level."""
+    out = [(0, GROUND, True)] if WIDE[0] <= x <= WIDE[2] and WIDE[1] <= y <= WIDE[3] else []
     for edges, (a, b, c), kind in own:
-        for e, f, g, length in edges:
-            if e * x + f * y + g + joint * length < 0:
-                break
-        else:
-            out.append((a * x + b * y + c, kind))
-    return sorted(out)
+        off = min((e * x + f * y + g) / length for e, f, g, length in edges)
+        if off >= -joint:
+            out.append((a * x + b * y + c, kind, off >= -3.5))
+    return sorted(v[:2] for i, v in enumerate(out) if v[2] or any(
+        abs(v[0] - w[0]) <= 75 + SLACK for k, w in enumerate(out) if k != i))
 
 
 WIDE = -6000, -8000, 20000, 16000
@@ -914,9 +925,8 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(floors, [(0, 0, 0, 0, 10000, 4000)])
         self.assertEqual(walls, [(4000, 2000, 4200, 2200, -800 - 1960, 245)])
 
-    def track(self, *boxes, z=0):
+    def track(self, *boxes, z=0, foot=((4000, 2000, 0), (4200, 2000, 0), (4000, 2200, 0), (4200, 2200, 0))):
         plane = synth.plane(z, rect=(0, 0, 10000, 4000))
-        foot = [(4000, 2000, 0), (4200, 2000, 0), (4000, 2200, 0), (4200, 2200, 0)]
         geo = synth.section((3, 1, 1), {0: [synth.poly4(foot)]}, objects=[plane, *boxes])
         data = synth.make_gt(geo=geo, nodes=[(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3),
                                              (1000, 3000, 0, 0)])
@@ -934,6 +944,24 @@ class ContextTest(unittest.TestCase):
         data, j = self.track(synth.box(self.WALL, {}))                          # nothing in it that holds anybody
         rect = line.context(data, j)[1][0]
         self.assertGreater(rect[4], rect[5])
+
+    def test_wall_beside_the_line_in_its_box(self):
+        # DOMESTIC: the line turns inside the box of a slanted wall, which it does not touch
+        corner = (8700, 600, -800, 9500, 1400, 0)
+        data, j = self.track(synth.box(corner, {0x40: synth.quad_tree(1)}),
+                             foot=((8700, 600, 0), (9500, 600, 0), (9460, 1400, 0), (9500, 1400, 0)))
+        wall = line.context(data, j)[1][0]
+        self.assertEqual(wall, (8700, 600, 9500, 1400, -2760, 245, (((8700, 600), (9500, 600), (9500, 1400), (9460, 1400)),)))
+        j["blocks"] = [dict(block(8300, 900, 8500, 1250), height=300)]
+        old, new = line.rerouted(data, j)                                       # the shorter way at y 600 meets the wall
+        self.assertEqual({e["y"] for e in LevelsTest.new(new)}, {1550})
+        # the line itself runs into it: no way round gets on there, and the message says where
+        data, j = self.track(synth.box(corner, {0x40: synth.quad_tree(1)}),
+                             foot=((8700, 600, 0), (9500, 600, 0), (8700, 1400, 0), (9500, 1400, 0)))
+        j["blocks"] = [dict(block(8000, 900, 8200, 1250), height=300)]
+        with self.assertRaises(line.LineError) as c:
+            line.rerouted(data, j)
+        self.assertRegex(c.exception.messages[0], r"kein Platz zum Ausweichen\. Daneben steht bei \(8700, \d+\) eine Wand\.$")
 
     def test_wall_ends_below_an_own_floor(self):
         data, j = self.track(synth.box(self.WALL, {0x40: synth.quad_tree(1)}))
@@ -954,6 +982,129 @@ class ContextTest(unittest.TestCase):
         data, j = self.track()
         for bad in (5, [5], [{"section": 0}], [{"section": [0], "index": 0, "z": 7}], [{"section": 0, "index": 0, "z": "7"}]):
             self.assertEqual(line.context(data, dict(j, floors=bad))[0], [(0, 0, 0, 0, 10000, 4000)])
+
+
+class GroundTest(unittest.TestCase):
+    """Without anything of the project's own: the heights come from the ground of the track."""
+    LOW = (0, 0, 0, 10000, 6000)
+
+    def route(self, pts, b, *planes, walls=(), hints=None):
+        """The line pts around the obstacle b on the first of the level planes (z, x0, y0, x1, y1), each in a section."""
+        pay = b"".join(synth.section((1, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[
+            synth.plane(z, (x0, y0, x1 - x0, y1 - y0))]) for z, x0, y0, x1, y1 in planes)
+        b = dict(b, section=0)
+        entries = [{"id": i, "x": x, "y": y, "z": z} for i, (x, y, z) in enumerate(pts)]
+        stands = [s for s, _ in stand.on_track(pay, [b], [])]
+        return entries, line.route(entries, [b], blocks.floors_xy(pay), list(walls), stands=stands,
+                                   ground=ground.Ground(pay), hints=hints)
+
+    ROAD = [(1000, 1000, -600), (9000, 1000, -600), (9000, 5000, 0), (1000, 5000, 0)]
+
+    def test_way_round_stays_on_the_road(self):
+        # FROZENPO: the line on a road high over the floor on which the obstacle stands
+        b = dict(block(4800, 900, 5200, 1150), height=754)
+        entries, out = self.route(self.ROAD, b, self.LOW, (-600, 0, 400, 10000, 2000))
+        self.assertEqual({(e["y"], e["z"]) for e in LevelsTest.new(out)}, {(600, -600)})
+        # the shorter side has no road any more
+        entries, out = self.route(self.ROAD, dict(block(4800, 900, 5200, 1100), height=754),
+                                  self.LOW, (-600, 0, 700, 10000, 2000))
+        self.assertTrue(all(e["y"] >= 1400 for e in LevelsTest.new(out)), out)
+        with self.assertRaises(line.LineError) as c:
+            self.route(self.ROAD, b, self.LOW, (-600, 0, 700, 10000, 1300))
+        self.assertRegex(c.exception.messages[0], r"^Hindernis 1 blockiert die Fahrlinie, kein Platz zum Ausweichen\. "
+                                                  r"Daneben geht es bei \(\d+, \d+\) von der Straße hinunter\.$")
+
+    def test_no_more_than_the_line_itself(self):
+        # it drops from a road to the ground right there: the way round as well, and never silently
+        pts, hints = [(1000, 1000, -600), (9000, 1000, 0), (9000, 5000, 0), (1000, 5000, 0)], []
+        entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW,
+                                  (-600, 0, 700, 3000, 1300), hints=hints)
+        self.assertEqual({e["z"] for e in LevelsTest.new(out)}, {0})
+        self.assertEqual(len(hints), 1)
+        self.assertRegex(hints[0], r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \((299\d|300\d), \d+\) die Straße, ")
+        # it drops into a hole of the road; the shorter side leads over the hole as well, the other one past it
+        road = (-600, 0, 0, 4900, 3000), (-600, 5100, 0, 10000, 3000)
+        b = dict(block(4800, 900, 5200, 1190), height=754)
+        for planes, y in ((road, 600), ((*road, (-600, 4900, 1400, 5100, 3000)), 1490)):
+            entries, out = self.route(self.ROAD, b, self.LOW, *planes)
+            self.assertEqual({(e["y"], e["z"]) for e in LevelsTest.new(out)}, {(y, -600)})
+
+    def test_falls_only_where_the_line_does(self):
+        # behind the obstacle the road is too narrow for a way round; a curb of the line further on excuses no fall
+        b = dict(block(4800, 900, 5200, 1100), height=754)
+        for curb in (0, 60, 80, 150):
+            with self.subTest(curb=curb), self.assertRaises(line.LineError) as c:
+                pts = [(1000, 1000, -600), (9000, 1000, curb - 600), (9000, 5000, 0), (1000, 5000, 0)]
+                self.route(pts, b, self.LOW, (-600, 0, 0, 5600, 2000), (-600, 5600, 900, 7000, 1100),
+                           (curb - 600, 7000, 0, 10000, 2000))
+            self.assertRegex(c.exception.messages[0], r"Daneben geht es bei \(5[56]\d\d, \d+\) von der Straße hinunter")
+        # a narrow gap in the road under the line excuses no fall beside the road, nor one that is wider there
+        first, behind = (-600, 0, 0, 5600, 2000), (-600, 5620, 900, 10000, 1100)
+        for more in ((), ((-600, 5700, 0, 10000, 900), (-600, 5700, 1100, 10000, 2000))):
+            with self.subTest(more=more), self.assertRaises(line.LineError):
+                self.route(self.ROAD, b, self.LOW, first, behind, *more)
+        # one as narrow as that of the line is crossed as well, with a hint
+        hints = []
+        entries, out = self.route(self.ROAD, b, self.LOW, first, (-600, 5620, 0, 10000, 2000), hints=hints)
+        self.assertEqual({(e["y"], e["z"]) for e in LevelsTest.new(out)}, {(600, -600)})
+        self.assertRegex(" ".join(hints), r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \(56\d\d, \d+\) die Straße")
+
+    def test_line_that_changes_level(self):
+        # between two points the line drops from one road to another: the way round stays on the first until there
+        b = dict(block(4800, 900, 5200, 1100), height=754)
+        for drop in (60, 150, 160, 200, 300, 400, 500, 600):
+            with self.subTest(drop=drop):
+                pts, hints = [(1000, 1000, -600), (9000, 1000, drop - 600), (9000, 5000, 0), (1000, 5000, 0)], []
+                entries, out = self.route(pts, b, self.LOW, (-600, 0, 0, 8000, 3000), (drop - 600, 8000, 0, 10000, 3000),
+                                          hints=hints)
+                new = LevelsTest.new(out)
+                self.assertEqual([(e["x"], e["y"]) for e in new], [(4500, 600), (5500, 600)])
+                if drop > line.STEP_WARN:
+                    self.assertEqual([e["z"] for e in new], [-600, -600])
+                    self.assertRegex(" ".join(hints), r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \(800\d, \d+\) ")
+                self.assertEqual(len(hints), drop > line.STEP_WARN)
+
+    def test_line_that_jumps_onto_a_road(self):
+        # BATHROOM 23: the point before the obstacle lies beside the road on which the line goes on
+        pts = [(1000, 1000, -600), (9000, 1000, -600), (9000, 5000, 0), (1000, 5000, 0)]
+        entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW, (-600, 1100, 0, 10000, 3000))
+        self.assertEqual([(e["y"], e["z"]) for e in LevelsTest.new(out)], [(600, -600)] * 2)
+
+    def test_nobody_gets_to_the_obstacle(self):
+        # KIDPARTY: between two points the line lies far below its road, down to the height of the obstacle
+        b = dict(block(4800, 900, 5200, 1100), height=300)
+        pts = [(1000, 1000, -900), (5000, 1000, -900), (9000, 1000, 1000), (9000, 3000, -900), (1000, 3000, -900)]
+        entries, out = self.route(pts, b, self.LOW, (-900, 0, 0, 10000, 6000))
+        self.assertEqual(out, entries)
+        # KIDPARTY 1: behind the obstacle the road ends, and the line goes on on the floor of the obstacle
+        pts = [(1000, 1000, -900), (5000, 1000, -900), (9000, 1000, 0), (9000, 5000, 0), (1000, 5000, 0)]
+        entries, out = self.route(pts, b, self.LOW, (-900, 0, 700, 5350, 1300))
+        self.assertEqual(out, entries)
+        # but where it comes from there it runs against the wall
+        with self.assertRaises(line.LineError):
+            self.route(pts[2::-1] + pts[:2:-1], b, self.LOW, (-900, 0, 700, 5150, 1300))
+
+    def test_step_in_whole_numbers(self):
+        # FROZENPO: 75 and a bit are 75 for the game
+        F = line._Over
+        a, b, c = (F(Fraction(0), Fraction(1), Fraction(z), Fraction(z), None) for z in ("-436.8", "-512", "-512.1"))
+        self.assertTrue(line._step(a, b, 0) and line._step(b, a, 0))
+        self.assertFalse(line._step(a, c, 0))
+        self.assertEqual(line._event(a, b, Fraction(0))[1], False)
+
+
+class LengthTest(unittest.TestCase):
+    def test_part_without_a_length(self):
+        # DARKROOM, TRAIN1: a floor that carries the figure at one place only
+        over = line._Over(Fraction(0), Fraction(1), Fraction(0), Fraction(0), None)
+        q = Fraction(1, 4)
+        parts = [(Fraction(0), q, over), (q, q, over), (q, Fraction(1), over)]
+        self.assertEqual(float(line._wall_on(parts, (0, 0), (100, 0), [(20, -5, 30, 5, -10, 5)])), .2)
+        self.assertIsNone(line._wall_on(parts, (0, 0), (100, 0), [(20, -5, 30, 5, -10, -5)]))
+
+    def test_rounded_corners_that_coincide(self):
+        ring = line._round_out([(0.2, 0.2), (10, 0), (10, 10), (0.1, 0.4)])
+        self.assertEqual(len(ring), len(set(ring)))
 
 
 class RouteReviewTest(unittest.TestCase):
