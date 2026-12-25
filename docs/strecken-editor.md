@@ -229,6 +229,10 @@ neue Entfernung vom Start; Orte an einem Stück, das die Linie nicht mehr benutz
 tödlichen Boden, Lücken, massive Körper, eigene Hindernisse und fremde Straßen. Dünne Originalwände prüft er dort nicht. Führe die Linie deshalb
 nur, wo eine Figur stehen kann. Zu tun hast du dafür nichts; ohne geänderte Linie bleiben alle Orte, wie sie waren.
 
+**Ältere Strecken einmal neu bauen:** Hast du vor Teil 15 eine Strecke mit geänderter Fahrlinie gebaut, auch per Knopf, baue sie
+einmal neu. Vorher passten die Rücksetzorte nicht zur neuen Linie. Hat sich die **Zahl** der Punkte geändert, konnte die Figur außerdem neben der
+Fahrbahn zu Unrecht ausscheiden. Am Ordner musst du nichts ändern. Im Netplay brauchen danach alle das neue Paket.
+
 Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
 erste Export aus Blender oder `line` schreibt sie im neuen Format.
 
@@ -485,7 +489,9 @@ Ohne `befahrbar` bleibt die Strecke bytegleich.
   Unterseite eines Quaders) werden nur gezeichnet, nicht befahren.
 - **Größe:** Sichtbare Flächen haben höchstens 1024 Einheiten je Kante. **Empfohlen sind höchstens etwa
   700:** Größere können in der hinteren Ecke die Beine der Figur verdecken. Größere Flächen in Blender
-  unterteilen.
+  unterteilen. **Verschwindet die Figur an einer Naht** fast ganz hinter der nächsten Fläche, nimm dort Stücke von etwa **300** Länge.
+  Auf CROQUET war bei 600 langen Stücken an 2 von 9 Stellen nur noch der Helm zu sehen, bei 300 fehlten nur die Beine. Das gilt für
+  Brücken mit und ohne eigenen Abschnitt. Auf FIGEIGHT und RAMPSTEP fiel es nicht auf; vermutlich hängt es an der Kamera.
 - **Stufen:** Bis 75 Einheiten fährt die Figur hinauf, ab 90 wirkt die Kante als Wand (dazwischen nicht geprüft).
 - **Massiv:** Ohne `offen` ist jeder Boden ein Klotz bis hinunter zum Grund, niemand kann darunter durchfahren.
   Unten offen geht es mit „Brücken (Teil 14)“.
@@ -663,6 +669,7 @@ Rampe und hier in Ordnung. Gefahren ist eine fast gleiche Brücke aus Blender an
 ### Gut zu wissen
 
 - **Breite Brücken verdecken die Figur.** Wer darunter fährt, sieht sich selbst nicht. Lieber schmal bauen.
+- **Figur oben an den Nähten kaum zu sehen?** Stücke von etwa 300 Länge nehmen, siehe „Regeln“ in Teil 13.
 - **Sprung genau auf einer Linie:** Springt man unter der Brücke **genau** auf der Linie zwischen zwei Stücken, landet
   man oben. Eine Einheit daneben passiert das nicht. Dreiecke bringen zusätzliche Linien mit, darum Vierecke.
 - **Absprung vor der Brücke:** Wer an der Kante schon hoch genug ist, landet ebenfalls oben.
@@ -758,7 +765,7 @@ FIGEIGHT, LASER, CONSOLE und RUNONCAR; Zweikampf im Netplay mit zwei Spielern au
 darunter: kein Desync. Im Netplay baut jeder aus demselben Streckenordner, wie bisher.
 
 Nicht gefahren: Netplay mit mehr als zwei Spielern, Würfe und Extras an einer Brücke, andere Figuren, eine Brücke
-bündig an einem Plateau der Originalstrecke, Brücken mit verlegter Fahrlinie. Einzelheiten: `NOTES.md`,
+bündig an einem Plateau der Originalstrecke. Brücken mit verlegter Fahrlinie sind seit Teil 15 gefahren. Einzelheiten: `NOTES.md`,
 „Strecken-Editor Teil 14“.
 
 ## Kreuzungen (Teil 15)
@@ -821,8 +828,11 @@ wenn die gekreuzte Straße durch die neue Linie wegfällt.
 
 Das Beispiel gehört zu FIGEIGHT (Boden z 0; kleineres z = höher) und baut so. Die Brücke geht von der Straße zwischen Punkt 7
 und 8 hinauf, über die Straße zwischen Punkt 9 und 10 und wieder zurück. Offen sind die drei Stücke der Platte, die vier
-Rampenstücke werden massiv. Der Build meldet zwei Hinweise: „Die Brücke kreuzt einen anderen Teil der Strecke …“ und „Neben
-der Fläche ist der Untergrund tödlich …“. Beide sind hier in Ordnung.
+Rampenstücke werden massiv. Der Build meldet drei Hinweise:
+
+- „Die Brücke kreuzt einen anderen Teil der Strecke …“ und „Neben der Fläche ist der Untergrund tödlich …“: beide hier in Ordnung.
+- „Rücksetzort 3 (11239, 14827): Dort oder ein Stück dahinter liegt jetzt …“: Der Fuß der zweiten Rampe steht auf einem Ort, an dem
+  Figuren zurückkommen. Im Versuch stand die Figur dann auf der Rampe. Willst du das nicht, verschiebe die Brücke.
 
 ### Was als Abkürzung gilt
 
@@ -875,7 +885,9 @@ Selten hilft auch der eigene Abschnitt nicht (126 von 4067 gerechneten Brücken)
 - **Höchstens 56 Abschnitte** je Strecke. Jede Kreuzung kostet einen. Eng wird das nur auf LASER: Dort sind es schon 55, also geht genau
   eine. Die nächstgrößte Strecke (NURSERY) hat 41.
 - **Bauzeit:** Mit Kreuzungen dauert der Build etwa doppelt so lang, weil er die Strecke noch einmal baut (FIGEIGHT 9,0 statt 4,4 s).
-- **Wieder einsetzen:** Liegt die Stelle unter einer Rampe, steht die Figur danach auf der Rampe und fährt von dort weiter.
+- **Wieder einsetzen:** Liegt die Stelle unter einer Rampe, steht die Figur danach auf der Rampe und fährt von dort weiter. Der Build
+  weist darauf hin („Rücksetzort N …“). Bei einer Verbindung rücken die Rücksetzorte des ausgelassenen Stücks von selbst auf die neue
+  Linie, siehe „Fahrlinie (Teil 7)“.
 
 ### Meldungen zu Kreuzungen
 
@@ -910,12 +922,23 @@ Findet der Build eine Abkürzung, fährt er die Brücken in diesem Lauf nicht me
 
 ### Stand Teil 15
 
-Im Spiel gefahren (belegt) sind bisher Vorversuche mit von Hand gebauten Abschnitten: auf FIGEIGHT ein Umweg fast wie im Beispiel (hin
-7 von 7, zurück 7 von 7; ohne eigenen Abschnitt schieden 10 von 10 aus) und eine Verbindung mit verlegter Linie (10 von 10, dazu ein Rennen
-über 170 Sekunden mit vier Rivalen, die alle über die Brücke fuhren). Unten hindurch ging es 10 von 10 Mal. Im Netplay
-fuhren zwei Spieler auf RATMAZE1, einer oben, einer unten, ohne Abweichung.
+**Im Spiel gefahren (belegt)**, mit fertig gebauten Strecken:
 
-Alles andere ist gerechnet. Der Stand der Spieltests mit dem fertigen Build steht in `NOTES.md`.
+- **Umweg** auf FIGEIGHT, gleiche Form wie im Beispiel, nur die Platte feiner geteilt: hin und zurück je 5 von 5, langsam unten hindurch
+  10 von 10. Schnell blieben 6 von 20 an einer Ecke der Originalstrecke hängen. Das passiert dort ohne Brücke genauso oft (je 5 von 64).
+- **Verbindungen** auf CROQUET und FIGEIGHT, eine davon in Blender gebaut: hin und zurück ohne Ausscheiden, solange man die Rampe trifft.
+  In den Rennen fuhren die vier Rivalen 11- bis 12-mal über die Brücke, keiner schied aus, die Runden zählten.
+- **RAMPSTEP** (unebener Boden) und eine **unsichtbare** Kreuzung auf FIGEIGHT: hin und zurück je 5 von 5.
+- **Sprung unter massiven Füßen**, die über tieferem Boden enden: Die Figur stößt sich den Kopf und landet nie oben (0 von 93).
+- **Zurückkommen nach dem Ausscheiden** auf CROQUET mit Verbindung: 13 von 13 Mal an der neuen Linie, danach fuhr die Figur weiter.
+- **Netplay**, zwei Spieler und drei Rivalen im Zweikampf auf CROQUET, mit Fahrten über die Brücke: beide Netzarten (Rollback und
+  Delay) ohne Abweichung. Mit den angepassten Rücksetzorten ist nur Rollback gefahren, dort bis zum Ende des Zweikampfs.
+
+**Nicht geprüft:** Zeitfahren, Netplay mit mehr als zwei Spielern, Delay mit den angepassten Rücksetzorten, eine Fahrt über die Kreuzung im
+Netplay auf FIGEIGHT (dort erreichte niemand die Brücke). Dass ein Rivale im Rennen von selbst von der Brücke fällt, kam nur einmal
+vor; er fuhr danach weiter.
+
+Einzelheiten: `NOTES.md`, „Strecken-Editor Teil 15: Belege“.
 
 ## Größere Strecken (Teil 3a)
 

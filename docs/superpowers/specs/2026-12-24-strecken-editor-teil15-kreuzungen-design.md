@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 15: Kreuzungen – Entwurf
 
-Stand 2026-12-24, Nachträge vom selben Tag am Ende (N1 bis N8; im Text verwiesen). Grundlage: `.superpowers/research/teil15-versuche.md` (im Spiel gemessen) und `teil14-bruecken.md` (Code gelesen),
+Stand 2026-12-24, Nachträge vom 24. und 25.12. am Ende (N1 bis N10; im Text verwiesen). Grundlage: `.superpowers/research/teil15-versuche.md` (im Spiel gemessen) und `teil14-bruecken.md` (Code gelesen),
 beide git-ignoriert; die Belege kommen mit diesem Teil in NOTES.md. Baut auf Teil 14 auf
 (`2026-12-23-strecken-editor-teil14-bruecken-design.md`).
 
@@ -169,7 +169,7 @@ Alles steht in der `.GT`; der vorhandene Paketabgleich erzwingt gleiche Daten. I
 
 - Herunterfallen auf die fremde Straße heißt ausscheiden.
 - Rampen sind am Fuß massiv und sperren die Straße, auf der sie stehen.
-- Liegt ein Rücksetzpunkt unter einer Rampe, landet die Figur auf der Rampe und fährt von dort weiter.
+- Liegt ein Rücksetzpunkt unter einer Rampe, landet die Figur auf der Rampe und fährt von dort weiter. (Nachtrag: Rücksetzorte siehe N9.)
 
 ## Dem Bauenden überlassen
 
@@ -197,3 +197,15 @@ Abweichungen des Baus vom Entwurf, Stand a3c6842. Der Text oben ist sonst unver�
   Wortlaut: `docs/strecken-editor.md`, „Meldungen zu Kreuzungen“.
 - **N8, `la` und `np`:** Die Brücken aus dem Vorversuch auf LASER und RATMAZE1 bauen ohne eigene Sektion, wie schon auf master. Ihre Messwerte stammen aus
   von Hand angehängten Sektionen und belegen den Weg, nicht das Ergebnis des Builds.
+
+## Nachträge (2026-12-25)
+
+- **N9, Rücksetzorte (8df337c, 2b146a8):** Der Entwurf ließ Chunk 11 unverändert. Der Spieltest zeigte, dass die Orte, an denen Figuren zurückkommen, nach
+  einer Verbindung neben der Linie liegen; im Zweikampf schieden alle immer wieder aus. Neu ist `respawn.py`: Bei **geänderter Linie** behalten Einträge an
+  der neuen Linie ihren Ort und bekommen eine neue Distanz, die übrigen rücken auf die Linie. Verlegte Orte meiden tödlichen Boden, Lücken, massive Körper,
+  eigene Hindernisse und fremde Straßen; findet sich keiner, gilt der Ort davor, mit Hinweis. Anzahl und Reihenfolge bleiben gleich. Bei **unveränderter
+  Linie** bleibt der Chunk bytegleich; liegt etwas Eigenes auf einem Rücksetzort, gibt es einen Hinweis.
+- **N10, Zellen mit Bit 0 (ff60a8a):** `line.retag` nummeriert jetzt auch sie um. Der Fehler stammt aus Teil 7: Das Spiel liest ihre Punktnummer, mit einer alten schied
+  die Figur zu Unrecht aus (auf ROLLERCO gemessen).
+- **Folge für das Anti-Ziel „andere Bytes“:** Projekte mit geänderter Linie bauen durch N9 und N10 absichtlich anders als vorher und sollten einmal neu gebaut
+  werden. Mit originaler Linie bleibt alles bytegleich.
