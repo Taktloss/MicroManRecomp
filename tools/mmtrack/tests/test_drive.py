@@ -1,3 +1,4 @@
+import itertools
 import os
 import struct
 import sys
@@ -351,13 +352,125 @@ class ApplyTest(unittest.TestCase):
         pay, out, e = run(entry("a", sq(1000, 1000, -160)), entry("b", sq(2000, 2000, -160)))
         self.assertEqual((e, len(new_objects(pay, out))), ([], 2))
 
+    # ---- two own floors above each other ----
+
+    ROOM = "Befahrbar %s: Über %s sind nur %d Einheiten Platz, nötig sind 246; höher legen oder dicke verringern."
+    SOLID = "Befahrbar %s: steht massiv auf %s; Rampe neben der Fläche beginnen lassen oder unten offen setzen."
+    THREE = "Befahrbar %s: mehr als zwei eigene Böden übereinander gehen nicht."
+
+    def said(self, *entries):
+        """The errors of these entries, the same in any order of them; nothing is built when there are any."""
+        pay, out, e = run(*entries)
+        self.assertEqual(out == pay, bool(e))
+        for other in itertools.permutations(entries):
+            self.assertEqual(run(*other)[2], e)
+        return e
+
     def test_overlap_error(self):
-        pay, out, e = run(entry("a", sq(1000, 1000, -160)), entry("b", sq(1500, 1000, -900)))
-        self.assertEqual(e, ["Befahrbar b: überdeckt Befahrbar a (zwei eigene Böden übereinander gehen nicht)."])
-        self.assertEqual(out, pay)
-        self.assertEqual(run(entry("a", sq(1000, 1000, -160)), entry("b", sq(1200, 1200, -160, 100)))[2], e)  # inside
-        self.assertEqual(run(entry("a", sq(1000, 1000, -160), sq(1500, 1000, -900)))[2],
-                         ["Befahrbar a: überdeckt sich selbst (zwei eigene Böden übereinander gehen nicht)."])
+        a = entry("a", sq(1000, 1000, -160))
+        self.assertEqual(self.said(a, entry("b", sq(1500, 1000, -900))), [self.SOLID % ("b", "a")])
+        self.assertEqual(self.said(a, entry("b", sq(1200, 1200, -161, 100))), [self.SOLID % ("b", "a")])    # inside
+        self.assertEqual(self.said(a, entry("b", sq(1200, 1200, -160, 100))), [self.ROOM % ("b", "a", 0)])  # in it
+
+    def test_room_246_is_fine(self):
+        for lower in ({}, {"offen": True}, {"spezial": "toedlich"}):
+            pay, out, e = run(entry("a", sq(1000, 1000, -500), **lower),
+                              entry("b", sq(1500, 1000, -500 - 246 - 70), offen=True, dicke=70))
+            self.assertEqual(e, [])
+            under = [o.bbox[5] for o in new_objects(pay, out) if o.bbox[2] == -816]
+            self.assertEqual(under, [-746])
+
+    def test_room_245_is_an_error(self):
+        a = entry("a", sq(1000, 1000, -500))
+        self.assertEqual(self.said(a, entry("b", sq(1500, 1000, -815), offen=True, dicke=70)),
+                         [self.ROOM % ("b", "a", 245)])
+        self.assertEqual(self.said(a, entry("b", sq(1500, 1000, -550), offen=True)), [self.ROOM % ("b", "a", 0)])
+
+    def test_room_where_they_overlap(self):
+        """The lower face counts only in the common part, there with its highest point; the upper one with its level
+        underside. Parts of a unit are missing room."""
+        def ramp(z):
+            return up([(1000, 1000, -160), (2000, 1000, z), (2000, 2000, z), (1000, 2000, -160)])
+        plate = entry("b", sq(500, 1000, -756), offen=True)                                 # over x 1000 to 1500
+        self.assertEqual(self.said(entry("a", ramp(-660)), plate), [])                      # -410 at x 1500
+        self.assertEqual(self.said(entry("a", ramp(-661)), plate), [self.ROOM % ("b", "a", 245)])   # -410.5
+        # the underside lies under the lowest point of the face, also where that is beside the lower one
+        slope = up([(500, 1000, -600), (1500, 1000, -900), (1500, 2000, -900), (500, 2000, -600)])
+        self.assertEqual(self.said(entry("a", sq(1400, 1000, -260)), entry("b", slope, offen=True)),
+                         [self.ROOM % ("b", "a", 240)])
+
+    def test_block_over_floor(self):
+        a = entry("a", sq(1000, 1000, -500), offen=True)
+        self.assertEqual(self.said(a, entry("b", sq(1500, 1000, -1500))), [self.SOLID % ("b", "a")])
+        # its entry is open, but there is no room over the ground of the track
+        low = entry("a", sq(1000, 1000, GROUND - 5))
+        self.assertEqual(self.said(low, entry("b", sq(1500, 1000, -400), offen=True)), [self.SOLID % ("b", "a")])
+
+    def test_block_in_a_section_of_its_own(self):
+        """With an underside of its own it still is a solid face."""
+        es = [entry("a", sq(2500, 1000, -200)),
+              entry("b", up([(1000, 1000, GROUND), (3000, 1000, -900), (3000, 1500, -900), (1000, 1500, GROUND)]),
+                    offen=True, dicke=1000)]
+        pay, e, made = payload(), [], []
+        own = drive.own_sections(pay, drive.faces(es), [([1], [1])], e)
+        drive.apply(pay, es[1:], 3, e, PATTERNS, NODES, made, own._replace(sections={0: 2}))
+        self.assertEqual((e, [f.slab for f in made]), ([], [False]))
+        self.assertEqual(drive.apply(pay, es, 3, e, PATTERNS, NODES, own=own), pay)
+        self.assertEqual(e, [self.SOLID % ("b", "a")])
+
+    def test_slab_over_plateau(self):
+        pay, out, e = run(entry("a", sq(1000, 1000, -300)), entry("b", sq(1000, 1000, -900), offen=True))
+        self.assertEqual(e, [])
+        self.assertEqual(sorted((o.bbox[2], o.bbox[5], 0x40 in o.trees) for o in new_objects(pay, out)),
+                         [(-900, -800, True), (-300, GROUND, False)])
+
+    def test_planes_cross(self):
+        rise = up([(1000, 1000, -500), (2000, 1000, -1000), (2000, 2000, -1000), (1000, 2000, -500)])
+        for kw in ({}, {"offen": True}):
+            self.assertEqual(self.said(entry("a", rise, **kw), entry("b", sq(1000, 1000, -700), **kw)),
+                             [self.ROOM % ("a", "b", 0)])
+        # beside the common part they may cross
+        self.assertEqual(self.said(entry("a", rise), entry("b", sq(500, 1000, -1097), offen=True)), [])
+
+    def test_three_levels(self):
+        es = [entry(n, sq(x, 1000, z), offen=True) for n, x, z in (("b", 1000, -500), ("c", 1300, -1000),
+                                                                   ("a", 1600, -1500))]
+        self.assertEqual(self.said(*es), [self.THREE % "a"])
+        # every two of them overlap, but nowhere all three
+        es[0]["faces"], es[2]["faces"] = ([{"v": sq(x, y, z, 500)} for x, y in at] for z, at in (
+            (-500, ((1000, 1000), (2250, 1000))), (-1500, ((1500, 1000), (2350, 1000)))))
+        self.assertEqual(self.said(*es), [])
+
+    def test_three_with_a_common_point_only(self):
+        es = [entry("a", sq(1000, 1000, -500, 500), sq(1500, 1500, -500, 500), offen=True),
+              entry("b", sq(1000, 1000, -1000), offen=True), entry("c", sq(1500, 1000, -1500, 500), offen=True)]
+        self.assertEqual(self.said(*es), [])
+
+    def test_ramp_starts_at_the_edge(self):
+        rise = up([(2000, 1000, -500), (3000, 1000, -1000), (3000, 2000, -1000), (2000, 2000, -500)])
+        self.assertEqual(self.said(entry("a", sq(1000, 1000, -500)), entry("b", rise)), [])
+        back = up([(2000, 1000, -500), (1000, 1000, -1000), (1000, 2000, -1000), (2000, 2000, -500)])
+        self.assertEqual(self.said(entry("a", sq(1000, 1000, -500)), entry("b", back)), [self.SOLID % ("b", "a")])
+
+    def test_same_entry(self):
+        low = sq(1000, 1000, -500)
+        self.assertEqual(self.said(entry("a", low, sq(1500, 1000, -900), offen=True)), [])
+        self.assertEqual(self.said(entry("a", low, sq(1500, 1000, -800), offen=True)), [self.ROOM % ("a", "a", 200)])
+        self.assertEqual(self.said(entry("a", low, sq(1500, 1000, -900))), [self.SOLID % ("a", "a")])
+
+    def test_one_message_for_two_entries(self):
+        """The least room of all their faces; a solid face has less than any other."""
+        low = entry("a", sq(1000, 1000, -500), sq(3000, 1000, -500))
+        es = [sq(1000, 1000, -800), sq(3000, 1000, -790)]
+        self.assertEqual(self.said(low, entry("b", *es, offen=True)), [self.ROOM % ("b", "a", 190)])
+        self.assertEqual(self.said(low, entry("b", *es)), [self.SOLID % ("b", "a")])
+        unnamed = {"faces": [{"v": es[0]}], "offen": True}
+        self.assertEqual(run(low, unnamed)[2], [self.ROOM % ("2", "a", 200)])
+
+    def test_overlap_after_other_errors(self):
+        a, b = entry("a", sq(1000, 1000, -500)), entry("b", sq(1500, 1000, -900))
+        self.assertEqual(run(a, b, entry("c", sq(3000, 1000, -500), material=9))[2],
+                         ["Befahrbar c: material 9 gibt es nicht (Strecke hat 0 bis 2)."])
 
     def test_material_errors(self):
         def one(**kw):
@@ -1038,8 +1151,10 @@ class OpenTest(unittest.TestCase):
         a, b = (entry(n, sq(x, 1000, -1000), offen=True) for n, x in (("a", 1000), ("b", 2000)))
         self.assertEqual(run(a, pay=pay)[2], [])                                    # a slab is one object
         self.assertEqual(run(a, b, pay=pay)[2], ["Befahrbar b: Sektion 0 hätte 1001 Objekte (Grenze 1000)."])
-        self.assertEqual(run(a, entry("b", sq(1500, 1000, -160)))[2],
-                         ["Befahrbar b: überdeckt Befahrbar a (zwei eigene Böden übereinander gehen nicht)."])
+        self.assertEqual(run(a, entry("b", sq(1500, 1000, -160)))[2], [])
+        self.assertEqual(run(a, entry("b", sq(1500, 1000, -655)))[2],
+                         ["Befahrbar a: Über b sind nur 245 Einheiten Platz, nötig sind 246; höher legen oder dicke "
+                          "verringern."])
         z = -1000 - 1960 + 200
         self.assertEqual(corners(run(entry("a", sq(1000, 1000, z - 1), offen=True))[1], 0)[:4],
                          (-1001, -1001, -2000, -1001))
@@ -1699,9 +1814,14 @@ class OwnTest(unittest.TestCase):
             self.assertEqual((out, chosen), (pay, []))
             return e, lost
         solid = entry("s", slab())
-        self.assertEqual(on(solid, entry("a", slab(1000, 2000), far, offen=True)),
-                         (["Befahrbar a: überdeckt Befahrbar s (zwei eigene Böden übereinander gehen nicht)."],
-                          {2: "Befahrbar a: " + held}))
+        # the overlap waits until all faces have a section
+        twice = [solid, entry("a", slab(1000, 2000), far, offen=True)]
+        self.assertEqual(on(*twice), ([], {2: "Befahrbar a: " + held}))
+        e = []
+        own = drive.own_sections(pay, drive.faces(twice), [([1], [1]), ([2], [2])], e)
+        self.assertEqual(drive.apply(pay, twice, 3, e, PATTERNS, NODES, own=own, lost={}), pay)
+        self.assertEqual(e, ["Befahrbar s: Über a sind nur 0 Einheiten Platz, nötig sind 246; höher legen oder dicke "
+                             "verringern."])
         self.assertEqual(on(solid, entry("a", far, offen=True)), ([], {1: "Befahrbar a: " + held}))
         for kw in ({}, {"offen": True, "spezial": "toedlich"}):
             self.assertEqual(on(entry("a", far, **kw)), (["Befahrbar a: " + held], {}))
