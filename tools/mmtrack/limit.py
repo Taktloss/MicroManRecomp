@@ -10,7 +10,7 @@ Smaller z is higher; whole numbers and fractions only. Messages are German.
 import math
 import struct
 
-from . import blocks as blockmod, drive, gt, headroom, objects, spatial
+from . import blocks as blockmod, bridge, drive, gt, headroom, objects, spatial
 from .ground import Ground
 from .sections import EDGE, STEP_WARN, _all, _edge, _normal, _outline, _plane
 
@@ -26,6 +26,7 @@ BESIDE = ("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen.
 WALL_BESIDE = ("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens "
                + str(JUMP + GAP) + " über %s legen, wenn das nicht sein soll.")
 ROAD, THE_ROAD, FLOOR = "der Originalstraße", "die Originalstraße", "den Boden der Wand"
+LOWER = "die Fläche darunter"                       # another storey of the same entry
 
 
 def _seen(surface):
@@ -92,6 +93,7 @@ def beside(rings, top, base, reach, surfaces, own, ceilings=None):
     rings: the outlines of the wall; reach: z of the highest feet it holds; own: the drive.Faces that come first in
     surfaces; ceilings: only so many of the surfaces give limits (all); the rest as for over.
     Figures jump from the highest place at the wall: its floor, or the highest point of a surface it passes through.
+    Not from one of the bridge (bridge.groups) that gives the limit: its ramp would always be near its slab.
     Under a surface the head stops at it before the feet are higher than reach. That needs a surface over the wall at
     most HEAD higher than reach: an own one with its lowest point, where its level underside begins; a solid own one
     leaves no room at all. What they leave open of the outline (but for EDGE) is where the figure gets over."""
@@ -100,19 +102,21 @@ def beside(rings, top, base, reach, surfaces, own, ceilings=None):
         return None
     pieces = [p[::-1] for ring in rings for p in blockmod.decompose(ring)]
     shared = _shared([(p, []) for p in pieces], base, surfaces)
-    start, floor = min(((high, i) for i, low, high in shared if low >= top), default=(base, None))
+    above = [v for v in shared if v[1] < top and (ceilings is None or v[0] < ceilings)]
+    if not above:
+        return None
+    lowest = max(above, key=lambda v: (v[1], -v[0]))[0]
+    same = next((g for g in bridge.groups(own) if lowest in g), ())             # () for a road of the track
+    start, floor = min(((high, i) for i, low, high in shared if low >= top and i not in same), default=(base, None))
     if start - reach >= JUMP:
         return None
-    above = [v for v in shared if v[1] < top and (ceilings is None or v[0] < ceilings)]
     roofs = []
     for i, _, high in above:
         if i < len(own):
             high = max(p[2] for p in surfaces[i]) if own[i].open else reach
         if high >= reach - headroom.HEAD:
             roofs.append(_seen(surfaces[i]))
-    if not above or stand._lies_on(pieces, roofs):
-        return None
-    return max(above, key=lambda v: (v[1], -v[0]))[0], floor
+    return None if stand._lies_on(pieces, roofs) else (lowest, floor)
 
 
 def _original(o, base, polys, surfaces):
@@ -159,7 +163,7 @@ def apply(payload, blocks, drive_entries, count):
                     x, y = ((o.bbox[k] + o.bbox[k + 3]) // 2 for k in (0, 1))
                     name, i = drive._name(own[found[0]].where), found[1]
                     floor = FLOOR if i is None else drive._name(own[i].where) if i < len(own) else THE_ROAD
-                    hints.append(WALL_BESIDE % (x, y, name, name, floor))
+                    hints.append(WALL_BESIDE % (x, y, name, name, LOWER if floor == name else floor))
         else:                                       # the carriers of a piece have just its corners
             corners = frozenset(v[:2] for r in o.refs for v in polys[r].vertices)
             reach = todo[corners, o.bbox[2], o.bbox[5]].pop(0)
