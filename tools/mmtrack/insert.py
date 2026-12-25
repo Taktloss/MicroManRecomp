@@ -105,8 +105,7 @@ def add_polys(payload, section, polys):
     s = secs[section]
     base = objects._base(s)
     if base is None:
-        raise FormatError("section %d has no polygon lists; a wall polygon cannot be referenced there"
-                          % section)
+        raise FormatError("Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben." % section)
     at = insert_point(payload, section)
     body, rel = _body(polys)
     offs = [at + r for r in rel]

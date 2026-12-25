@@ -299,7 +299,7 @@ def add_box(payload, section, chain, bbox):
         raise _error("wall box %r leaves the s16 range" % (tuple(bbox),))
     base = _base(spatial.sections(payload)[section])
     if base is None:
-        raise _error("section %d has no polygon lists" % section)
+        raise _error("Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben." % section)
     head = bytearray(BOX_HEAD)
     struct.pack_into("<hhh", head, 0, *bbox[:3])
     struct.pack_into("<hhh", head, 8, *bbox[3:])

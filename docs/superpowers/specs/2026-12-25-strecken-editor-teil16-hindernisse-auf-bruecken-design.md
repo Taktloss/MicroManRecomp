@@ -221,7 +221,8 @@ Entscheidungen aus der Umsetzung, die vom Text oben abweichen oder ihn ergänzen
 - **N16 Höhe (zu 5):** Verläuft die Linie mehr als 500 über dem Boden des Hindernisses, behält der Umweg die Höhe der Linie (FROZENPO).
 - **N17 „kein Platz“ (Meldungen):** Beim Knopf ist das ein Fehler, kein Hinweis, denn es gibt dann keine neue Linie. Der Build ist nicht betroffen. Weitere Texte: Linie läuft durch eine Brücke,
   Auffahrt blockiert, Hindernis ragt durch die Brücke.
-<!-- TEIL16-OFFEN: N15 ergänzen: Umweg an Stellen, an denen schon die Originallinie fällt (teil16-5). -->
+- **N15, Ergänzung:** Ein Umweg darf nur dort von der Straße fallen, wo es die Linie in der Nähe (600) auch tut, höchstens 75 tiefer und auf Boden gleicher Höhe. Der Knopf nennt
+  dann die Stelle. Grund: Vorher entschuldigte irgendein Sturz der Linie jeden Sturz des Umwegs, ohne Meldung (BATHROOM, STUDENT).
 
 **Blender**
 

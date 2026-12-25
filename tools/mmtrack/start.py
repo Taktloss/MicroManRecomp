@@ -200,7 +200,7 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
         if count:
             hints.append("Hinweis: Bei %d von %d bekannten Startplätzen ist es zu Punkt 1 der Fahrlinie näher als von "
                          "Punkt 0 aus; Rivalen dort können schon beim Start eine Runde gutgeschrieben bekommen. "
-                         "Start vor Punkt 0 setzen oder Punkt 0 hinter den Start legen." % (count, len(pts)))
+                         "Start vor Punkt 0 setzen oder Punkt 0 in Fahrtrichtung weiter nach vorn legen." % (count, len(pts)))
         if len(entries) > 1:
             p1 = entries[1]
             want = _angle(p1["x"] - p0["x"], p1["y"] - p0["y"])

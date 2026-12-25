@@ -119,7 +119,7 @@ Strecken-Editor Teil 16 (Zweige teil16-*, 2026-12-25): Hindernisse, Start und zw
 (Blender trägt es ein); `stand.py` weiß, worauf ein Hindernis steht und in welchen Höhen es sperrt; `limit.py` setzt die Obergrenze (`zmin` im
 Quader) unter Flächen darüber; `laps.py` gibt dem Spieler nach geänderter Linie jeden Knoten. Bau, Prüfung an der Disc und Spieltest (Schritte 1, 2, 3, 5, 6)
 fertig. Abschnitte unter „Teil 16: …“, Reste unter „Offene Fragen“, Anleitung „Hindernisse und Start auf Brücken (Teil 16)“.
-<!-- TEIL16-OFFEN: Umweg an Stellen, an denen die Originallinie fällt (teil16-5), und Rennen mit Umweg im Spiel (Schritt 4): Stand nachtragen. -->
+<!-- TEIL16-OFFEN: Rennen mit Umweg im Spiel (Schritt 4): Stand nachtragen. -->
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1479,7 +1479,10 @@ auch Chunk 0.
 - **Alte 500er-Regel** für die Linie: 76 von 523 Paaren aus Linienpunkt und Boden falsch, auf 10 Strecken, FROZENPO 28 von 28.
 - **Originalwände unter Brücken**, 1120 Linienkanten: 0 Fälle bei Höhe 400 und 600, 22 bei 1000, 42 bei 1500.
 - **Umwege** (Stand 85dc9e3): an den 76 Stellen 56 Umwege, 14 unverändert, 6 mit Meldung. 4068 Fälle an Brücken: 5 Abstürze und 30 unbefahrbare Umwege in `line.py`; Korrektur auf teil16-5.
-<!-- TEIL16-OFFEN: Endstand der Umwege (teil16-5, nach 6fb791d) samt Zahlen und der Regel für Stellen, an denen die Originallinie fällt. -->
+- **Umweg, der von der Straße fällt (70e85ab, gerechnet):** Erlaubt nur, wo die Linie höchstens 600 daneben selbst fällt, höchstens 75 tiefer als dort und auf
+  Boden gleicher Höhe; eine Lücke höchstens doppelt so breit wie die der Linie. Dann Hinweis mit Ort beim Knopf und bei `line`, nicht beim Build (im Ordner fehlt die
+  ersetzte Linie). 575 Hindernisse auf 23 Strecken: kein stiller Sturz, kein befahrbarer Umweg abgelehnt; auf 18 Strecken fand sich keine Stelle. Die
+  Schlussprüfung fand mit eigener Rechnung in 324 Umwegen zwei ohne Hinweis (TRAIN1, Hindernis (11041, 14972) und (10724, 13972)), weil dort die falsche von zwei Bodenhöhen zählt; offen.
 - **Bauzeit** mit neu verteilten Zellen: `zt` 0,6 → 1,5 s, `fk` 5,6 → 18,6 s, ROLLERCO 8,7 → 26 s, schlimmster Fall 68 s je Eintrag (FLUME, unter Last).
 
 **Strecken-Editor Teil 16: Bekannte Lücken:**
@@ -1488,7 +1491,7 @@ auch Chunk 0.
 - TOYSWEEP: Originalwand S1 O5 ragt durch den Rampenfuß, der Hinweis „steht ein Hindernis im Weg“ fehlt (`headroom.py`, schon vor Teil 16).
 - Führt eine Rampe vom unteren zum oberen Stockwerk, gelten beide als eine Brücke; der Hinweis „ragt hervor“ fehlt dann.
 - Flächen bis etwa 5 breit (Dreiecke bis 8) geben keine Grenze. Platte bis 75 über dem Boden über einem niedrigeren Hindernis: sperrt weiter, ohne Hinweis.
-- „section N has no polygon lists“: JAP, TRAIN2, CONSOLE nehmen an manchen Stellen kein Hindernis an.
+- „Abschnitt N der Strecke kann hier kein Hindernis aufnehmen“ (früher „section N has no polygon lists“): JAP, TRAIN2, CONSOLE nehmen an manchen Stellen kein Hindernis an.
 - Runden ±200 neben der Linie: nur bestmöglich, ohne Hinweis.
 - `crossing.numbers` zählt auf Linien mit Abzweigung nach Nummer: Auf RATMAZE2 kann eine Meldung über Kreuzungen ab Punkt 31 einen anderen Punkt nennen.
 
