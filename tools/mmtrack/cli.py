@@ -21,7 +21,7 @@ import sys
 
 import os
 
-from . import disc, drive, gt, images, line, pack, stand, start, trackdir, vram
+from . import disc, gt, images, line, pack, stand, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -157,10 +157,7 @@ def cmd_line(a):
         if j.get("disc_sha256") != sha:
             raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
-        floors, walls = line.context(orig, j)
-        entries = line.normalize(j.get("racing_line"), gt.read(orig).racing_line(0))
-        new = line.route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig, j),
-                         faces=drive.faces(j.get("befahrbar")))
+        entries, new = line.rerouted(orig, j)
     except line.LineError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)

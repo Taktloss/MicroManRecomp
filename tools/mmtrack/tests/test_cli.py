@@ -124,6 +124,22 @@ class CliTest(unittest.TestCase):
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
 
+    def test_line_reports_lists_it_cannot_write(self):
+        from mmtrack import trackdir
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            good = trackdir.read_json(folder)
+            for lists in (5, [5], [{"polys": 5, "start": 0}], [{"polys": []}], [{"polys": [], "start": "0"}]):
+                with open(p, "w") as fh:
+                    json.dump(dict(good, lists=lists), fh)
+                rc, text = self.cli("line", cue, folder)
+                self.assertEqual(rc, 2, text)
+                self.assertRegex(text, "Fehler: (lists muss|Liste 1: erwartet)")
+                self.assertEqual(trackdir.read_json(folder)["lists"], lists)
+
     def test_line_on_a_bridge(self):
         # the hint and the way round know on which floor the obstacle stands
         import test_trackdir as b

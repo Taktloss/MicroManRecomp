@@ -144,23 +144,25 @@ def _behind(s, pts, entries, faces, ground):
 
 def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=None, full=True):
     """(errors, hints) for the start s; orig = the original start (its slots excuse wall boxes the original grid already
-    stands in: steps and ramps). orig_payload: the original track, for its walls; stands: the obstacles (stand.read);
-    entries: the racing line in driving order; drive_entries: "befahrbar"; ground: the payload with the original ground
-    as the build has it (None: orig_payload). full=False: obstacles only."""
+    stands in at their old place: steps and ramps). orig_payload: the original track, for these; ground: the payload with
+    the original ground and walls as the build has them (None: orig_payload); stands: the obstacles (stand.read);
+    entries: the racing line in driving order; drive_entries: "befahrbar". full=False: obstacles only."""
     errors, hints = [], []
     pts = slots(s)
     z = s["z"]
     old = slots(orig)
     walls = []
-    reach = stand.original_walls(orig_payload, drive_entries) if full else {}
-    for o in objects.read(orig_payload) if full else []:
+    ground = orig_payload if ground is None else ground
+    reach = stand.original_walls(ground, drive_entries) if full else {}
+    for before, o in zip(objects.read(orig_payload), objects.read(ground)) if full else []:
         if o.type in objects.BOX_TYPES and o.bbox:
+            was = (before.bbox[0], before.bbox[1], before.bbox[3], before.bbox[4])
             r = (o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4])
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
             high = reach.get((o.section, o.index))      # None: it has a cap, on which figures stand
             verdict = _verdict(z, lo - HEIGHT <= z <= hi + HEIGHT, lo, high,
                                high is not None and high <= z <= hi + limit.BELOW)
-            if verdict and not any(_in_rect(p, r) for p in old):
+            if verdict and not any(_in_rect(p, was) for p in old):
                 walls.append((r, verdict))
     near = []
     for b in stands:
@@ -185,7 +187,7 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
             say(min(found), where + "einer Wand der Strecke")           # "error" before "hint"
     if not full:
         return errors, []
-    faces, ground = drive.faces(drive_entries), Ground(orig_payload if ground is None else ground)
+    faces, ground = drive.faces(drive_entries), Ground(ground)
     for i in _beside(s, pts, faces, ground):
         hints.append("Hinweis: Startplatz: Platz %d (%d, %d) steht neben der Brücke." % (i, *pts[i - 1]))
     if entries:

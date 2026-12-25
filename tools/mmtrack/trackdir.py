@@ -71,6 +71,15 @@ def write_json(path, j):
         fh.write("\n".join(lines) + "\n")
 
 
+def list_problems(j):
+    """Messages about "lists" that write_json cannot write."""
+    lists = j.get("lists", [])
+    if not isinstance(lists, list):
+        return ["lists muss eine Liste sein."]
+    return ["Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}." % n for n, v in enumerate(lists, 1)
+            if not isinstance(v, dict) or not isinstance(v.get("polys"), list) or type(v.get("start")) is not int]
+
+
 def _poly_json(p):
     return {"kind": p.kind, "v": [list(v) for v in p.vertices],
             "uv": [list(u) for u in p.uv] if p.uv is not None else None,
