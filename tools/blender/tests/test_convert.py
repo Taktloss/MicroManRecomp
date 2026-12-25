@@ -210,6 +210,21 @@ class RacingTest(unittest.TestCase):
             convert.racing_from_curve(OLD6, pts, None)
         self.assertIn("neu importieren", " ".join(c.exception.messages))
 
+    def test_line_with_a_fork_comes_back_in_driving_order(self):
+        """RATMAZE2, whose numbers do not follow the driving order: line.nodes gives every point its number back."""
+        from mmtrack import gt, line
+        orig = [gt.RacingNode(e["x"], e["y"], e["z"], 1, e["next"], -1, 0, 4096, 4096) for e in OLD6["racing_line"]]
+        orig[1].b = 2
+        self.assertEqual(line.to_json(orig), OLD6["racing_line"])           # the format of tracks with a fork
+        pts = [tuple(f32(c) for c in p) for p in convert.racing_points(OLD6)]
+        back = convert.racing_from_curve(OLD6, pts, convert.racing_ids(OLD6))
+        self.assertEqual([e["id"] for e in back], [0, 1, 2, 5, 3, 4])
+        self.assertIsNone(line.nodes(back, orig))
+        pts[3] = bl(3300, 0)
+        nodes, _ = line.nodes(convert.racing_from_curve(OLD6, pts, convert.racing_ids(OLD6)), orig)
+        self.assertEqual([n.x for n in nodes], [0, 1000, 2000, 3000, 0, 3300])
+        self.assertEqual([(n.next, n.b) for n in nodes], [(n.next, n.b) for n in orig])
+
     def test_racing_entries_insert(self):
         pts = [bl(0, 0), bl(1000, 0), bl(1500, 0), bl(2000, 0), bl(3000, 0)]
         self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 1, None, 2, 5])

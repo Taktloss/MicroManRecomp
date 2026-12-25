@@ -35,6 +35,11 @@ def walk(nodes):
     """Node numbers from node 0 along next; ValueError for forks or a broken cycle."""
     if any(n.b != -1 for n in nodes):
         raise ValueError("racing line has a fork")
+    return _loop(nodes)
+
+
+def _loop(nodes):
+    """walk, over a fork along next."""
     out, cur = [], 0
     for _ in range(len(nodes)):
         out.append(cur)
@@ -119,6 +124,20 @@ def _old(entries, orig):
     return nodes, list(range(len(nodes)))
 
 
+def _forked(ids, orig):
+    """The numbers of all points of a line with a fork. The list has to keep the order of the numbers or, from
+    Blender, the driving order; a point without id is the one that was at its place."""
+    orders = [list(range(len(orig)))]
+    try:
+        orders.insert(0, _loop(orig))
+    except ValueError:
+        pass
+    for order in orders:
+        if len(ids) == len(order) and all(i in (None, o) for i, o in zip(ids, order)):
+            return order
+    raise LineError([FORK])
+
+
 def nodes(entries, orig):
     """(nodes, ids) for track.json entries, ids[i] = original number of node i (None = new);
     None when the line is unchanged. LineError lists every problem."""
@@ -154,7 +173,8 @@ def nodes(entries, orig):
         order = walk(orig)
     except ValueError:
         order = None
-    if ids == order or (order is None and ids == list(range(len(orig)))):
+        ids = _forked(ids, orig)
+    if order is None or ids == order:
         out = [gt.RacingNode(**vars(n)) for n in orig]
         changed = False
         for i, p in zip(ids, xyz):
@@ -166,8 +186,6 @@ def nodes(entries, orig):
             return None
         _distances(out)
         return out, list(range(len(out)))
-    if order is None:
-        raise LineError([FORK])
     out = []
     for k, (i, p) in enumerate(zip(ids, xyz)):
         src = orig[i] if i is not None else out[k - 1]
@@ -1172,8 +1190,11 @@ def rerouted(orig_gt, j):
     t = gt.read(orig_gt)
     floors, walls = context(orig_gt, j)
     entries, faces = normalize(j.get("racing_line"), t.racing_line(0)), drive.faces(j.get("befahrbar"))
-    return entries, route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
-                          ground=Ground(trackdir.ground_payload(t, j)) if faces else None)
+    new = route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
+                ground=Ground(trackdir.ground_payload(t, j)) if faces else None)
+    if new != entries and any(n.b != -1 for n in t.racing_line(0)):
+        raise LineError([FORK])                     # the build takes no more and no fewer points there
+    return entries, new
 
 
 def _flat(ob, heights):

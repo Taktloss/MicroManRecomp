@@ -5,6 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -121,6 +122,57 @@ class FormatTest(unittest.TestCase):
         j = line.to_json(ns)
         j.insert(2, {"x": 1500, "y": 0, "z": 0})
         self.assertIn("Abzweigung", err(line.nodes, j, ns))
+
+
+class ForkTest(unittest.TestCase):
+    """A line with a fork as Blender writes it: in driving order, moved points without id (RATMAZE2)."""
+
+    def setUp(self):
+        self.orig = line6()
+        self.orig[1].b = 2
+        self.driven = [{"id": i, "x": PTS[i][0], "y": PTS[i][1], "z": 0} for i in (0, 1, 2, 5, 3, 4)]
+
+    def test_unchanged_in_either_order(self):
+        self.assertIsNone(line.nodes(self.driven, self.orig))
+        self.assertIsNone(line.nodes(sorted(self.driven, key=lambda e: e["id"]), self.orig))
+
+    def test_moved_points_keep_their_numbers(self):
+        for k in (3, 4):                    # nodes 5 and 3, the first two out of the order of numbers
+            j = [dict(e) for e in self.driven]
+            i = j[k].pop("id")
+            j[k]["x"] = 3500
+            ns, ids = line.nodes(j, self.orig)
+            self.assertEqual(ids, [0, 1, 2, 3, 4, 5])
+            self.assertEqual([n.x for n in ns], [3500 if m == i else n.x for m, n in enumerate(self.orig)])
+            self.assertEqual([(n.next, n.b) for n in ns], [(n.next, n.b) for n in self.orig])
+            self.assertEqual(ns[0].distance, derive.racing_distances(ns)[0])
+
+    def test_all_points_but_the_first_moved(self):
+        j = [{"x": e["x"], "y": e["y"] + 50, "z": 0} for e in self.driven]
+        j[0]["id"] = 0
+        self.assertEqual([n.x for n in line.nodes(j, self.orig)[0]], [n.x for n in self.orig])
+
+    def test_other_changes_stay_refused(self):
+        def without(k):
+            return self.driven[:k] + self.driven[k + 1:]
+        new = {"x": 1500, "y": 0, "z": 0}
+        for j in (without(2), self.driven[:2] + [new] + self.driven[2:],
+                  without(4) + [new],                               # one deleted, one added elsewhere
+                  self.driven[:2] + [self.driven[3], self.driven[2]] + self.driven[4:]):
+            self.assertIn("Abzweigung", err(line.nodes, j, self.orig))
+
+    def test_no_way_round_an_obstacle(self):
+        """The button would add points, which the build refuses."""
+        j = {"track": "T", "racing_line": self.driven, "blocks": []}
+        t = mock.Mock(racing_line=lambda e: self.orig)
+        with mock.patch.object(line.gt, "read", return_value=t), \
+                mock.patch.object(line, "context", return_value=([], [])), \
+                mock.patch("mmtrack.stand.read", return_value=[]), \
+                mock.patch("mmtrack.trackdir.list_problems", return_value=[]), \
+                mock.patch.object(line, "route", side_effect=lambda entries, *a, **k: entries) as route:
+            self.assertEqual(line.rerouted(b"", j), (self.driven, self.driven))
+            route.side_effect = lambda entries, *a, **k: entries + [{"x": 0, "y": 500, "z": 0}]
+            self.assertIn("Abzweigung", err(line.rerouted, b"", j))
 
 
 def grid_section(cells, matrix=(4096, 0, 0, 0, 4096, 0, 0, 0, 4096), size=1000, nx=4, ny=1):
