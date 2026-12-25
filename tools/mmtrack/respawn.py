@@ -17,7 +17,6 @@ import struct
 from dataclasses import dataclass
 
 from . import gt, headroom, line, objects
-from .objects import Z_ABOVE, Z_BELOW
 from .sections import ABYSS, CLEAR, DEADLY, STEP_WARN, _cell, _inside, _plane
 
 ENTRY = struct.Struct("<6hIhH")
@@ -107,10 +106,10 @@ class _Line:
 
 class Places:
     """A track as figures that are put back find it. track: sections._Track with the racing line that belongs to
-    its cells; blocks: the obstacles, [(ring, z of the floor or None for every one, height)] (start.rings)."""
+    its cells; stands: the obstacles (stand.read)."""
 
-    def __init__(self, track, blocks=()):
-        self.track, self.blocks, self.line = track, blocks, _Line(track.nodes)
+    def __init__(self, track, stands=()):
+        self.track, self.stands, self.line = track, stands, _Line(track.nodes)
         # bodies without an underside: [(box, [(ring, plane)] of the caps)]. The game lifts whoever is put into one
         # onto its top.
         polys = objects._poly_at(gt.Geometry(track.payload))
@@ -130,13 +129,11 @@ class Places:
     def look(self, x, y, z, node):
         """(height of the ground on which a figure put to the point stands, None), or (None, what is wrong there: an
         obstacle, no ground, deadly ground, too little room, a body, or a road other than the one to the node). The
-        game drops the figure from z to the ground; an obstacle is a wall for feet from 1960 over its top to 245
-        under its floor."""
+        game drops the figure from z to the ground; on the way no obstacle may hold it (Stand.touches)."""
         x, y, track = round(x), round(y), self.track
         found = track.ground.under(x, y, z, STEP_WARN)
-        top, feet = sorted((z, z if found is None else found[0]))
-        if any((level is None or top <= level + Z_ABOVE and feet >= level - height - Z_BELOW)
-               and line._in_ring(ring, (x, y)) for ring, level, height in self.blocks):
+        if any(s.touches(z, None if found is None else found[0]) and line._in_ring(s.ring, (x, y))
+               for s in self.stands):
             return None, "obstacle"
         if found is None:
             return None, "gap"

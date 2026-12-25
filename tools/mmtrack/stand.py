@@ -51,9 +51,11 @@ class Stand(NamedTuple):
     top: int
     reach: int
 
-    def touches(self, z):
-        """True when the obstacle is a wall for feet at the height z; always when its floor is not clear."""
-        return self.low is None or self.reach <= z <= self.low + limit.BELOW
+    def touches(self, z, other=None):
+        """True when the obstacle is a wall for feet at the height z, or anywhere from z to other; always when its
+        floor is not clear."""
+        high, deep = sorted((z, z if other is None else other))
+        return self.low is None or self.reach <= deep and high <= self.low + limit.BELOW
 
 
 def _height(plane, x, y):
@@ -206,14 +208,16 @@ def on_track(payload, obstacles, drive_entries):
 def read(orig_gt, j):
     """The Stand of every well-formed obstacle of track.json j on the original .GT bytes, as the build gives it."""
     from . import trackdir                          # here: it needs this module
-    t = gt.read(orig_gt)
-    geo, payload, errors = t.geometry(0), t.chunk(0, 0).payload, []
-    trackdir._apply_polys(geo, j, errors)
-    moved = geo.encode()
-    if not errors and moved != payload:             # what is wrong with the polygons the build reports
-        try:
-            payload = objects.update(payload, spatial.build(gt.Geometry(moved)))
-        except gt.FormatError:
-            pass
-    payload = objects.set_floors(payload, j.get("floors", []), errors)
-    return [s for s, _ in on_track(payload, j.get("blocks"), j.get("befahrbar"))]
+    if not isinstance(j.get("blocks"), list) or not j["blocks"]:
+        return []
+    return [s for s, _ in on_track(trackdir.ground_payload(gt.read(orig_gt), j), j["blocks"], j.get("befahrbar"))]
+
+
+def original_walls(payload, drive_entries):
+    """{(section, index): z of the highest feet it holds} of the walls of the original track (boxes with a wall chain
+    and no cap), with the limits that the build gives them (limit.apply). payload: the track without anything own."""
+    surfaces, geo = [f.ring for f in drive.faces(drive_entries)], gt.Geometry(payload)
+    secs, polys = spatial.sections(payload), objects._poly_at(geo)
+    return {(o.section, o.index): limit.highest(o.bbox[2], limit._original(
+                o, objects._base(secs[o.section]), polys, surfaces) if o.type in limit.ORIGINAL else None)
+            for o in objects.read(payload) if list(o.trees) == [0x40]}

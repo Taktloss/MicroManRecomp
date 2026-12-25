@@ -15,7 +15,7 @@ import struct
 from typing import NamedTuple
 
 from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, limit, line, objects, ownsection, png,
-               respawn, sections, spatial, start, visual, vram)
+               respawn, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -360,12 +360,11 @@ def _apply_respawn(t, j, original_bytes, hints):
     same = t.racing_line(0) == old.racing_line(0)
     if same and all(t.chunk(e, 0).payload == old.chunk(e, 0).payload for e in range(len(t.entries))):
         return
-    levels, _ = line.context(original_bytes, j)
-    obstacles = [v[1:] for v in start.rings(j.get("blocks"), levels)]
+    stands = stand.read(original_bytes, j)
 
     def track(t, e):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
-    after = [respawn.Places(track(t, e), obstacles) for e in range(len(t.entries))]
+    after = [respawn.Places(track(t, e), stands) for e in range(len(t.entries))]
     before, payload = respawn.Places(track(old, 0)), t.chunk(0, 11).payload
     if same:
         if hints is not None:
@@ -410,10 +409,12 @@ def ground_payload(track, j):
         except gt.FormatError:
             pass
     out = bytearray(out)
-    want = {(f["section"], f["index"]): f["z"] for f in j.get("floors", [])}
+    listed = j.get("floors")
+    want = {(f["section"], f["index"]): f["z"] for f in (listed if isinstance(listed, list) else [])
+            if isinstance(f, dict) and all(type(f.get(k)) is int for k in ("section", "index", "z"))}
     for o in objects.read(before):
         z = want.get((o.section, o.index))
-        if o.type == objects.FLOOR_TYPE and isinstance(z, int) and -32768 <= z <= 32767:
+        if o.type == objects.FLOOR_TYPE and z is not None and -32768 <= z <= 32767:
             struct.pack_into("<h", out, o.offset + 4, z)
     return bytes(out)
 
