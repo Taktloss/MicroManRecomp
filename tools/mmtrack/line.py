@@ -19,9 +19,14 @@ from .sections import CLEAR, STEP_WARN, _all, _edge, _normal as _normal3, _outli
 MIN_POINTS, MAX_POINTS = 3, 255      # grid cells hold the node number in one byte, 0xFF = none
 HEIGHT = 500            # a line higher over an obstacle's floor stays at its height on the way round (FROZENPO)
 NEXT = 100              # places along the line, this far apart, from which an obstacle has to be out of reach
+GAP = 300               # so far behind the end of a road it goes on: the original line may cross a gap (STUDENT)
 ROUNDING = 3            # the corners of obstacle, face and way round are rounded: so far a point may lie beside an edge
 MARGIN = 300            # detour distance from an obstacle (spike: AI strays up to ~200 off the line)
+NEAR = 2 * MARGIN       # so far apart a way round and the line it replaces fall at about the same place
 NO_NODE = 0xFF
+DOWN = "geht es bei (%d, %d) von der Straße hinunter"
+FALLS = ("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
+         "bitte im Spiel prüfen.")
 WALL = "steht bei (%d, %d) eine Wand"
 FORK = ("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
         "geht hier nicht.")
@@ -623,6 +628,41 @@ class _Drive(NamedTuple):
         return self.parts[-1][2].z(1)
 
 
+class _Fall(NamedTuple):
+    """Where a figure leaves its floor at the height z. below: the floor right under it, None without any; land: the
+    height at which it goes on, None when it does not; width: how far behind that place; piece: number of the piece of
+    the way."""
+    x: Fraction
+    y: Fraction
+    z: Fraction
+    below: Fraction
+    land: Fraction
+    width: float
+    piece: int
+
+    def excused(self, line):
+        """One of the falls of the original line is at about the same place, no smaller, and leads to the same height:
+        the drivers get along there, or fall in the original as well. A gap that they cross excuses only a gap."""
+        def like(f):
+            return (math.hypot(self.x - f.x, self.y - f.y) <= NEAR and f.land is not None
+                    and self.land - f.land <= STEP_WARN
+                    and (f.below is None or self.below is not None and self._depth() - f._depth() <= STEP_WARN)
+                    and self.width <= max(2 * f.width, bridge.JOIN))
+        return self.land is not None and any(map(like, line))
+
+    def _depth(self):
+        return self.below - self.z
+
+
+class _Ride(NamedTuple):
+    """How a figure gets along a way (_Floors.ride). zs: its height at every point; ways: the _Drive.parts of every
+    piece; end: the last height, None when it does not get there."""
+    zs: list
+    ways: list
+    falls: list
+    end: Fraction
+
+
 class _Floors:
     """The original ground and the own faces together. ground: ground.Ground of the track as the build has it; without
     it only the level floors (context) are known."""
@@ -663,13 +703,14 @@ class _Floors:
             z = min(v for v in zs if 0 < z - v <= STEP_WARN)
         return z
 
-    def drive(self, a, b, z):
-        """_Drive of a figure from a, where it stands at the height z, straight to b. It is always on the highest floor
-        in reach: it gets onto what lies at most STEP_WARN over its feet, and at the end of a floor onto what lies at
-        most STEP_WARN below. An own face that is higher, but leaves less than CLEAR below it, stops it: the side or
-        the underside of a bridge. So does a deadly one under its feet."""
-        over, parts, t = self.over(a, b), [], Fraction(0)
-        now = min((f for f in over if f.lo == 0 and abs(f.z0 - z) <= STEP_WARN), key=lambda f: f.z0, default=None)
+    def drive(self, a, b, z, t=Fraction(0)):
+        """_Drive of a figure from the part t of a->b, where it stands at the height z, straight to b. It is always on
+        the highest floor in reach: it gets onto what lies at most STEP_WARN over its feet, and at the end of a floor
+        onto what lies at most STEP_WARN below. An own face that is higher, but leaves less than CLEAR below it, stops
+        it: the side or the underside of a bridge. So does a deadly one under its feet."""
+        over, parts = self.over(a, b), []
+        now = min((f for f in over if f.lo <= t < f.hi and abs(f.z(t) - z) <= STEP_WARN), key=lambda f: f.z(t),
+                  default=None)
         if now is None:
             return _Drive(parts, False, None)
         while not (now.face and now.face.deadly):
@@ -691,6 +732,34 @@ class _Floors:
                 return _Drive(parts, False, now.face)
             now = min(after, key=lambda f: f.z(t))
         return _Drive(parts, False, now.face)
+
+    def ride(self, chain, z):
+        """_Ride over the points chain of a figure that stands at the height z on the first one. Other than in drive it
+        goes on where the floor ends: beyond a gap when there is floor again within GAP, else on what lies below."""
+        zs, ways, falls = [z], [], []
+        for i, (a, b) in enumerate(zip(chain, chain[1:])):
+            parts, t, ln = [], Fraction(0), math.hypot(b[0] - a[0], b[1] - a[1])
+            while True:
+                way = self.drive(a, b, z, t)
+                parts += way.parts
+                if way.ok:
+                    break
+                if way.parts:
+                    t, z = way.parts[-1][1], way.parts[-1][2].z(way.parts[-1][1])
+                lower = [(u, f.z(u), f) for f in self.over(a, b) if f.hi > t for u in [max(t, f.lo)]
+                         if f.z(u) >= z - STEP_WARN]
+                below = min((v for u, v, _ in lower if (u - t) * ln <= bridge.JOIN and v > z), default=None)
+                to = None if way.by else min(
+                    (e[:2] for e in lower if e[0] > t and (e[0] - t) * ln <= GAP and (below is None or e[1] < below)),
+                    default=None) or min((e[:2] for e in lower if e[1] > z), default=None)
+                falls.append(_Fall(*_point(a, b, t), z, below, to and to[1], to and float((to[0] - t) * ln), i))
+                if to is None:
+                    return _Ride(zs, ways + [parts], falls, None)
+                t, z = to
+            z = parts[-1][2].z(1)
+            ways.append(parts)
+            zs.append(z)
+        return _Ride(zs, ways, falls, z)
 
     def fits(self, p, q):
         """(_Drive or None, True or False) of the line piece p->q: does a figure get from the floor that carries the
@@ -787,8 +856,9 @@ class _Obstacle:
         self.test = _offset(hull, margin - 2)          # rounding moves an edge in by < 1.5
         # without an own face near it an obstacle counts by the height of the line alone, as before there were bridges
         self.near = own or any(_overlap([v[:2] for v in f.ring], self.test) for f in floors.faces)
-        self.fault = None                              # where a way round could not be driven, from _faults
-        self.least = None                              # (length, way) that falls no more often than the line did (_way)
+        self.fault = None                              # where a way round could not be driven, from _worse
+        self.least = None                              # (length, way, falls) that gets on no worse than the line (_way)
+        self.falls = []                                # [(point before, point after, place)] of the ways taken so
 
     def __repr__(self):
         return "Hindernis %d" % self.names[0]
@@ -1057,9 +1127,11 @@ def _shorter(ob, line, sides, obs, walls, floors, flat, strict=False):
     least = ob.least
     if best is None and (ob.floors.faces or ob.fault):  # a corner more may lead past the side of a ramp
         best = shortest([path[i:k] for path in sides for i in range(len(path)) for k in range(i + 1, len(path) + 1)])
-    best = best or least or ob.least
     if best is None:
-        raise ob.no_room(line)
+        best = least or ob.least
+        if best is None:
+            raise ob.no_room(line)
+        ob.falls += best[2]
     return _entries(best[1])
 
 
@@ -1080,8 +1152,10 @@ def _way(ob, line, path, obs, walls, floors, flat):
     """The points (x, y, z) of the way from the first point of line, the piece it replaces, over the corners path to the
     last one, or None when it leaves the floor of the obstacle, meets a wall or an obstacle or cannot be driven. flat:
     on the ground they lie on the floor of the obstacle, else at the height of the line. As soon as an own face lies
-    under the way, or a figure does not get along it so: _way_driven. Some original lines drop from one road to another
-    themselves (FROZENPO); a way that falls no more often than that is kept as ob.least, for where there is no other."""
+    under the way: _way_driven. When a figure does not get along it so, the points lie on the floors that it is really
+    on, all the way from p (_Floors.ride): the line may drop from one road to another between two of its points, and
+    then the height between them says nothing. Some original lines fall themselves (FROZENPO). A way that falls only
+    where the line does, no deeper, is kept as ob.least, for where there is no other."""
     p, q = line[0], line[-1]
     chain = [p, *path, q]
     if ob.own or any(ob.floors.has_own(u, v) for u, v in zip(chain, chain[1:])):
@@ -1093,30 +1167,53 @@ def _way(ob, line, path, obs, walls, floors, flat):
         way.append((*v[:2], z if flat else round(_height(p, q, gone / total))))
     if not _valid(ob, p, way, q, obs, walls, floors):
         return None
-    faults = _faults(ob.floors, [p, *way, q], walls)
-    if not faults:
+    if _drivable(ob.floors, [p, *way, q], walls):
         return way
-    ob.fault = ob.fault or faults[0]
-    driven, key = _way_driven(ob, p, path, q, obs, walls), _length([p, *way, q])
-    if driven is None and all(f[2] != WALL for f in faults) and len(faults) <= len(_faults(ob.floors, line, [])) \
-            and (ob.least is None or key < ob.least[0]):
-        ob.least = key, way
-    return driven
+    start = ob.floors.at(p)
+    if start is None:
+        ob.fault = ob.fault or (*p[:2], DOWN)
+        return None
+    ride = ob.floors.ride(chain, start)
+    fault = _worse(ob.floors, chain, ride, line, walls)
+    if fault:
+        ob.fault = ob.fault or fault
+        return None
+    end = ob.floors.at(q)
+    # where the line gets up to a road without a floor that leads there (BATHROOM: a jump) its own heights know better
+    if ride.falls or end is None or ride.end - end <= STEP_WARN:
+        way = [(*v[:2], math.floor(z)) for v, z in zip(path, ride.zs[1:])]
+    if not ride.falls and end is not None and abs(ride.end - end) <= STEP_WARN:
+        return way
+    ob.fault = ob.fault or (*(round(v) for v in (ride.falls[0][:2] if ride.falls else q[:2])), DOWN)
+    key = _length(chain)
+    if ob.least is None or key < ob.least[0]:
+        ob.least = key, way, [(*(v[:2] for v in chain[f.piece:f.piece + 2]), (round(f.x), round(f.y))) for f in ride.falls]
+    return None
 
 
-def _faults(floors, line, walls):
-    """[(x, y, reason % (x, y))] of the pieces of a line along which a figure does not get, each with the first place.
-    On the ground, when it is known, it has to get from floor to floor. walls: _valid sees to those without outlines."""
-    out, walls = [], [w for w in walls if len(w) == 7]
-    for a, b in zip(line, line[1:]):
-        drive, fits = floors.fits(a, b) if floors.ground is not None else (None, True)
-        t, reason = _wall_on(floors.carried(a, b), a, b, walls), WALL
-        if t is None and not fits:
-            t = drive.parts[-1][1] if drive and drive.parts else 0
-            reason = "geht es bei (%d, %d) von der Straße hinunter"
+def _worse(floors, chain, ride, line, walls):
+    """(x, y, reason % (x, y)) of the first place at which a figure on the way round (ride) runs into a wall or gets on
+    worse than on line, the piece it replaces: falls where that does not (_Fall.excused) or arrives at a height at
+    which neither the line goes on nor a figure on it arrives. None without any."""
+    before, end = floors.ride(line, ride.zs[0]), floors.at(line[-1])
+    for i, (a, b) in enumerate(zip(chain, chain[1:])):
+        t = _wall_on(ride.ways[i], a, b, [w for w in walls if len(w) == 7]) if i < len(ride.ways) else None
         if t is not None:
-            out.append((*(round(v) for v in _point(a, b, t)), reason))
-    return out
+            return *(round(v) for v in _point(a, b, t)), WALL
+        for f in ride.falls:
+            if f.piece == i and not f.excused(before.falls):
+                return round(f.x), round(f.y), DOWN
+    if any(z is not None and abs(ride.end - z) <= STEP_WARN for z in (end, before.end)):
+        return None
+    return *line[-1][:2], DOWN
+
+
+def _drivable(floors, line, walls):
+    """A figure gets along every piece of a line, from the floor that carries it at one end to the one at the other.
+    walls: _valid sees to those without outlines."""
+    walls = [w for w in walls if len(w) == 7]
+    return all((floors.ground is None or floors.fits(a, b)[1]) and _wall_on(floors.carried(a, b), a, b, walls) is None
+               for a, b in zip(line, line[1:]))
 
 
 def _valid(ob, p, path, q, obs, walls, floors):
@@ -1242,29 +1339,44 @@ def _detour(ob, p, q, obs, walls, floors, flat):
     return _shorter(ob, [p, q], (ccw, cw), obs, walls, floors, flat)
 
 
-def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None):
+def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None, hints=None):
     """New track.json line (new format) that keeps margin away from every obstacle that is a wall at its height;
     LineError when a point 0 is too close, the line has a fork, or there is no room. Unchanged entries when clear.
     floors, walls: from context; stands: from stand.read, needed for obstacles with "boden" and for the floors above
     others; faces: drive.faces of "befahrbar"; ground: ground.Ground for the ways up to them, else only floors.
     Every piece of a way round can be driven at the height it has there, on the ground as far as the line itself could
-    (_way_driven, _faults). Where there is no way, but nobody on the line gets to the obstacle anyway, it stays."""
+    (_way_driven, _worse); hints: a list that gets a message for every place where the line falls and the way round as
+    well. Where there is no way, but nobody on the line gets to the obstacle anyway, it stays."""
     if _old_format(entries):
         raise LineError([FORK])
     own = _faces(list(faces))
     obs = _obstacles(blocks, floors, margin, stands, own, _Floors(list(own.values()), floors, ground))
     while True:
         try:
-            return _routed(entries, obs, floors, walls, margin)
+            out = _routed(entries, obs, floors, walls, margin)
         except LineError as e:
             if e.ob is None or not e.ob.passed([_at(v) for v in entries]):
                 raise
             obs = [ob for ob in obs if ob is not e.ob]
+            continue
+        if hints is not None:
+            hints += _falling(out, obs)
+        return out
+
+
+def _falling(entries, obs):
+    """Hints about the ways round that fall where the line did (_way), as far as they are still part of the line."""
+    pts = [(e["x"], e["y"]) for e in entries]
+    pieces = set(zip(pts, pts[1:] + pts[:1]))
+    return [FALLS % (", ".join(map(str, ob.names)), *v) for ob in obs for v in dict.fromkeys(
+        at for a, b, at in ob.falls if (a, b) in pieces)]
 
 
 def _routed(entries, obs, floors, walls, margin):
     """route round obs."""
     out = [dict(e) for e in entries]
+    for ob in obs:
+        ob.falls = []
     for ob in obs:
         keep, gap = [], {}                            # {number of the next point kept: those removed before it}
         for i, e in enumerate(out):
@@ -1305,8 +1417,9 @@ def _routed(entries, obs, floors, walls, margin):
     return out if out != entries else entries
 
 
-def rerouted(orig_gt, j):
-    """(entries, new) for track.json j on the original .GT bytes: its racing line in the new format, and route of it.
+def rerouted(orig_gt, j, hints=None):
+    """(entries, new) for track.json j on the original .GT bytes: its racing line in the new format, and route of it
+    (hints: see there).
     LineError also for what trackdir.write_json could not write afterwards."""
     from . import drive, stand, trackdir            # here: they need this module
     from .ground import Ground
@@ -1317,7 +1430,7 @@ def rerouted(orig_gt, j):
     floors, walls = context(orig_gt, j)
     entries, faces = normalize(j.get("racing_line"), t.racing_line(0)), drive.faces(j.get("befahrbar"))
     return entries, route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
-                          ground=Ground(trackdir.ground_payload(t, j)))
+                          ground=Ground(trackdir.ground_payload(t, j)), hints=hints)
 
 
 def _flat(ob, heights):

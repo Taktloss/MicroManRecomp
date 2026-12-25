@@ -922,7 +922,7 @@ class GroundTest(unittest.TestCase):
     """Without anything of the project's own: the heights come from the ground of the track."""
     LOW = (0, 0, 0, 10000, 6000)
 
-    def route(self, pts, b, *planes, walls=()):
+    def route(self, pts, b, *planes, walls=(), hints=None):
         """The line pts around the obstacle b on the first of the level planes (z, x0, y0, x1, y1), each in a section."""
         pay = b"".join(synth.section((1, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[
             synth.plane(z, (x0, y0, x1 - x0, y1 - y0))]) for z, x0, y0, x1, y1 in planes)
@@ -930,7 +930,7 @@ class GroundTest(unittest.TestCase):
         entries = [{"id": i, "x": x, "y": y, "z": z} for i, (x, y, z) in enumerate(pts)]
         stands = [s for s, _ in stand.on_track(pay, [b], [])]
         return entries, line.route(entries, [b], blocks.floors_xy(pay), list(walls), stands=stands,
-                                   ground=ground.Ground(pay))
+                                   ground=ground.Ground(pay), hints=hints)
 
     ROAD = [(1000, 1000, -600), (9000, 1000, -600), (9000, 5000, 0), (1000, 5000, 0)]
 
@@ -949,16 +949,60 @@ class GroundTest(unittest.TestCase):
                                                   r"Daneben geht es bei \(\d+, \d+\) von der Straße hinunter\.$")
 
     def test_no_more_than_the_line_itself(self):
-        # it drops from a road to the ground right there
-        pts = [(1000, 1000, -600), (9000, 1000, 0), (9000, 5000, 0), (1000, 5000, 0)]
-        entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW, (-600, 0, 700, 3000, 1300))
-        self.assertTrue(LevelsTest.new(out))
+        # it drops from a road to the ground right there: the way round as well, and never silently
+        pts, hints = [(1000, 1000, -600), (9000, 1000, 0), (9000, 5000, 0), (1000, 5000, 0)], []
+        entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW,
+                                  (-600, 0, 700, 3000, 1300), hints=hints)
+        self.assertEqual({e["z"] for e in LevelsTest.new(out)}, {0})
+        self.assertEqual(len(hints), 1)
+        self.assertRegex(hints[0], r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \((299\d|300\d), \d+\) die Straße, ")
         # it drops into a hole of the road; the shorter side leads over the hole as well, the other one past it
         road = (-600, 0, 0, 4900, 3000), (-600, 5100, 0, 10000, 3000)
         b = dict(block(4800, 900, 5200, 1190), height=754)
         for planes, y in ((road, 600), ((*road, (-600, 4900, 1400, 5100, 3000)), 1490)):
             entries, out = self.route(self.ROAD, b, self.LOW, *planes)
             self.assertEqual({(e["y"], e["z"]) for e in LevelsTest.new(out)}, {(y, -600)})
+
+    def test_falls_only_where_the_line_does(self):
+        # behind the obstacle the road is too narrow for a way round; a curb of the line further on excuses no fall
+        b = dict(block(4800, 900, 5200, 1100), height=754)
+        for curb in (0, 60, 80, 150):
+            with self.subTest(curb=curb), self.assertRaises(line.LineError) as c:
+                pts = [(1000, 1000, -600), (9000, 1000, curb - 600), (9000, 5000, 0), (1000, 5000, 0)]
+                self.route(pts, b, self.LOW, (-600, 0, 0, 5600, 2000), (-600, 5600, 900, 7000, 1100),
+                           (curb - 600, 7000, 0, 10000, 2000))
+            self.assertRegex(c.exception.messages[0], r"Daneben geht es bei \(5[56]\d\d, \d+\) von der Straße hinunter")
+        # a narrow gap in the road under the line excuses no fall beside the road, nor one that is wider there
+        first, behind = (-600, 0, 0, 5600, 2000), (-600, 5620, 900, 10000, 1100)
+        for more in ((), ((-600, 5700, 0, 10000, 900), (-600, 5700, 1100, 10000, 2000))):
+            with self.subTest(more=more), self.assertRaises(line.LineError):
+                self.route(self.ROAD, b, self.LOW, first, behind, *more)
+        # one as narrow as that of the line is crossed as well, with a hint
+        hints = []
+        entries, out = self.route(self.ROAD, b, self.LOW, first, (-600, 5620, 0, 10000, 2000), hints=hints)
+        self.assertEqual({(e["y"], e["z"]) for e in LevelsTest.new(out)}, {(600, -600)})
+        self.assertRegex(" ".join(hints), r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \(56\d\d, \d+\) die Straße")
+
+    def test_line_that_changes_level(self):
+        # between two points the line drops from one road to another: the way round stays on the first until there
+        b = dict(block(4800, 900, 5200, 1100), height=754)
+        for drop in (60, 150, 160, 200, 300, 400, 500, 600):
+            with self.subTest(drop=drop):
+                pts, hints = [(1000, 1000, -600), (9000, 1000, drop - 600), (9000, 5000, 0), (1000, 5000, 0)], []
+                entries, out = self.route(pts, b, self.LOW, (-600, 0, 0, 8000, 3000), (drop - 600, 8000, 0, 10000, 3000),
+                                          hints=hints)
+                new = LevelsTest.new(out)
+                self.assertEqual([(e["x"], e["y"]) for e in new], [(4500, 600), (5500, 600)])
+                if drop > line.STEP_WARN:
+                    self.assertEqual([e["z"] for e in new], [-600, -600])
+                    self.assertRegex(" ".join(hints), r"^Hinweis: Der Umweg um Hindernis 1 verlässt bei \(800\d, \d+\) ")
+                self.assertEqual(len(hints), drop > line.STEP_WARN)
+
+    def test_line_that_jumps_onto_a_road(self):
+        # BATHROOM 23: the point before the obstacle lies beside the road on which the line goes on
+        pts = [(1000, 1000, -600), (9000, 1000, -600), (9000, 5000, 0), (1000, 5000, 0)]
+        entries, out = self.route(pts, dict(block(4800, 900, 5200, 1100), height=754), self.LOW, (-600, 1100, 0, 10000, 3000))
+        self.assertEqual([(e["y"], e["z"]) for e in LevelsTest.new(out)], [(600, -600)] * 2)
 
     def test_nobody_gets_to_the_obstacle(self):
         # KIDPARTY: between two points the line lies far below its road, down to the height of the obstacle
