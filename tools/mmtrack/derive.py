@@ -42,22 +42,37 @@ def update_normal(old_vertices, new_vertices, stored):
 
 
 def racing_distances(nodes):
-    """Distance from the start for every node along `next`, node 0 = lap length.
-    3D, summed as floats, floored. Lines with forks (b != -1) are not supported: the rule
-    for them is not known (NURSERY)."""
-    if any(n.b != -1 for n in nodes):
-        raise ValueError("racing line has a fork; editing such lines is not supported yet")
-    out, cur, total = [None] * len(nodes), 0, 0.0
+    """Distance from the start for every node along `next`, node 0 = lap length. 3D, summed as floats, floored.
+    A fork (b != -1) leads straight to a node further on. The shorter way counts there, and the nodes on the longer
+    one are measured back from where the ways meet (NURSERY, the only fork of the 41 tracks with two ways)."""
+    out, cur, total, forks = [None] * len(nodes), 0, 0.0, []
     for _ in range(len(nodes)):
         nxt = nodes[cur].next
         if not 0 <= nxt < len(nodes):
             raise ValueError("racing line node %d points at %d, which does not exist" % (cur, nxt))
-        a, b = nodes[cur], nodes[nxt]
-        total += math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
-        out[nxt] = int(math.floor(total))
+        if nodes[cur].b != -1:
+            forks.append((cur, nodes[cur].b, total, []))
+        total += _length(nodes, cur, nxt)
+        for fork in [f for f in forks if f[1] == nxt]:
+            forks.remove(fork)
+            start, _, before, between = fork
+            spared = total - (before + _length(nodes, start, nxt))
+            if spared > 0:
+                total -= spared
+                for i in between:
+                    out[i] -= spared
+        for _, _, _, between in forks:
+            between.append(nxt)
+        out[nxt] = total
         cur = nxt
         if cur == 0:
             break
     if cur != 0 or None in out:
         raise ValueError("racing line is not one closed loop through all nodes")
-    return out
+    if forks:
+        raise ValueError("racing line node %d has a fork that does not lead to a node further on" % forks[0][0])
+    return [int(math.floor(d)) for d in out]
+
+
+def _length(nodes, a, b):
+    return math.dist(*((nodes[i].x, nodes[i].y, nodes[i].z) for i in (a, b)))

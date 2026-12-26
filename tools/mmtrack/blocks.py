@@ -4,7 +4,8 @@ A footprint is a ring of (x, y) points in game coordinates. It is split into as 
 as ear clipping plus Hertel-Mehlhorn give; each piece becomes one wall box whose tree is a chain
 over the piece's edges. The edges are carried by invisible polygons (kind 4 quads, kind 0
 triangles) fanned from the piece's first corner. Pieces turn like the game's wall templates
-(negative shoelace sum in game coordinates). Messages are German.
+(negative shoelace sum in game coordinates). Obstacles with "boden" stand on a drivable floor of their own project
+(stand.py) and are built after those floors, all others before them. Messages are German.
 """
 import struct
 
@@ -212,74 +213,123 @@ def _box_rect(o):
     return (b[0] - MARGIN, b[1] - MARGIN, b[3] + MARGIN, b[4] + MARGIN, 2 if o.type == 7 else 1)
 
 
-def apply(payload, blocks, errors, images=None):
-    """payload with every block of track.json built in as wall boxes; problems go to errors
+def _read(b, name, errors):
+    """(clean ring, height, section, visible, style) of an entry of blocks; None with messages in errors when
+    something is wrong with it whatever the track looks like."""
+    if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
+        errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+        return None
+    try:
+        ring = [(p[0], p[1]) for p in b["polygon"]]
+        if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
+            raise TypeError
+    except (TypeError, IndexError, KeyError):
+        errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
+        return None
+    h = b.get("height", DEFAULT_HEIGHT)
+    if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
+        errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
+        return None
+    want = b.get("section")
+    if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
+        errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
+        return None
+    if b.get("boden") is not None and want is not None:
+        errors.append("%s: boden und section gehen nicht zusammen; section weglassen." % name)
+        return None
+    vis = b.get("visible", True)
+    if not isinstance(vis, bool):
+        errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
+        return None
+    style = b.get("style")
+    if style is not None and not isinstance(style, str):
+        errors.append("%s: style muss ein Name sein (%r)." % (name, style))
+        return None
+    if vis and h > MAX_VISIBLE_HEIGHT:
+        errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
+                      "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
+        return None
+    probs = problems(ring)
+    if probs:
+        errors.extend("%s: %s" % (name, p) for p in probs)
+        return None
+    return clean(ring), h, want, vis, style
+
+
+def check(blocks, drive_entries):
+    """Messages about the obstacles with "boden" that do not depend on the section their floor goes into: the entry
+    itself and its place on the floor (stand.problem). apply finds them as well, but only once the floors are built."""
+    from . import stand                             # see apply
+    errors = []
+    for n, b in enumerate(blocks if isinstance(blocks, list) else [], 1):
+        if isinstance(b, dict) and b.get("boden") is not None and _read(b, "Hindernis %d" % n, errors):
+            problem = stand.problem(b, drive_entries)
+            if problem is not None:
+                errors.append("Hindernis %d: %s" % (n, problem))
+    return errors
+
+
+def _ground_under(planes, pts, want):
+    """(section, z, None) of the horizontal floor plane (floors_xy) the outline lies on, or (None, None, problem).
+    want: the section it has to belong to, or None."""
+    def on(f, p):
+        return f[2] <= p[0] <= f[4] and f[3] <= p[1] <= f[5]
+    cand = [f for f in planes if (want is None or f[0] == want)]
+    full = [f for f in cand if all(on(f, p) for p in pts)]
+    if len(full) == 1:
+        return full[0][0], full[0][1], None
+    part = sorted({f[0] for f in cand if any(on(f, p) for p in pts)})
+    if want is not None and not full:
+        return None, None, "liegt nicht ganz auf der Bodenebene von Sektion %d." % want
+    if len(part) > 1 and not full:
+        return None, None, ("liegt über mehreren Sektionen (%s). Ein Hindernis muss ganz auf einem Boden liegen; an "
+                            "der Grenze teilen." % ", ".join(map(str, part)))
+    if not full:
+        return None, None, "liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand)."
+    return None, None, ("liegt auf mehreren Bodenebenen (Sektionen %s); section angeben."
+                        % ", ".join(str(f[0]) for f in full))
+
+
+def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_entries=None):
+    """payload with the blocks of track.json built in as wall boxes; problems go to errors
     ("Hindernis N: ..."), and the payload is returned unchanged for blocks that fail.
-    images: {name: images.Slot} for the wall style bild:<name>."""
+    images: {name: images.Slot} for the wall style bild:<name>.
+    floors None: the blocks without "boden". Else only those with it; floors: the drive.Floor of every face
+    built into the payload, drive_entries: the "befahrbar" they come from, source: the gt.Geometry before any
+    obstacle, for the wall styles. N counts all blocks either way."""
+    from . import stand                             # here: it needs drive, and that needs this module
     images = images or {}
     if not isinstance(blocks, list):
         errors.append("blocks muss eine Liste sein.")
         return payload
-    floors = floors_xy(payload)
+    planes = floors_xy(payload) if floors is None else []
     touched = {}
     styles = orig = colour = None                   # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
+        if (isinstance(b, dict) and b.get("boden") is not None) == (floors is None):
+            continue
         name = "Hindernis %d" % n
-        if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
-            errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+        got = _read(b, name, errors)
+        if got is None:
             continue
-        try:
-            ring = [(p[0], p[1]) for p in b["polygon"]]
-            if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
-                raise TypeError
-        except (TypeError, IndexError, KeyError):
-            errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
+        pts, h, want, vis, style = got
+        # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
+        on = None
+        if floors is None:
+            sec, z, problem = _ground_under(planes, pts, want)
+            high = z
+        else:
+            on, problem = stand.on_floor(b, drive_entries)
+            if on is not None:
+                sec, z, high = min(floors[i].section for i in on.faces), on.low, on.high
+        if problem is not None:
+            errors.append("%s: %s" % (name, problem))
             continue
-        h = b.get("height", DEFAULT_HEIGHT)
-        if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
-            errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
+        top = high - h
+        if vis and z - top > MAX_VISIBLE_HEIGHT:
+            errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d, an der tiefsten Stelle %d); "
+                          "niedriger bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h, z - top))
             continue
-        want = b.get("section")
-        if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
-            errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
-            continue
-        vis = b.get("visible", True)
-        if not isinstance(vis, bool):
-            errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
-            continue
-        style = b.get("style")
-        if style is not None and not isinstance(style, str):
-            errors.append("%s: style muss ein Name sein (%r)." % (name, style))
-            continue
-        if vis and h > MAX_VISIBLE_HEIGHT:
-            errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
-                          "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
-            continue
-        probs = problems(ring)
-        if probs:
-            errors.extend("%s: %s" % (name, p) for p in probs)
-            continue
-        pts = clean(ring)
-
-        def on(f, p):
-            return f[2] <= p[0] <= f[4] and f[3] <= p[1] <= f[5]
-        cand = [f for f in floors if (want is None or f[0] == want)]
-        full = [f for f in cand if all(on(f, p) for p in pts)]
-        if len(full) != 1:
-            part = sorted({f[0] for f in cand if any(on(f, p) for p in pts)})
-            if want is not None and not full:
-                errors.append("%s: liegt nicht ganz auf der Bodenebene von Sektion %d." % (name, want))
-            elif len(part) > 1 and not full:
-                errors.append("%s: liegt über mehreren Sektionen (%s). Ein Hindernis muss ganz auf "
-                              "einem Boden liegen; an der Grenze teilen." % (name, ", ".join(map(str, part))))
-            elif not full:
-                errors.append("%s: liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand)."
-                              % name)
-            else:
-                errors.append("%s: liegt auf mehreren Bodenebenen (Sektionen %s); section angeben."
-                              % (name, ", ".join(str(f[0]) for f in full)))
-            continue
-        sec, z = full[0][0], full[0][1]
         pieces = decompose(pts)
         s = spatial.sections(payload)[sec]
         count = struct.unpack_from("<H", payload, s.offset + 0x9E)[0]
@@ -287,14 +337,14 @@ def apply(payload, blocks, errors, images=None):
             errors.append("%s: Sektion %d hätte %d Objekte (Grenze %d)."
                           % (name, sec, count + len(pieces), objects.MAX_OBJECTS))
             continue
-        if not -32768 <= z - h:
+        if not -32768 <= top:
             errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
-                          % (name, z - h))
+                          % (name, top))
             continue
         tmpl = rgb = None
         if vis:
             if styles is None:
-                orig = gt.Geometry(payload)                 # before any block: new walls never count
+                orig = source or gt.Geometry(payload)       # before any block: new walls never count
                 styles = visual.wall_styles(orig)
                 colour = visual.color_template(orig)
             key = style
@@ -312,7 +362,7 @@ def apply(payload, blocks, errors, images=None):
                     errors.append("%s: Bild %s gibt es nicht (vorhanden: %s)."
                                   % (name, key[len(imgs.STYLE):], ", ".join(sorted(images)) or "keine"))
                     continue
-                tmpl = imgs.wall_template(orig, slot, h)
+                tmpl = imgs.wall_template(orig, slot, z - top)
                 if tmpl is None:
                     errors.append("%s: Die Strecke hat keine deckende texturierte Vorlage (Viereck) für "
                                   "Bilder; anderen Stil wählen." % name)
@@ -342,9 +392,9 @@ def apply(payload, blocks, errors, images=None):
                 out, offs = insert.add_polys(out, sec, [_carrier_poly(r, z) for r in rings])
                 chain = [(offs[j], 4 if len(rings[j]) == 4 else 0, k) for j, k in edges]
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
-                out = objects.add_box(out, sec, chain, (min(xs), min(ys), z - h, max(xs), max(ys), z))
+                out = objects.add_box(out, sec, chain, (min(xs), min(ys), top, max(xs), max(ys), z))
             if tmpl is not None:
-                polys = visual.faces(pts, z, h, tmpl, rgb)
+                polys = visual.faces(pts, high, h, tmpl, rgb, on and on.at)
                 if slot is not None:
                     polys = blockcut.split(polys, slot)
                 out, _ = insert.add_to_cell(out, sec, polys)

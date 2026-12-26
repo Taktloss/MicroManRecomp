@@ -60,6 +60,17 @@ class StylesTest(unittest.TestCase):
         self.assertEqual(st["0015_7fc0"].kind, 12)
         self.assertEqual(st["0015_7fc0"].size, (200, 400))
 
+    def test_triangular_wall_is_no_style(self):
+        # an obstacle on a slope has tiles that run out in a corner; decor looks for styles after the obstacles
+        # one without its upper end corner is enough for a template and stays one
+        a, b, c, d = WALL4
+        for verts, names, near in (([a, b, d, d], ["0015_7fc0"], "0015_7fc0"),
+                                   ([b, b, c, d], ["0015_7fc0"], "0015_7fc0"),
+                                   ([a, b, c, c], ["0015_7fc0", "beleuchtet"], "beleuchtet")):
+            g = gt.Geometry(synth.section((3, 1, 1), {0: [synth.poly4(verts)], 1: [poly12(WALL12, UV12)]}))
+            self.assertEqual(list(visual.wall_styles(g)), names)
+            self.assertEqual(visual.nearest_wall_style(g, [(900, 100), (950, 100), (950, 200)]), near)
+
     def test_nearest_wall_style(self):
         g = geo()
         self.assertEqual(visual.nearest_wall_style(g, [(900, 100), (950, 100), (950, 200)]), "beleuchtet")
@@ -129,6 +140,44 @@ class FacesTest(unittest.TestCase):
                 if f.normal == (0, 0, -4096):
                     v = f.vertices
                     self.assertGreater(area([v[0][:2], v[1][:2], v[3][:2], v[2][:2]]), 0)
+
+    def test_under_none_same_bytes(self):
+        for t in self.st.values():
+            for ring in (SQUARE, L, [(0, 0), (700, 30), (411, 653)]):
+                want = [bytes(f.raw) for f in visual.faces(ring, FLOOR, 754, t)]
+                self.assertEqual([bytes(f.raw) for f in visual.faces(ring, FLOOR, 754, t, None, None)], want)
+                self.assertEqual([bytes(f.raw) for f in visual.faces(ring, FLOOR, 754, t, under=lambda x, y: FLOOR)],
+                                 want)
+
+    def test_under_slanting_floor(self):
+        # the floor falls by 3 on 5 along x + y; height counts from its highest point
+        def under(x, y):
+            return FLOOR + math.floor(3 * (x + y) / 5)
+        for ring in (SQUARE, L, L[::-1], [(0, 0), (700, 30), (411, 653)]):
+            for t in self.st.values():
+                faces = visual.faces(ring, FLOOR, 754, t, under=under)
+                top, covered = FLOOR - 754, {}
+                flat = visual.faces(ring, FLOOR, 754, t)
+                self.assertEqual(*([bytes(f.raw) for f in fs if f.normal[2]] for fs in (faces, flat)))
+                for f in faces:
+                    if f.normal[2]:
+                        continue
+                    b1, t1, b0, t0 = f.vertices                               # bottom, top at both ends
+                    self.assertEqual((b1[:2], b0[:2]), (t1[:2], t0[:2]))
+                    self.assertTrue(b1[2] >= t1[2] and b0[2] >= t0[2] and b1[2] + b0[2] > t1[2] + t0[2])
+                    # turns like the wall on level ground: from b1 to b0 the outside is on the same side
+                    dx, dy = b0[0] - b1[0], b0[1] - b1[1]
+                    self.assertLess(dy * f.normal[0] - dx * f.normal[1], 0)
+                    for b, o in ((b1, t1), (b0, t0)):
+                        covered.setdefault((b[:2], b1[:2], b0[:2]), []).append((o[2], b[2]))
+                    if f.uv is not None:
+                        for b, o, k in ((b1, t1, 0), (b0, t0, 2)):            # 32 texels on 400
+                            v = abs(f.uv[k][1] - f.uv[k + 1][1])
+                            self.assertAlmostEqual(v, 31 * (b[2] - o[2]) / t.size[1], delta=1)
+                for (at, *_), parts in covered.items():                       # from the floor to the top, no gap
+                    parts = sorted(set(parts))
+                    self.assertEqual((parts[0][0], max(b for _, b in parts)), (top, under(*at)))
+                    self.assertTrue(all(b == a for (_, b), (a, _) in zip(parts, parts[1:])), parts)
 
     def test_deterministic(self):
         t = self.st["0015_7fc0"]

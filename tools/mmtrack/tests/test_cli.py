@@ -120,9 +120,71 @@ class CliTest(unittest.TestCase):
             self.assertGreater(len(json.load(open(p))["racing_line"]), 4)
             rc, text = self.cli("build", cue, folder, "--out", os.path.join(d, "x.GT"))
             self.assertEqual(rc, 0, text)
-            self.assertNotIn("Hinweis", text)
+            self.assertNotIn("läuft durch Hindernis", text)
             rc, text = self.cli("line", cue, folder)
             self.assertIn("0 Umweg-Punkte eingefügt", text)
+
+    def test_line_prints_the_hints(self):
+        # places where the way round leaves the road as the line itself did (line.route)
+        from unittest import mock
+        from mmtrack import line
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            with mock.patch.object(line, "_falling", lambda entries, obs: [line.FALLS % ("1", 20, 30)]):
+                rc, text = self.cli("line", cue, folder)
+            self.assertEqual(rc, 0, text)
+            self.assertIn("Hinweis: Der Umweg um Hindernis 1 verlässt bei (20, 30) die Straße", text)
+
+    def test_line_reports_lists_it_cannot_write(self):
+        from mmtrack import trackdir
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": synth.make_gt()})
+            folder = os.path.join(d, "a")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            good = trackdir.read_json(folder)
+            for lists in (5, [5], [{"polys": 5, "start": 0}], [{"polys": []}], [{"polys": [], "start": "0"}]):
+                with open(p, "w") as fh:
+                    json.dump(dict(good, lists=lists), fh)
+                rc, text = self.cli("line", cue, folder)
+                self.assertEqual(rc, 2, text)
+                self.assertRegex(text, "Fehler: (lists muss|Liste 1: erwartet)")
+                self.assertEqual(trackdir.read_json(folder)["lists"], lists)
+
+    def test_line_on_a_bridge(self):
+        # the hint and the way round know on which floor the obstacle stands
+        import test_trackdir as b
+        from mmtrack import trackdir
+        with tempfile.TemporaryDirectory() as d:
+            cue = make_disc_in(d, "disc", {"MANIACS/TRACK/A.GT": b.crossing()})
+            folder, out = os.path.join(d, "a"), os.path.join(d, "x.GT")
+            self.cli("export", cue, "A", folder)
+            p = os.path.join(folder, "track.json")
+            j = trackdir.read_json(folder)
+            faces = [b.BridgeBuildTest.face(500, 400, 1500, 1600, 0, 0, -400, -400),
+                     b.BridgeBuildTest.face(1500, 400, 3000, 1600, *[-400] * 4),
+                     b.BridgeBuildTest.face(3000, 400, 4000, 1600, -400, -400, 0, 0)]
+            j["befahrbar"] = [{"name": "deck", "visible": False, "offen": True, "faces": faces}]
+            xs = [(0, 0), (500, 0), (1500, -400), (3000, -400), (4000, 0)]
+            j["racing_line"] = [dict({"x": x, "y": 1000, "z": z}, **({"id": 0} if not x else {})) for x, z in xs] + \
+                j["racing_line"][2:]
+            box = {"polygon": [[2100, 950], [2400, 950], [2400, 1250], [2100, 1250]], "height": 200, "visible": False}
+            text = "Die Fahrlinie läuft durch Hindernis 1"
+            for boden, hint in (({}, False), ({"boden": "deck"}, True)):
+                j["blocks"] = [dict(box, **boden)]
+                with open(p, "w") as fh:
+                    json.dump(j, fh)
+                rc, said = self.cli("build", cue, folder, "--out", out)
+                self.assertEqual((rc, text in said), (0, hint), said)
+                rc, said = self.cli("line", cue, folder)
+                self.assertEqual(rc, 0, said)
+                new = [e for e in trackdir.read_json(folder)["racing_line"] if e not in j["racing_line"]]
+                self.assertEqual([(e["x"], e["y"], e["z"]) for e in new],
+                                 [(1800, 650, -400), (2700, 650, -400)] if hint else [])
+            rc, said = self.cli("build", cue, folder, "--out", out)
+            self.assertEqual((rc, text in said), (0, False), said)
 
     def test_build_prints_start_hint(self):
         import json

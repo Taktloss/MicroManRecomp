@@ -9,11 +9,13 @@ Messages are German: they are shown to the person editing the circuit.
 """
 import json
 import os
+import struct
 import re
+import struct
 from typing import NamedTuple
 
-from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, line, objects, ownsection, png, respawn,
-               sections, spatial, start, visual, vram)
+from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, laps, limit, line, objects, ownsection, png,
+               respawn, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -67,6 +69,15 @@ def write_json(path, j):
     lines.append("}")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
+
+
+def list_problems(j):
+    """Messages about "lists" that write_json cannot write."""
+    lists = j.get("lists", [])
+    if not isinstance(lists, list):
+        return ["lists muss eine Liste sein."]
+    return ["Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}." % n for n, v in enumerate(lists, 1)
+            if not isinstance(v, dict) or not isinstance(v.get("polys"), list) or type(v.get("start")) is not int]
 
 
 def _poly_json(p):
@@ -226,26 +237,37 @@ def _apply_polys(geo, j, errors):
                     errors.append("%s: %d Farben statt %d" % (where, len(rgb), len(p.colors)))
 
 
-def _apply_racing_line(t, j, errors):
-    """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry. Returns the
-    function that does so with a chunk-0 payload."""
+def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
+    """Chunk 9 from track.json; a renumbered line relabels the chunk-0 grids of every entry, and so does a changed
+    one along which a node has no cell (laps.py). Returns the function that does so with a chunk-0 payload of an
+    entry (its number, payload), and the laps.Change of every entry. floors: the _Floors of the entries, walks: see
+    laps._Lap."""
     old = t.racing_line(0)
     try:
         got = line.nodes(j.get("racing_line", []), old)
     except line.LineError as e:
         errors.extend("Ideallinie: %s" % m for m in e.messages)
-        return None
+        return None, []
     if got is None:
-        return lambda payload: payload
+        return lambda e, payload: payload, []
     nodes, ids = got
+    disc, changes, names, done = gt.read(original_bytes), [], [], {}
+    obstacles = [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or []]
 
-    def relabel(payload):
-        return line.retag(payload, old, nodes, ids)
+    def relabel(e, payload):
+        return laps.rename(line.retag(payload, old, nodes, ids), names[e])
+    t.set_racing_line(nodes)
     for e in range(len(t.entries)):
         c = t.chunk(e, 0)
-        c.payload = relabel(c.payload)
-    t.set_racing_line(nodes)
-    return relabel
+        c.payload = line.retag(c.payload, old, nodes, ids)
+        changes.append(laps.Change(disc.chunk(e, 0).payload, old, nodes, ids, obstacles, walks))
+        own = frozenset(floors[e].own.values()) if floors else frozenset()
+        key = laps.shape(c.payload, True), laps.shape(changes[e].payload, True), own
+        if key not in done:                             # the entries of many tracks are alike, and it takes its time
+            done[key] = laps.mend(c.payload, nodes, changes[e], own)
+        names.append(done[key])
+        c.payload = laps.rename(c.payload, names[e])
+    return relabel, changes
 
 
 class _Floors(NamedTuple):
@@ -260,7 +282,7 @@ class _Floors(NamedTuple):
 def _rides(t, every, floors, relabel):
     """For every entry the bridge._Ride of the faces every (drive.faces) over the track without sections of
     their own: what the real ground names, with the racing line that was built."""
-    return [bridge._Ride(sections._Track(relabel(f.bare), t.chunk(e, 20).payload, t.racing_line(e)), every)
+    return [bridge._Ride(sections._Track(relabel(e, f.bare), t.chunk(e, 20).payload, t.racing_line(e)), every)
             for e, f in enumerate(floors)]
 
 
@@ -291,7 +313,7 @@ def _label(t, every, floors, relabel, crossings, errors):
     """Fills in the cells of the sections of their own, in the track and in the payloads for the drive over them;
     one error for every bridge that is a shortcut, though the entries of the file may name other nodes. every:
     drive.faces. Returns these payloads, with the racing line that was built."""
-    befores, spares = [relabel(f.before) for f in floors], set()
+    befores, spares = [relabel(e, f.before) for e, f in enumerate(floors)], set()
     for e, ride in enumerate(_rides(t, every, floors, relabel) if crossings else ()):
         for group, own in crossings:
             spared = crossing.forbidden(ride, group)
@@ -358,12 +380,11 @@ def _apply_respawn(t, j, original_bytes, hints):
     same = t.racing_line(0) == old.racing_line(0)
     if same and all(t.chunk(e, 0).payload == old.chunk(e, 0).payload for e in range(len(t.entries))):
         return
-    levels, _ = line.context(original_bytes, j)
-    obstacles = [v[1:] for v in start.rings(j.get("blocks"), levels)]
+    stands = stand.read(original_bytes, j)
 
     def track(t, e):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
-    after = [respawn.Places(track(t, e), obstacles) for e in range(len(t.entries))]
+    after = [respawn.Places(track(t, e), stands) for e in range(len(t.entries))]
     before, payload = respawn.Places(track(old, 0)), t.chunk(0, 11).payload
     if same:
         if hints is not None:
@@ -393,6 +414,29 @@ def _check_textures(j, errors):
                   and min(e["rect"][2:]) >= 1):
             errors.append("Textur %s: rect muss [u, v, Breite, Höhe] aus ganzen Zahlen sein; neu exportieren."
                           % name)
+
+
+def ground_payload(track, j):
+    """The first entry's payload with the original ground as _build will have it, to look up heights (Blender): the
+    polygons and walls moved, then the floor heights, as walls move together with their floor. Where the build
+    refuses the polygons, those of the original; a floor height always counts, also one the build refuses."""
+    before = out = track.chunk(0, 0).payload
+    geo, errors = track.geometry(0), []
+    _apply_polys(geo, j, errors)
+    if not errors:
+        try:
+            out = objects.update(before, spatial.build(gt.Geometry(geo.encode())))
+        except gt.FormatError:
+            pass
+    out = bytearray(out)
+    listed = j.get("floors")
+    want = {(f["section"], f["index"]): f["z"] for f in (listed if isinstance(listed, list) else [])
+            if isinstance(f, dict) and all(type(f.get(k)) is int for k in ("section", "index", "z"))}
+    for o in objects.read(before):
+        z = want.get((o.section, o.index))
+        if o.type == objects.FLOOR_TYPE and z is not None and -32768 <= z <= 32767:
+            struct.pack_into("<h", out, o.offset + 4, z)
+    return bytes(out)
 
 
 def _apply_textures(t, j, track_dir, errors, exported):
@@ -480,16 +524,17 @@ def build(original_bytes, track_dir, hints=None):
     the hints about drivable floors (drive.step_hints).
     When the sections of the track will not do for a bridge, everything is built again with one of its own for it
     (part 15), as often as there are more such bridges."""
-    crossings = []
+    crossings, walks = [], {}
     while True:
-        built, crossings = _build(original_bytes, track_dir, crossings, hints)
+        built, crossings = _build(original_bytes, track_dir, crossings, hints, walks)
         if built is not None:
             return built
 
 
-def _build(original_bytes, track_dir, crossings, hints):
+def _build(original_bytes, track_dir, crossings, hints, walks):
     """(new .GT bytes, crossings), or (None, crossings with at least one more) when other bridges need a section of
-    their own as well. crossings: [(numbers of its faces, those that go into the section)], see drive.bridges."""
+    their own as well. crossings: [(numbers of its faces, those that go into the section)], see drive.bridges.
+    walks: what laps keeps."""
     j = read_json(track_dir)
     if j.get("format") != FORMAT:
         raise BuildError(["track.json hat Format %r, dieses Werkzeug kann Format %d"
@@ -504,7 +549,10 @@ def _build(original_bytes, track_dir, crossings, hints):
         raise BuildError(errors)
     base = t.geometry(0)
     exported = _textures(base.polys())
-    floors, lost = [], {}
+    # problems of obstacles on own floors. early: those that no section changes; late: the section may change with
+    # the next run
+    floors, lost, early, late = [], {}, blocks.check(j.get("blocks"), j.get("befahrbar")), []
+    through = []                        # hints about walls that stick through a floor or out from under it
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
@@ -530,6 +578,8 @@ def _build(original_bytes, track_dir, crossings, hints):
             new = objects.update(before, new)
             if "floors" in j:
                 new = objects.set_floors(new, j["floors"], errors)
+            source = gt.Geometry(new)
+            held = [struct.unpack_from("<H", new, s.offset + 0x9E)[0] for s in spatial.sections(new)]
             if not errors:
                 new = blocks.apply(new, j.get("blocks", []), errors, images=slots)     # new walls and obstacles
             if not errors and j.get("befahrbar") not in (None, []):                    # new drivable floors
@@ -546,6 +596,15 @@ def _build(original_bytes, track_dir, crossings, hints):
                                   t.chunk(e, 20).payload, t.racing_line(e), floors[-1].chosen, own, gone)
                 for i, m in gone.items():
                     lost.setdefault(i, m)
+            if not errors and not lost:                                                # obstacles on these floors
+                wrong = []
+                new = blocks.apply(new, j.get("blocks", []), wrong, slots, floors[-1].chosen if floors else [], source,
+                                   j.get("befahrbar"))
+                late += [m for m in wrong if m not in early + late]
+            # walls end below the floors above them: after all that builds walls or looks at their boxes
+            if not errors and not lost and not early and not late:
+                new, more = limit.apply(new, j.get("blocks"), j.get("befahrbar"), held)
+                through += [m for m in more if m not in through]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
@@ -554,19 +613,25 @@ def _build(original_bytes, track_dir, crossings, hints):
             break
         t.chunk(e, 0).payload = new
     if not errors:
-        relabel = _apply_racing_line(t, j, errors)
+        relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors, walks)
     if not errors and not lost:
         _apply_start(t, j, original_bytes, errors)
     if not errors and not lost:
         _apply_textures(t, j, track_dir, errors, exported)
     if not errors and not lost:             # last: only a track that is built gets hints
-        _check_floors(t, j, floors, relabel, crossings, lost, errors, hints)
+        _check_floors(t, j, floors, relabel, crossings, lost, errors, None if early or late else hints)
     if not errors and not lost:
+        errors += late
+    if not errors and not lost and not early:
+        if hints is not None:
+            hints += through
+            hints += dict.fromkeys(m for e, change in enumerate(changes)
+                                   for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change))
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)
-    if errors:
-        raise BuildError(errors)
+    if errors or early and not lost:        # else the next run says more
+        raise BuildError(errors + early)
     if lost:
         return None, crossings
     images.install(t.container, tiles)      # same new tiles in every entry

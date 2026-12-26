@@ -210,6 +210,21 @@ class RacingTest(unittest.TestCase):
             convert.racing_from_curve(OLD6, pts, None)
         self.assertIn("neu importieren", " ".join(c.exception.messages))
 
+    def test_line_with_a_fork_comes_back_in_driving_order(self):
+        """RATMAZE2, whose numbers do not follow the driving order: line.nodes gives every point its number back."""
+        from mmtrack import gt, line
+        orig = [gt.RacingNode(e["x"], e["y"], e["z"], 1, e["next"], -1, 0, 4096, 4096) for e in OLD6["racing_line"]]
+        orig[1].b = 2
+        self.assertEqual(line.to_json(orig), OLD6["racing_line"])           # the format of tracks with a fork
+        pts = [tuple(f32(c) for c in p) for p in convert.racing_points(OLD6)]
+        back = convert.racing_from_curve(OLD6, pts, convert.racing_ids(OLD6))
+        self.assertEqual([e["id"] for e in back], [0, 1, 2, 5, 3, 4])
+        self.assertIsNone(line.nodes(back, orig))
+        pts[3] = bl(3300, 0)
+        nodes, _ = line.nodes(convert.racing_from_curve(OLD6, pts, convert.racing_ids(OLD6)), orig)
+        self.assertEqual([n.x for n in nodes], [0, 1000, 2000, 3000, 0, 3300])
+        self.assertEqual([(n.next, n.b) for n in nodes], [(n.next, n.b) for n in orig])
+
     def test_racing_entries_insert(self):
         pts = [bl(0, 0), bl(1000, 0), bl(1500, 0), bl(2000, 0), bl(3000, 0)]
         self.assertEqual([e.get("id") for e in convert.racing_entries(pts, self.KNOWN)], [0, 1, None, 2, 5])
@@ -712,6 +727,279 @@ class BlocksTest(unittest.TestCase):
         with self.assertRaises(convert.ConvertError) as cm:
             convert.from_meshes(j, meshes)
         self.assertIn("mm_block", str(cm.exception))
+
+
+def on_ground(*planes):
+    """What ops gives assign_floors for the original ground: (x, y) -> heights. planes: (z, x0, y0, x1, y1)."""
+    return lambda x, y: [z for z, x0, y0, x1, y1 in planes if x0 <= x <= x1 and y0 <= y <= y1]
+
+
+def deck(name, x0, y0, x1, y1, z0, z1=None):
+    """A "befahrbar" entry of one face, seen from above as Blender exports it; z0 at y0, z1 at y1."""
+    z1 = z0 if z1 is None else z1
+    return {"name": name, "faces": [{"v": [[x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y0, z0]]}]}
+
+
+def rect(x0, y0, x1, y1, **kw):
+    return dict({"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}, **kw)
+
+
+class StandTest(unittest.TestCase):
+    """Which own floor an obstacle stands on (assign_floors) and where the import puts it."""
+    GROUND = staticmethod(on_ground((0, -5000, -5000, 5000, 5000)))
+    PLATE = deck("platte", 0, 0, 1000, 1000, -1000)
+    RAMP = deck("rampe", 0, 1000, 1000, 2000, -1000, -350)        # 33 degrees
+
+    def setUp(self):
+        _core_images()                                            # puts mmtrack on sys.path
+
+    def boden(self, block, foot, *entries, floors=GROUND):
+        """The "boden" given to the block with its lower edge at this height (or these, one per corner)."""
+        foot = foot if isinstance(foot, list) else [foot] * len(block["polygon"])
+        said = convert.assign_floors([block], [foot], list(entries), floors)
+        self.assertEqual(said, ["Hindernis 1: steht auf %s." % block["boden"]] if "boden" in block else [])
+        return block.get("boden")
+
+    def test_on_the_plate(self):
+        for foot, want in ((-1000, "platte"), (-1100, "platte"), (-1101, None), (-900, "platte"), (-899, None)):
+            self.assertEqual(self.boden(rect(100, 100, 400, 400), foot, self.PLATE), want, foot)
+
+    def test_under_the_bridge_and_beside_it(self):
+        self.assertIsNone(self.boden(rect(100, 100, 400, 400), 0, self.PLATE))
+        self.assertIsNone(self.boden(rect(1000, 100, 1400, 400), -1000, self.PLATE))      # shares an edge only
+        self.assertIsNone(self.boden(rect(998, 100, 1400, 400), -1000, self.PLATE))       # as for the build
+
+    def test_level_edge_on_a_ramp(self):
+        for foot in (-1000, -700, -350, -250):
+            self.assertEqual(self.boden(rect(100, 1000, 400, 2000), foot, self.PLATE, self.RAMP), "rampe", foot)
+        self.assertIsNone(self.boden(rect(100, 1000, 400, 2000), -249, self.PLATE, self.RAMP))
+
+    def test_low_plateau(self):
+        low = deck("flach", 0, 0, 1000, 1000, -50)
+        for foot, want in ((0, None), (-25, None), (-26, "flach"), (-50, "flach")):       # a tie: the original ground
+            self.assertEqual(self.boden(rect(100, 100, 400, 400), foot, low), want, foot)
+
+    def test_foot_of_a_ramp(self):
+        ramp = deck("rampe", 0, 0, 1000, 1000, 0, -600)
+        block = rect(100, 0, 400, 500)
+        self.assertIsNone(self.boden(dict(block), 0, ramp))                               # on the ground below it
+        self.assertEqual(self.boden(dict(block), [0, 0, -300, -300], ramp), "rampe")      # follows the ramp
+
+    def test_original_road_above_the_plane(self):
+        both = on_ground((0, -5000, -5000, 5000, 5000), (-500, -5000, -5000, 5000, 5000))
+        low = deck("flach", 0, 0, 1000, 1000, -550)
+        self.assertIsNone(self.boden(rect(100, 100, 400, 400), -500, low, floors=both))
+        self.assertEqual(self.boden(rect(100, 100, 400, 400), -550, low, floors=both), "flach")
+
+    def test_original_road_under_a_part_of_it(self):
+        # the road joins the plate at its height: only the ground far below holds the whole obstacle
+        road = on_ground((0, -5000, -5000, 5000, 5000), (-1000, 1000, 0, 2000, 1000))
+        self.assertEqual(self.boden(rect(800, 100, 1000, 400), -1000, self.PLATE, floors=road), "platte")
+        self.assertEqual(self.boden(rect(800, 100, 1200, 400), -1000, self.PLATE, floors=road), "platte")
+
+    def test_refused_by_the_build_but_named(self):
+        self.assertEqual(self.boden(rect(800, 100, 1200, 400), -1000, self.PLATE), "platte")          # over the edge
+        both = {"name": "bruecke", "faces": self.PLATE["faces"] + self.RAMP["faces"]}
+        self.assertEqual(self.boden(rect(100, 800, 400, 1200), -1000, both), "bruecke")               # over the bend
+
+    def test_nearer_one_then_the_earlier(self):
+        up, down = deck("oben", 0, 0, 1000, 1000, -1100), deck("unten", 0, 0, 1000, 1000, -1000)
+        self.assertEqual(self.boden(rect(100, 100, 400, 400), -1051, down, up), "oben")
+        self.assertEqual(self.boden(rect(100, 100, 400, 400), -1049, up, down), "unten")
+        self.assertEqual(self.boden(rect(100, 100, 400, 400), -1050, up, down), "oben")
+
+    def test_section_by_hand_wins(self):
+        self.assertIsNone(self.boden(rect(100, 100, 400, 400, section=0), -1000, self.PLATE))
+
+    def test_nothing_to_find(self):
+        cross = {"polygon": [[100, 100], [400, 400], [400, 100], [100, 400]]}             # the build reports it
+        self.assertIsNone(self.boden(cross, -1000, self.PLATE))
+        block = rect(100, 100, 400, 400)
+        self.assertEqual(convert.assign_floors([block], [None], [self.PLATE], self.GROUND), [])       # height unknown
+        self.assertEqual(convert.assign_floors([block], [[-1000] * 4], None, self.GROUND), [])
+        self.assertNotIn("boden", block)
+
+    def test_names_of_the_objects(self):
+        blocks = [rect(100, 100, 200, 200), rect(300, 300, 400, 400), rect(500, 500, 600, 600)]
+        said = convert.assign_floors(blocks, [[-1000] * 4] * 3, [self.PLATE], self.GROUND, ["Kiste", "Kiste", "Fass"])
+        self.assertEqual(said, ["Kiste: steht auf platte.", "Fass: steht auf platte."])
+
+    def test_lower_edge_off_the_floor(self):
+        block = {"polygon": [[0, 0], [100, 0], [100, 100], [0, 100]]}
+
+        def said(foot, low=0, **more):
+            return convert.off_floor([dict(block, **more)], [foot], [low], ["Klotz"])
+        for z, words in ((-512, "512 über"), (-101, "101 über"), (101, "101 unter")):
+            self.assertEqual([m[:m.index(";")] for m in said([z] * 4)], [
+                "Klotz: Die Unterkante liegt %s dem Boden, auf den der Build das Hindernis stellt (z 0)" % words])
+        for z in (-100, 0, 100):
+            self.assertEqual(said([z] * 4), [])
+        self.assertEqual(said([-300, 200, 200, -300]), [])                      # slanted, passes the floor
+        self.assertEqual(said(None) + said([-512] * 4, None) + said([-512] * 4, boden="Platte"), [])
+
+    def test_feet_from_the_meshes(self):
+        v = [(x, y, z) for z in (0.5, 1.5) for y in (0, -1) for x in (0, 1)]
+        faces = [[4, 5, 7, 6], [0, 1, 3, 2], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]
+        flat = [(0, 0, 1), (1, 0, 1), (1, -1, 2), (3, 0, 0), (4, 0, 0), (4, -1, 0)]
+        feet = []
+        convert.blocks_from_meshes([("b", v, faces, None), ("a", flat, [[0, 1, 2], [3, 4, 5]], None)], feet)
+        self.assertEqual(feet, [("a", [-1000, -1000, -2000], -2000), ("a", [0, 0, 0], 0), ("b", [-500] * 4, -1500)])
+
+    def again(self, j, planes, floors, **kw):
+        """The blocks after import and export."""
+        meshes, feet = convert.blocks_to_meshes(j, planes), []
+        tuples = [t + (b.get("style"), 0 if b.get("visible") is False else None)
+                  for m, b in zip(meshes, j["blocks"]) for t in block_tuples([m], b.get("height"))]
+        out = convert.blocks_from_meshes(tuples, feet)
+        convert.assign_floors(out, [f[1] for f in feet], j.get("befahrbar"), floors, **kw)
+        return out
+
+    def test_roundtrip(self):
+        ramp = deck("rampe", 0, 1000, 1000, 2000, -1000, 0)
+        ramp2 = deck("quer", 2000, 0, 3007, 1013, 0, -377)
+        j = dict(track(), befahrbar=[self.PLATE, ramp, ramp2], floors=[{"section": 0, "index": 0, "z": -1000},
+                                                                       {"section": 1, "index": 0, "z": 0}])
+        j["blocks"] = [rect(100, 100, 400, 400, height=300, boden="platte"), rect(100, 1700, 400, 2000, boden="rampe"),
+                       rect(100, 1700, 400, 2000, boden="rampe", visible=False), rect(2003, 0, 2500, 400, boden="quer"),
+                       rect(100, 100, 400, 400), rect(100, 1700, 400, 2000, visible=False),
+                       rect(800, 100, 1200, 400, boden="platte"), rect(2800, 0, 3100, 400, boden="quer")]
+        # the obstacles on the ground name no section, and the first floor is as high as the plate
+        planes = [(0, -1000, 8000, 0, 9000, 1000), (1, 0, -5000, -5000, 5000, 5000)]
+        floors = on_ground(*[p[1:] for p in planes])
+        self.assertEqual(self.again(j, planes, floors), j["blocks"])
+        named = copy.deepcopy(j)
+        named["befahrbar"][0]["name"] = "neu"
+        meshes, feet = convert.blocks_to_meshes(j, planes), []
+        out = convert.blocks_from_meshes(block_tuples(meshes[:1], 300), feet)
+        self.assertEqual(convert.assign_floors(out, [f[1] for f in feet], named["befahrbar"], floors),
+                         ["Hindernis 1: steht auf neu."])
+
+    def test_import_on_a_ramp(self):
+        j = dict(track(), befahrbar=[deck("rampe", 0, 0, 1000, 1200, 0, -600)],
+                 blocks=[rect(100, 300, 400, 600, height=200, boden="rampe")])
+        m = convert.blocks_to_meshes(j)[0]
+        got = [convert.from_blender(v, "", []) for v in m.verts]
+        self.assertEqual([p[2] for p in got], [-500] * 4 + [-150, -150, -300, -300])
+
+    OLD_DISC = [{"section": 0, "index": 0, "z": 0}]
+
+    def older(self, j, blocks, *heights):
+        """known_feet of a scene from an older import: which of the blocks, level at the heights, keep theirs."""
+        feet = [[z] * len(b["polygon"]) for b, z in zip(blocks, heights)]
+        got = convert.known_feet(j, dict(j, blocks=blocks), feet, self.OLD_DISC)
+        self.assertTrue(all(g is None or g == f for g, f in zip(got, feet)))
+        return [g is not None for g in got]
+
+    def test_scene_of_an_older_import(self):
+        # it put every obstacle on the first floor, whatever lies there; the floor was lowered since and exported
+        j = dict(track(), floors=[{"section": 0, "index": 0, "z": 500}], blocks=[rect(100, 100, 400, 400)])
+        same, moved, new = rect(100, 100, 400, 400), rect(500, 100, 800, 400), rect(600, 600, 700, 700)
+        self.assertEqual(self.older(j, [same, same, same], 0, 500, 77), [False] * 3)      # its outline is there
+        self.assertEqual(self.older(j, [moved, moved], 0, 500), [False] * 2)              # as high as a floor
+        self.assertEqual(self.older(j, [new, new], -1, -1000), [True] * 2)
+        slant = convert.known_feet(j, dict(j, blocks=[new]), [[0, 0, 0, 1]], self.OLD_DISC)
+        self.assertEqual(slant, [[0, 0, 0, 1]])
+        lowered = dict(j, blocks=[new], floors=[{"section": 0, "index": 0, "z": -1000}])  # in this export
+        self.assertEqual(convert.known_feet(j, lowered, [[-1000] * 4], self.OLD_DISC), [None])
+
+    def test_older_scene_exported_twice(self):
+        j = dict(track(), floors=[{"section": 0, "index": 0, "z": 0}], blocks=[rect(100, 100, 400, 400)],
+                 befahrbar=[self.PLATE])
+        for _ in range(2):
+            blocks = [rect(100, 100, 400, 400), rect(600, 600, 700, 700), rect(700, 100, 800, 200),
+                      rect(700, 100, 800, 200)]
+            new = dict(j, blocks=blocks)
+            feet = [[-1000] * 4, [-1000] * 4, [-1000] * 4, [0] * 4]
+            convert.assign_floors(blocks, convert.known_feet(j, new, feet, self.OLD_DISC), [self.PLATE], self.GROUND)
+            self.assertEqual([b.get("boden") for b in blocks], [None, "platte", "platte", None])
+            j = new
+
+    def test_refused_boden_keeps_its_name(self):
+        # over the joint of two objects at the same height: both are as near
+        for boden in ("platte", "rampe"):
+            before = [rect(100, 800, 400, 1200, boden=boden)]
+            blocks = [rect(100, 800, 400, 1200)]
+            convert.assign_floors(blocks, [[-1000] * 4], [self.PLATE, self.RAMP], self.GROUND, before=before)
+            self.assertEqual(blocks, before)
+        # as high as the original ground: kept only where the build refuses it
+        flush = deck("flach", 0, 0, 1000, 1000, 0)
+        for x, want in ((800, "flach"), (100, None)):
+            blocks, before = [rect(x, 100, x + 400, 400)], [rect(x, 100, x + 400, 400, boden="flach")]
+            convert.assign_floors(blocks, [[0] * 4], [flush], self.GROUND, before=before)
+            self.assertEqual(blocks[0].get("boden"), want)
+
+    def test_boden_that_the_next_export_loses(self):
+        j = dict(track(), befahrbar=[self.PLATE], blocks=[
+            rect(100, 100, 400, 400, boden="platte"), rect(100, 100, 400, 400, boden="weg"), rect(1, 1, 9, 9),
+            rect(3000, 100, 3400, 400, boden="platte"), rect(800, 100, 1200, 400, boden="platte"),
+            {"polygon": [[100, 100], [400, 400], [400, 100], [100, 400]], "boden": "platte"}])
+        got = convert.lost_floors(j)
+        self.assertEqual([m.split(":")[0] for m in got], ["Hindernis 2", "Hindernis 4", "Hindernis 6"])
+        self.assertIn("Den Boden weg gibt es nicht. ", got[0])
+        self.assertIn("liegt nicht ganz auf platte; verschieben oder kleiner machen. ", got[1])
+        self.assertTrue(all("beim nächsten Export verloren" in m for m in got))
+
+    def pierced(self, block, foot, top=None, **kw):
+        return convert.pierced([block], [[foot] * 4], [foot if top is None else top], [self.PLATE, self.RAMP], ["Kiste"])
+
+    def test_body_through_a_floor(self):
+        text = ["Kiste: ragt durch platte, steht aber nicht darauf. Unterkante auf platte setzen, wenn es darauf "
+                "stehen soll."]
+        block = rect(100, 100, 400, 400, height=300)
+        self.assertEqual(self.pierced(block, -701), text)
+        self.assertEqual(self.pierced(block, -700), [])                                   # ends at the floor
+        self.assertEqual(self.pierced(block, -1000), [])
+        self.assertEqual(self.pierced(dict(block, boden="platte"), -950), [])
+        self.assertEqual(self.pierced(rect(100, 100, 400, 400), -300), text)              # the usual height
+        self.assertEqual(self.pierced(rect(100, 100, 400, 400), 0, -2000), text)          # a cube around the floor
+        self.assertEqual(self.pierced(rect(100, 2100, 400, 2400), 0, -2000), [])
+        self.assertEqual(convert.pierced([block], [None], [0], [self.PLATE], ["Kiste"]), [])
+
+    def test_same_outline_at_two_heights(self):
+        flat = [(x, y, z) for z in (0, 1) for x, y in ((0, 0), (1, 0), (1, -1))]
+        hints, feet = [], []
+        got = convert.blocks_from_meshes([("Paar", flat, [[0, 1, 2], [3, 4, 5]], None)], feet, hints)
+        self.assertEqual((len(got), feet), (1, [("Paar", [0, 0, 0], -1000)]))
+        self.assertEqual(hints, ["Paar: hat denselben Umriss in mehreren Höhen; nur das unterste Hindernis bleibt. "
+                                 "Für die anderen eigene Objekte nehmen."])
+        hints = []
+        convert.blocks_from_meshes([("Doppelt", flat, [[0, 1, 2], [2, 1, 0]], None)], None, hints)
+        m = convert.blocks_to_meshes(dict(track(), blocks=[rect(0, 0, 100, 100)]))[0]
+        convert.blocks_from_meshes(block_tuples([m]), None, hints)
+        self.assertEqual(hints, [])
+
+
+class ShapeTest(unittest.TestCase):
+    """What the import refuses before it builds anything: entries no mesh can be made of."""
+
+    def test_sound_track(self):
+        convert.check_shape(track())
+        convert.check_shape(dict(track(), befahrbar=None))
+        convert.check_shape(dict(track(), blocks=[rect(0, 0, 9, 9, height="754")], decor=[{"name": "a", "faces": []}],
+                                 befahrbar=[deck("a", 0, 0, 9, 9, 0)]))
+
+    def test_names_the_entry(self):
+        v = [[0, 0, 0], [0, 9, 0], [9, 9, 0]]
+        for change, want in (
+                ({"blocks": None}, "blocks muss eine Liste sein."),
+                ({"blocks": [rect(0, 0, 9, 9), {}]}, "Hindernis 2: Feld polygon"),
+                ({"blocks": [None]}, "Hindernis 1: Feld polygon"),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1]]}]}, "Hindernis 1: "),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1], [2]]}]}, "Hindernis 1: "),
+                ({"blocks": [{"polygon": [[0, 0], [1, 1], ["2", 0]]}]}, "Hindernis 1: "),
+                ({"befahrbar": {}}, "befahrbar muss eine Liste sein."),
+                ({"befahrbar": [None]}, "Befahrbar 1: Feld faces"),
+                ({"befahrbar": [{"name": "a"}]}, "Befahrbar a: Feld faces"),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v}, None]}]}, "Befahrbar a, Fläche 2: "),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v[:2]}]}]}, "Befahrbar a, Fläche 1: "),
+                ({"befahrbar": [{"name": "a", "faces": [{"v": v[:2] + [[9, 9]]}]}]}, "Befahrbar a, Fläche 1: "),
+                ({"decor": [{"faces": [{}]}]}, "Deko 1, Fläche 1: "),
+                ({"floors": None}, "floors muss eine Liste sein."),
+                ({"floors": [{}]}, "Boden {}: Felder section, index, z (ganze Zahlen) nötig.")):
+            with self.assertRaises(convert.ConvertError) as cm:
+                convert.check_shape(dict(track(), **change))
+            self.assertEqual(len(cm.exception.messages), 1, change)
+            self.assertTrue(cm.exception.messages[0].startswith(want), cm.exception.messages)
 
 
 def _core_images():

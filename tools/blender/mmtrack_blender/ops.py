@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 import bpy
 from bpy.props import EnumProperty, FloatVectorProperty, IntProperty, StringProperty
@@ -35,14 +36,44 @@ def core(context):
     return mmtrack, disc, gt, trackdir
 
 
-def poly_info(context, j):
-    _, disc, gt, trackdir = core(context)
+def original(context, j):
+    """The track as it is on the disc."""
+    _, disc, gt, _ = core(context)
     cue = bpy.path.abspath(prefs(context).cue)
     if not os.path.isfile(cue):
         raise convert.ConvertError(["Disc (.cue) in den Add-on-Einstellungen fehlt: %s" % cue])
     f = disc.find(cue, j["track"] + ".GT")
-    info = trackdir.poly_info(gt.read(disc.read_file(cue, f), f.name))
-    return info
+    return gt.read(disc.read_file(cue, f), f.name)
+
+
+def stand_messages(track, j, new, feet, old):
+    """Writes into the obstacles of the new track.json on which own floors they stand; returns the messages, also about
+    those far from the floor of the track that the build puts them on
+    [(kind of report, text)]. feet: from convert.blocks_from_meshes; old: the scene comes from an import without
+    heights for obstacles."""
+    if not feet:
+        return []
+    from mmtrack import ground, objects, stand, trackdir
+    names, zs, tops = zip(*feet)
+    payload = trackdir.ground_payload(track, new)
+    known = convert.known_feet(j, new, zs, objects.floors(track.chunk(0, 0).payload)) if old else zs
+
+    def off():
+        lows = {s.number: s.low for s, _ in stand.on_track(payload, new["blocks"], new.get("befahrbar"))}
+        return [("WARNING", m) for m in convert.off_floor(
+            new["blocks"], known, [lows.get(n) for n in range(1, len(new["blocks"]) + 1)], names)]
+    if not new.get("befahrbar"):
+        return off()
+    column = ground.Ground(payload).column
+
+    def assign(blocks, zs):
+        return convert.assign_floors(blocks, zs, new["befahrbar"], lambda x, y: [g[0] for g in column(x, y)], names,
+                                     j.get("blocks"))
+    unknown = [None if k else z for k, z in zip(known, zs)]
+    out = [("INFO", m) for m in assign(new["blocks"], known)]
+    if assign([dict(b) for b in new["blocks"]], unknown):        # copies: only to see whether one is left out
+        out.append(("WARNING", convert.OLDER_IMPORT))
+    return out + off() + [("WARNING", m) for m in convert.pierced(new["blocks"], known, tops, new["befahrbar"], names)]
 
 
 class MMTRACK_Prefs(bpy.types.AddonPreferences):
@@ -290,9 +321,16 @@ class MMTRACK_OT_import(bpy.types.Operator):
         try:
             with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
                 j = json.load(fh)
-            info = poly_info(context, j)
-            pr = convert.drive_props(j, NAME_BYTES)              # refuses bad values before anything is loaded
-        except (OSError, ValueError, convert.ConvertError) as e:
+            convert.check_shape(j)
+            if j.get("befahrbar", []) is None:
+                del j["befahrbar"]
+            # all that can be wrong with the values, before the scene changes
+            load = _loaded(original(context, j), j)
+        except convert.ConvertError as e:
+            for m in e.messages:
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        except (OSError, ValueError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         except Exception as e:                       # disc / format errors of the core
@@ -303,42 +341,70 @@ class MMTRACK_OT_import(bpy.types.Operator):
             return {"CANCELLED"}
         coll = bpy.data.collections.new(COLLECTION)
         context.scene.collection.children.link(coll)
-        coll["mm_folder"] = folder
-        coll["mm_styles"] = ",".join(info.get("styles", []))
-        coll["mm_color_ok"] = 1 if info.get("color") else 0
-        coll["mm_decor_ok"] = 1          # imported with decor support: the scene owns the decor
-        coll["mm_drive_ok"] = 1          # likewise for the drivable meshes
-        coll["mm_images"] = ",".join(sorted(j.get("images") or {}))
-        for n in sorted(j.get("images") or {}):
-            _image_material(convert.IMAGE_PREFIX + n, folder, j)
-        for md in convert.to_meshes(j, info["walls"], info["textures"]):
-            _build_mesh(md, folder, j, coll)
-        for md in convert.blocks_to_meshes(j):
-            me = bpy.data.meshes.new(md.name)
-            me.from_pydata(md.verts, [], md.faces)
-            ob = bpy.data.objects.new(md.name, me)
-            ob["mm_block"] = 1
-            b = j["blocks"][int(md.name[-3:])]
-            if b.get("height") is not None:
-                ob["mm_height"] = b["height"]
-            ob["mm_visible"] = 0 if b.get("visible", True) is False else 1
-            if b.get("style"):
-                ob["mm_style"] = b["style"]
-            _block_look(ob)
-            coll.objects.link(ob)
-        for f in convert.floor_empties(j):
-            e = bpy.data.objects.new(f.name, None)
-            e.location = f.location
-            e["mm_floor_z"] = f.z
-            coll.objects.link(e)
-        racing_curve(coll, j)
-        start_arrow(coll, j)
-        for md in convert.decor_to_meshes(j, NAME_BYTES):
-            _build_decor(md, folder, j, coll)
-        for md in convert.drive_to_meshes(j, NAME_BYTES):
-            _build_drive(md, pr[md.name], folder, j, coll)
+        try:
+            _fill(coll, folder, j, load)
+        except Exception as e:                       # a missing texture: nothing half loaded stays, or the next
+            for ob in list(coll.objects):            # import would be refused
+                bpy.data.objects.remove(ob)
+            bpy.data.collections.remove(coll)
+            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, str(e).strip()))
+            return {"CANCELLED"}
+        for m in load.warnings:
+            self.report({"WARNING"}, m)
         self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
         return {"FINISHED"}
+
+
+def _loaded(track, j):
+    """All that an import puts into the scene, computed from the original track and track.json."""
+    from mmtrack import blocks, trackdir
+    info = trackdir.poly_info(track)
+    drive_props = convert.drive_props(j, NAME_BYTES)
+    planes = blocks.floors_xy(trackdir.ground_payload(track, j)) if j.get("blocks") else []
+    convert.racing_points(j), convert.racing_ids(j), convert.start_pose(j)       # built from j by their own functions
+    return SimpleNamespace(
+        info=info, lists=convert.to_meshes(j, info["walls"], info["textures"]),
+        blocks=convert.blocks_to_meshes(j, planes), floors=convert.floor_empties(j),
+        decor=convert.decor_to_meshes(j, NAME_BYTES), drive=convert.drive_to_meshes(j, NAME_BYTES),
+        drive_props=drive_props, warnings=convert.lost_floors(j))
+
+
+def _fill(coll, folder, j, load):
+    """The objects of an import (_loaded) in its collection."""
+    coll["mm_folder"] = folder
+    coll["mm_styles"] = ",".join(load.info.get("styles", []))
+    coll["mm_color_ok"] = 1 if load.info.get("color") else 0
+    coll["mm_decor_ok"] = 1          # imported with decor support: the scene owns the decor
+    coll["mm_drive_ok"] = 1          # likewise for the drivable meshes
+    coll["mm_stand_ok"] = 1          # every obstacle stands at the height of its floor
+    coll["mm_images"] = ",".join(sorted(j.get("images") or {}))
+    for n in sorted(j.get("images") or {}):
+        _image_material(convert.IMAGE_PREFIX + n, folder, j)
+    for md in load.lists:
+        _build_mesh(md, folder, j, coll)
+    for md, b in zip(load.blocks, j.get("blocks", [])):
+        me = bpy.data.meshes.new(md.name)
+        me.from_pydata(md.verts, [], md.faces)
+        ob = bpy.data.objects.new(md.name, me)
+        ob["mm_block"] = 1
+        if b.get("height") is not None:
+            ob["mm_height"] = b["height"]
+        ob["mm_visible"] = 0 if b.get("visible", True) is False else 1
+        if b.get("style"):
+            ob["mm_style"] = b["style"]
+        _block_look(ob)
+        coll.objects.link(ob)
+    for f in load.floors:
+        e = bpy.data.objects.new(f.name, None)
+        e.location = f.location
+        e["mm_floor_z"] = f.z
+        coll.objects.link(e)
+    racing_curve(coll, j)
+    start_arrow(coll, j)
+    for md in load.decor:
+        _build_decor(md, folder, j, coll)
+    for md in load.drive:
+        _build_drive(md, load.drive_props[md.name], folder, j, coll)
 
 
 def racing_curve(coll, j):
@@ -424,7 +490,8 @@ def _mesh_data(ob):
 
 
 def collect(context):
-    """(folder, original json, new json, dirty images); ConvertError when anything does not fit."""
+    """(folder, original json, new json, dirty images, [(kind of report, message about an obstacle)]); ConvertError
+    when anything does not fit."""
     coll = bpy.data.collections.get(COLLECTION)
     if coll is None or "mm_folder" not in coll:
         raise convert.ConvertError(["Keine importierte Strecke (Sammlung '%s') gefunden." % COLLECTION])
@@ -435,9 +502,10 @@ def collect(context):
             j = json.load(fh)
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
-    info = poly_info(context, j)
+    track = original(context, j)
+    info = core(context)[3].poly_info(track)
     meshes, floors, racing, blocks, known, start, decor = [], {}, None, [], None, None, []
-    drive, dprops = [], {}
+    drive, dprops, feet, hints = [], {}, [], []
     for ob in coll.all_objects:
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
@@ -468,14 +536,15 @@ def collect(context):
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
     new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
-                               known=known, start=start,
+                               known=known, start=start, feet=feet, hints=hints,
                                decor=decor if decor or coll.get("mm_decor_ok") else None,
                                drive=(drive, dprops) if drive or coll.get("mm_drive_ok") else None,
                                images={n: (im.size[0], im.size[1],
                                            bpy.data.materials[convert.IMAGE_PREFIX + n].mm_farben)
                                        for n, im in scene_images().items()})
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
-    return folder, j, new, dirty
+    stands = stand_messages(track, j, new, feet, not coll.get("mm_stand_ok"))
+    return folder, j, new, dirty, stands + [("WARNING", m) for m in hints]
 
 
 def write_folder(context, folder, new, dirty):
@@ -495,7 +564,7 @@ class MMTRACK_OT_export(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            folder, _, new, dirty = collect(context)
+            folder, _, new, dirty, stands = collect(context)
             write_folder(context, folder, new, dirty)
         except convert.ConvertError as e:
             for m in e.messages:
@@ -504,15 +573,25 @@ class MMTRACK_OT_export(bpy.types.Operator):
         except Exception as e:                       # disc, format, image save: report, no traceback
             self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
             return {"CANCELLED"}
+        for kind, m in stands:
+            self.report({kind}, m)
         _report_crossings(self, context, new)
         self.report({"INFO"}, "Gespeichert: %s (%d Texturen)" % (folder, len(dirty)))
         return {"FINISHED"}
 
 
+def _original_bytes(context, new):
+    """The .GT of the track on the disc."""
+    _, disc, _, _ = core(context)
+    cue = bpy.path.abspath(prefs(context).cue)
+    return disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+
+
 def _report_crossings(op, context, new):
     core(context)
-    from mmtrack import line
-    for m in line.crossings(new.get("racing_line", []), new.get("blocks", [])):
+    from mmtrack import line, stand
+    stands = stand.read(_original_bytes(context, new), new) if new.get("blocks") else []
+    for m in line.crossings(new.get("racing_line", []), new.get("blocks", []), stands):
         op.report({"WARNING"}, m)
     for m in start_messages(context, new):
         op.report({"WARNING"}, m)
@@ -523,11 +602,9 @@ def start_messages(context, new):
     the export writes anyway, the build refuses the errors."""
     if "start" not in new:
         return []
-    _, disc, _, _ = core(context)
+    core(context)
     from mmtrack import start
-    cue = bpy.path.abspath(prefs(context).cue)
-    orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
-    errors, hints = start.problems(orig, new)
+    errors, hints = start.problems(_original_bytes(context, new), new)
     return ["%s (der Build lehnt das ab)" % m for m in errors] + hints
 
 
@@ -539,14 +616,11 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            folder, _, new, dirty = collect(context)
-            _, disc, gt, _ = core(context)
+            folder, _, new, dirty, stands = collect(context)
+            core(context)
             from mmtrack import line
-            cue = bpy.path.abspath(prefs(context).cue)
-            orig = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
-            floors, walls = line.context(orig, new)
-            entries = line.normalize(new["racing_line"], gt.read(orig).racing_line(0))
-            routed = line.route(entries, new.get("blocks", []), floors, walls)
+            hints = []
+            entries, routed = line.rerouted(_original_bytes(context, new), new, hints)
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             new["racing_line"] = routed
             write_folder(context, folder, new, dirty)
@@ -560,7 +634,9 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             for m in msgs:
                 self.report({"ERROR"}, m)
             return {"CANCELLED"}
-        for m in start_messages(context, new):
+        for kind, m in stands:
+            self.report({kind}, m)
+        for m in start_messages(context, new) + hints:
             self.report({"WARNING"}, m)
         self.report({"INFO"}, "Fahrlinie: %d Umweg-Punkte eingefügt, %d entfernt."
                     % (added, len(entries) + added - len(routed)))
@@ -583,7 +659,7 @@ class MMTRACK_OT_build(bpy.types.Operator):
     def execute(self, context):
         p = prefs(context)
         try:
-            folder, j, new, dirty = collect(context)
+            folder, j, new, dirty, stands = collect(context)
             mmtrack, _, _, _ = core(context)
             if not p.out or not p.mod_id:
                 raise convert.ConvertError(["Mod-Ausgabe und Mod-ID in den Add-on-Einstellungen setzen."])
@@ -595,6 +671,8 @@ class MMTRACK_OT_build(bpy.types.Operator):
         except Exception as e:
             self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
             return {"CANCELLED"}
+        for kind, m in stands:
+            self.report({kind}, m)
         from mmtrack import cli
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
