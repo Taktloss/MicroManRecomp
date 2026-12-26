@@ -114,17 +114,14 @@ def _seconds(time):
 
 
 def _counts(time):
-    """Number of samples of both entries."""
-    counts = _count(time), _count(time, RACE)
-    if counts[0] < 1:
+    """Number of samples of both entries. The race shows no target time, so its ghost may be cut short."""
+    count, most = _count(time), LONGEST // TICK
+    if count < 1:
         raise GhostError("Die Zielzeit muss mindestens %s s betragen." % _seconds(TICK))
-    if max(counts) * TICK > LONGEST:
-        most = next(t for t in range(LONGEST, 0, -TICK) if _count(t, RACE) * TICK <= LONGEST)
-        raise GhostError("Die Zielzeit %s s ist zu lang: erlaubt sind höchstens %s s. Im Zeitfahren der Art Rennen "
-                         "wird sie %d %% länger, und in den Geist passen %s s. Die Runde kürzen oder eine kürzere "
-                         "Zielzeit einstellen."
-                         % (_seconds(time), _seconds(most), RACE - 100, _seconds(LONGEST)))
-    return counts
+    if count > most:
+        raise GhostError("Die Zielzeit %s s ist zu lang: erlaubt sind höchstens %s s. Die Runde kürzen oder eine "
+                         "kürzere Zielzeit einstellen." % (_seconds(time), _seconds(LONGEST)))
+    return count, min(_count(time, RACE), most)
 
 
 def _lap(nodes):

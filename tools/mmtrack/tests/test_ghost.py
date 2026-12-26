@@ -90,12 +90,12 @@ class GhostTest(unittest.TestCase):
         self.assertEqual({(q.motion, q.frame) for q in ghost.samples(b)}, {(80, i) for i in range(13)})
 
     def test_longest_time(self):
-        # the second entry is the longer one: 8136 * 1.18 -> 9600, 8140 * 1.18 -> 9604
-        b = entries(ghost.build(stock(), SQUARE, 8136))[1]
-        self.assertEqual(len(ghost.samples(b)), 2400)
-        with self.assertRaises(ghost.GhostError) as cm:
-            ghost.build(stock(), SQUARE, 8140)
-        self.assertIn("81,36", str(cm.exception))
+        # the second entry is 18 % longer, but no longer than the file can hold
+        for time, counts in (8136, (2034, 2400)), (8140, (2035, 2400)), (9600, (2400, 2400)):
+            self.assertEqual(ghost._counts(time), counts)
+        with self.assertRaises(ghost.GhostError) as e:
+            ghost._counts(9604)
+        self.assertIn("höchstens 96,00 s", str(e.exception))
         with self.assertRaises(ghost.GhostError):
             ghost.build(stock(), SQUARE, 0)
 
