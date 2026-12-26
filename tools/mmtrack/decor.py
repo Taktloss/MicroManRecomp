@@ -109,8 +109,8 @@ def _rect_uv(rect, n):
     return [(u0, v0), (u0 + w - 1, v0), (u0 + w - 1, v0 + h - 1), (u0, v0 + h - 1)][:n]
 
 
-def faces(face, tmpl, rgb, rect):
-    """gt.Poly records for one face (both windings when DOUBLE_SIDED). tmpl: a gt.Poly or a
+def faces(face, tmpl, rgb, rect, both=DOUBLE_SIDED):
+    """gt.Poly records for one face (both windings, or only the side that shows). tmpl: a gt.Poly or a
     visual.Template; rgb paints a colour template; rect: the texture rect for default UVs."""
     ring = [tuple(v) for v in face["v"]]
     proto = gt.Poly(tmpl.kind, bytes(tmpl.raw))
@@ -119,7 +119,7 @@ def faces(face, tmpl, rgb, rect):
     if textured:
         uvs = [tuple(u) for u in face["uv"]] if face.get("uv") is not None else _rect_uv(rect or WHOLE_PAGE, len(ring))
     windings = [(ring, uvs)]
-    if DOUBLE_SIDED:
+    if both:
         back = [ring[0]] + ring[:0:-1]
         windings.append((back, None if uvs is None else [uvs[0]] + uvs[:0:-1]))
     out = []

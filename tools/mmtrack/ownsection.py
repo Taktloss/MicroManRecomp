@@ -72,6 +72,13 @@ def _empty(rings):
     return bytes(head) + table + BLANK * (nx * ny)
 
 
+def alone(rings, template):
+    """The section as a payload of its own, with its first polygon list, see append."""
+    point = Poly(0, template)
+    point.vertices = [rings[0][2]] * 3
+    return insert.add_to_cell(_empty(rings), 0, [point])[0]
+
+
 def append(payload, rings, template):
     """(payload with a new last section around the rings, its number). template: the raw record of a triangle of
     kind 0 of the track (drive._templates); with all corners on one of the first ring it becomes the section's
@@ -81,9 +88,7 @@ def append(payload, rings, template):
         raise FormatError("Die Strecke hätte mehr als %d Abschnitte; weniger Kreuzungen bauen." % MOST)
     out = bytearray(payload)
     struct.pack_into("<I", out, secs[-1].offset, secs[-1].end - secs[-1].offset)
-    point = Poly(0, template)
-    point.vertices = [rings[0][2]] * 3
-    return insert.add_to_cell(bytes(out) + _empty(rings), len(secs), [point])[0], len(secs)
+    return bytes(out) + alone(rings, template), len(secs)
 
 
 def label(payload, section, nodes, camera, material):
