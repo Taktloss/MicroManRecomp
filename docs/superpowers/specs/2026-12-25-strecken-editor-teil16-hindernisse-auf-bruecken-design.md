@@ -242,4 +242,4 @@ Entscheidungen aus der Umsetzung, die vom Text oben abweichen oder ihn ergänzen
 - **N22 Rivalen unter der Brücke:** Sie verfehlen Rampen kurz nach einer Kurve. Nur ein Rat in der Anleitung, keine Prüfung. Grund: Ihre Lenkung verlässlich vorherzusagen ist ein eigener Teil.
 - **N23 TOYSWEEP:** Der fehlende Hinweis auf eine Originalwand im Rampenfuß bleibt, wie er vor Teil 16 war. Eine Änderung hätte die Bedeutung des Hinweises verändert.
 - **N24 Prüfung:** Originalwände unter einer Brücke sind nur auf RATMAZE1 gefahren. Im Netplay hat das Spiel nie wirklich zurückgespult. Die letzten Prüfungen wurden auf Wunsch des Nutzers verkürzt.
-<!-- TEIL16-OFFEN: N24 ergänzen: Ergebnis des Rennens mit Umweg im Spiel (Schritt 4). -->
+- **N25 Umweg im Spiel:** RATMAZE1, FROZENPO und FLYONBEE gefahren, Runden zählen, auf RATMAZE1 auch auf der anderen Seite des Hindernisses. RATMAZE2 und JAP nicht belegt. Auf der Brücke fallen Rivalen in einen Spalt neben ihr; das war vor der letzten Korrektur ebenso (4 Stürze in 4 Rennen, danach 4 in 5) und steht als Rat in der Anleitung.

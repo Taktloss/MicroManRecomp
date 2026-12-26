@@ -248,7 +248,7 @@ Fahrbahn zu Unrecht ausscheiden. Am Ordner musst du nichts ändern. Im Netplay b
 Dasselbe gilt seit Teil 16 für einige weitere Strecken, siehe „Welche Strecken einmal neu bauen?“.
 
 **Bauzeit:** Nach einer geänderten Linie dauert der Build etwas länger, weil er die Fahrt nachrechnet. Gemessen: gut 1 s auf RATMAZE1,
-8 s auf FIGEIGHT, 12 bis 15 s auf ROLLERCO.
+8 s auf FIGEIGHT, 12 bis 15 s auf ROLLERCO, 20 s auf FROZENPO.
 
 Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
 erste Export aus Blender oder `line` schreibt sie im neuen Format.
@@ -1024,7 +1024,8 @@ Rivalen steuern grob. Auf FIGEIGHT begann eine Auffahrt etwa 300 hinter einer Ku
 unter der Brücke weiter und hingen dort meist 4 bis 6 Sekunden. Auf RATMAZE1 hing einer bis zum Ende des Rennens. **Der Build merkt das nicht.** Darum:
 
 - Rampen **nicht direkt hinter eine Kurve** setzen,
-- Rampen **so breit wie die Straße** bauen,
+- Rampen und Brücken **so breit wie die Straße** bauen, bis an ihre Wände. Auf RATMAZE1 fielen Rivalen in einen Spalt von nur 8 bis 11 Einheiten neben der Brücke
+  (8 Stürze in 9 Rennen),
 - den **Weg unter der Brücke verschließen**, wenn dort niemand fahren soll, zum Beispiel mit einem Hindernis,
 - ein ganzes Rennen mit Rivalen ansehen.
 
@@ -1039,8 +1040,6 @@ Am Ordner musst du nichts ändern. Baue den Mod einmal neu, wenn auf deiner Stre
 Alle anderen Strecken bleiben bytegleich. Im Netplay brauchen danach alle das neue Paket.
 
 **Szenen aus einem älteren Import:** Willst du darin Hindernisse auf Brücken stellen, importiere die Strecke neu.
-
-<!-- TEIL16-OFFEN: Rennen mit Umweg im Spiel (Schritt 4: Runden nach dem Umweg, Knopf auf einer Brücke, FROZENPO, JAP, RATMAZE2). Bis dahin ist die Korrektur der Rundenzählung nur gerechnet. -->
 
 ### Meldungen
 
@@ -1122,6 +1121,8 @@ Auf RATMAZE2 und NURSERY lassen sich Punkte nur verschieben; der Knopf geht dort
 - Originalwände unter einer Brücke, **nur auf RATMAZE1**.
 - Zwei Stockwerke auf RATMAZE1 und FIGEIGHT, dort beide mit eigenem Abschnitt.
 - Start auf Platte und Rampe (RATMAZE1, FIGEIGHT) und auf dem oberen Stockwerk (RATMAZE1): Alle fünf Figuren stehen, die Runden zählen richtig.
+- Rennen mit Umweg per Knopf auf RATMAZE1, FROZENPO und FLYONBEE: Die Runden zählen, auf RATMAZE1 auch auf der anderen Seite des Hindernisses. Rivalen kommen vorbei,
+  auf RATMAZE1 auch auf einer Brücke. Auf RATMAZE2 und JAP ist das nicht belegt.
 - Netplay mit zwei Spielern auf FIGEIGHT, einer oben, einer unten, Rollback und Delay: gleiche Prüfsummen. Im Rollback musste das Spiel dabei nie wirklich
   zurückspulen; dieser Fall ist also nicht belegt.
 

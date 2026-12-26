@@ -117,9 +117,8 @@ bleiben bytegleich, solche mit geänderter Linie sollten einmal neu gebaut werde
 mit 2 Teilnehmern belegt. Abschnitte unter „Teil 15: …“, Reste unter „Offene Fragen“, Anleitung „Kreuzungen (Teil 15)“.
 Strecken-Editor Teil 16 (Zweige teil16-*, 2026-12-25): Hindernisse, Start und zwei Stockwerke auf eigenen Böden. Neues Feld `boden` am Hindernis
 (Blender trägt es ein); `stand.py` weiß, worauf ein Hindernis steht und in welchen Höhen es sperrt; `limit.py` setzt die Obergrenze (`zmin` im
-Quader) unter Flächen darüber; `laps.py` gibt dem Spieler nach geänderter Linie jeden Knoten. Bau, Prüfung an der Disc und Spieltest (Schritte 1, 2, 3, 5, 6)
+Quader) unter Flächen darüber; `laps.py` gibt dem Spieler nach geänderter Linie jeden Knoten. Bau, Prüfung an der Disc und Spieltest
 fertig. Abschnitte unter „Teil 16: …“, Reste unter „Offene Fragen“, Anleitung „Hindernisse und Start auf Brücken (Teil 16)“.
-<!-- TEIL16-OFFEN: Rennen mit Umweg im Spiel (Schritt 4): Stand nachtragen. -->
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1464,10 +1463,18 @@ auch Chunk 0.
   5 von 5 auf dem Eintrag (CROQUET `vb`, RATMAZE1). Zweikampf mit 5 Figuren auf CROQUET: ein Match, 4 gemeinsame Rücksetzungen, alle auf der Fläche.
 - **Netplay, 2 Teilnehmer, FIGEIGHT**, einer oben, einer unten: 5 Läufe Rollback, 2 Delay, alle Prüfsummen gleich (125 bis 149 je Lauf). Gegenprobe 7 von 7 erkannt. `mispredict` = 0 in
   jedem Lauf: Das Spiel hat nie wirklich zurückgespult.
-- **Fehler A, gefunden und behoben (Korrektur gerechnet, nicht gefahren):** Nach dem Knopf „Fahrlinie um Hindernisse legen“ zählten die Runden des Spielers nie: RATMAZE1 `zt` (Knoten 14 fehlt) und `zw`
+- **Fehler A, gefunden und behoben (im Spiel bestätigt):** Nach dem Knopf „Fahrlinie um Hindernisse legen“ zählten die Runden des Spielers nie: RATMAZE1 `zt` (Knoten 14 fehlt) und `zw`
   (Knoten 8), Rennen und Zeitfahren je 0 Runden; Gegenprobe `zu` 3 Runden. Rivalen betrifft es nicht. Steckte schon in Teil 7. Behoben mit 9f9be75, 2574812.
 - **Fehler B, behoben (65f96a3, b14d120):** RATMAZE2 ließ sich über Blender nicht bauen, NURSERY nicht mit verschobenem Punkt (Reihenfolge der Nummern an der Abzweigung).
-<!-- TEIL16-OFFEN: Schritt 4 im Spiel: Runden nach dem Umweg (zt, zw), Knopf auf einer Brücke, FROZENPO, JAP, RATMAZE2. -->
+- **Nach den Korrekturen (Stand b9b19ef), Runden des Spielers:** `zt` und `zw` auf der Linie und etwa 70 daneben je 3 (vorher 0), `zw` auf der anderen Seite des Hindernisses 3 und 3 (vorher 0 und 0).
+  Rivalen dort 2 bis 3 Runden, am Hindernis höchstens 2,1 s.
+- **FROZENPO `fr`**, zwei Rennen: Ausscheiden hinter dem Hindernis 0 und 0 (vorher 3 und 1), längster Durchgang 3,6 s (vorher 11,4; Original bis 2,8). Ein Rivale schied weit weg vom Umweg aus,
+  an unveränderten Zellen.
+- **FLYONBEE**, Umweg an Knoten 6: bestanden. **RATMAZE2 `r0`** baut, alle kommen am Hindernis vorbei; eine ganze Runde gelang nur mit Hilfe, auf der Originalstrecke auch nicht. **JAP** baut an der geprüften
+  Stelle nicht (keine Polygonlisten).
+- **Brücke mit Hindernis am Rand, RATMAZE1 `bq`**, Umweg per Knopf, 9 Rennen: Spieler immer 3 Runden, am Hindernis hängt niemand. Rivalen drehen dahinter manchmal um und fallen seitlich hinunter:
+  4 Stürze in 4 Rennen vor der letzten Korrektur an `laps.py`, 4 in 5 danach; die Korrektur ist also nicht die Ursache. Alle acht an dem 8 bis 11 breiten Spalt zwischen Brücke und Straßenwand,
+  den die Szene mitbrachte.
 
 **Strecken-Editor Teil 16: Zahlen (gerechnet, 41 Strecken):**
 - **Bytegleich** gegen master 2d4efc8 (Stand 85dc9e3, 233 Projekte): 41 Exporte und 167 Ordner gleich, 13 auf beiden abgelehnt, 4 nur neu baubar, 8 anders. Außer bei `ra` (nutzt `boden`) nur `zmin`:
@@ -1483,7 +1490,7 @@ auch Chunk 0.
   Boden gleicher Höhe; eine Lücke höchstens doppelt so breit wie die der Linie. Dann Hinweis mit Ort beim Knopf und bei `line`, nicht beim Build (im Ordner fehlt die
   ersetzte Linie). 575 Hindernisse auf 23 Strecken: kein stiller Sturz, kein befahrbarer Umweg abgelehnt; auf 18 Strecken fand sich keine Stelle. Die
   Schlussprüfung fand mit eigener Rechnung in 324 Umwegen zwei ohne Hinweis (TRAIN1, Hindernis (11041, 14972) und (10724, 13972)), weil dort die falsche von zwei Bodenhöhen zählt; offen.
-- **Bauzeit** mit neu verteilten Zellen: `zt` 0,6 → 1,5 s, `fk` 5,6 → 18,6 s, ROLLERCO 8,7 → 26 s, schlimmster Fall 68 s je Eintrag (FLUME, unter Last).
+- **Bauzeit** mit neu verteilten Zellen: `zt` 0,6 → 1,2 s, `fk` 5,6 → 7,4 s, ROLLERCO 8,7 → 12,4 s, schlimmster Fall 33 s je Eintrag (FLUME, unter Last). FROZENPO `fr` etwa 20 s.
 
 **Strecken-Editor Teil 16: Bekannte Lücken:**
 - Originalwände mit Quaderunterkante unter ihrer Straße: FLYONBEE S2 O10, S3 O6 können auf der Straße die Wirkung verlieren, wenn ein eigener Boden weniger als 100 darüber liegt (über 1300 von der Linie).
@@ -2056,7 +2063,10 @@ auch Chunk 0.
   - Von oben mitten in ein Hindernis gefallen: 1 von 5 hing fest (ohne Grenze gemessen).
   - Zweikampf mit 5 Figuren auf einer Brücke: nur ein Match.
   - Umwegpunkt bis 3 neben der Außenkante einer Brücke: im Spiel nicht geprüft.
-<!-- TEIL16-OFFEN: Reste aus Schritt 4 im Spiel und aus dem Umweg an fallenden Originalstücken hier ergänzen oder Zeile löschen. -->
+  - **RATMAZE2:** Runden nach einem Umweg sind im Spiel nicht belegt, weil die Testfahrt auch auf der Originalstrecke keine Runde schafft. **JAP:** kein Umweg gefahren.
+  - **`zt`:** Der Spieler hing einmal 4 s an der Außenwand bei (9100, 9525), rund 1000 hinter dem Hindernis; Knoten richtig. Ursache nicht untersucht.
+  - **Von Hand geänderte Linie ohne Hindernis:** Liegen neue Punkte sehr dicht, können Wege ab etwa 250 neben der Linie einen Punkt verlieren, ohne Hinweis (5 von 14 solchen Linien). Ein Hinweis dort
+    schlug in fünf Tests falsch an und blieb darum weg.
 - Strecken-Editor Teil 15 (Kreuzungen):
   - Welche Strecken nutzen die Module, die Chunk-11-Einträge über ihre Nummer ansprechen? Verlegte Einträge können dort neben ihrem Objekt liegen.
   - Rücksetzpunkte unter Rampen: Die Figur landet dort auf der Rampe und fährt weiter. Wie oft das im Rennen vorkommt, ist nicht gezählt.

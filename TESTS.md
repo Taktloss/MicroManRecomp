@@ -112,9 +112,10 @@ Strecke aus Blender bauen (Export → „Mod bauen“), nicht von Hand. Einzelhe
 - [ ] Start hinter Punkt 0: Hinweis beim Bauen
 - [ ] Runden des Spielers zählen nach geänderter Fahrlinie (Knopf und von Hand), auf der Linie und etwas daneben,
       im Rennen und im Zeitfahren
-      <!-- TEIL16-OFFEN: Ergebnis aus Schritt 4 (zt, zw, JAP, RATMAZE2) -->
+      (2026-12-26: RATMAZE1 ok, auch auf der anderen Seite des Hindernisses; RATMAZE2 und JAP nicht belegt)
 - [ ] Rivalen fahren mit Umweg am Hindernis vorbei, auch auf der Brücke; keiner hängt
-      <!-- TEIL16-OFFEN: Ergebnis aus Schritt 4 (Knopf auf einer Brücke, FROZENPO) -->
+      (2026-12-26: RATMAZE1, FROZENPO, FLYONBEE ok); auf der Brücke fallen Rivalen,
+      wenn neben ihr ein Spalt zur Straßenwand bleibt
 - [ ] Rivalen treffen die Rampe; keiner hängt unter der Brücke
 - [ ] Netplay, einer oben, einer unten: Prüfsummen gleich, Rollback und Delay
       (2026-12-25: FIGEIGHT, 2 Spieler ok; ohne echtes Zurückspulen)
