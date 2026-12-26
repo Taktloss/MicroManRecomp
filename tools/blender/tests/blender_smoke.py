@@ -4,6 +4,7 @@ Exit code 0 = passed."""
 import json
 import shutil
 import os
+import struct
 import sys
 import tempfile
 import traceback
@@ -148,6 +149,7 @@ def main():
     names_smoke(tmp)
     build_reports_smoke(tmp)
     image_smoke(tmp)
+    road_smoke(tmp)
     shutil.rmtree(tmp)
     print("SMOKE OK")
 
@@ -908,6 +910,258 @@ def image_smoke(tmp):
     ops.write_image_png(bpy.context, g16, out16)
     _, _, rows = png.read(out16)
     check(abs(rows[0][0][0] - 128) <= 2 and rows[0][0][3] == 255, "16-bit PNG exported as sRGB: %s" % (rows[0][0],))
+
+
+def _stand_ins():
+    """What the add-on calls of mmtrack and is not written yet: course.default_items (task 5), trackdir.new and
+    trackdir.original (task 7). Those that are there are used."""
+    import types
+    import mmtrack
+    from mmtrack import road
+    try:
+        from mmtrack import course  # noqa: F401
+    except ImportError:
+        print("stand-in for course.default_items")
+        course = types.ModuleType("mmtrack.course")
+        course.default_items = lambda r, stock: [dict(zip("xyz", r.at(r.length * k / 10)), art=3) for k in range(1, 11)]
+        sys.modules["mmtrack.course"] = mmtrack.course = course
+
+    def new(template, stock, disc_sha256, out_dir):
+        os.makedirs(out_dir)
+        trackdir.write_json(os.path.join(out_dir, "track.json"), {
+            "format": 1, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
+            "blocks": [], "decor": [], "strasse": road.oval()})
+
+    def original(stock, j):
+        """A plane as high as the start under everything, with line and start on the road."""
+        if "strasse" not in j:
+            return stock
+        r = road.read(j["strasse"])
+        x, y, z = r.at(0)
+        n = int(r.length) // 1000
+        nodes = [(*r.at(r.length * k / n - 185), (k + 1) % n) for k in range(n)]
+        geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]},
+                            objects=[synth.plane(z, rect=(0, 0, 32000, 32000))])
+        return synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk(x, y, z, *r.way(0))])
+    for f in (new, original):
+        if not hasattr(trackdir, f.__name__):
+            print("stand-in for trackdir." + f.__name__)
+            setattr(trackdir, f.__name__, f)
+
+
+def _drag(ob, k, by):
+    """What a user does: select a point of the road's curve and move it."""
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    for i, q in enumerate(ob.data.splines[0].bezier_points):
+        q.select_control_point = q.select_left_handle = q.select_right_handle = i == k
+    bpy.ops.transform.translate(value=by)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def road_smoke(tmp):
+    """A new track: made, bent, widened, exported, imported again, with an obstacle on it."""
+    import math
+    from mmtrack import road
+    from mmtrack_blender import convert, ops
+    _stand_ins()
+    d = os.path.join(tmp, "neu")
+    os.makedirs(d)
+    stock = synth.make_gt(geo=gt.read(test_trackdir.started()).chunk(0, 0).payload, vram=test_trackdir.own_tile(),
+                          tiles=[0x410], extra_chunks=[synth.start_chunk(),
+                                                       synth.chunk(6, 1, struct.pack("<3hH8x", 0, 0, 0, 3))])
+    cue = synth.make_disc(d, {"MANIACS/TRACK/RATMAZE1.GT": stock})
+    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+
+    def make():
+        return bpy.ops.mmtrack.new_track(directory=d, vorlage="RATMAZE1", ordner="oval")
+    r, msg = run(make)
+    check(r == {"CANCELLED"} and "schon eine Strecke geladen" in msg, "new track over a loaded one: %s" % msg)
+    _reset_scene()
+    check(make() == {"FINISHED"}, "new track")
+    folder = os.path.join(d, "oval")
+    before = _text(folder)
+    _reset_scene()
+    r, msg = run(make)
+    check(r == {"CANCELLED"} and "liegt schon eine Strecke" in msg and _text(folder) == before, "folder taken: %s" % msg)
+    obs = bpy.data.objects
+
+    def load():
+        check(bpy.ops.mmtrack.import_folder(directory=folder) == {"FINISHED"}, "import new track")
+        return bpy.data.collections["mmtrack"], obs["Straße"]
+
+    def export():
+        r, msg = run(bpy.ops.mmtrack.export_folder)
+        check(r == {"FINISHED"}, "export new track %s" % msg)
+        return _text(folder)
+
+    def marks():
+        return [o for o in bpy.data.collections["mmtrack"].all_objects if "mm_teil" in o]
+
+    def line():
+        return [convert.from_blender(p, "", []) for p in ops._racing_line(obs["mm_racing_line"])]
+    coll, ob = load()
+    start = convert.from_blender(obs["mm_start"].location, "", [])
+    points = ob.data.splines[0].bezier_points
+    check(len(points) <= 8 and ob.mm_strasse.breite == 800 and ob.mm_strasse.material == -1 and len(marks()) == 10,
+          "curve, settings and items")
+    preview = obs["mm_strasse_vorschau"]
+    check(preview.hide_select and len(preview.data.polygons) == 34 * 11, "locked preview")
+    check(export() == before, "unchanged new track: same track.json")
+
+    # marking functions leave the preview alone, also when a script selects it
+    preview = obs["mm_strasse_vorschau"]
+    preview.hide_select = False
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    preview.select_set(True)
+    for op in (bpy.ops.mmtrack.mark_block, bpy.ops.mmtrack.mark_decor, bpy.ops.mmtrack.mark_drive):
+        op()
+    check(preview.name == "mm_strasse_vorschau" and not {"mm_block", "mm_decor", "mm_drive"} & set(preview.keys()),
+          "preview not marked")
+
+    # every point dragged once each way: how many of the roads are good ones
+    good, count = {}, len(points)
+    for far in (1.5, 2.0):
+        for k in range(count):
+            a, b = points[k - 1].co, points[(k + 1) % count].co
+            way = (b - a).normalized() * far
+            for name, by in (("out", (way.y, -way.x, 0)), ("sideways", (way.x, way.y, 0))):
+                if name == "out" and (points[k].co - sum((q.co for q in points), a * 0) / count).dot(by) < 0:
+                    by = tuple(-c for c in by)
+                old = tuple(points[k].co)
+                _drag(ob, k, by)
+                points = ob.data.splines[0].bezier_points
+                check(math.dist(points[k].co, old) > far - .01, "point %d dragged" % k)
+                r, msg = run(bpy.ops.mmtrack.update_road)
+                good[far, name] = good.get((far, name), 0) + (r == {"FINISHED"})
+                _drag(ob, k, tuple(-c for c in by))
+                points = ob.data.splines[0].bezier_points
+    print("dragged by 1500 and 2000: %s of %d points give a good road" % (good, count))
+    check(good[1.5, "out"] == good[1.5, "sideways"] == count, "every point can be dragged by 1500")
+    check(bpy.ops.mmtrack.update_road() == {"FINISHED"} and export() == before, "dragged back: same track.json")
+
+    # points moved, another width: line, start and items follow and stay automatic
+    old = line()
+    _drag(ob, max(range(count), key=lambda k: points[k].co.x), (.6, 0, 0))
+    ob.mm_strasse.breite = 900
+    ob.mm_strasse.wand_1 = (0, 0, 1)
+    ob.mm_strasse.zielzeit = 16.2
+    check(bpy.ops.mmtrack.update_road() == {"FINISHED"} and line() != old and _text(folder) == before, "update writes nothing")
+    bent = export()
+    j = _json(folder)
+    s = j["strasse"]
+    check(not {"racing_line", "start"} & set(j) and "teile" not in s, "automatic things stay out: %s" % sorted(j))
+    check(s["zielzeit"] == 1620 and s["aussehen"]["wand"] == ["farbe:0000ff", "farbe:dcdcdc"]
+          and {p["breite"] for p in s["punkte"]} == {900}
+          and (15886 + 600, 22000) in [(p["x"], p["y"]) for p in s["punkte"]],
+          "road in the json: %s" % s)
+    check(j["blocks"] == j["decor"] == j["lists"] == [] and "befahrbar" not in j, "preview not exported")
+    for _ in range(2):
+        _reset_scene()
+        load()
+        check(export() == bent, "there and back again")
+
+    # an obstacle on the road
+    _obstacle("Klotz", 9000, 19250, 9200, 19450, -4194, 300)
+    got = _told(ops.MMTRACK_OT_export)
+    check(len(_json(folder)["blocks"]) == 1 and not any("Klotz" in m for _, m in got), "obstacle on the road: %s" % got)
+    check(any("Hindernis 1" in m for kind, m in got if kind == {"WARNING"}), "it blocks the automatic line: %s" % got)
+    with_block = _text(folder)
+    _reset_scene()
+    load()
+    zs = sorted({round(-1000 * v.co.z) for v in obs["mm_block_000"].data.vertices})
+    check(zs == [-4494, -4194] and export() == with_block, "obstacle stays on the road: %s" % zs)
+    check(bpy.ops.mmtrack.route_line() == {"FINISHED"} and _json(folder).get("racing_line")
+          and "start" not in _json(folder), "way round the obstacle is written")
+    routed = _text(folder)
+    check(export() == routed, "and stays")
+    obs.remove(obs["mm_block_000"])
+    check(bpy.ops.mmtrack.auto_line() == {"FINISHED"} and export() == bent, "line automatic again")
+
+    # line, start and items changed by hand, then the road moves away from them
+    obs["mm_racing_line"].data.splines[0].points[3].co.y += 0.1
+    obs["mm_start"].location.x += 0.2
+    copy = marks()[0].copy()
+    bpy.data.collections["mmtrack"].objects.link(copy)
+    copy.location.x += 0.1
+    got = _told(ops.MMTRACK_OT_export)
+    j = _json(folder)
+    check({"racing_line", "start"} <= set(j) and len(j["strasse"]["teile"]) == 11
+          and not any("neben der Straße" in m for _, m in got), "changed by hand: written, no warning: %s" % got)
+    by_hand = _text(folder)
+    _reset_scene()
+    coll, ob = load()
+    check(export() == by_hand, "changed by hand: there and back")
+    ob.location.y += 3
+    old = line()
+    for op in (ops.MMTRACK_OT_update_road, ops.MMTRACK_OT_export):
+        warned = [m for kind, m in _told(op) if kind == {"WARNING"} and "neben der Straße" in m]
+        check(len(warned) == 3 and sum("Fahrlinie und Start automatisch" in m for m in warned) == 2 and line() == old,
+              "road moved away: %s" % warned)
+    check(bpy.ops.mmtrack.auto_line() == {"FINISHED"} and line() != old, "button puts them back")
+    ob.mm_strasse.teile = False
+    check(marks() == [] and export(), "items switched off")
+    j = _json(folder)
+    check(j["strasse"]["teile"] == [] and not {"racing_line", "start"} & set(j), "no items in the json")
+    ob.mm_strasse.teile = True
+    check(export() and len(marks()) == 10 and "teile" not in _json(folder)["strasse"], "items switched on")
+    check(convert.from_blender(obs["mm_start"].location, "", [])[1] == start[1] - 3000, "start moved with the road")
+
+    # an own image as the look of the road
+    mat = bpy.data.materials.new("mm_bild_belag")
+    mat.use_nodes = True
+    mat.node_tree.nodes.new("ShaderNodeTexImage").image = bpy.data.images.new("belag", 32, 32)
+    mat.mm_farben = "256"
+    ob.mm_strasse.boden_bild = "bild:belag"
+    check(bpy.ops.mmtrack.update_road() == {"FINISHED"} and export(), "image on the road")
+    j = _json(folder)
+    check(j["strasse"]["aussehen"]["boden"] == ["bild:belag"] and j["images"]["belag"]["farben"] == 256
+          and mat.mm_farben == "256", "image in the json: %s" % j.get("images"))
+    check("bild:belag" in ops._road_styles(None, bpy.context, "BEL"), "image offered")
+
+    # the panel
+    check("breite" in _panel(ob) and "mmtrack.update_road" in _panel(ob), "panel of the road")
+    check("breite" not in _panel(None) and "mmtrack.auto_line" in _panel(None), "panel without the road selected")
+
+    # a wrong road: message, cursor, nothing written
+    saved = _text(folder)
+    _drag(ob, 4, (0, 0, 5))
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    for op in (bpy.ops.mmtrack.update_road, bpy.ops.mmtrack.export_folder, bpy.ops.mmtrack.build_mod):
+        r, msg = run(op)
+        check(r == {"CANCELLED"} and "zu steil" in msg and "Traceback" not in msg and _text(folder) == saved, "steep: %s" % msg)
+    x, y, _ = convert.from_blender(bpy.context.scene.cursor.location, "", [])
+    check("(%d, %d)" % (x, y) in msg, "cursor at the place")
+    _drag(ob, 4, (0, 0, -5))
+    spline = ob.data.splines[0]
+    for what, key, bad, fine, text in ((spline.bezier_points[4], "radius", 0.0, 1.0, "Radius"),
+                                       (spline, "use_cyclic_u", False, True, "nicht geschlossen")):
+        setattr(what, key, bad)
+        r, msg = run(bpy.ops.mmtrack.export_folder)
+        check(r == {"CANCELLED"} and text in msg and _text(folder) == saved, "refused: %s" % msg)
+        setattr(what, key, fine)
+    twin = ob.copy()
+    coll.objects.link(twin)
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"CANCELLED"} and "2 Straßen" in msg, "two roads: %s" % msg)
+    obs.remove(twin)
+
+    # a point deleted in edit mode; the road deleted
+    count = len(ob.data.splines[0].bezier_points)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    for k, q in enumerate(ob.data.splines[0].bezier_points):
+        q.select_control_point = q.select_left_handle = q.select_right_handle = k == 2
+    bpy.ops.curve.delete(type="VERT")
+    check(bpy.ops.mmtrack.update_road() == {"FINISHED"} and ob.mode == "EDIT", "update in edit mode")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    left = len(ob.data.splines[0].bezier_points)
+    check(left == count - 1 and export(), "point deleted: %d left of %d" % (left, count))
+    road.read(_json(folder)["strasse"])
+    obs.remove(ob)
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"CANCELLED"} and "Straße" in msg and "fehlt" in msg, "road deleted: %s" % msg)
 
 
 try:

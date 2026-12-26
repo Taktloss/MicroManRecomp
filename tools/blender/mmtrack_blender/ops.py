@@ -8,7 +8,8 @@ import sys
 from types import SimpleNamespace
 
 import bpy
-from bpy.props import EnumProperty, FloatVectorProperty, IntProperty, StringProperty
+from bpy.props import (BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty,
+                       StringProperty)
 
 from . import convert
 
@@ -37,13 +38,14 @@ def core(context):
 
 
 def original(context, j):
-    """The track as it is on the disc."""
-    _, disc, gt, _ = core(context)
+    """The track as it is on the disc; for a new one the empty track with its road."""
+    _, disc, gt, trackdir = core(context)
     cue = bpy.path.abspath(prefs(context).cue)
     if not os.path.isfile(cue):
         raise convert.ConvertError(["Disc (.cue) in den Add-on-Einstellungen fehlt: %s" % cue])
     f = disc.find(cue, j["track"] + ".GT")
-    return gt.read(disc.read_file(cue, f), f.name)
+    data = disc.read_file(cue, f)
+    return gt.read(trackdir.original(data, j) if "strasse" in j else data, f.name)
 
 
 def stand_messages(track, j, new, feet, old):
@@ -317,54 +319,66 @@ class MMTRACK_OT_import(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def execute(self, context):
-        folder = bpy.path.abspath(self.directory)
-        try:
-            with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
-                j = json.load(fh)
-            convert.check_shape(j)
-            if j.get("befahrbar", []) is None:
-                del j["befahrbar"]
-            # all that can be wrong with the values, before the scene changes
-            load = _loaded(original(context, j), j)
-        except convert.ConvertError as e:
-            for m in e.messages:
-                self.report({"ERROR"}, m)
-            return {"CANCELLED"}
-        except (OSError, ValueError) as e:
-            self.report({"ERROR"}, str(e))
-            return {"CANCELLED"}
-        except Exception as e:                       # disc / format errors of the core
-            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
-            return {"CANCELLED"}
-        if COLLECTION in bpy.data.collections:
-            self.report({"ERROR"}, "Es ist schon eine Strecke geladen (Sammlung '%s')." % COLLECTION)
-            return {"CANCELLED"}
-        coll = bpy.data.collections.new(COLLECTION)
-        context.scene.collection.children.link(coll)
-        try:
-            _fill(coll, folder, j, load)
-        except Exception as e:                       # a missing texture: nothing half loaded stays, or the next
-            for ob in list(coll.objects):            # import would be refused
-                bpy.data.objects.remove(ob)
-            bpy.data.collections.remove(coll)
-            self.report({"ERROR"}, "%s: %s" % (type(e).__name__, str(e).strip()))
-            return {"CANCELLED"}
-        for m in load.warnings:
-            self.report({"WARNING"}, m)
-        self.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
-        return {"FINISHED"}
+        return load_folder(self, context, bpy.path.abspath(self.directory))
 
 
-def _loaded(track, j):
-    """All that an import puts into the scene, computed from the original track and track.json."""
-    from mmtrack import blocks, trackdir
+def load_folder(op, context, folder):
+    """The import, for the operator op."""
+    try:
+        with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
+            j = json.load(fh)
+        convert.check_shape(j)
+        if j.get("befahrbar", []) is None:
+            del j["befahrbar"]
+        # all that can be wrong with the values, before the scene changes
+        load = _loaded(context, j)
+    except convert.ConvertError as e:
+        for m in e.messages:
+            op.report({"ERROR"}, m)
+        return {"CANCELLED"}
+    except (OSError, ValueError) as e:
+        op.report({"ERROR"}, str(e))
+        return {"CANCELLED"}
+    except Exception as e:                       # disc / format errors of the core
+        op.report({"ERROR"}, "%s: %s" % (type(e).__name__, e))
+        return {"CANCELLED"}
+    if COLLECTION in bpy.data.collections:
+        op.report({"ERROR"}, "Es ist schon eine Strecke geladen (Sammlung '%s')." % COLLECTION)
+        return {"CANCELLED"}
+    coll = bpy.data.collections.new(COLLECTION)
+    context.scene.collection.children.link(coll)
+    try:
+        _fill(coll, folder, j, load)
+    except Exception as e:                       # a missing texture: nothing half loaded stays, or the next
+        for ob in list(coll.objects):            # import would be refused
+            bpy.data.objects.remove(ob)
+        bpy.data.collections.remove(coll)
+        op.report({"ERROR"}, "%s: %s" % (type(e).__name__, str(e).strip()))
+        return {"CANCELLED"}
+    for m in load.warnings:
+        op.report({"WARNING"}, m)
+    op.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
+    return {"FINISHED"}
+
+
+def _loaded(context, j):
+    """All that an import puts into the scene, computed from the original track and track.json. j: this track.json,
+    for a new track with its automatic racing line and start; new: a new track (new_road), else None."""
+    core(context)
+    from mmtrack import blocks, stand, trackdir
+    new = new_road(context, j) if "strasse" in j else None
+    track = new.track if new else original(context, j)
+    if new:
+        j = dict({"racing_line": new.line, "start": new.start}, **j)
     info = trackdir.poly_info(track)
     drive_props = convert.drive_props(j, NAME_BYTES)
-    planes = blocks.floors_xy(trackdir.ground_payload(track, j)) if j.get("blocks") else []
+    payload = trackdir.ground_payload(track, j) if j.get("blocks") else None
+    planes = blocks.floors_xy(payload) if payload else []
+    lows = {s.number: s.low for s, _ in stand.on_track(payload, j["blocks"], j.get("befahrbar"))} if new and payload else {}
     convert.racing_points(j), convert.racing_ids(j), convert.start_pose(j)       # built from j by their own functions
     return SimpleNamespace(
-        info=info, lists=convert.to_meshes(j, info["walls"], info["textures"]),
-        blocks=convert.blocks_to_meshes(j, planes), floors=convert.floor_empties(j),
+        j=j, new=new, info=info, lists=convert.to_meshes(j, info["walls"], info["textures"]),
+        blocks=convert.blocks_to_meshes(j, planes, new and new.road, lows), floors=convert.floor_empties(j),
         decor=convert.decor_to_meshes(j, NAME_BYTES), drive=convert.drive_to_meshes(j, NAME_BYTES),
         drive_props=drive_props, warnings=convert.lost_floors(j))
 
@@ -399,8 +413,10 @@ def _fill(coll, folder, j, load):
         e.location = f.location
         e["mm_floor_z"] = f.z
         coll.objects.link(e)
-    racing_curve(coll, j)
-    start_arrow(coll, j)
+    racing_curve(coll, load.j)
+    start_arrow(coll, load.j)
+    if load.new:
+        _fill_road(coll, load.new)
     for md in load.decor:
         _build_decor(md, folder, j, coll)
     for md in load.drive:
@@ -502,11 +518,14 @@ def collect(context):
             j = json.load(fh)
     except (OSError, ValueError) as e:
         raise convert.ConvertError(["%s lässt sich nicht lesen: %s" % (path, e)])
-    track = original(context, j)
+    road = scene_road(context, coll, j)
+    track = road.track if road else original(context, j)
     info = core(context)[3].poly_info(track)
     meshes, floors, racing, blocks, known, start, decor = [], {}, None, [], None, None, []
     drive, dprops, feet, hints = [], {}, [], []
     for ob in coll.all_objects:
+        if ob.get("mm_preview"):
+            continue
         if ob.type == "MESH" and ob.get("mm_block"):
             mw = ob.matrix_world
             blocks.append((ob.name, [tuple(mw @ v.co) for v in ob.data.vertices],
@@ -520,14 +539,11 @@ def collect(context):
         elif ob.type == "MESH":
             meshes.append(_mesh_data(ob))
         elif ob.type == "EMPTY" and ob.name == convert.START:
-            start = (tuple(ob.matrix_world.translation), ob.matrix_world.to_euler().z)
+            start = _pose(ob)
         elif ob.type == "EMPTY" and "mm_floor_z" in ob:
             floors[ob.name] = ob["mm_floor_z"]
         elif ob.type == "CURVE" and ob.name == CURVE:
-            sp = ob.data.splines
-            if len(sp) != 1:
-                raise convert.ConvertError(["%s: genau ein Linienzug erwartet." % CURVE])
-            racing = [tuple(ob.matrix_world @ p.co.xyz) for p in sp[0].points]
+            racing = _racing_line(ob)
             if "mm_line_ids" in ob:
                 try:
                     known = json.loads(ob["mm_line_ids"])
@@ -535,16 +551,32 @@ def collect(context):
                     known = None
     if racing is None:
         raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
-    new = convert.from_meshes(j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
+    if road:
+        known = None                                            # the numbers of the automatic line: it moves with the road
+    new = convert.from_meshes(road.j if road else j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,
                                known=known, start=start, feet=feet, hints=hints,
                                decor=decor if decor or coll.get("mm_decor_ok") else None,
                                drive=(drive, dprops) if drive or coll.get("mm_drive_ok") else None,
                                images={n: (im.size[0], im.size[1],
                                            bpy.data.materials[convert.IMAGE_PREFIX + n].mm_farben)
                                        for n, im in scene_images().items()})
+    if road:
+        manual = convert.drop_automatic(new, road.placed, racing, start)
+        hints += convert.off_road(road.road, new, manual)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     stands = stand_messages(track, j, new, feet, not coll.get("mm_stand_ok"))
     return folder, j, new, dirty, stands + [("WARNING", m) for m in hints]
+
+
+def _racing_line(ob):
+    sp = ob.data.splines
+    if len(sp) != 1:
+        raise convert.ConvertError(["%s: genau ein Linienzug erwartet." % CURVE])
+    return [tuple(ob.matrix_world @ p.co.xyz) for p in sp[0].points]
+
+
+def _pose(ob):
+    return tuple(ob.matrix_world.translation), ob.matrix_world.to_euler().z
 
 
 def write_folder(context, folder, new, dirty):
@@ -555,6 +587,8 @@ def write_folder(context, folder, new, dirty):
     for n, e in sorted((new.get("images") or {}).items()):
         write_image_png(context, have[n], os.path.join(folder, e["file"]))
     trackdir.write_json(os.path.join(folder, "track.json"), new)
+    if "strasse" in new:
+        update_road(context, new_road(context, new))
 
 
 class MMTRACK_OT_export(bpy.types.Operator):
@@ -581,15 +615,17 @@ class MMTRACK_OT_export(bpy.types.Operator):
 
 
 def _original_bytes(context, new):
-    """The .GT of the track on the disc."""
-    _, disc, _, _ = core(context)
+    """The .GT of the track on the disc; for a new one see original."""
+    _, disc, _, trackdir = core(context)
     cue = bpy.path.abspath(prefs(context).cue)
-    return disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+    data = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
+    return trackdir.original(data, new) if "strasse" in new else data
 
 
 def _report_crossings(op, context, new):
     core(context)
     from mmtrack import line, stand
+    new = _whole_track(context, new)
     stands = stand.read(_original_bytes(context, new), new) if new.get("blocks") else []
     for m in line.crossings(new.get("racing_line", []), new.get("blocks", []), stands):
         op.report({"WARNING"}, m)
@@ -597,9 +633,18 @@ def _report_crossings(op, context, new):
         op.report({"WARNING"}, m)
 
 
+def _whole_track(context, new):
+    """track.json with the racing line and the start that a new track gets by itself where it has none."""
+    if "strasse" not in new or "racing_line" in new and "start" in new:
+        return new
+    road = new_road(context, new)
+    return dict({"racing_line": road.line, "start": road.start}, **new)
+
+
 def start_messages(context, new):
     """Start problems (start.problems: errors the build will refuse, then hints) for track.json new;
     the export writes anyway, the build refuses the errors."""
+    new = _whole_track(context, new)
     if "start" not in new:
         return []
     core(context)
@@ -620,11 +665,13 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             core(context)
             from mmtrack import line
             hints = []
-            entries, routed = line.rerouted(_original_bytes(context, new), new, hints)
+            whole = _whole_track(context, new)
+            entries, routed = line.rerouted(_original_bytes(context, new), whole, hints)
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
-            new["racing_line"] = routed
+            if "racing_line" in new or routed != entries:       # else the automatic line of a new track stays so
+                new["racing_line"] = routed
             write_folder(context, folder, new, dirty)
-            racing_curve(bpy.data.collections[COLLECTION], new)
+            racing_curve(bpy.data.collections[COLLECTION], dict(new, racing_line=routed))
         except convert.ConvertError as e:
             for m in e.messages:
                 self.report({"ERROR"}, m)
@@ -792,6 +839,10 @@ class MMTRACK_OT_toggle_visible(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _of_the_track(ob):
+    return ob.name.startswith("mm_list_") or bool(ob.get("mm_preview"))
+
+
 class MMTRACK_OT_mark_block(bpy.types.Operator):
     """Ausgewählte Meshes als neue Wand/Hindernis markieren (jede Fläche = ein Grundriss auf dem Boden)"""
     bl_idname = "mmtrack.mark_block"
@@ -801,7 +852,7 @@ class MMTRACK_OT_mark_block(bpy.types.Operator):
         coll = bpy.data.collections.get(COLLECTION)
         n = 0
         for ob in context.selected_objects:
-            if ob.type != "MESH" or ob.name.startswith("mm_list_"):
+            if ob.type != "MESH" or _of_the_track(ob):
                 continue
             ob["mm_block"] = 1
             if "mm_visible" not in ob:
@@ -824,7 +875,7 @@ class MMTRACK_OT_mark_decor(bpy.types.Operator):
         coll = bpy.data.collections.get(COLLECTION)
         n = 0
         for ob in context.selected_objects:
-            if ob.type != "MESH" or ob.name.startswith("mm_list_") or ob.get("mm_block") or ob.get("mm_drive"):
+            if ob.type != "MESH" or _of_the_track(ob) or ob.get("mm_block") or ob.get("mm_drive"):
                 continue
             ob["mm_decor"] = 1
             if not ob.name.startswith(convert.DECOR_PREFIX):
@@ -846,7 +897,7 @@ class MMTRACK_OT_mark_drive(bpy.types.Operator):
         coll = bpy.data.collections.get(COLLECTION)
         n = 0
         for ob in context.selected_objects:
-            if ob.type != "MESH" or ob.name.startswith("mm_list_") or ob.get("mm_block"):
+            if ob.type != "MESH" or _of_the_track(ob) or ob.get("mm_block"):
                 continue
             ob.pop("mm_decor", None)
             ob["mm_drive"] = 1
@@ -894,6 +945,386 @@ class MMTRACK_OT_toggle_open(bpy.types.Operator):
         return {"FINISHED"}
 
 
+# ---------------------------------------------------------------- new tracks
+
+ROAD_NAME = "Straße"
+TEMPLATES = [("RATMAZE1", "RATMAZE1 (voreingestellt)", ""), ("SLICDICE", "SLICDICE", ""), ("TOYSWEEP", "TOYSWEEP", ""),
+             ("DIY", "DIY", ""), ("SK8BOARD", "SK8BOARD (Skateboard)", "")]
+
+
+def _core_errors(e):
+    """The messages of an error of the core (RoadError, BuildError ...) or of the add-on; no traceback."""
+    return list(getattr(e, "messages", None) or ["%s: %s" % (type(e).__name__, str(e).strip())])
+
+
+def new_road(context, j):
+    """What the core makes of "strasse" in track.json: road (mmtrack.road.Road), track (the empty track with it), and
+    the automatic line, start and items. ConvertError with its messages, the 3D cursor then at the first place named."""
+    _, disc, gt, trackdir = core(context)
+    from mmtrack import course, line, road, start
+    try:
+        got = road.read(j["strasse"])
+        convert.road_props(j["strasse"])
+        track = original(context, j)
+        stock = original(context, {"track": j["track"]})
+        items = b"".join(c.payload for c in stock.entries[0] if c.type == 6)
+        return SimpleNamespace(j=j, road=got, track=track, stock=stock, line=line.to_json(track.racing_line(0)),
+                               start=start.read(track), items=course.default_items(got, items))
+    except (road.RoadError, trackdir.BuildError) as e:
+        points = j["strasse"].get("punkte") if isinstance(j["strasse"], dict) else None
+        place = convert.error_place(e.messages, points) if isinstance(points, list) else None
+        if place:
+            context.scene.cursor.location = place
+        raise convert.ConvertError(e.messages)
+
+
+def _roads(coll):
+    return [ob for ob in coll.all_objects if ob.type == "CURVE" and ob.get("mm_road")]
+
+
+def _marks(coll):
+    return [ob for ob in coll.all_objects if ob.type == "EMPTY" and "mm_teil" in ob]
+
+
+def _items(coll, ob, placed, errors):
+    """"teile" as the scene has them (convert.items_from_marks). ob: the road."""
+    return convert.items_from_marks([(m.name, tuple(m.matrix_world.translation), m["mm_teil"]) for m in _marks(coll)],
+                                    ob.mm_strasse.teile, placed, errors)
+
+
+def _switch_items(self, context):
+    """Switched off, the marks go at once: switched on again, new ones come with the next update."""
+    ob, coll = self.id_data, bpy.data.collections.get(COLLECTION)
+    if not self.teile and coll is not None and "mm_auto" in ob:
+        ob["mm_auto"] = json.dumps(dict(json.loads(ob["mm_auto"]), items=None))
+        _show_items(coll, [])
+
+
+def _bezier_points(ob, sp):
+    mw = ob.matrix_world
+    return [(tuple(mw @ p.co), tuple(mw @ p.handle_left), tuple(mw @ p.handle_right), p.radius) for p in sp.bezier_points]
+
+
+def _road_lines(ob, known):
+    """The samples for convert.road_from_curve of one curve. known: convert.curve_marks."""
+    if ob.mode == "EDIT":
+        ob.update_from_editmode()
+    out, mw = [], ob.matrix_world
+    for sp in ob.data.splines:
+        if sp.type == "BEZIER":
+            points = _bezier_points(ob, sp)
+        elif sp.type == "POLY":
+            points = [(tuple(mw @ p.co.xyz), None, None, p.radius) for p in sp.points]
+        else:
+            raise convert.ConvertError(["%s: Diese Linienart (NURBS) geht nicht. Im Bearbeitungsmodus Kurve > Spline-Typ "
+                                        "setzen > Bézier wählen." % ob.name])
+        out.append((ob.name, sp.use_cyclic_u, convert.sample_line(points, sp.use_cyclic_u, known)))
+    return out
+
+
+def _props_of(ob):
+    """The settings of the road as convert.road_props gives them."""
+    p = ob.mm_strasse
+
+    def look(image, *colors):
+        return [image.strip()] if image.strip() else [convert.color_style(c) for c in colors]
+    return {"breite": p.breite, "hoehe": p.hoehe, "links": p.links, "rechts": p.rechts,
+            "material": None if p.material < 0 else p.material, "hintergrund": p.hintergrund,
+            "zielzeit": round(p.zielzeit * 100) or None,
+            "boden": look(p.boden_bild, p.boden_1, p.boden_2), "wand": look(p.wand_bild, p.wand_1, p.wand_2)}
+
+
+def _set_props(ob, strasse):
+    props, p = convert.road_props(strasse), ob.mm_strasse
+    p.breite, p.hoehe, p.links, p.rechts = (props[k] for k in ("breite", "hoehe", "links", "rechts"))
+    p.material = -1 if props["material"] is None else props["material"]
+    p.hintergrund, p.zielzeit = props["hintergrund"], (props["zielzeit"] or 0) / 100
+    p.teile = strasse.get("teile") != []
+    for part in convert.ROAD_PARTS:
+        styles = props[part]
+        setattr(p, part + "_bild", "" if len(styles) == 2 else styles[0])
+        for k, style in enumerate(styles if len(styles) == 2 else (), 1):
+            setattr(p, "%s_%d" % (part, k), convert.color_rgb(style))
+
+
+def scene_road(context, coll, j):
+    """The road of the scene as new_road, for track.json j of its folder, with j = this track.json with the road (and
+    items) of the scene and a racing line, and placed (convert.automatic); None for a track of the game."""
+    roads = _roads(coll)
+    if not roads and "strasse" not in j:
+        return None
+    if "strasse" not in j:
+        raise convert.ConvertError(["%s: Der Streckenordner gehört zu einer Strecke des Spiels, sie kann keine eigene "
+                                    "Straße bekommen. Dafür „Neue Strecke …“ benutzen und diese Kurve löschen."
+                                    % roads[0].name])
+    if not roads:
+        raise convert.ConvertError(["Die Kurve „%s“ fehlt. Rückgängig machen oder die Strecke neu importieren." % ROAD_NAME])
+    core(context)
+    context.view_layer.update()
+    ob, errors = roads[0], []
+    placed, known = json.loads(ob["mm_auto"]), json.loads(ob["mm_road_points"])
+    strasse = convert.road_from_curve([line for r in roads for line in _road_lines(r, known)], _props_of(ob), errors,
+                                      j["strasse"])
+    items = _items(coll, ob, placed, errors)
+    if errors:
+        raise convert.ConvertError(errors)
+    kept = convert.keep_road(j, strasse["punkte"], known)
+    if kept:
+        strasse["punkte"] = j["strasse"]["punkte"]
+    if items is not None:
+        strasse["teile"] = items
+    got = new_road(context, dict(j, strasse=strasse))
+    # by their place the points of the curve find the numbers they had; after a new shape those of the new track
+    got.j = dict(got.j, racing_line=j["racing_line"] if kept and "racing_line" in j else got.line)
+    got.j.pop("start", None)                        # without the arrow it is automatic again
+    got.placed = placed
+    return got
+
+
+def _fill_road(coll, new):
+    """The road of an import (new_road): its curve, the preview and the items."""
+    strasse = new.j["strasse"]
+    cu = bpy.data.curves.new(ROAD_NAME, "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("BEZIER")
+    fit = convert.fit_curve(strasse)
+    sp.bezier_points.add(len(fit) - 1)
+    sp.use_cyclic_u = True
+    for p, (_, (co, left, right, radius), _) in zip(sp.bezier_points, fit):
+        p.handle_left_type = p.handle_right_type = "FREE"
+        p.co, p.handle_left, p.handle_right, p.radius = co, left, right, radius
+    for p, (_, _, kinds) in zip(sp.bezier_points, fit):         # automatic ones look at the places of the others
+        p.handle_left_type, p.handle_right_type = kinds
+    ob = bpy.data.objects.new(ROAD_NAME, cu)
+    ob["mm_road"] = 1
+    ob.show_in_front = True
+    coll.objects.link(ob)
+    _set_props(ob, strasse)
+    known = convert.curve_marks(strasse, [i for i, _, _ in fit], _bezier_points(ob, sp))
+    untouched = convert.road_from_curve(_road_lines(ob, known), _props_of(ob), [], strasse)
+    ob["mm_road_points"] = json.dumps(dict(known, kurve=untouched["punkte"]))
+    ob["mm_auto"] = json.dumps(convert.automatic(new.line, new.start, new.items if ob.mm_strasse.teile else None))
+    coll["mm_road_styles"] = ",".join(sorted(set(core(bpy.context)[3].poly_info(new.stock)["textures"].values())))
+    _show_items(coll, strasse.get("teile", new.items))
+    _show_preview(coll, new)
+
+
+def _show_items(coll, items):
+    for ob in _marks(coll):
+        bpy.data.objects.remove(ob)
+    for i, (loc, art) in enumerate(convert.item_marks(items)):
+        e = bpy.data.objects.new("mm_teil_%03d" % i, None)
+        e.empty_display_type = "SPHERE"
+        e.empty_display_size = 0.12
+        e.location = loc
+        e["mm_teil"] = art
+        coll.objects.link(e)
+
+
+def _show_preview(coll, new):
+    """Road and walls as a mesh that nobody can select."""
+    for ob in [ob for ob in bpy.data.objects if ob.get("mm_preview")]:
+        me = ob.data
+        bpy.data.objects.remove(ob)
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
+    md = convert.road_preview(new.road, new.j["strasse"])
+    me = bpy.data.meshes.new(md.name)
+    me.from_pydata(md.verts, [], md.faces)
+    names = sorted(set(md.material))
+    for n in names:                                 # an image that is there keeps the settings of its material
+        me.materials.append(bpy.data.materials.get(n) or _decor_material(n, coll.get("mm_folder", ""), new.j))
+    uvl = me.uv_layers.new(name="UVMap")
+    for fi, poly in enumerate(me.polygons):
+        poly.material_index = names.index(md.material[fi])
+        for c, li in enumerate(poly.loop_indices):
+            uvl.data[li].uv = md.uv[fi][c]
+    ob = bpy.data.objects.new(md.name, me)
+    ob["mm_preview"] = 1
+    ob.hide_select = True
+    ob.lock_location = ob.lock_rotation = ob.lock_scale = (True, True, True)
+    coll.objects.link(ob)
+
+
+def _own_path(coll):
+    """(points of the racing line, pose of the start arrow) in the scene, None for one that is not there."""
+    obs = {ob.name: ob for ob in coll.all_objects}
+    curve, arrow = obs.get(CURVE), obs.get(convert.START)
+    return _racing_line(curve) if curve else None, _pose(arrow) if arrow else None
+
+
+def update_road(context, new, everything=False):
+    """The preview after a change of the road (new_road); racing line, start and items follow it as far as they are
+    automatic. everything: line and start also when the user changed them."""
+    context.view_layer.update()
+    coll = bpy.data.collections[COLLECTION]
+    ob = _roads(coll)[0]
+    placed = json.loads(ob["mm_auto"])
+    points, pose = _own_path(coll)
+    manual = [] if everything else convert.drop_automatic({}, placed, points, pose)
+    items = _items(coll, ob, placed, [])
+    if items == []:
+        ob.mm_strasse.teile = False                 # all deleted by hand
+    now = convert.automatic(new.line, new.start, new.items if ob.mm_strasse.teile else None)
+    if "racing_line" not in manual and (everything or points is None or now["line"] != placed["line"]):
+        racing_curve(coll, {"racing_line": new.line})
+    if "start" not in manual and (everything or pose is None or now["start"] != placed["start"]):
+        start_arrow(coll, {"start": new.start})
+    if items is None and now["items"] != placed["items"]:
+        _show_items(coll, new.items)
+    ob["mm_auto"] = json.dumps(now)
+    _show_preview(coll, new)
+
+
+def _refresh(op, context, everything):
+    """Both buttons at the road: the scene follows its curve, nothing is written."""
+    try:
+        coll = bpy.data.collections.get(COLLECTION)
+        if coll is None or not _roads(coll):
+            raise convert.ConvertError(["Keine neue Strecke geladen."])
+        with open(os.path.join(coll["mm_folder"], "track.json"), encoding="utf-8") as fh:
+            j = json.load(fh)
+        road = scene_road(context, coll, j)
+        points, pose = _own_path(coll)
+        manual = [] if everything else convert.drop_automatic({}, road.placed, points, pose)
+        now = {"strasse": road.j["strasse"], "racing_line": convert.racing_entries(points or [], None),
+               "start": convert.start_from_pose(*pose, []) if pose else None}
+        drive = [ob for ob in coll.all_objects if ob.type == "MESH" and ob.get("mm_drive")]
+        now["befahrbar"] = convert.drive_from_meshes(j, [_decor_data(context, ob, unmirror=True) for ob in drive],
+                                                     {ob.name: _drive_props(ob) for ob in drive})
+        hints = convert.off_road(road.road, now, manual)
+        update_road(context, road, everything)
+    except Exception as e:                           # also a missing file: report, no traceback
+        for m in _core_errors(e):
+            op.report({"ERROR"}, m)
+        return {"CANCELLED"}
+    op.report({"INFO"}, "Straße: Runde %d lang, %d Querschnitte." % (road.road.length, len(road.road.points)))
+    for m in hints:
+        op.report({"WARNING"}, m)
+    return {"FINISHED"}
+
+
+class MMTRACK_OT_new_track(bpy.types.Operator):
+    """Eine ganz neue Strecke anlegen: ein fertiges Oval zum Verformen, auf dem Platz einer Strecke des Spiels.
+    Den Ort für den neuen Ordner wählen, rechts Vorlage und Name einstellen"""
+    bl_idname = "mmtrack.new_track"
+    bl_label = "Neue Strecke …"
+    directory: StringProperty(subtype="DIR_PATH")
+    vorlage: EnumProperty(name="Vorlage", items=TEMPLATES, description="Die neue Strecke ersetzt diese im Spiel und "
+                                                                       "übernimmt Klänge, Himmel und Hintergrund von ihr")
+    ordner: StringProperty(name="Neuer Ordner", default="neue_strecke",
+                           description="So heißt der Streckenordner; er wird am gewählten Ort angelegt")
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        folder = os.path.join(bpy.path.abspath(self.directory), self.ordner.strip())
+        try:
+            if COLLECTION in bpy.data.collections:
+                raise convert.ConvertError(["Es ist schon eine Strecke geladen (Sammlung '%s'). Eine neue Blender-Datei "
+                                            "öffnen." % COLLECTION])
+            if os.path.exists(os.path.join(folder, "track.json")):
+                raise convert.ConvertError(["In %s liegt schon eine Strecke. Einen anderen Namen wählen." % folder])
+            _, disc, _, trackdir = core(context)
+            stock = _original_bytes(context, {"track": self.vorlage})
+            trackdir.new(self.vorlage, stock, disc.image_sha256(bpy.path.abspath(prefs(context).cue)), folder)
+        except Exception as e:
+            for m in _core_errors(e):
+                self.report({"ERROR"}, m)
+            return {"CANCELLED"}
+        return load_folder(self, context, folder)
+
+
+class MMTRACK_OT_update_road(bpy.types.Operator):
+    """Straße und Wände nach der Kurve neu zeichnen und prüfen. Fahrlinie, Start und Sammelteile folgen, solange sie
+    niemand verschoben hat. Beim Schreiben und Bauen geschieht das von selbst"""
+    bl_idname = "mmtrack.update_road"
+    bl_label = "Straße aktualisieren"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        return _refresh(self, context, False)
+
+
+class MMTRACK_OT_auto_line(bpy.types.Operator):
+    """Eigene Änderungen an Fahrlinie und Start verwerfen: Beide folgen wieder der Straße"""
+    bl_idname = "mmtrack.auto_line"
+    bl_label = convert.AUTO_BUTTON
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        return _refresh(self, context, True)
+
+
+def _road_styles(self, context, edit_text):
+    """What can be typed as the look of road and walls: own images and the textures of the template."""
+    coll = bpy.data.collections.get(COLLECTION)
+    names = [n for n in (coll.get("mm_road_styles", "") if coll else "").split(",") if n]
+    own = [convert.IMAGE_STYLE + m.name[len(convert.IMAGE_PREFIX):] for m in bpy.data.materials
+           if m.name.startswith(convert.IMAGE_PREFIX) and convert.image_name_ok(m.name[len(convert.IMAGE_PREFIX):])]
+    return [n for n in sorted(own) + names if edit_text.lower() in n]
+
+
+def _color_prop(k, default):
+    return FloatVectorProperty(name="Farbe %d" % k, subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0,
+                               default=convert.color_rgb(default), description="Die zwei Farben wechseln sich ab")
+
+
+def _image_prop(part):
+    return StringProperty(name="Bild", search=_road_styles, description="%s: leer = die zwei Farben. Sonst ein eigenes Bild "
+                          "(bild:name für das Material %sname) oder eine Textur der Vorlage" % (part, convert.IMAGE_PREFIX))
+
+
+class MMTRACK_Road(bpy.types.PropertyGroup):
+    """Settings of the road, at its curve."""
+    breite: IntProperty(name="Breite", default=800, min=400, max=3000,
+                        description="Breite der Straße an Punkten mit Radius 1; am Start mindestens 700")
+    hoehe: IntProperty(name="Wandhöhe", default=500, min=1, max=3000)
+    links: BoolProperty(name="Wand links", default=True, description="In Fahrtrichtung links")
+    rechts: BoolProperty(name="Wand rechts", default=True, description="In Fahrtrichtung rechts")
+    material: IntProperty(name="Material", default=-1, min=-1, description="Untergrund aus der Materialtabelle der "
+                                                                           "Vorlage; -1 = automatisch")
+    hintergrund: BoolProperty(name="Hintergrund der Vorlage", default=True)
+    zielzeit: FloatProperty(name="Zielzeit (s)", default=0.0, min=0.0, max=convert.LONGEST / 100, precision=2,
+                            description="Zeit, die man im Zeitfahren schlagen muss; 0 = automatisch nach der Länge")
+    teile: BoolProperty(name="Sammelteile", default=True, update=_switch_items,
+                        description="Aus- und wieder einschalten verteilt sie beim nächsten Aktualisieren neu")
+    boden_1: _color_prop(1, "farbe:78603f")
+    boden_2: _color_prop(2, "farbe:967850")
+    boden_bild: _image_prop("Straße")
+    wand_1: _color_prop(1, "farbe:c83c32")
+    wand_2: _color_prop(2, "farbe:dcdcdc")
+    wand_bild: _image_prop("Wand")
+
+
+def _draw_road(col, coll, active):
+    """The part of the panel for new tracks."""
+    col.operator(MMTRACK_OT_update_road.bl_idname, icon="FILE_REFRESH")
+    col.operator(MMTRACK_OT_auto_line.bl_idname, icon="LOOP_BACK")
+    if active is None or not active.get("mm_road"):
+        col.label(text="Einstellungen: Kurve „%s“ anklicken" % _roads(coll)[0].name)
+        return
+    p = active.mm_strasse
+    for name in ("breite", "hoehe"):
+        col.prop(p, name)
+    row = col.row(align=True)
+    row.prop(p, "links")
+    row.prop(p, "rechts")
+    for part, label in zip(convert.ROAD_PARTS, ("Straße", "Wand")):
+        row = col.row(align=True)
+        row.label(text=label)
+        if not getattr(p, part + "_bild"):
+            row.prop(p, part + "_1", text="")
+            row.prop(p, part + "_2", text="")
+        col.prop(p, part + "_bild")
+    for name in ("material", "zielzeit", "teile", "hintergrund"):
+        col.prop(p, name)
+    col.label(text="Breite an einem Punkt: auswählen, Alt+S")
+    col.label(text="Form ändern: Tab, Punkt auswählen, G")
+
+
 class MMTRACK_PT_panel(bpy.types.Panel):
     bl_label = "Micro Maniacs"
     bl_space_type = "VIEW_3D"
@@ -902,6 +1333,7 @@ class MMTRACK_PT_panel(bpy.types.Panel):
 
     def draw(self, context):
         col = self.layout.column()
+        col.operator(MMTRACK_OT_new_track.bl_idname, icon="ADD")
         col.operator(MMTRACK_OT_import.bl_idname, icon="IMPORT")
         col.operator(MMTRACK_OT_export.bl_idname, icon="EXPORT")
         col.operator(MMTRACK_OT_build.bl_idname, icon="PACKAGE")
@@ -910,6 +1342,11 @@ class MMTRACK_PT_panel(bpy.types.Panel):
         col.operator(MMTRACK_OT_mark_decor.bl_idname, icon="SHADING_TEXTURE")
         col.operator(MMTRACK_OT_mark_drive.bl_idname, icon="MOD_PHYSICS")
         ob = context.active_object
+        coll = bpy.data.collections.get(COLLECTION)
+        if coll is not None and _roads(coll):
+            _draw_road(col, coll, ob)
+        if ob and ob.type == "EMPTY" and "mm_teil" in ob:
+            col.prop(ob, '["mm_teil"]', text="Art des Sammelteils")
         if ob and ob.type == "MESH" and ob.get("mm_drive"):
             col.prop(ob, "mm_spezial", text="Untergrund")
             col.prop(ob, "mm_material", text="Material")
@@ -937,7 +1374,6 @@ class MMTRACK_PT_panel(bpy.types.Panel):
             if vis:
                 col.operator_menu_enum(MMTRACK_OT_set_style.bl_idname, "style",
                                        text="Wandstil: %s" % ob.get("mm_style", "automatisch"))
-                coll = bpy.data.collections.get(COLLECTION)
                 if coll is None or coll.get("mm_color_ok", 1):
                     col.operator(MMTRACK_OT_set_color.bl_idname, text="Farbe wählen …", icon="COLOR")
         mat = ob.active_material if ob and ob.type == "MESH" else None
@@ -949,12 +1385,14 @@ class MMTRACK_PT_panel(bpy.types.Panel):
 
 CLASSES = (MMTRACK_Prefs, MMTRACK_OT_import, MMTRACK_OT_export, MMTRACK_OT_build, MMTRACK_OT_route_line, MMTRACK_OT_mark_block,
            MMTRACK_OT_mark_decor, MMTRACK_OT_mark_drive, MMTRACK_OT_set_style, MMTRACK_OT_set_color, MMTRACK_OT_toggle_visible,
-           MMTRACK_OT_clear_section, MMTRACK_OT_toggle_open, MMTRACK_PT_panel)
+           MMTRACK_OT_clear_section, MMTRACK_OT_toggle_open, MMTRACK_OT_new_track, MMTRACK_OT_update_road,
+           MMTRACK_OT_auto_line, MMTRACK_Road, MMTRACK_PT_panel)
 
 
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
+    bpy.types.Object.mm_strasse = PointerProperty(type=MMTRACK_Road)
     bpy.types.Object.mm_spezial = EnumProperty(
         name="Untergrund", default="NORMAL",
         # numbers: what a .blend stores
@@ -978,5 +1416,6 @@ def unregister():
     del bpy.types.Material.mm_farben
     del bpy.types.Object.mm_material
     del bpy.types.Object.mm_spezial
+    del bpy.types.Object.mm_strasse
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
