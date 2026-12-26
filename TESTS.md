@@ -95,6 +95,32 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
 - [ ] Smooth motion + Widescreen 16:9: keine Artefakte am Rand
 - [ ] Netplay: nur ein Spieler mit Smooth motion → kein Desync
 
+## H – Strecken-Editor: Hindernisse, Start und Stockwerke auf Brücken (Teil 16)
+Strecke aus Blender bauen (Export → „Mod bauen“), nicht von Hand. Einzelheiten: NOTES.md, „Teil 16: Belege im Spiel“.
+- [ ] Hindernis auf Platte und Rampe: hält von beiden Seiten, daneben kommt man vorbei, darunter ist es frei
+      (2026-12-25: RATMAZE1, FIGEIGHT, RAMPSTEP ok; ein ungeklärter Ausreißer auf RAMPSTEP)
+- [ ] Hindernis unter der Brücke: oben frei, unten hält es, auch bei Sprüngen
+      (2026-12-25: RATMAZE1, FIGEIGHT, RAMPSTEP ok)
+- [ ] Originalwand unter einer hohen Brücke: oben frei, unten und neben der Brücke hält sie
+      (2026-12-25: nur RATMAZE1)
+- [ ] Hindernis ragt neben der Brücke hervor: Hinweis beim Bauen; an der Kante geteilt hält es Sprünge auf
+      (2026-12-25: RATMAZE1, gerade und schräge Kante ok)
+- [ ] Zwei Stockwerke: beide Ebenen und den Boden darunter fahren, Sprung darunter, Sturz von oben
+      (2026-12-25: RATMAZE1, FIGEIGHT ok; Naht bekannt)
+- [ ] Start auf Platte, Rampe und oberem Stockwerk: 5 Figuren stehen, Runden zählen für alle gleich
+      (2026-12-25: RATMAZE1, FIGEIGHT ok; oberes Stockwerk nur RATMAZE1)
+- [ ] Start hinter Punkt 0: Hinweis beim Bauen
+- [ ] Runden des Spielers zählen nach geänderter Fahrlinie (Knopf und von Hand), auf der Linie und etwas daneben,
+      im Rennen und im Zeitfahren
+      (2026-12-26: RATMAZE1 ok, auch auf der anderen Seite des Hindernisses; RATMAZE2 und JAP nicht belegt)
+- [ ] Rivalen fahren mit Umweg am Hindernis vorbei, auch auf der Brücke; keiner hängt
+      (2026-12-26: RATMAZE1, FROZENPO, FLYONBEE ok); auf der Brücke fallen Rivalen,
+      wenn neben ihr ein Spalt zur Straßenwand bleibt
+- [ ] Rivalen treffen die Rampe; keiner hängt unter der Brücke
+- [ ] Netplay, einer oben, einer unten: Prüfsummen gleich, Rollback und Delay
+      (2026-12-25: FIGEIGHT, 2 Spieler ok; ohne echtes Zurückspulen)
+- [ ] Alte Projekte ohne Hindernis unter einer Fläche und ohne geänderte Linie bauen bytegleich
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

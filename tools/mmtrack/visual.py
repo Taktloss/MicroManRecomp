@@ -76,7 +76,8 @@ def _walls(geo):
                 continue
             for p in polys:
                 roles = _vertical(p)
-                if roles and not _semi(p):
+                # a tile that runs out in a corner (_wall_tiles) lacks one that _template needs
+                if roles and {(0, 0), (1, 0), (0, 1)} <= roles.keys() and not _semi(p):
                     yield (LIT if kind == 4 else _key_name(vram.texture_key(p))), p, roles
 
 
@@ -170,13 +171,14 @@ def _face(t, verts, normal, uvs=None):
     return p
 
 
-def _wall_tiles(t, a, b, floor_z, height):
+def _wall_tiles(t, a, b, floor_z, height, under):
+    """The wall over the edge a-b in tiles of the style. On a slanting floor (under) every tile is as high at
+    each of its ends as the wall is there: the rows follow the floor and the level top cuts them."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = math.hypot(dx, dy)
     normal = (round(dy / length * 4096), round(-dx / length * 4096), 0)    # outward for area > 0
     out = []
     nu = max(1, math.ceil(length / t.size[0]))
-    nv = max(1, math.ceil(height / t.size[1]))
     for i in range(nu):
         s0, s1 = i * t.size[0], min(length, (i + 1) * t.size[0])
         p0 = (round(a[0] + dx * s0 / length), round(a[1] + dy * s0 / length))
@@ -184,16 +186,21 @@ def _wall_tiles(t, a, b, floor_z, height):
         if p0 == p1:
             continue
         f0, f1 = 0.0, (s1 - s0) / t.size[0]
-        for j in range(nv):
-            h0, h1 = j * t.size[1], min(height, (j + 1) * t.size[1])
-            z0, z1 = floor_z - h0, floor_z - h1
+        g0, g1 = (floor_z, floor_z) if under is None else (under(*p0), under(*p1))      # the floor, and up to the top
+        full0, full1 = height + g0 - floor_z, height + g1 - floor_z
+        for j in range(max(1, math.ceil(max(full0, full1) / t.size[1]))):
+            (lo0, hi0), (lo1, hi1) = ((min(full, j * t.size[1]), min(full, (j + 1) * t.size[1]))
+                                      for full in (full0, full1))
+            if lo0 == hi0 and lo1 == hi1:
+                continue
             # stored like the originals: v0 bottom start, v1 top start, v2 bottom end, v3 top end;
             # start = b, end = a: seen from outside the wall runs left to right
-            verts = [(p1[0], p1[1], z0), (p1[0], p1[1], z1), (p0[0], p0[1], z0), (p0[0], p0[1], z1)]
+            verts = [(p1[0], p1[1], g1 - lo1), (p1[0], p1[1], g1 - hi1),
+                     (p0[0], p0[1], g0 - lo0), (p0[0], p0[1], g0 - hi0)]
             uvs = None
             if t.uv is not None:
-                g1 = (h1 - h0) / t.size[1]
-                uvs = [_uv_at(t, 0, 0), _uv_at(t, 0, g1), _uv_at(t, f1 - f0, 0), _uv_at(t, f1 - f0, g1)]
+                v0, v1 = (hi0 - lo0) / t.size[1], (hi1 - lo1) / t.size[1]
+                uvs = [_uv_at(t, 0, 0), _uv_at(t, 0, v1), _uv_at(t, f1 - f0, 0), _uv_at(t, f1 - f0, v0)]
                 if uvs[0][0] == uvs[2][0] and uvs[0][1] == uvs[2][1]:      # keep at least one texel
                     du = 1 if t.uv[(1, 0)][0] >= t.uv[(0, 0)][0] else -1
                     uvs[2] = (uvs[2][0] + du, uvs[2][1])
@@ -259,16 +266,17 @@ def _cap_tiles(pts):
     return out
 
 
-def faces(ring, floor_z, height, tmpl, rgb=None):
+def faces(ring, floor_z, height, tmpl, rgb=None, under=None):
     """gt.Poly faces of an obstacle: walls from floor_z up to floor_z - height in tiles of the
     style, then the cap. ring: footprint corners (x, y), any turning direction. rgb: colour of a
-    colour style (tmpl from color_template), walls shaded by direction."""
+    colour style (tmpl from color_template), walls shaded by direction. under(x, y): z of a slanting
+    floor, where the walls begin instead of at floor_z, its highest point; the cap stays level."""
     pts = blocks.clean(ring)
     if blocks._area2(pts) < 0:
         pts = pts[::-1]
     out = []
     for k in range(len(pts)):
-        out += _wall_tiles(tmpl, pts[k], pts[(k + 1) % len(pts)], floor_z, height)
+        out += _wall_tiles(tmpl, pts[k], pts[(k + 1) % len(pts)], floor_z, height, under)
     top = floor_z - height
     for piece in _cap_tiles(pts):
         n = len(piece)

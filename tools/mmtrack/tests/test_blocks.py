@@ -2,6 +2,7 @@ import math
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import blocks, images  # noqa: E402
@@ -105,7 +106,7 @@ class BlocksTest(unittest.TestCase):
 sys.path.insert(0, os.path.dirname(__file__))
 import struct  # noqa: E402
 import synth  # noqa: E402
-from mmtrack import gt, objects, spatial  # noqa: E402
+from mmtrack import drive, gt, objects, spatial  # noqa: E402
 
 FLOOR_Z = -50
 QUAD = [(0, 0, FLOOR_Z), (0, 10, FLOOR_Z), (10, 0, FLOOR_Z), (10, 10, FLOOR_Z)]
@@ -522,6 +523,142 @@ class ImageBlockTest(unittest.TestCase):
     def test_image_unknown(self):
         _, errors = self.build(two_styles(), dict(LONG, style="bild:zz"))
         self.assertIn("Bild zz gibt es nicht", " ".join(errors))
+
+
+def deck(x0, y0, x1, y1, z0, z1=None, section=0, name="deck"):
+    """(entry of "befahrbar", its drive.Floor): a face from z0 at y0 to z1 at y1."""
+    z1 = z0 if z1 is None else z1
+    e = {"name": name, "faces": [{"v": [[x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y0, z0]]}]}
+    return e, drive.Floor("Befahrbar " + name, drive.faces([e])[0].ring, section, True, False, True)
+
+
+class OnFloorBlocksTest(unittest.TestCase):
+    """Obstacles with "boden" (stand.py)."""
+    ON = {"polygon": [[100, 100], [600, 100], [600, 400], [100, 400]], "boden": "deck", "visible": False,
+          "height": 300}
+
+    def build(self, p, blks, *decks, **kw):
+        errors = []
+        out = blocks.apply(p, blks, errors, floors=[f for _, f in decks], source=gt.Geometry(p),
+                           drive_entries=[e for e, _ in decks], **kw)
+        return out, errors
+
+    def new(self, p, out, section=None):
+        return [o.bbox for o in boxes(out, section)[len(boxes(p, section)):]]
+
+    def test_boden_skipped_without_floors(self):
+        p = two()
+        self.assertEqual(apply(p, [self.ON, {"boden": "deck"}, dict(self.ON, boden=5, section=0)]), (p, []))
+        self.assertEqual(apply(p, [self.ON, SQ_BLOCK]), apply(p, [SQ_BLOCK]))
+
+    def test_without_boden_same_bytes(self):
+        for b in (SQ_BLOCK, dict(SQ_BLOCK, height=300, style="beleuchtet"), dict(SQ_BLOCK, boden=None)):
+            p, errors = vsec(), []
+            out = blocks.apply(p, [b], errors)
+            self.assertEqual((errors, out != p), ([], True))
+            self.assertEqual(blocks.apply(p, [b], errors, None, None, gt.Geometry(p)), out)
+            self.assertEqual(self.build(p, [b], deck(0, 0, 1000, 1000, -400)), (p, []))       # only those with boden
+
+    def test_on_slab(self):
+        p = two()
+        out, errors = self.build(p, [self.ON], deck(0, 0, 1000, 1000, -400))
+        self.assertEqual(errors, [])
+        self.assertEqual(self.new(p, out), [(100, 100, -700, 600, 400, -400)])
+        o = boxes(out, 0)[-1]
+        self.assertEqual(list(o.trees), [0x40])
+        self.assertEqual({v[2] for v in objects._poly_at(gt.Geometry(out))[o.refs[0]].vertices}, {-400})
+
+    def test_on_ramp(self):
+        p = two()
+        out, errors = self.build(p, [self.ON], deck(0, 0, 1000, 1000, -50, -550))
+        self.assertEqual(errors, [])
+        self.assertEqual(self.new(p, out), [(100, 100, -250 - 300, 600, 400, -100)])
+        self.assertEqual({v[2] for v in objects._poly_at(gt.Geometry(out))[boxes(out)[-1].refs[0]].vertices}, {-100})
+
+    def test_smallest_section(self):
+        p = two()
+        a, fa = deck(0, 0, 300, 1000, -400, section=1)
+        b, fb = deck(300, 0, 1000, 1000, -400, section=0)
+        c, fc = deck(1000, 0, 2000, 1000, -400, section=0, name="x")
+        one = dict(a, faces=a["faces"] + b["faces"])
+        out, errors = self.build(p, [self.ON], (one, fa), (c, fb), ({}, fc))
+        self.assertEqual((errors, len(self.new(p, out, 0)), self.new(p, out, 1)), ([], 1, []))
+        # a face it does not cover does not count
+        left = dict(self.ON, polygon=[[100, 100], [300, 100], [300, 400], [100, 400]])
+        out, errors = self.build(p, [left], (one, fa), (c, fb), ({}, fc))
+        self.assertEqual((errors, self.new(p, out, 0), len(self.new(p, out, 1))), ([], [], 1))
+
+    def test_boden_and_section(self):
+        p = two()
+        self.assertEqual(self.build(p, [dict(self.ON, section=0)], deck(0, 0, 1000, 1000, -400)), (p, [
+            "Hindernis 1: boden und section gehen nicht zusammen; section weglassen."]))
+
+    def test_numbers_count_all(self):
+        p = two()
+        self.assertEqual(self.build(p, [SQ_BLOCK, dict(self.ON, boden="dach")], deck(0, 0, 1000, 1000, -400)),
+                         (p, ["Hindernis 2: Den Boden dach gibt es nicht."]))
+        self.assertEqual(self.build(p, [5, self.ON]), (p, ["Hindernis 2: Den Boden deck gibt es nicht."]))
+        self.assertEqual(self.build(p, [SQ_BLOCK, {"boden": "deck"}]),
+                         (p, ["Hindernis 2: Feld polygon (Liste von [x, y]) fehlt."]))
+
+    def test_drawn_height(self):
+        # 2900 over the highest point, 3050 over the lowest
+        p, b = vsec(), dict(self.ON, height=2900, visible=True)
+        self.assertEqual(self.build(p, [b], deck(0, 0, 1000, 1000, -50, -550)), (p, [
+            "Hindernis 1: sichtbare Hindernisse sind höchstens 3000 hoch (height 2900, an der tiefsten Stelle 3050); "
+            "niedriger bauen oder visible: false."]))
+        for more, d in ((dict(visible=False), deck(0, 0, 1000, 1000, -50, -550)),
+                        (dict(height=2850), deck(0, 0, 1000, 1000, -50, -550)), ({}, deck(0, 0, 1000, 1000, -400))):
+            self.assertEqual(self.build(p, [dict(b, **more)], d)[1], [])
+
+    def test_top_out_of_range(self):
+        out, errors = self.build(two(), [dict(self.ON, height=32500)], deck(0, 0, 1000, 1000, -400))
+        self.assertEqual(errors, ["Hindernis 1: Oberkante z -32900 liegt außerhalb -32768..32767; height kleiner "
+                                  "wählen."])
+
+    def test_drawn_on_the_ramp(self):
+        p = vsec()
+        out, errors = self.build(p, [dict(self.ON, visible=True)], deck(0, 0, 1000, 1000, -50, -550))
+        self.assertEqual(errors, [])
+        old = {bytes(q.raw) for q in gt.Geometry(p).polys()}
+        new = [q for q in gt.Geometry(out).polys() if bytes(q.raw) not in old and q.normal[2] == 0]
+        self.assertEqual({max(z for x, y, z in q.vertices if y == edge) for q in new for edge in (100,)
+                          if any(v[1] == edge for v in q.vertices)}, {-100})
+        self.assertEqual({max(z for x, y, z in q.vertices if y == edge) for q in new for edge in (400,)
+                          if any(v[1] == edge for v in q.vertices)}, {-250})
+        self.assertEqual({min(v[2] for v in q.vertices) for q in new}, {-550})
+
+    def test_style_from_the_source(self):
+        # the walls of other obstacles are no templates
+        p, blk = vsec(), dict(self.ON, visible=True)
+        d = deck(0, 0, 1000, 1000, -400)
+        full, errors = apply(p, [dict(SQ_BLOCK, polygon=[[1500, 100], [3500, 100], [3500, 900]], height=2000)],
+                             visible=None)
+        self.assertEqual(errors, [])
+
+        def tiles(source):
+            errors = []
+            out = blocks.apply(full, [blk], errors, floors=[d[1]], source=source, drive_entries=[d[0]])
+            self.assertEqual(errors, [])
+            return len(list(gt.Geometry(out).polys())) - len(list(gt.Geometry(full).polys()))
+        self.assertEqual(tiles(gt.Geometry(p)), 1 + 4 + 1)            # carrier, sides, top
+
+    def test_too_many_objects(self):
+        p = two()
+        with unittest.mock.patch.object(objects, "MAX_OBJECTS", 1):
+            self.assertEqual(self.build(p, [self.ON], deck(0, 0, 1000, 1000, -400)),
+                             (p, ["Hindernis 1: Sektion 0 hätte 2 Objekte (Grenze 1)."]))
+
+    def test_image_on_the_ramp_shows_once(self):
+        # 1000 high at the lowest side: one row of tiles, cut at the top where the floor is higher
+        p, errors = two_styles(), []
+        d = deck(0, 0, 3000, 1000, -50, -550)
+        out = blocks.apply(p, [dict(LONG, boden="deck", height=850)], errors, {"a": SLOT}, [d[1]],
+                           gt.Geometry(p), [d[0]])
+        self.assertEqual(errors, [])
+        walls = [q for q in gt.Geometry(out).polys() if q.clut == 0x4036 and q.normal[2] == 0]
+        self.assertEqual({(max(v[2] for v in q.vertices), min(v[2] for v in q.vertices)) for q in walls},
+                         {(-100, -1100), (-250, -1100)})
 
 
 if __name__ == "__main__":
