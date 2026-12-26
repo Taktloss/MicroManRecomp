@@ -3,6 +3,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -255,6 +256,19 @@ class OtherSideTest(unittest.TestCase):
         self.assertEqual(cells_of(built)[1:12], self.ROW[1:])
         self.assertIn(2, cells_of(built)[24:])
         self.assertEqual(laps.hints(built, self.nodes, change), [])
+
+    def test_nothing_rather_than_something_worse(self):
+        # every try would leave more cells side by side that do not fit
+        change, named = self.change(), {}
+
+        def worse(field, keep):
+            names = {c: 1 if i % 2 else 3 for i, c in enumerate(sorted(field.beside)) if c not in keep}
+            named.update(names)
+            return names
+        with mock.patch.object(laps._Field, "spread", worse):
+            got = laps.mend(self.bad, self.nodes, change)
+        self.assertTrue(named)
+        self.assertFalse(set(got.items()) & set(named.items()))
 
     def test_cell_of_a_node_names_the_next(self):
         # else a computer driver, who steers at the node of its cell, circles around it

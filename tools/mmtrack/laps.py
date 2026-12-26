@@ -703,7 +703,7 @@ def _widen(work, ways):
     near = {p % n for lo, hi in lap.stretches(change.touched) for p in range(lo, hi + 1)}
     rides = [(b, r) for b in (0, -50, 50, -100, 100) for r in lap.rides(1, n, b)]
     rides += [(b, r) for b, way in ways.items() for r in way]
-    best = None
+    best = (len(_other_side(lap, change)), len(field.broken())), names      # rather nothing than something worse
     for free in range(3):           # 0: no cell that a figure up to 100 beside the line uses, 1: those beside the line,
         if free < 2:                # 2: and those on it that still do not fit
             keep = field.feet.union(v.cell for b, r in rides for v in r
@@ -714,8 +714,8 @@ def _widen(work, ways):
         lap.names = names
         lap.names = {**names, **field.spread(keep)}
         left = len(_other_side(lap, change)), len(field.broken())
-        if best is None or (left < best[0] and work.circled() <= circled and not any(
-                b - lacks[k] for k, b in _lacking(lap, change, ways).items())):
+        if left < best[0] and work.circled() <= circled and not any(
+                b - lacks[k] for k, b in _lacking(lap, change, ways).items()):
             best = left, lap.names
         if not any(best[0]):
             break
