@@ -68,6 +68,7 @@ class Road:
         self.length = Fraction(self._sums[-1], UNIT)
         self.left, self.right = self._edge("links"), self._edge("rechts")
         self._outer = {side: self._edge(side, WALL) for side in SIDES}
+        self._rings = None              # of floors, for height
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
 
@@ -85,6 +86,16 @@ class Road:
         n = len(self.points)
         return [(i, ring) for i in range(n) for ring in _pieces(
             [self.left[i], self.left[(i + 1) % n], self.right[(i + 1) % n], self.right[i]])[0]]
+
+    def height(self, x, y):
+        """z of the road at the place, None beside it."""
+        self._rings = self._rings or [ring for _, ring in self.floors()]
+        for ring in self._rings:
+            if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and \
+                    min(_turn(a, b, (x, y)) for a, b in zip(ring, ring[1:] + ring[:1])) >= 0:
+                (x0, y0, z0), n = ring[0], _normal(*ring[:3])
+                return z0 - (n[0] * (x - x0) + n[1] * (y - y0)) // n[2]
+        return None
 
     def walls(self):
         """[(piece, "links" or "rechts", ring, low, high)]: ring [(x, y)] clockwise; low: z of the lower end of the

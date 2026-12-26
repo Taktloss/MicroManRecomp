@@ -16,6 +16,9 @@ One mesh per polygon list ("mm_list_NNN"). Faces carry mm_poly (index in the lis
 0-1-3-2 strips; the face ring is 0-1-3-2. Equal positions inside a list share one vertex, so
 moving it moves every polygon that touches it; a polygon that repeats a corner gets its own
 vertex for the repeat (Blender faces need distinct vertices).
+
+A new track ("strasse" in track.json) has its road as a closed curve with the object property mm_road = 1. This file
+only turns the curve into cross-sections; the shape of the road and all checks are those of mmtrack/road.py.
 """
 import copy
 import math
@@ -77,6 +80,11 @@ def color_preview(style):
         v /= 255
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     return "mm_farbe_" + h, tuple(lin(int(h[i:i + 2], 16)) for i in (0, 2, 4)) + (1.0,)
+
+
+def color_rgb(style):
+    """sRGB 0..1 of a colour style, for a colour field."""
+    return tuple(int(style[len(COLOR) + i:len(COLOR) + i + 2], 16) / 255 for i in (0, 2, 4))
 
 
 def material_name(tex):
@@ -678,6 +686,8 @@ def _used_images(j):
     styles = [f.get("style") for d in (j.get("decor") or []) + (j.get("befahrbar") or [])
               for f in d.get("faces", [])]
     styles += [b.get("style") for b in j.get("blocks") or []]
+    looks = (j.get("strasse") or {}).get("aussehen") or {}
+    styles += [s for part in ROAD_PARTS for s in looks.get(part) or []]
     return sorted({s[len(IMAGE_STYLE):] for s in styles if isinstance(s, str) and s.startswith(IMAGE_STYLE)})
 
 
@@ -779,10 +789,16 @@ def _outline_ok(b):
     return not blocks.problems(b["polygon"])
 
 
-def _stand_heights(j, b, planes):
+def _road_z(road, polygon):
+    """z of the lowest corner of the outline on the road of a new track, None when none is on it."""
+    return max((z for z in (road.height(*p) for p in polygon) if z is not None), default=None)
+
+
+def _stand_heights(j, b, planes, road=None, low=None):
     """(z of the lower edge at every corner, z of its highest point) for the import. On the own floor "boden",
     following it; level at its highest point when the build refuses the place, so that the next export finds
-    the same floor. Else on the original plane (planes: mmtrack.blocks.floors_xy) that holds the whole outline."""
+    the same floor. Else on the original plane (planes: mmtrack.blocks.floors_xy) that holds the whole outline; on a
+    new track where the build puts it (low), or on its road when that is not known."""
     polygon = b["polygon"]
     if b.get("boden") is not None and _outline_ok(b):
         from mmtrack import stand
@@ -794,17 +810,22 @@ def _stand_heights(j, b, planes):
             got = stand.reached(b, d) if isinstance(d, dict) and d.get("name") == b["boden"] else None
             if got:
                 return [math.floor(got[1])] * len(polygon), math.floor(got[1])
+    if road is not None:
+        z = low if low is not None else _road_z(road, polygon)
+        if z is not None:
+            return [z] * len(polygon), z
     z = next((z for sec, z, x0, y0, x1, y1 in planes if b.get("section") in (None, sec)
               and all(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in polygon)), _section_z(j, b))
     return [z] * len(polygon), z
 
 
-def blocks_to_meshes(j, planes=()):
+def blocks_to_meshes(j, planes=(), road=None, lows=None):
     """One mesh per block on its floor (_stand_heights): visible blocks as a solid of their height (top
-    face first, in the footprint's order, so the export reads it back), invisible ones flat."""
+    face first, in the footprint's order, so the export reads it back), invisible ones flat. road: mmtrack.road.Road
+    of a new track, with lows = {number of the block, from 1: z of the floor that the build puts it on}."""
     out = []
     for i, b in enumerate(j.get("blocks", [])):
-        feet, high = _stand_heights(j, b, planes)
+        feet, high = _stand_heights(j, b, planes, road, (lows or {}).get(i + 1))
         m = MeshData(block_name(i))
         n = len(b["polygon"])
         m.verts = [to_blender((p[0], p[1], z)) for p, z in zip(b["polygon"], feet)]
@@ -992,3 +1013,287 @@ def pierced(blocks, feet, tops, drive_entries, names):
                 % (name, own, own) for own, low, high in _reached(b, drive_entries)
                 if own != b.get("boden") and high < max(foot) and low > top]
     return list(dict.fromkeys(out))
+
+
+ROAD_PARTS = "boden", "wand"            # of "aussehen": the road and its walls
+PIECE, PIECE_TURN = 800, math.radians(16)   # what one piece of the road spans at most, by a quarter more where that
+SPARE = 0.25                                # saves a point: 1000 long, turning 20 degrees
+STEPS = 48                              # to measure one piece of the curve
+LONGEST = 9600                          # target time in 1/100 s, as far as the ghost reaches
+AUTO_BUTTON = "Fahrlinie und Start automatisch"
+OFF_ROAD = "Entweder die Straße zurückformen oder den Knopf „%s“ drücken." % AUTO_BUTTON
+
+
+def _color(style):
+    return color_preview(style) is not None
+
+
+def road_props(strasse):
+    """What the panel shows of "strasse": {"breite": the usual width, "hoehe", "links", "rechts" of the walls,
+    "material" and "zielzeit" (1/100 s) or None = automatic, "boden", "wand": two colours in turn or one other style,
+    "hintergrund"}. For a road that mmtrack.road.read takes; ConvertError lists what is wrong with the rest."""
+    from mmtrack import road
+    errors, wall, looks = [], strasse["wand"], strasse.get("aussehen", {})
+    for key, low, high in (("material", 0, INT_MAX), ("zielzeit", 1, LONGEST)):
+        v = strasse.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high):
+            errors.append("strasse: %s muss eine ganze Zahl von %d bis %d sein oder fehlen (%r)." % (key, low, high, v))
+    if not isinstance(strasse.get("hintergrund", True), bool):
+        errors.append("strasse: hintergrund muss true oder false sein (%r)." % (strasse["hintergrund"],))
+    if not isinstance(looks, dict):
+        errors.append("strasse: aussehen muss ein Objekt mit boden und wand sein (%r)." % (looks,))
+        looks = {}
+    shown = {}
+    for part in ROAD_PARTS:
+        styles = looks.get(part, road.oval()["aussehen"][part])
+        if not isinstance(styles, list) or not styles or not all(isinstance(s, str) and s for s in styles):
+            errors.append("strasse: aussehen: %s muss eine Liste von Farben oder Bildern sein (%r)." % (part, styles))
+        elif _color(styles[0]):
+            shown[part] = [s.lower() for s in (styles * 2)[:2] if _color(s)]
+            shown[part] = (shown[part] * 2)[:2]
+        else:
+            shown[part] = styles[:1]
+    items = strasse.get("teile", [])
+    if not isinstance(items, list) or not all(isinstance(t, dict) and _numbers([t.get(k) for k in (
+            "x", "y", "z", "art")], 4) for t in items):
+        errors.append("strasse: teile muss eine Liste von Teilen mit x, y, z und art (ganze Zahlen) sein.")
+    if errors:
+        raise ConvertError(errors)
+    widths = [p["breite"] for p in strasse["punkte"]]
+    return {"breite": max(widths, key=widths.count), "hoehe": wall["hoehe"], "links": wall["links"],
+            "rechts": wall["rechts"], "material": strasse.get("material"), "boden": shown["boden"],
+            "wand": shown["wand"], "hintergrund": strasse.get("hintergrund", True), "zielzeit": strasse.get("zielzeit")}
+
+
+def road_to_curve(strasse):
+    """[(co, radius)] of the curve: a point for every cross-section, radius 1 = the usual width (road_props)."""
+    widths = [p["breite"] for p in strasse["punkte"]]
+    usual = max(widths, key=widths.count)
+    return [(to_blender((p["x"], p["y"], p["z"])), p["breite"] / usual) for p in strasse["punkte"]]
+
+
+def _between(a, b, t):
+    return tuple(p + (q - p) * t for p, q in zip(a, b))
+
+
+def _bezier(a, b, c, d, t):
+    ab, bc, cd = _between(a, b, t), _between(b, c, t), _between(c, d, t)
+    return _between(_between(ab, bc, t), _between(bc, cd, t), t)
+
+
+def _angle(u, v):
+    lu, lv = math.hypot(*u), math.hypot(*v)
+    if lu < 1e-9 or lv < 1e-9:
+        return 0.0
+    return math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(u, v)) / (lu * lv))))
+
+
+def sample_line(points, closed):
+    """[(co, radius)] along a Bezier line of [(co, left handle, right handle, radius)] (no handles: straight): its
+    points and between them as many as the bends need (PIECE, PIECE_TURN), evenly spread over length and turn."""
+    out = []
+    for a, b in zip(points, points[1:] + points[:1] if closed else points[1:]):
+        out.append((a[0], a[3]))
+        right = a[2] or _between(a[0], b[0], 1 / 3)
+        left = b[1] or _between(a[0], b[0], 2 / 3)
+        spots = [_bezier(a[0], right, left, b[0], k / STEPS) for k in range(STEPS + 1)]
+        if not all(math.isfinite(c) for p in spots for c in p):
+            continue                                            # road_from_curve names the point
+        steps = [[q - p for p, q in zip(*pair)] for pair in zip(spots, spots[1:])]
+        sums = [0.0]
+        for k, step in enumerate(steps):
+            turn = _angle(steps[k - 1], step) if k else 0.0
+            sums.append(sums[-1] + max(math.hypot(*step[:2]) * SCALE / PIECE, turn / PIECE_TURN))
+        n = max(1, math.ceil(sums[-1] - SPARE))
+        k = 0
+        for i in range(1, n):
+            want = sums[-1] * i / n
+            while sums[k + 1] < want:
+                k += 1
+            t = (k + (want - sums[k]) / (sums[k + 1] - sums[k])) / STEPS
+            out.append((_bezier(a[0], right, left, b[0], t), a[3] + (b[3] - a[3]) * t))
+    if not closed:
+        out.append((points[-1][0], points[-1][3]))
+    return out
+
+
+def _joined(points):
+    """The cross-sections without those on a straight between two others at most 1024 apart in plan view."""
+    from mmtrack import road
+
+    def straight(i, k):
+        a, b = points[i], points[k % len(points)]
+        d = [q - p for p, q in zip(a, b)]
+        d2 = d[0] ** 2 + d[1] ** 2
+        if not 0 < d2 <= road.MAX_SPACING ** 2:
+            return False
+        for p in points[i + 1:k]:
+            t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / d2
+            if not 0 < t < 1 or any(abs(v + t * w - q) > 1 for v, w, q in zip(a, d, p)):
+                return False
+        return True
+    out, i = [], 0
+    while i < len(points):
+        out.append(points[i])
+        k = i + 1
+        while k < len(points) and straight(i, k + 1):
+            k += 1
+        i = k
+    return out
+
+
+def road_from_curve(samples, props, errors, old=None):
+    """"strasse" (without "teile") from samples = [(object name, closed, [(co, radius)])], one for every line of every
+    road in the scene, and props as from road_props. old: "strasse" so far; what the props say no different about
+    stays as it is there. Problems go into errors, the result is of use only without any."""
+    out = {k: v for k, v in (old or {}).items() if k != "teile"}
+    if len(samples) != 1:
+        errors.append("Die Szene hat %d Straßen (%s), eine neue Strecke hat genau eine Linie. Die anderen löschen."
+                      % (len(samples), ", ".join(n for n, _, _ in samples)) if samples else
+                      "Die Straße hat keine Punkte mehr. Rückgängig machen oder die Strecke neu importieren.")
+        return out
+    name, closed, line = samples[0]
+    if not closed:
+        errors.append("%s: Die Linie ist nicht geschlossen. Im Bearbeitungsmodus alle Punkte auswählen und "
+                      "Alt+C drücken (Kurve > Zyklisch umschalten)." % name)
+    points, thin = [], []
+    for co, radius in line:
+        x, y, z = from_blender(co, name, errors)
+        if not math.isfinite(radius) or radius <= 0:
+            thin.append((x, y))
+            radius = 0
+        points.append((x, y, z, int(round(props["breite"] * radius))))
+    if thin:
+        errors.append("%s: Der Radius ist bei (%d, %d) nicht größer als 0, die Straße hätte dort keine Breite. Den Punkt "
+                      "auswählen und den Radius größer machen (Alt+S; 1 = eingestellte Breite)." % (name, *thin[0]))
+    out["punkte"] = [dict(zip(("x", "y", "z", "breite"), p)) for p in _joined(points)]
+    was = road_props(old) if old else {}
+
+    def put(key, value, *names):
+        if not old or any(was[n] != props[n] for n in names):
+            out[key] = value
+            if value is None:
+                del out[key]
+    put("wand", {k: props[k] for k in ("hoehe", "links", "rechts")}, "hoehe", "links", "rechts")
+    put("material", props["material"], "material")
+    put("zielzeit", props["zielzeit"], "zielzeit")
+    put("hintergrund", props["hintergrund"], "hintergrund")
+    looks = (old or {}).get("aussehen", {})
+    put("aussehen", {part: looks[part] if part in looks and was[part] == props[part] else list(props[part])
+                     for part in ROAD_PARTS}, *ROAD_PARTS)
+    return out
+
+
+def keep_road(j, new_punkte, known=None):
+    """True when the curve still says what is in track.json j, whose points then stay number for number. known: the
+    curve's mm_road_points {"punkte": the points it was made from, "kurve": what it gave untouched}, which differ
+    where sample_line and _joined place the points in another way than the file."""
+    punkte = j["strasse"]["punkte"]
+    return new_punkte == punkte or bool(known) and new_punkte == known["kurve"] and punkte == known["punkte"]
+
+
+def error_place(messages, punkte):
+    """Where the first message of road.read that names a point is (Blender coordinates), or None."""
+    for m in messages:
+        got = re.search(r"\bPunkt (\d+) bei \(", m)
+        if got and 1 <= int(got[1]) <= len(punkte):
+            p = punkte[int(got[1]) - 1]
+            return to_blender((p["x"], p["y"], p["z"]))
+    return None
+
+
+ROAD_PREVIEW = "mm_strasse_vorschau"
+
+
+def road_preview(road, strasse):
+    """MeshData of road and walls (mmtrack.road.Road) with their styles as materials; never exported."""
+    m, looks = MeshData(ROAD_PREVIEW), road_props(strasse)
+    looks.update({k: v for k, v in strasse.get("aussehen", {}).items() if k in ROAD_PARTS})
+
+    def add(corners, uv, part, i):
+        m.faces.append(list(range(len(m.verts), len(m.verts) + len(corners))))
+        m.verts += [to_blender(p) for p in corners]
+        m.uv.append(uv)
+        m.material.append(decor_material(looks[part][i % len(looks[part])]))
+    n = len(road.points)
+    for i, ring in road.floors():
+        k = (i + 1) % n
+        uv = {road.left[i]: (0.0, 0.0), road.left[k]: (0.0, 1.0), road.right[k]: (1.0, 1.0), road.right[i]: (1.0, 0.0)}
+        ring = ring[::-1]                                       # in the game floors face down in x/y
+        add(ring, [uv[p] for p in ring], "boden", i)
+    square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for i, _, ring, low, high in road.walls():
+        add([(x, y, high) for x, y in ring], square, "wand", i)
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            add([(*a, low), (*b, low), (*b, high), (*a, high)], square, "wand", i)
+    return m
+
+
+def automatic(line, start, items):
+    """What the build gives a new track by itself, as the scene reads it back: kept on the road (mm_auto) to tell what
+    the user changed. line, start: as in track.json; items: "teile", None = switched off."""
+    loc, rot = start_pose({"start": start})
+    return {"line": [[e["x"], e["y"], e["z"]] for e in line], "start": start_from_pose(loc, rot, []),
+            "items": None if items is None else [[t["x"], t["y"], t["z"], t["art"]] for t in items]}
+
+
+def drop_automatic(new, placed, points, start):
+    """Takes "racing_line" and "start" out of the new track.json where the scene still has them as placed (automatic);
+    returns the names of the others. points: of the curve; start: (location, rotation) of the arrow; None = the object
+    is gone, which makes it automatic again."""
+    manual = []
+    if points is None or [from_blender(p, "", []) for p in points] == placed["line"]:
+        new.pop("racing_line", None)
+    else:
+        manual.append("racing_line")
+    if start is None or start_from_pose(start[0], start[1], []) == placed["start"]:
+        new.pop("start", None)
+    else:
+        manual.append("start")
+    return manual
+
+
+def item_marks(items):
+    """[(location, kind)] of "teile"."""
+    return [(to_blender((t["x"], t["y"], t["z"])), t["art"]) for t in items]
+
+
+def items_from_marks(marks, on, placed, errors):
+    """"teile" from [(object name, location, kind)]; None = automatic, the field stays out. on: the switch."""
+    if not on:
+        return []
+    out = []
+    for name, loc, art in sorted(marks):
+        art = _whole(art)
+        if isinstance(art, bool) or not isinstance(art, int) or art < 0:
+            errors.append("%s: mm_teil (Art des Sammelteils) muss eine ganze Zahl ab 0 sein (%r)." % (name, art))
+        out.append(dict(zip(("x", "y", "z", "art"), from_blender(loc, name, errors) + [art])))
+    if placed["items"] is None:                                 # just switched on
+        return out or None
+    return None if [list(t.values()) for t in out] == placed["items"] else out
+
+
+def off_road(road, new, manual):
+    """Warnings about the racing line and the start, as far as the user made them (manual: drop_automatic), that do
+    not lie on the road any more, and about items placed by hand. Own floors carry them as well: a way over a bridge."""
+    def lies(e):
+        x, y, z = e["x"], e["y"], e["z"]
+        spot = {"polygon": [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]]}
+        on = road.height(x, y)
+        return on is not None and abs(on - z) <= STAND_REACH or any(
+            high - STAND_REACH <= z <= low + STAND_REACH for _, low, high in _reached(spot, new.get("befahrbar")))
+    out = []
+    if "racing_line" in manual:
+        off = [e for e in new["racing_line"] if not lies(e)]
+        if off:
+            out.append("Die Fahrlinie liegt mit %s neben der Straße, zuerst bei (%d, %d). %s" % (
+                "1 Punkt" if len(off) == 1 else "%d Punkten" % len(off), off[0]["x"], off[0]["y"], OFF_ROAD))
+    if "start" in manual and not lies(new["start"]):
+        out.append("Der Start liegt bei (%d, %d) neben der Straße. %s" % (new["start"]["x"], new["start"]["y"], OFF_ROAD))
+    off = [e for e in new.get("strasse", {}).get("teile", []) if road.height(e["x"], e["y"]) is None and not lies(e)]
+    if off:
+        out.append("%s neben der Straße, zuerst bei (%d, %d). Verschieben, oder „Sammelteile“ aus- und wieder "
+                   "einschalten, dann werden sie neu verteilt." % (
+                       "1 Sammelteil liegt" if len(off) == 1 else "%d Sammelteile liegen" % len(off),
+                       off[0]["x"], off[0]["y"]))
+    return out

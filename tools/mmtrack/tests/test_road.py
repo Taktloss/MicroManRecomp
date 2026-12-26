@@ -257,6 +257,18 @@ class Errors(unittest.TestCase):
         for j in (None, [], "strasse"):
             self.assertEqual(len(messages(j)), 1)
 
+    def test_height(self):
+        """z at any place on the road, None beside it."""
+        r = road.read(road.oval())
+        self.assertEqual([r.height(10500, y) for y in (24199, 24200, 24600, 25000, 25001)],
+                         [None, -4194, -4194, -4194, None])
+        self.assertIsNone(r.height(10500, 22000))
+        points = [tuple(p.values()) for p in road.oval()["punkte"]]
+        points[1] = points[1][:2] + (-4594, 800)
+        r = road.read(strasse(points))
+        self.assertEqual([r.height(x, y) for x, y in ((10086, 24600), (10486, 24500), (10886, 24700))],
+                         [-4194, -4394, -4594])
+
     def test_two_at_once(self):
         points = self.changed(15, breite=300)
         points[4] = points[4][:2] + (-4900, 800)
