@@ -22,11 +22,11 @@ def change(nodes, touched):
     return out
 
 
-def section(cells=CELLS, z=0, flags=()):
+def section(cells=CELLS, z=0, flags=(), rows=3, ground=((0, 0, 6000, 1500),)):
     grid = b"".join(bytes([dict(flags).get(k, 0), 0, node, 0, 0, 0, 0, 0]) for k, node in enumerate(cells))
     out = bytearray(synth.section((3, 1, 1), {0: [synth.poly0([(0, 0, z), (9, 0, z), (0, 9, z)])]},
-                                  objects=[synth.plane(z, (0, 0, 6000, 1500))], grid2=grid))
-    struct.pack_into("<4H", out, 0xB0, 500, 500, 12, 3)
+                                  objects=[synth.plane(z, g) for g in ground], grid2=grid))
+    struct.pack_into("<4H", out, 0xB0, 500, 500, 12, rows)
     struct.pack_into("<3hH", out, 0xBC, 0, 0, -z, 1)
     return bytes(out)
 
@@ -228,6 +228,53 @@ class LapsTest(unittest.TestCase):
         moved = nodes_of([CORNERS[0], CORNERS[1], (5700, 1250), CORNERS[3]])
         self.assertEqual(laps.touched(old, moved, [0, 1, 2, 3]), {0, 1, 2, 3})
         self.assertEqual(laps.touched(old, nodes_of(CORNERS), [0, 1, 2, 3]), set())
+
+
+class OtherSideTest(unittest.TestCase):
+    """A road of three rows; the line goes round an obstacle in the first one, and the last one leads past it on the
+    other side, where no cell names node 2."""
+    RING = [(2700, 600), (3300, 600), (3300, 900), (2700, 900)]
+    ROW = [1] * 4 + [2] * 4 + [3] * 4
+    WIDE = {"rows": 5, "ground": [(0, 0, 6000, 1490), (0, 1500, 500, 2000), (5500, 1500, 6000, 2000),
+                                  (0, 2000, 6000, 2500)]}
+
+    def setUp(self):
+        self.old = nodes_of([(250, 750), (5750, 750), (5750, 2250), (250, 2250)])
+        self.nodes = nodes_of([(250, 750), (2000, 250), (4000, 250), (5750, 750), (5750, 2250), (250, 2250)])
+        self.bad = section(self.ROW * 2 + [1] * 6 + [3] * 6 + [0] + [NONE] * 10 + [4] + [5] * 12, **self.WIDE)
+
+    def change(self, last=(1,) * 12, ring=RING):
+        disc = [1] * 24 + list(last) + [0] + [NONE] * 10 + [2] + [3] * 12
+        return laps.Change(section(disc, **self.WIDE), self.old, self.nodes, [0, None, None, 1, 2, 3], [ring])
+
+    def test_cells_side_by_side_name_neighbours(self):
+        change = self.change()
+        self.assertIn("auf der anderen Seite des Hindernisses", laps.hints(self.bad, self.nodes, change)[0])
+        built = laps.rename(self.bad, laps.mend(self.bad, self.nodes, change))
+        self.assertEqual(laps._Field(laps._Lap(built, self.nodes), change).broken(), [])
+        self.assertEqual(cells_of(built)[1:12], self.ROW[1:])
+        self.assertIn(2, cells_of(built)[24:])
+        self.assertEqual(laps.hints(built, self.nodes, change), [])
+
+    def test_cell_of_a_node_names_the_next(self):
+        # else a computer driver, who steers at the node of its cell, circles around it
+        late = section([1] * 5 + [2] * 3 + [3] * 4 + self.ROW * 2 + [0] + [NONE] * 10 + [4] + [5] * 12,
+                       **self.WIDE)
+        built = laps.rename(late, laps.mend(late, self.nodes, self.change()))
+        self.assertEqual(cells_of(built)[4], 2)         # 2000-2500, node 1 lies at 2000
+
+    def test_what_the_disc_does_not_join_stays(self):
+        change = self.change([1] * 6 + [3] * 6)
+        built = laps.rename(self.bad, laps.mend(self.bad, self.nodes, change))
+        self.assertEqual(cells_of(built)[24:35], cells_of(self.bad)[24:35])
+
+    def test_computer_drivers_do_not_steer_into_the_obstacle(self):
+        ring = [(2000, 600), (2300, 600), (2300, 900), (2000, 900)]
+        built = laps.rename(self.bad, laps.mend(self.bad, self.nodes, self.change(ring=ring)))
+        for k, node in enumerate(cells_of(built)[24:36]):
+            if node < len(self.nodes):
+                n = self.nodes[node]
+                self.assertFalse(laps._through(ring, (250 + 500 * k, 1250), (n.x, n.y)), k)
 
 
 class BuildTest(unittest.TestCase):
