@@ -20,6 +20,7 @@
 - Grenzen der Straße: Breite 400 bis 3000, am Start mindestens 700; Punkte in x und y 500 bis 32 000, in z −20 000 bis 0; Punktabstand höchstens 1024; Steigung höchstens 45°; Runde 12 000 bis 160 000; höchstens 56 Abschnitte, Fahrlinie höchstens 120 Punkte, Rücksetzorte höchstens 255.
 - Vorlagen: RATMAZE1 (voreingestellt), SLICDICE, TOYSWEEP, DIY, SK8BOARD, soweit Task 1 sie bestätigt.
 - Ein Chunk ohne Inhalt wird weggelassen, nie mit Anzahl 0 geschrieben (Chunk 10, 12, 15). Beide Einträge der `.GT` bekommen denselben neuen Inhalt.
+- Formen, Prüfungen und Vorgaben der Straße rechnet nur `tools/mmtrack`, nie das Blender-Add-on: Ein späterer eigenständiger Editor soll dieselben Funktionen nutzen.
 - Nur Standardbibliothek in `tools/mmtrack`. Meldungen deutsch, Kommentare und Docstrings englisch wie im Bestand.
 - Nie generierten Code ändern; nichts in `psxrecomp/`/`recomp-ui/`; keine Spieldaten committen; vor jedem Commit `.gitignore` und `git status` prüfen (`.claude/` nie committen). Kein Push, kein Merge ohne den Nutzer.
 - Commits enden mit `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.

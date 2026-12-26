@@ -25,6 +25,11 @@ Breite und Farben wählen, bauen, fahren. Alles, was das Spiel sonst noch brauch
 - Bewegliche Teile (Ratten, Züge) und Klangquellen an einem Ort.
 - Eine selbst gefahrene Runde als Geist speichern.
 
+## Danach
+
+Der Nutzer wünscht sich einen eigenständigen Editor ohne Blender, erst in 2D von oben, dann mit Live-Vorschau. Das wird ein eigener Teil. Damit er darauf aufbauen kann, liegen hier
+alle Rechnungen (Form, Prüfungen, Fahrlinie, Bau) in `tools/mmtrack`; Blender zeigt nur an und schreibt `strasse`.
+
 ## Anti-Ziele
 
 - Ein Projekt aus Teil 1 bis 16 ergibt andere Bytes → Fehlschlag.
