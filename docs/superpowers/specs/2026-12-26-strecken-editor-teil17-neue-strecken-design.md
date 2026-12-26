@@ -102,7 +102,7 @@ Neue Dateien, jede mit einer Aufgabe:
 | `road.py` | aus `punkte` Ränder, Bodenflächen, Wände und die Mittellinie rechnen; Prüfungen der Form |
 | `base.py` | aus Vorlage und Straße die leere Grundstrecke (`.GT`, beide Einträge gleich) |
 | `cells.py` | Zellnummern eines leeren Rasters aus der Fahrlinie |
-| `flyby.py` | Kameraflug und Sammelteile |
+| `course.py` | Fahrlinie, Rücksetzorte, Kameraflug und Sammelteile |
 | `ghost.py` | Zielzeit und Geist (`.TT`) |
 
 `trackdir.build` ruft bei `strasse` zuerst `base.build` auf und gibt das Ergebnis dem vorhandenen Ablauf als Original. `cells.py` und `laps.py` benutzen dieselbe Regel für
