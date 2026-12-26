@@ -41,8 +41,8 @@ FEW = 5                     # so many hints of a kind stand alone, more go into 
 ON = "Das Spiel erkennt %s beim Fahren entlang der Linie nicht, die Runden des Spielers zählen dann nicht. "
 BESIDE = ("Das Spiel erkennt %s nicht überall, wenn man bis zu 100 neben der Linie fährt; die Runden des Spielers "
           "zählen dann nicht. ")
-OTHER = ("Das Spiel erkennt %s vielleicht nicht, wenn man das Hindernis dort auf der anderen Seite umfährt; die Runden "
-         "des Spielers zählen dann nicht. ")
+OTHER = ("Das Spiel erkennt %s vielleicht nicht, wenn man weiter neben der Linie fährt, etwa auf der anderen Seite des "
+         "Hindernisses; die Runden des Spielers zählen dann nicht. ")
 ONE = "Hinweis: Fahrlinie, Punkt %d (%d, %d): %sPunkte dort weiter auseinander setzen oder den Punkt löschen."
 MANY = ("Hinweis: Fahrlinie, %d Punkte: %sPunkte dort weiter auseinander setzen oder welche löschen. Es sind die "
         "Punkte %s.")
@@ -423,7 +423,8 @@ class _Mend:
         lap, n, size = self.lap, len(self.lap.order), WIDEST + MARGIN
         parts = self.around(place, size)
         lacks = [self.change.lacking(lap, visits, beside, beside == 0) for beside, _, visits in parts]
-        fixed = self.feet | {c for c, at in self.places[1].items() if any((p - place + size) % n > 2 * size for p in at)}
+        fixed = self.feet | {c for c, ahead in self.places[1].items()
+                             if any((p - place + size) % n > 2 * size for p in ahead)}
         for _, at, visits in parts:
             k = next((k for k, v in enumerate(visits) if v.ahead == at + 1), 0)
             now = lap.named(visits[k])
@@ -648,6 +649,17 @@ def _other_side(lap, change):
     return sorted(set(out))
 
 
+def _aside(lap, change):
+    """Places of the points that a figure may miss further beside the line, where there is an obstacle to pass."""
+    out = set(_other_side(lap, change))
+    if change.obstacles:
+        for pair in _Field(lap, change).broken():
+            a = lap.place[lap.name(pair[0])]
+            a, b = sorted((a, lap.near(lap.name(pair[1]), a)))
+            out |= {p % len(lap.order) for p in range(a + 1, b) if b - a <= NEAR + 1}
+    return sorted(out)
+
+
 def _counts(visits, name, links, own=()):
     """Whether a figure on the visits has the node of its cell at the end, whichever of the short ones it reads."""
     at, last = set(), None
@@ -680,6 +692,37 @@ def _hand_out(work, lap, change, ways):
         left[place] = left[place] - 1 if work.improve(place) else 0
 
 
+def _widen(work, ways):
+    """Names of the lap for the cells away from the line as well (_Field). What is left: (points round an obstacle that
+    do not count on its other side, cells side by side that do not fit)."""
+    lap, change = work.lap, work.change
+    field = _Field(lap, change)
+    if not field.broken():
+        return len(_other_side(lap, change)), 0
+    n, lacks, names, circled = len(lap.order), _lacking(lap, change, ways), lap.names, work.circled()
+    near = {p % n for lo, hi in lap.stretches(change.touched) for p in range(lo, hi + 1)}
+    rides = [(b, r) for b in (0, -50, 50, -100, 100) for r in lap.rides(1, n, b)]
+    rides += [(b, r) for b, way in ways.items() for r in way]
+    best = None
+    for free in range(3):           # 0: no cell that a figure up to 100 beside the line uses, 1: those beside the line,
+        if free < 2:                # 2: and those on it that still do not fit
+            keep = field.feet.union(v.cell for b, r in rides for v in r
+                                    if v.ahead % n not in near or not free or b == 0)
+        else:
+            lap.names = best[1]
+            keep = keep - {c for pair in field.broken() for c in pair}
+        lap.names = names
+        lap.names = {**names, **field.spread(keep)}
+        left = len(_other_side(lap, change)), len(field.broken())
+        if best is None or (left < best[0] and work.circled() <= circled and not any(
+                b - lacks[k] for k, b in _lacking(lap, change, ways).items())):
+            best = left, lap.names
+        if not any(best[0]):
+            break
+    lap.names = best[1]
+    return best[0]
+
+
 def mend(payload, nodes, change, own=()):
     """{(section, offset of a cell in its grid): node} that give a figure on a changed racing line every node; empty
     when it gets them already. The line itself gets those too that the original one lacks. Further away the cells
@@ -689,31 +732,15 @@ def mend(payload, nodes, change, own=()):
     work = _Mend(lap, change, {**ways, **_ways(lap, change, WIDE)})
     if any(_lacking(lap, change, ways, (0,)).values()):
         _hand_out(work, lap, change, work.ways)
+    names = lap.names
     for place in sorted(lap.place[i] for i in change.touched if i in lap.place):
         work.pass_on(place)
-    field = _Field(lap, change)
-    if field.broken():
-        n, lacks, names, circled = len(lap.order), _lacking(lap, change, ways), lap.names, work.circled()
-        near = {p % n for lo, hi in lap.stretches(change.touched) for p in range(lo, hi + 1)}
-        rides = [(b, r) for b in (0, -50, 50, -100, 100) for r in lap.rides(1, n, b)]
-        rides += [(b, r) for b, way in ways.items() for r in way]
-        best = None
-        for free in range(3):       # 0: no cell that a figure up to 100 beside the line uses, 1: those beside the line,
-            if free < 2:            # 2: and those on it that still do not fit
-                keep = field.feet.union(v.cell for b, r in rides for v in r
-                                        if v.ahead % n not in near or not free or b == 0)
-            else:
-                lap.names = best[1]
-                keep = keep - {c for pair in field.broken() for c in pair}
-            lap.names = names
-            lap.names = {**names, **field.spread(keep)}
-            left = len(_other_side(lap, change)), len(field.broken())
-            if best is None or (left < best[0] and work.circled() <= circled and not any(
-                    b - lacks[k] for k, b in _lacking(lap, change, ways).items())):
-                best = left, lap.names
-            if not any(best[0]):
-                break
-        lap.names = best[1]
+    aside, pairs = _widen(work, ways)
+    if (aside or pairs) and lap.names != names:         # without it when that leaves less wrong in all
+        left, passed, lap.names = (aside, pairs + work.circled()), lap.names, names
+        aside, pairs = _widen(work, ways)
+        if (aside, pairs + work.circled()) >= left:
+            lap.names = passed
     return {(i, k): node for (i, k), node in lap.names.items() if lap.track.grids[i].cells[k + 2] != node}
 
 
@@ -733,7 +760,7 @@ def hints(payload, nodes, change):
     beside = set().union(*lacks.values()) - lacks[0]
     out = []
     for text, places in (ON, sorted(lacks[0])), (BESIDE, sorted(beside)), \
-            (OTHER, _other_side(lap, change)):
+            (OTHER, _aside(lap, change)):
         if len(places) <= FEW:
             out += [ONE % (p + 1, *lap.at(p)[:2], text % "diesen Punkt") for p in places]
         else:

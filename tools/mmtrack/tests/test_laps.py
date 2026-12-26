@@ -249,7 +249,7 @@ class OtherSideTest(unittest.TestCase):
 
     def test_cells_side_by_side_name_neighbours(self):
         change = self.change()
-        self.assertIn("Hindernis dort auf der anderen Seite", laps.hints(self.bad, self.nodes, change)[0])
+        self.assertIn("auf der anderen Seite des Hindernisses", laps.hints(self.bad, self.nodes, change)[0])
         built = laps.rename(self.bad, laps.mend(self.bad, self.nodes, change))
         self.assertEqual(laps._Field(laps._Lap(built, self.nodes), change).broken(), [])
         self.assertEqual(cells_of(built)[1:12], self.ROW[1:])
@@ -269,12 +269,12 @@ class OtherSideTest(unittest.TestCase):
         self.assertEqual(cells_of(built)[24:35], cells_of(self.bad)[24:35])
 
     def test_computer_drivers_do_not_steer_into_the_obstacle(self):
-        ring = [(2100, 600), (2400, 600), (2400, 900), (2100, 900)]
+        ring = [(2000, 600), (2300, 600), (2300, 900), (2000, 900)]
         built = laps.rename(self.bad, laps.mend(self.bad, self.nodes, self.change(ring=ring)))
-        for k, node in enumerate(cells_of(built)[24:]):
-            if node == 2:
-                n = self.nodes[2]
-                self.assertFalse(laps._through(ring, (250 + 500 * k, 1250), (n.x, n.y)))
+        for k, node in enumerate(cells_of(built)[24:36]):
+            if node < len(self.nodes):
+                n = self.nodes[node]
+                self.assertFalse(laps._through(ring, (250 + 500 * k, 1250), (n.x, n.y)), k)
 
 
 class BuildTest(unittest.TestCase):
