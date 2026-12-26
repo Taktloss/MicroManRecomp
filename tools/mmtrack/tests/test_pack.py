@@ -16,6 +16,8 @@ ORIG = synth.make_gt()
 FILE = DiscFile("MANIACS/TRACK/A.GT", 1000, len(ORIG) + 4096)
 STOCK = ORIG + b"\x00" * 4096
 DISC = "ab" * 32
+GHOST = DiscFile("MANIACS/TRACK/A.TT", 3000, 4096)
+STOCK_TT, NEW_TT = b"\x01" * 4096, b"\x02" * 4096
 GROWTH = 8192        # test limit: the data block may grow by this many bytes
 
 
@@ -47,9 +49,9 @@ class PackTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_pack(self, sub, gt_bytes=ORIG, growth=GROWTH, growth8=GROWTH):
+    def run_pack(self, sub, gt_bytes=ORIG, growth=GROWTH, growth8=GROWTH, **more):
         return pack.pack(gt_bytes, FILE, STOCK, DISC, os.path.join(self.tmp.name, sub), "my.track", "1.0.0", "My Track",
-                         growth=growth, growth8=growth8)
+                         growth=growth, growth8=growth8, **more)
 
     def manifest(self, folder):
         with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
@@ -243,6 +245,47 @@ class PackTest(unittest.TestCase):
         self.assertEqual(ov["expected_sha256"], hashlib.sha256(STOCK).hexdigest())
         self.assertEqual(m["target"][0], {"game_id": "SLES-01921", "disc_sha256": DISC})
         self.assertEqual(ov["feature"], m["feature"][0]["id"])
+
+    def check_ghost(self, folder, ov):
+        with open(os.path.join(folder, "assets", "A.TT"), "rb") as fh:
+            self.assertEqual(fh.read(), NEW_TT)
+        self.assertEqual(ov, {"feature": "circuit-a", "target": "disc_user", "offset": 3000 * 2048,
+                              "file": "assets/A.TT", "sha256": hashlib.sha256(NEW_TT).hexdigest(),
+                              "expected_sha256": hashlib.sha256(STOCK_TT).hexdigest()})
+
+    def test_ghost_second_overlay(self):
+        plain = self.manifest(self.run_pack("a"))
+        folder = self.run_pack("b", ghost=(GHOST, STOCK_TT, NEW_TT))
+        m = self.manifest(folder)
+        self.assertEqual(len(m["overlay"]), 2)
+        self.assertEqual(m["overlay"][0], plain["overlay"][0])
+        self.check_ghost(folder, m["overlay"][1])
+
+    def test_ghost_beside_plugin(self):
+        for growth, need in ((GROWTH, False), (0, True)):
+            folder = self.run_pack("b%d" % need, grow(EXACT + 1), growth=growth, ghost=(GHOST, STOCK_TT, NEW_TT))
+            m = self.manifest(folder)
+            self.assertEqual((len(m["plugin"]), len(m["resource"]), "requirement" in m), (1, 1, need))
+            self.assertEqual(len(m["overlay"]), 1)
+            self.check_ghost(folder, m["overlay"][0])
+
+    def test_without_ghost_text_unchanged(self):
+        """The whole text as packages had it before there was a ghost."""
+        with open(os.path.join(self.run_pack("a"), "manifest.toml"), "rb") as fh:
+            small = fh.read()
+        with open(os.path.join(self.run_pack("b", grow(EXACT + 1), growth=0), "manifest.toml"), "rb") as fh:
+            large = fh.read()
+        self.assertEqual((hashlib.sha256(small).hexdigest(), hashlib.sha256(large).hexdigest()),
+                         ("072af7209c2cff76b53899b587074248ff0228c00c3340f891a5c7f501ebb7e7",
+                          "4d262d975a67c181d1ffbd84a50fb4db7007825697e03beab0f7b994626f2c15"))
+
+    def test_ghost_rejected(self):
+        other = DiscFile("MANIACS/TRACK/B.TT", 3000, 4096)
+        for g in ((GHOST, STOCK_TT, NEW_TT[:-1]), (GHOST, STOCK_TT, NEW_TT + b"x"), (GHOST, STOCK_TT[:-1], NEW_TT),
+                  (other, STOCK_TT, NEW_TT)):
+            with self.assertRaises(pack.PackError):
+                self.run_pack("a", ghost=g)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "a")))
 
     def test_pack_rejects_non_circuit(self):
         with self.assertRaises(pack.PackError):

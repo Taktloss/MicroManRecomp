@@ -8,6 +8,9 @@ Larger: the package ships the circuit as a hidden, verified [[resource]] and ena
 trusted plugin mmr.track.<name> (mods/plugins/mmr_tracks.c). It puts the file behind the disc
 end and points the directory entry at it (psx_mod_replace_disc_file).
 
+A new track also brings its target time and ghost (ghost.py): the .TT file, always as large as the
+original, as a further [[overlay]] of the same feature, beside either form.
+
 Either way the data block, the part the game keeps in its heap, may only grow by
 limits.max_data_growth(); the sound part may not grow, the VRAM part only by tiles at positions
 other stock circuits use and this one leaves free (images.free_tiles, part 10).
@@ -66,9 +69,8 @@ def _head(mod_id, version, name, disc_sha256, track, feature, ram8=False):
     ]
 
 
-def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expected):
-    feature = "circuit-" + track.lower()
-    lines = _head(mod_id, version, name, disc_sha256, track, feature) + [
+def _overlay(feature, asset, offset, sha, expected):
+    return [
         "[[overlay]]",
         "feature = %s" % _q(feature),
         'target = "disc_user"',
@@ -78,7 +80,12 @@ def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expe
         "expected_sha256 = %s" % _q(expected),
         "",
     ]
-    return "\n".join(lines)
+
+
+def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expected):
+    feature = "circuit-" + track.lower()
+    return "\n".join(_head(mod_id, version, name, disc_sha256, track, feature)
+                     + _overlay(feature, asset, offset, sha, expected))
 
 
 RAM8_PACKAGE = "mmr.ram8"
@@ -170,12 +177,30 @@ def _check_blocks(name, new, old, growth, ram8=False):
     return max(len(d) for _, _, d in new.container["blocks"]) - old_data
 
 
+def _ghost_overlay(track, ghost):
+    """(asset, bytes, manifest text) of the .TT; ghost as in pack()."""
+    f, stock, new = ghost
+    name = os.path.basename(f.name).upper()
+    if name != track + ".TT":
+        raise PackError("%s gehört nicht zur Strecke %s" % (f.name, track))
+    if len(stock) != f.size:
+        raise PackError("%s: stock bytes are %d, the directory says %d" % (f.name, len(stock), f.size))
+    if len(new) != f.size:
+        raise PackError("%s: die neue Datei muss so groß sein wie das Original (%d statt %d Bytes)"
+                        % (f.name, len(new), f.size))
+    asset = "assets/" + name
+    lines = _overlay("circuit-" + track.lower(), asset, f.lba * 2048, hashlib.sha256(new).hexdigest(),
+                     hashlib.sha256(stock).hexdigest())
+    return asset, new, "\n" + "\n".join(lines)
+
+
 def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None,
-         growth8=None):
+         growth8=None, ghost=None):
     """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
     growth: bytes the data block may grow with 2 MB RAM; None takes limits.max_data_growth(track).
     growth8: the same with 8 MB RAM; None takes limits.max_data_growth_8mb(track). Above growth the
     package requires mmr.ram8 (8 MB), above growth8 it is refused.
+    ghost: (DiscFile, stock bytes, new bytes) of the circuit's .TT, or None to leave the stock one.
     Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
     track = os.path.splitext(os.path.basename(original.name))[0].upper()
     if len(original_bytes) != original.size:
@@ -204,10 +229,16 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
         asset_bytes = gt_bytes
         text = plugin_manifest(mod_id, version, name, disc_sha256, track, asset, len(asset_bytes),
                                hashlib.sha256(asset_bytes).hexdigest(), ram8=needs8)
+    assets = [(asset, asset_bytes)]
+    if ghost is not None:
+        asset, asset_bytes, more = _ghost_overlay(track, ghost)
+        assets.append((asset, asset_bytes))
+        text += more
     folder = os.path.join(out_root, mod_id, version)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
-    with open(os.path.join(folder, asset), "wb") as fh:
-        fh.write(asset_bytes)
+    for asset, asset_bytes in assets:
+        with open(os.path.join(folder, asset), "wb") as fh:
+            fh.write(asset_bytes)
     with open(os.path.join(folder, "manifest.toml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
     return folder
