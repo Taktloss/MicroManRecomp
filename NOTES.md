@@ -1794,13 +1794,21 @@ auch Chunk 0.
   - Findet `0x80094010` die Zelle nicht in der Kontaktsektion, sucht es in allen und **merkt sich die gefundene Sektion** (`0x800940C8`,
     `sw v1, 0x1f0(s0)`). In der Luft geht es also mit der gefundenen weiter, nicht mit der letzten berührten.
   - `line.retag` gibt jeder Zelle das nächste Linienstück ihrer Mitte. Bei Stücken um eine Zellbreite kann ein Knoten leer ausgehen.
-    `laps.mend` verteilt deshalb die Zellen um einen fehlenden Knoten neu, nur an geänderten Stücken und nur, wenn einer fehlt: auf der
+    `laps.mend` verteilt deshalb die Zellen um einen fehlenden Knoten neu, nur an geänderten Stücken: auf der
     Linie oder bis 100 daneben (in Schritten zu 10). Lücken, die die Originallinie dort genauso hat, zählen daneben nicht mit.
     Gerechnet mit einer zweiten, unabhängigen Rechnung (30 bis 80 Einheiten je Bild, alle Phasen, 0 bis ±100 daneben): 676 Umwege und
     358 von Hand geänderte Linien. Ein Knoten fehlt nur mit `retag` bei 357 und 86, mit `mend` bei 8 und 6. Davon ohne Hinweis 3 und 1:
     SK8BOARD (Anfang des Prüfstücks, über die ganze Runde fehlt dort nichts) und WEBWARS (hat die Originallinie auch).
   - Die Computerfahrer steuern gerade auf den Knoten der Zelle zu (`0x8008E340`): Eine zu frühe Nummer schneidet Ecken ab. `laps`
-    wählt unter den gleich guten Verteilungen die mit der kleinsten Abweichung.
+    wählt unter den gleich guten Verteilungen die mit der kleinsten Abweichung. Genauer (Code gelesen, 2026-12-26): Ziel ist `+0xD0`; `0x800396D8`
+    setzt es beim Annehmen auf T, bei Zellbit 1 (0x02) auf den nächsten von T. Bit 1 kommt auf der Disc in keiner Zelle mit Knoten vor. Dazu kommt je Aufruf
+    ein Zufallsversatz bis ±100 (Tabellen `0x800BDAA0`, `0x800BDAB4`), außer im Modus 3 (Bits 6 bis 8 von `0x80065A10`).
+  - **Die Zelle, in der ein Knoten liegt, nennt auf der Disc schon den nächsten:** 1045 von 1101 Knoten mit benannter Zelle auf 41 Strecken. Nennt sie den
+    eigenen, kreist ein Computerfahrer um ihn. So war es nach dem Umweg auf FROZENPO (Knoten 24 bis 27, Befund E). `laps._Mend.pass_on` stellt es her.
+  - **Ganze Breite (`laps._Field`):** Zellen, zwischen denen man fahren kann, sollen denselben oder benachbarte Knoten nennen, soweit sie es auf der Disc taten.
+    Dann verliert kein Weg einen Knoten (Befund D, `zw`), und keine Zelle mit Bit 5 scheidet jemanden aus (Befund E). Abseits der Linie
+    behalten Zellen möglichst die Nummer der Disc. Gerechnet an 78 Umwegen (1411 Fahrten quer über die Breite, die auf der Disc zählen): 585 verloren vorher
+    einen Knoten, jetzt 163, verteilt auf 17 Umwege, davon 7 ohne Hinweis. Auf `fr`, `zw`, `zt`, `zu` keine mehr. Im Spiel nicht nachgefahren.
 - **Sektionsflag (nur Code gelesen, nicht gemessen):** Hat die Kontaktsektion in `+0xAA` den Wert 2 gesetzt, ersetzt
   `0x8008BDB8…0x8008BDDC` sie durch die Sektion des nächsten Bodens. Auf der Disc tragen es 82 von 796 Sektionen auf 18
   Strecken. `drive.py` berücksichtigt das nicht.
@@ -2148,6 +2156,8 @@ auch Chunk 0.
     Figur dort wirklich tut, ist nicht gemessen (JAP, Stücke zu Punkt 5 und 11).
   - Knoten beim Fahren (`laps.py`): Ein Stück unter 80 Einheiten in einer Zelle gilt als „kann verpasst werden“. Der Wert stammt aus
     Messfahrten (25 Bilder/s, 99 % der Schritte ≤ 77); schnellere Fahrten (Turbo, Schanze) sind nicht ausgewertet.
+  - Weite Wege neben der Linie (`laps._Field`): Auf 7 von 78 gerechneten Umwegen (DARKROOM, JETSKI, RATMAZE1, TRAIN1) verliert mancher schräge Weg noch einen
+    Knoten ohne Hinweis. Wände kennt die Rechnung nicht; ob diese Wege fahrbar sind, ist offen.
   - Zweikampf mit Mod an 2 lokalen Pads (Multitap) nicht getestet, nur im Netplay.
   - Belege und Hypothesen: Abschnitt „Strecken-Editor – Belege“.
   - **Vorschlag Teil 3:**

@@ -227,10 +227,12 @@ Linienpunkt man dort zufährt; die Computerfahrer kommen nur über diese Nummern
 Werden Punkte hinzugefügt oder gelöscht, beschriftet der Build diese Zellen mit um. Auch die Runden
 des Spielers zählen über diese Nummern: Er muss jeden Punkt der Reihe nach antreffen. Fehlt an einer
 geänderten Stelle einer, etwa weil Punkte dichter liegen als eine Zelle breit ist, verteilt der Build
-die Zellen dort neu. Fehlt keiner und bleibt die Punktzahl gleich, bleiben die Zellen, wie sie sind.
+die Zellen dort neu.
 Geht es nicht, sagt ein Hinweis, um welchen Punkt es geht. Der Build prüft die Fahrt auf der Linie und bis zu
-100 Einheiten links und rechts davon, an den geänderten Stellen. Wer weiter daneben fährt, kann einen Punkt
-verpassen, ohne dass ein Hinweis kommt. Lücken, die schon die Originallinie dort hat, meldet er nicht.
+100 Einheiten links und rechts davon, an den geänderten Stellen. Lücken, die schon die Originallinie dort hat, meldet er nicht.
+Weiter neben der Linie, etwa auf der anderen Seite des Hindernisses, passt der Build die Nummern benachbarter Zellen aneinander
+an: So zählt die Runde auch dort, und die Computerfahrer kreisen nicht hinter dem Hindernis. Nicht überall geht das ganz auf.
+Bleibt neben einem Hindernis ein Sprung übrig, kommt meist ein Hinweis; einzelne schräge Wege können auch ohne Hinweis einen Punkt verpassen.
 
 **Rücksetzorte:** Wer ausscheidet, kommt an einem festen Ort der Strecke zurück, je nachdem, wie weit er in der Runde
 schon war. Änderst du die Fahrlinie, passt der Build diese Orte an: Orte an der neuen Linie bleiben und bekommen nur ihre
@@ -243,8 +245,8 @@ einmal neu. Vorher passten die Rücksetzorte nicht zur neuen Linie. Hat sich die
 Fahrbahn zu Unrecht ausscheiden. Am Ordner musst du nichts ändern. Im Netplay brauchen danach alle das neue Paket.
 Dasselbe gilt seit Teil 16 für einige weitere Strecken, siehe „Welche Strecken einmal neu bauen?“.
 
-**Bauzeit:** Muss der Build nach einer geänderten Linie Zellen neu verteilen, dauert er länger. Beispiele: 1,5 statt 0,6 s auf RATMAZE1,
-18,6 statt 5,6 s auf FIGEIGHT, 26 statt 8,7 s auf ROLLERCO. Im schlimmsten Fall (FLUME, Rechner ausgelastet) waren es gut eine Minute je Eintrag der Datei.
+**Bauzeit:** Nach einer geänderten Linie dauert der Build etwas länger, weil er die Fahrt nachrechnet. Gemessen: gut 1 s auf RATMAZE1,
+8 s auf FIGEIGHT, 12 bis 15 s auf ROLLERCO.
 
 Ordner aus Teil 1–6 (Linie mit `next`) gehen weiter, solange die Punktzahl gleich bleibt; der
 erste Export aus Blender oder `line` schreibt sie im neuen Format.
@@ -259,6 +261,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | „Die Linie dieser Strecke hat eine Abzweigung“ | NURSERY und RATMAZE2: nur Punkte verschieben, auch um ein Hindernis herum; der Knopf geht dort nicht. |
 | „Hinweis: Fahrlinie, Punkt N (x, y): Das Spiel erkennt diesen Punkt … nicht“ | Die Runden des Spielers zählen nicht. N zählt ab 1 in Fahrtrichtung. Meist liegen dort zu viele Punkte in einer Bodenzelle: weiter auseinander setzen oder den Punkt löschen. Bei mehr als fünf Punkten nennt ein Hinweis alle zusammen. |
 | „… nicht überall, wenn man bis zu 100 neben der Linie fährt“ | Auf der Linie zählen die Runden, knapp daneben kann ein Punkt ausfallen. Punkte dort weiter auseinander setzen, oder das Stück gerader führen. |
+| „… vielleicht nicht, wenn man weiter neben der Linie fährt, etwa auf der anderen Seite des Hindernisses“ | Entlang der Linie zählen die Runden. Weiter daneben kann auf manchen Wegen ein Punkt ausfallen. Punkte dort weiter auseinander setzen, das Hindernis versetzen oder die andere Seite versperren. |
 | „Die Linie braucht mindestens 3 und höchstens 255 Punkte“ | Punkte hinzufügen oder löschen. |
 | „Hinweis: Rücksetzort N: An der Fahrlinie um (x, y) ist kein sicherer Platz …“ | Nichts, wenn es dich nicht stört: Wer dort ausscheidet, kommt am Ort davor zurück. Sonst die Linie an dieser Stelle auf festen Boden der eigenen Straße legen. |
 | „Hinweis: Rücksetzort N (x, y): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden …“ | Die Fahrlinie ist die originale, der Rücksetzort bleibt also, wo er ist. Dein Hindernis oder deine Fläche liegt darauf oder in Fahrtrichtung dahinter, wo das Spiel die Figur auch hinsetzen kann: verschieben. Unter freiem Himmel wirkt ein Hindernis bis 1960 über seiner Oberkante als Wand; liegt eine Straße oder eigene Fläche darüber, endet es seit Teil 16 darunter. |
