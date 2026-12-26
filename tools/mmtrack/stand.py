@@ -1,5 +1,6 @@
 """What an obstacle of track.json ("blocks") stands on, and the heights at which the game tests it (Stand, read).
-"boden" is the name of an entry of "befahrbar"; without it the obstacle stands on a level floor of the track.
+"boden" is the name of an entry of "befahrbar"; without it the obstacle stands on a level floor of the track, on a new
+track (base.py) on the road.
 
 With "boden" it lies wholly on the faces of that entry that become floor, and those it covers lie in one plane: the
 level upper edge and the box know only one floor. It covers a face when it reaches more than EDGE into it, as in
@@ -7,9 +8,12 @@ drive.clearance, or an obstacle at the foot of a ramp would lie over a bend. The
 faces, and gaps between them may be as wide: rounded corners lie a fraction beside a slanting edge. Where the faces
 it covers do not carry it alone, those it only shares an area with count as well: a ramp may be cut into strips that
 are too narrow to reach into.
+On the road of a new track it may also lie over bends and seams: nobody there chooses where the pieces end. Its lower
+edge is level, at the lowest point of the road under it, its height counts from the highest.
 Messages are German, without the obstacle's name.
 """
 import math
+import struct
 from fractions import Fraction
 from typing import NamedTuple
 
@@ -20,6 +24,9 @@ from .sections import EDGE, _all, _edge, _minus, _normal, _plane
 UNKNOWN = "Den Boden %s gibt es nicht."
 TWICE = "Der Name %s kommt mehrmals vor; Boden umbenennen."
 BESIDE = "liegt nicht ganz auf %s; verschieben oder kleiner machen."
+THE_ROAD = "der Straße"
+NARROW = "liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen."
+OVERHANG = 256              # an obstacle reaches at most so far beyond its section, half of what the game tests
 BEND = "liegt über einem Knick von %s; dort teilen."
 
 
@@ -37,9 +44,28 @@ class On(NamedTuple):
         return _height(self.plane, x, y)
 
 
+class OnRoad(NamedTuple):
+    """The road of a new track under an obstacle, like On. rings: of the pieces it covers; section: where its visible
+    faces go; boxes: [(section, convex piece of the outline)], where the game tests it."""
+    name: str
+    rings: list
+    low: int
+    high: int
+    section: int
+    boxes: list
+
+    def at(self, x, y):
+        """z of the road at the point, rounded down; beside it that of the nearest piece."""
+        def inside(ring):
+            return min(Fraction(a * x + b * y + c) / (abs(a) + abs(b)) for a, b, c in _sides(ring))
+        ring = max(self.rings, key=inside)
+        return _height(_plane(ring[0], _normal(ring[0], ring[1], ring[-1])), x, y)
+
+
 class Stand(NamedTuple):
     """An obstacle as the game tests it. number: in "blocks", from 1; ring: its outline; section: of the floor of the
-    track it stands on, None on an own floor (the build chooses it); on: the own floor, or None; low: z of its lower
+    track it stands on, None on an own floor (the build chooses it); on: the own floor (On), the road of a new track
+    (OnRoad), or None; low: z of its lower
     edge; top: z of its real upper edge; reach: z of the highest feet it holds, with the limit (limit.py) where a
     floor lies above it (never below top: it stays a wall on a floor that it passes through). All None but number and
     ring when it is not clear what it stands on."""
@@ -172,6 +198,89 @@ def problem(block, drive_entries):
     return None if errors else on_floor(block, drive_entries)[1]
 
 
+def new_track(payload):
+    """True for a track that base.py made: its section 0 is a net that draws nothing. No stock track has that."""
+    s = spatial.sections(payload)[0]
+    return not s.cells and [o.type for o in objects.read(payload) if o.section == 0] == [2]
+
+
+def _sides(ring):
+    """[(a, b, c)], a * x + b * y + c >= 0 inside, for a ring of either direction."""
+    return [f for f, _ in _grown([p[:2] for p in ring] if blocks._area2([p[:2] for p in ring]) > 0
+                                 else [p[:2] for p in ring[::-1]], 0)]
+
+
+def on_road(payload, ground, ring, own=()):
+    """(OnRoad, None) for the outline ring (blocks._read) on the road of a new track, or (None, message). payload,
+    ground (Ground): the track, own: the rings of the own floors, which may be built into it already."""
+    lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
+    corners = [set(r) for r in own]
+    near = [(r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1], sec) for r, sec in ground.road(lo, hi)
+            if not any(c.issuperset(r) for c in corners)]
+    pieces = [p[::-1] for p in blocks.decompose(ring)]
+    rings = {i: r for i, (r, _) in enumerate(near)}
+    covered = _covered(pieces, rings, 0)
+    if not covered or not _lies_on(pieces, rings.values()):
+        return None, BESIDE % THE_ROAD
+    heights = []
+    for r in covered.values():
+        a, b, c = _plane(r[0], _normal(r[0], r[1], r[-1]))
+        heights += [a * x + b * y + c for p in pieces for part in [_all((p, []), _grown(r, 0))] if part
+                    for x, y in part[0]]
+    boxes = _boxes(payload, [p[::-1] for p in pieces], {i: near[i] for i in covered})
+    if boxes is None:
+        return None, NARROW
+    middle = [Fraction(a + b, 2) for a, b in zip(lo, hi)]
+
+    def far(i):
+        r = near[i][0]
+        return sum((sum(p[k] for p in r) / Fraction(len(r)) - middle[k]) ** 2 for k in (0, 1)), i
+    return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(heights)), math.floor(min(heights)),
+                  near[min(covered, key=far)][1], boxes), None
+
+
+def _boxes(payload, pieces, faces):
+    """OnRoad.boxes of the convex pieces: each in a section beyond which it does not reach too far. One that does so
+    everywhere is cut where two sections of the road meet. faces: {number: (ring, section)} of those under it. None
+    when that does not help."""
+    secs, out, todo = spatial.sections(payload), [], [(p, 0) for p in pieces]
+    seams = [(p, q) for r, s in faces.values() for p, q in zip(r, r[1:] + r[:1])
+             if any(s < t and {p[:2], q[:2]} <= {v[:2] for v in other} for other, t in faces.values())]
+
+    def over(piece, section):
+        lo, hi = (struct.unpack_from("<hh", payload, secs[section].offset + at) for at in (0x5C, 0x94))
+        return max(max(lo[k] - p[k], p[k] - hi[k]) for p in piece for k in (0, 1))
+    while todo:
+        piece, depth = todo.pop(0)
+        far, section = min((max(over(piece, s), 0), s) for s in {s for _, s in faces.values()})
+        if far <= OVERHANG:
+            out.append((section, piece))
+            continue
+        halves = next((h for p, q in seams for h in [_cut(piece, p, q)] if h), None)
+        if halves is None or depth > len(seams):
+            return None
+        todo[:0] = [(h, depth + 1) for h in halves]
+    return out
+
+
+def _cut(piece, p, q):
+    """The two parts of a convex ring beside the line p-q, corners rounded; None when one has no area to speak of."""
+    a, b, c = _edge(p, q, 0)
+    out = [], []
+    for u, v in zip(piece, piece[1:] + piece[:1]):
+        f, g = (a * w[0] + b * w[1] + c for w in (u, v))
+        for part, sign in zip(out, (1, -1)):
+            if sign * f >= 0:
+                part.append(u)
+        if f * g < 0:
+            at = tuple(round(m + (n - m) * Fraction(f, f - g)) for m, n in zip(u, v))
+            out[0].append(at)
+            out[1].append(at)
+    halves = [blocks.clean(part) if len(part) > 2 else [] for part in out]
+    fine = all(len(h) > 2 and not blocks.problems(h) and len(blocks.decompose(h)) == 1 for h in halves)
+    return halves if fine else None
+
+
 def roads(ground, lo, hi, own):
     """The rings of the floors of the track (Ground) that may share an area with the rectangle lo..hi. own: the rings
     of the own floors: where these are built already they are among the ground, maybe cut in two."""
@@ -191,10 +300,14 @@ def on_track(payload, obstacles, drive_entries, aside=None):
         if ground is None:
             ground, planes = Ground(payload), blocks.floors_xy(payload)
             faces = drive.faces(drive_entries)
-            own = [f.ring for f in faces]
+            own, new = [f.ring for f in faces], new_track(payload)
         ring, height, want = got[:3]
         on = section = low = None
-        if b.get("boden") is None:
+        if b.get("boden") is None and new:
+            on, _ = on_road(payload, ground, ring, own)
+            if on is not None:
+                section, low, high = on.section, on.low, on.high
+        elif b.get("boden") is None:
             section, low, _ = blocks._ground_under(planes, ring, want)
             high = low
         else:

@@ -45,7 +45,7 @@ def original(context, j):
         raise convert.ConvertError(["Disc (.cue) in den Add-on-Einstellungen fehlt: %s" % cue])
     f = disc.find(cue, j["track"] + ".GT")
     data = disc.read_file(cue, f)
-    return gt.read(trackdir.original(data, j) if "strasse" in j else data, f.name)
+    return gt.read(trackdir.original(data, j), f.name)
 
 
 def stand_messages(track, j, new, feet, old):
@@ -374,11 +374,12 @@ def _loaded(context, j):
     drive_props = convert.drive_props(j, NAME_BYTES)
     payload = trackdir.ground_payload(track, j) if j.get("blocks") else None
     planes = blocks.floors_xy(payload) if payload else []
-    lows = {s.number: s.low for s, _ in stand.on_track(payload, j["blocks"], j.get("befahrbar"))} if new and payload else {}
+    stands = stand.on_track(payload, j["blocks"], j.get("befahrbar")) if new and payload else []
+    ons = {s.number: s.on for s, _ in stands}
     convert.racing_points(j), convert.racing_ids(j), convert.start_pose(j)       # built from j by their own functions
     return SimpleNamespace(
         j=j, new=new, info=info, lists=convert.to_meshes(j, info["walls"], info["textures"]),
-        blocks=convert.blocks_to_meshes(j, planes, new and new.road, lows), floors=convert.floor_empties(j),
+        blocks=convert.blocks_to_meshes(j, planes, new and new.road, ons), floors=convert.floor_empties(j),
         decor=convert.decor_to_meshes(j, NAME_BYTES), drive=convert.drive_to_meshes(j, NAME_BYTES),
         drive_props=drive_props, warnings=convert.lost_floors(j))
 
@@ -619,7 +620,7 @@ def _original_bytes(context, new):
     _, disc, _, trackdir = core(context)
     cue = bpy.path.abspath(prefs(context).cue)
     data = disc.read_file(cue, disc.find(cue, new["track"] + ".GT"))
-    return trackdir.original(data, new) if "strasse" in new else data
+    return trackdir.original(data, new)
 
 
 def _report_crossings(op, context, new):
@@ -635,10 +636,8 @@ def _report_crossings(op, context, new):
 
 def _whole_track(context, new):
     """track.json with the racing line and the start that a new track gets by itself where it has none."""
-    if "strasse" not in new or "racing_line" in new and "start" in new:
-        return new
-    road = new_road(context, new)
-    return dict({"racing_line": road.line, "start": road.start}, **new)
+    _, _, gt, trackdir = core(context)
+    return trackdir.whole(gt.read(_original_bytes(context, new)), new) if "strasse" in new else new
 
 
 def start_messages(context, new):
@@ -735,8 +734,10 @@ class MMTRACK_OT_build(bpy.types.Operator):
             for line in err.getvalue().splitlines() or ["Bauen fehlgeschlagen (Code %s)." % rc]:
                 self.report({"ERROR"}, line)
             return {"CANCELLED"}
+        said = {"Hinweis: " + m for _, m in stands}
         for kind, m in build_reports(out.getvalue(), folder):
-            self.report({kind}, m)
+            if m not in said:
+                self.report({kind}, m)
         return {"FINISHED"}
 
 

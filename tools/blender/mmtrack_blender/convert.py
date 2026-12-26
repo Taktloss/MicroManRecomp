@@ -794,11 +794,11 @@ def _road_z(road, polygon):
     return max((z for z in (road.height(*p) for p in polygon) if z is not None), default=None)
 
 
-def _stand_heights(j, b, planes, road=None, low=None):
+def _stand_heights(j, b, planes, road=None, on=None):
     """(z of the lower edge at every corner, z of its highest point) for the import. On the own floor "boden",
     following it; level at its highest point when the build refuses the place, so that the next export finds
     the same floor. Else on the original plane (planes: mmtrack.blocks.floors_xy) that holds the whole outline; on a
-    new track where the build puts it (low), or on its road when that is not known."""
+    new track along its road where the build puts it (on), or level on the road where the build refuses it."""
     polygon = b["polygon"]
     if b.get("boden") is not None and _outline_ok(b):
         from mmtrack import stand
@@ -810,8 +810,10 @@ def _stand_heights(j, b, planes, road=None, low=None):
             got = stand.reached(b, d) if isinstance(d, dict) and d.get("name") == b["boden"] else None
             if got:
                 return [math.floor(got[1])] * len(polygon), math.floor(got[1])
+    if on is not None:
+        return [on.at(x, y) for x, y in polygon], on.high
     if road is not None:
-        z = low if low is not None else _road_z(road, polygon)
+        z = _road_z(road, polygon)
         if z is not None:
             return [z] * len(polygon), z
     z = next((z for sec, z, x0, y0, x1, y1 in planes if b.get("section") in (None, sec)
@@ -819,13 +821,13 @@ def _stand_heights(j, b, planes, road=None, low=None):
     return [z] * len(polygon), z
 
 
-def blocks_to_meshes(j, planes=(), road=None, lows=None):
+def blocks_to_meshes(j, planes=(), road=None, ons=None):
     """One mesh per block on its floor (_stand_heights): visible blocks as a solid of their height (top
     face first, in the footprint's order, so the export reads it back), invisible ones flat. road: mmtrack.road.Road
-    of a new track, with lows = {number of the block, from 1: z of the floor that the build puts it on}."""
+    of a new track, with ons = {number of the block, from 1: mmtrack.stand.OnRoad or None}."""
     out = []
     for i, b in enumerate(j.get("blocks", [])):
-        feet, high = _stand_heights(j, b, planes, road, (lows or {}).get(i + 1))
+        feet, high = _stand_heights(j, b, planes, road, (ons or {}).get(i + 1))
         m = MeshData(block_name(i))
         n = len(b["polygon"])
         m.verts = [to_blender((p[0], p[1], z)) for p, z in zip(b["polygon"], feet)]
@@ -1018,6 +1020,7 @@ def pierced(blocks, feet, tops, drive_entries, names):
 ROAD_PARTS = "boden", "wand"            # of "aussehen": the road and its walls
 PIECE, PIECE_TURN = 800, math.radians(16)   # what one piece of the road spans at most, by a quarter more where that
 SPARE = 0.25                                # saves a point: 1000 long, turning 20 degrees
+PIECE_RISE = math.radians(8)            # so far its slope may change, or a quarter more: the build warns from 15 on
 STEPS = 48                              # to measure one piece of the curve
 OFF_PLACE, OFF_HEIGHT, OFF_WIDTH = 0.025, 0.015, 10     # the curve may leave the file's cross-sections by (width: units)
 PLEASANT, FAR = 4.6, 12.0              # points this far apart are easy to work with; the most that is tried
@@ -1028,7 +1031,6 @@ ROUND = 0.39                            # a line that turns less at every point 
 SAME = 2e-4                             # a fifth of a unit: the curve was not touched there
 LONGEST = 9600                          # target time in 1/100 s, as far as the ghost reaches
 AUTO_BUTTON = "Fahrlinie und Start automatisch"
-OFF_ROAD = "Entweder die Straße zurückformen oder den Knopf „%s“ drücken." % AUTO_BUTTON
 
 
 def _color(style):
@@ -1102,6 +1104,10 @@ def _angle(u, v):
     return math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(u, v)) / (lu * lv))))
 
 
+def _slope(step):
+    return math.atan2(step[2], math.hypot(*step[:2]))
+
+
 def _piece(a, b, steps=STEPS):
     """The Bezier piece between two points [(co, left handle, right handle, radius)] (no handles: straight) as steps + 1
     places."""
@@ -1111,8 +1117,8 @@ def _piece(a, b, steps=STEPS):
 
 
 def _sampled(a, b):
-    """[(co, radius)] of a and of as many places before b as the bends need (PIECE, PIECE_TURN), evenly spread over
-    length and turn."""
+    """[(co, radius)] of a and of as many places before b as the bends need (PIECE, PIECE_TURN, PIECE_RISE), evenly
+    spread over length and turn."""
     out, spots = [(a[0], a[3])], _piece(a, b)
     if not all(math.isfinite(c) for p in spots for c in p):
         return out                                              # road_from_curve names the point
@@ -1120,7 +1126,8 @@ def _sampled(a, b):
     sums = [0.0]
     for k, step in enumerate(steps):
         turn = _angle(steps[k - 1], step) if k else 0.0
-        sums.append(sums[-1] + max(math.hypot(*step[:2]) * SCALE / PIECE, turn / PIECE_TURN))
+        rise = abs(_slope(step) - _slope(steps[k - 1])) if k else 0.0
+        sums.append(sums[-1] + max(math.hypot(*step[:2]) * SCALE / PIECE, turn / PIECE_TURN, rise / PIECE_RISE))
     n = max(1, math.ceil(sums[-1] - SPARE))
     k = 0
     for i in range(1, n):
@@ -1539,24 +1546,5 @@ def items_from_marks(marks, on, placed, errors):
 def off_road(road, new, manual):
     """Warnings about the racing line and the start, as far as the user made them (manual: drop_automatic), that do
     not lie on the road any more, and about items placed by hand. Own floors carry them as well: a way over a bridge."""
-    def lies(e):
-        x, y, z = e["x"], e["y"], e["z"]
-        spot = {"polygon": [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]]}
-        on = road.height(x, y)
-        return on is not None and abs(on - z) <= STAND_REACH or any(
-            high - STAND_REACH <= z <= low + STAND_REACH for _, low, high in _reached(spot, new.get("befahrbar")))
-    out = []
-    if "racing_line" in manual:
-        off = [e for e in new["racing_line"] if not lies(e)]
-        if off:
-            out.append("Die Fahrlinie liegt mit %s neben der Straße, zuerst bei (%d, %d). %s" % (
-                "1 Punkt" if len(off) == 1 else "%d Punkten" % len(off), off[0]["x"], off[0]["y"], OFF_ROAD))
-    if "start" in manual and not lies(new["start"]):
-        out.append("Der Start liegt bei (%d, %d) neben der Straße. %s" % (new["start"]["x"], new["start"]["y"], OFF_ROAD))
-    off = [e for e in new.get("strasse", {}).get("teile", []) if road.height(e["x"], e["y"]) is None and not lies(e)]
-    if off:
-        out.append("%s neben der Straße, zuerst bei (%d, %d). Verschieben, oder „Sammelteile“ aus- und wieder "
-                   "einschalten, dann werden sie neu verteilt." % (
-                       "1 Sammelteil liegt" if len(off) == 1 else "%d Sammelteile liegen" % len(off),
-                       off[0]["x"], off[0]["y"]))
-    return out
+    from mmtrack import trackdir
+    return trackdir.off_road(road, new, manual)

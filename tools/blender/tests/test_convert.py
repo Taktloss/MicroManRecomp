@@ -5,6 +5,7 @@ import os
 import struct
 import sys
 import unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from mmtrack_blender import convert  # noqa: E402
@@ -1278,6 +1279,22 @@ class RoadTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertLess(len(self.road.read(out).points), 80)
 
+    def test_rounded_crest(self):
+        """A hill of points with smooth handles gets no kink of more than 10 degrees, one that the user drew stays."""
+        def kinks(line):
+            ups = [math.degrees(math.atan2(q[2] - p[2], math.dist(p[:2], q[:2])))
+                   for (p, _), (q, _) in zip(line, line[1:])]
+            return max(abs(a - b) for a, b in zip(ups, ups[1:]))
+        for high in (.5, 1.0, 2.0):
+            places = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (6.5, 0.0, high), (9.0, 0.0, 0.0), (13.0, 0.0, 0.0)]
+            hill = [(co, *convert.auto_handles(places[max(i - 1, 0)], co, places[min(i + 1, 4)]), 1.0)
+                    for i, co in enumerate(places)]
+            line = convert.sample_line(hill, False)
+            self.assertLessEqual(kinks(line), 10)
+            self.assertLess(len(line), 60)
+        sharp = [(co, co, co, 1.0) for co in places]
+        self.assertGreater(kinks(convert.sample_line(sharp, False)), 60)
+
     # ---- few points
 
     def fit(self, strasse):
@@ -1492,9 +1509,10 @@ class AutomaticTest(unittest.TestCase):
     def test_obstacle_on_the_road(self):
         """No horizontal plane under it: it stands on the road, not at z 0."""
         block = {"polygon": [[11000, 24500], [11200, 24500], [11200, 24700], [11000, 24700]], "height": 300}
-        for lows, z in (({}, -4194), ({1: -4200}, -4200)):
-            md = convert.blocks_to_meshes({"blocks": [block]}, (), self.road, lows)[0]
-            self.assertEqual(sorted({round(-1000 * v[2]) for v in md.verts}), [z - 300, z])
+        slope = SimpleNamespace(at=lambda x, y: -4000 - (x - 11000) // 10, high=-4020)
+        for ons, zs in (({}, {-4494, -4194}), ({1: slope}, {-4320, -4020, -4000})):      # along a slope, level on top
+            md = convert.blocks_to_meshes({"blocks": [block]}, (), self.road, ons)[0]
+            self.assertEqual({round(-1000 * v[2]) for v in md.verts}, zs)
 
 
 if __name__ == "__main__":

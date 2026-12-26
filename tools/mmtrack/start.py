@@ -6,7 +6,7 @@ turned with the direction; only the four measured ones are known (RATMAZE1, sing
 import math
 import struct
 
-from . import bridge, drive, gt, limit, line, objects, stand
+from . import bridge, drive, gt, headroom, limit, line, objects, spatial, stand
 from .ground import Ground
 from .sections import ABYSS, EDGE, STEP_WARN, _inside, _normal, _plane
 
@@ -104,6 +104,13 @@ def _verdict(z, rough, top, reach, touches):
     return "hint" if touches else None
 
 
+def _outlines(payload):
+    """{(section, index): [outline]} of the walls without a cap."""
+    secs, polys = spatial.sections(payload), objects._poly_at(gt.Geometry(payload))
+    return {(o.section, o.index): [[v[:2] for v in ring] for ring, _, _ in headroom._leaves(
+        o, 0x40, objects._base(secs[o.section]), polys)] for o in objects.read(payload) if list(o.trees) == [0x40]}
+
+
 def _under(faces, p):
     """{number of a face: its z at the point (x, y), rounded down} of the own faces (drive.faces) there."""
     out = {}
@@ -153,9 +160,11 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
     old = slots(orig)
     walls = []
     ground = orig_payload if ground is None else ground
+    # on a new track the boxes of the road are no walls, and those beside a bend are larger than their walls
+    outlines = _outlines(ground) if full and stand.new_track(ground) else None
     reach = stand.original_walls(ground, drive_entries) if full else {}
     for before, o in zip(objects.read(orig_payload), objects.read(ground)) if full else []:
-        if o.type in objects.BOX_TYPES and o.bbox:
+        if o.type in objects.BOX_TYPES and o.bbox and (outlines is None or (o.section, o.index) in outlines):
             was = (before.bbox[0], before.bbox[1], before.bbox[3], before.bbox[4])
             r = (o.bbox[0], o.bbox[1], o.bbox[3], o.bbox[4])
             lo, hi = min(o.bbox[2], o.bbox[5]), max(o.bbox[2], o.bbox[5])
@@ -163,7 +172,7 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
             verdict = _verdict(z, lo - HEIGHT <= z <= hi + HEIGHT, lo, high,
                                high is not None and high <= z <= hi + limit.BELOW)
             if verdict and not any(_in_rect(p, was) for p in old):
-                walls.append((r, verdict))
+                walls.append((r, verdict, outlines and outlines[o.section, o.index]))
     near = []
     for b in stands:
         # one on an own floor is new in part 16: there the rule of the game alone counts
@@ -182,7 +191,8 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
         for b, verdict in near:
             if line._in_ring(b.ring, p) or p in b.ring:
                 say(verdict, where + "Hindernis %d" % b.number)
-        found = [verdict for r, verdict in walls if _in_rect(p, r)]
+        found = [verdict for r, verdict, rings in walls if _in_rect(p, r) and (
+            rings is None or any(line._in_ring(ring, p) for ring in rings))]
         if found:
             say(min(found), where + "einer Wand der Strecke")           # "error" before "hint"
     if not full:

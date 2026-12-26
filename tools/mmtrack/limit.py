@@ -143,7 +143,7 @@ def apply(payload, blocks, drive_entries, count):
     todo = {}                                       # {box of an obstacle: z of the highest feet it holds}
     for s, _ in stands:
         if s.low is not None:
-            for piece in blockmod.decompose(s.ring):
+            for piece in [p for _, p in s.on.boxes] if isinstance(s.on, stand.OnRoad) else blockmod.decompose(s.ring):
                 todo.setdefault((frozenset(piece), s.top, s.low), []).append(s.reach)
     secs, polys, out = spatial.sections(payload), objects._poly_at(gt.Geometry(payload)), bytearray(payload)
     for o in objects.read(payload):
@@ -168,4 +168,6 @@ def apply(payload, blocks, drive_entries, count):
             corners = frozenset(v[:2] for r in o.refs for v in polys[r].vertices)
             reach = todo[corners, o.bbox[2], o.bbox[5]].pop(0)
         struct.pack_into("<h", out, o.offset + 4, reach + REACH)
+    if stand.new_track(payload):                    # nothing there is of an original
+        hints = [m.replace("Originalwand", "Straßenwand").replace("Originalstraße", "Straße") for m in hints]
     return bytes(out), hints

@@ -1,0 +1,322 @@
+"""New tracks from the folder to the package: trackdir.original, new and build, and the commands."""
+import contextlib
+import io
+import json
+import os
+import struct
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
+
+import synth  # noqa: E402
+import test_base  # noqa: E402
+import test_ghost  # noqa: E402
+from mmtrack import base, cli, ghost, gt, laps, line, objects, png, road, stand, start, trackdir  # noqa: E402
+from mmtrack.ground import Ground  # noqa: E402
+
+STOCK = test_base.stock()
+Z = -4194
+
+
+def bent(width=1200, z=lambda x, y: Z, y=0):
+    s = road.oval()
+    s["punkte"] = [dict(p, breite=width, z=z(p["x"], p["y"]), y=p["y"] + y) for p in s["punkte"]]
+    return s
+
+
+FLAT = bent()
+LAP = gt.read(trackdir.original(STOCK, {"strasse": road.oval()})).racing_line(0)[0].distance
+HILL = bent(z=lambda x, y: -4000 - (x - 5000) // 5)
+# the sections of the road meet at x = 10886, on the straight at y = 19400; the start is on the other one
+SEAM = 10886
+
+
+def rect(x0, y0, x1, y1, **more):
+    return {"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "height": 300, **more}
+
+
+def strip(x0, x1, y0, y1, z0, z1, n):
+    """n faces in a row along x that show up."""
+    x, z = ([a + (b - a) * i // n for i in range(n + 1)] for a, b in ((x0, x1), (z0, z1)))
+    return [{"v": [[x[i], y1, z[i]], [x[i + 1], y1, z[i + 1]], [x[i + 1], y0, z[i + 1]], [x[i], y0, z[i]]]}
+            for i in range(n)]
+
+
+BRIDGE = [{"name": "auf", "faces": strip(8000, 9200, 19100, 19700, Z, Z - 450, 2)},
+          {"name": "platte", "offen": True, "faces": strip(9200, 10400, 19100, 19700, Z - 450, Z - 450, 2)},
+          {"name": "ab", "faces": strip(10400, 11600, 19100, 19700, Z - 450, Z, 2)}]
+ACROSS = [{"name": "quer", "offen": True, "faces": strip(9000, 9800, 18700, 19400, Z - 800, Z - 800, 1)
+           + strip(9000, 9800, 19400, 20100, Z - 800, Z - 800, 1)}]
+
+
+class FolderTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def track(self, strasse=None, **more):
+        return {"format": 1, "track": "RATMAZE1", "disc_sha256": "x", "lists": [], "floors": [], "textures": {},
+                "blocks": [], "decor": [], "strasse": strasse or FLAT, **more}
+
+    def build(self, j, hints=None):
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        return trackdir.build(STOCK, self.dir, hints)
+
+    def messages(self, j):
+        with self.assertRaises(trackdir.BuildError) as e:
+            self.build(j)
+        return " ".join(e.exception.messages)
+
+    def image(self, name, size=32):
+        rows = [[(8 * x % 256, 8 * y % 256, 0, 255) for x in range(size)] for y in range(size)]
+        png.write(os.path.join(self.dir, name + ".png"), size, size, rows)
+        return {"file": name + ".png", "size": [size, size]}
+
+
+class OriginalTest(FolderTest):
+    def test_without_a_road(self):
+        self.assertIs(trackdir.original(STOCK, {"track": "RATMAZE1"}), STOCK)
+        j = {"racing_line": 1}
+        self.assertIs(trackdir.whole(None, j), j)
+
+    def test_only_the_road_counts_and_once(self):
+        got = trackdir.original(STOCK, {"strasse": FLAT})
+        self.assertEqual(got, base.build(STOCK, FLAT))
+        self.assertIs(trackdir.original(STOCK, self.track(json.loads(json.dumps(FLAT)), blocks=[1])), got)
+        self.assertNotEqual(trackdir.original(STOCK, {"strasse": HILL}), got)
+
+    def test_errors(self):
+        for strasse, text in ((bent(100), "breite"), (None, "strasse muss"), (dict(FLAT, material=True), "material")):
+            with self.assertRaises(trackdir.BuildError) as e:
+                trackdir.original(STOCK, {"strasse": strasse})
+            self.assertIn(text.lower(), " ".join(e.exception.messages).lower())
+        self.assertIn("breiter machen", self.messages(self.track(bent(100))))
+
+    def test_pictures_need_not_be_there(self):
+        s = dict(FLAT, aussehen={"boden": ["bild:a"], "wand": ["bild:b"]})
+        flat = gt.read(trackdir.original(STOCK, {"strasse": FLAT}))
+        t = gt.read(trackdir.original(STOCK, {"strasse": s}))
+        self.assertEqual(t.racing_line(0), flat.racing_line(0))
+        self.assertEqual(Ground(t.chunk(0, 0).payload).column(12000, 24600), Ground(
+            flat.chunk(0, 0).payload).column(12000, 24600))
+        self.assertIn("Bild a gibt es nicht", self.messages(self.track(s)))
+
+    def test_new(self):
+        out = os.path.join(self.dir, "neu")
+        trackdir.new("RATMAZE1", STOCK, "x", out)
+        j = trackdir.read_json(out)
+        self.assertEqual((j["track"], j["disc_sha256"], j["strasse"]), ("RATMAZE1", "x", road.oval()))
+        self.assertFalse({"racing_line", "start"} & set(j))
+        self.assertEqual(trackdir.build(STOCK, out), trackdir.original(STOCK, j))
+        for template, text in (("FLUME", "SK8BOARD"), ("RATMAZE1", "liegt schon eine Strecke")):
+            with self.assertRaises(trackdir.BuildError) as e:
+                trackdir.new(template, STOCK, "x", out)
+            self.assertIn(text, e.exception.messages[0])
+
+
+class BuildTest(FolderTest):
+    def test_empty(self):
+        hints = []
+        built = self.build(self.track(), hints)
+        self.assertEqual(built, trackdir.original(STOCK, {"strasse": FLAT}))
+        self.assertEqual(len(hints), 1, hints)
+        self.assertIn("Speicherkarte", hints[0])
+        j = trackdir.whole(gt.read(built), self.track())
+        self.assertEqual(self.build(j), built)                              # written out it is the same
+
+    def test_fields_of_the_template(self):
+        for key, v in (("lists", [{"start": 1, "polys": []}]), ("floors", [{"section": 0, "index": 0, "z": 1}]),
+                       ("textures", {"0015_7fc0": {"file": "a.png", "rect": [0, 0, 1, 1]}})):
+            self.assertIn(key + " leer sein", self.messages(self.track(**{key: v})))
+
+    def boxes(self, built):
+        old = {(o.section, o.index) for o in objects.read(gt.read(trackdir.original(
+            STOCK, trackdir.read_json(self.dir))).chunk(0, 0).payload)}
+        return [o for o in objects.read(gt.read(built).chunk(0, 0).payload) if (o.section, o.index) not in old]
+
+    def test_obstacle(self):
+        for s, low, high in ((FLAT, Z, Z), (HILL, -5117, -5237)):
+            j = self.track(s, blocks=[rect(SEAM - 300, 19350, SEAM + 300, 19450)])
+            box, = self.boxes(self.build(j))
+            self.assertEqual((box.bbox[2], box.bbox[5]), (high - 300, low))
+            here, = stand.read(trackdir.original(STOCK, j), j)
+            self.assertEqual((here.low, here.top, here.on.boxes[0][0]), (low, high - 300, box.section))
+            self.assertEqual(here.on.at(SEAM - 300, 19400), low)
+            self.assertEqual(here.on.at(SEAM + 300, 19400), high)
+
+    def test_obstacle_over_a_bend(self):
+        """Its faces go down to the road on both sides of a crest, its height counts from there."""
+        s = bent(z=lambda x, y: -8000 + abs(x - 10086) // 8 if y == 19400 else -7600)
+        j = self.track(s, blocks=[rect(9786, 19350, 10486, 19450)])
+        here, = stand.read(trackdir.original(STOCK, j), j)
+        self.assertEqual((here.on.at(9786, 19400), here.on.at(10486, 19400)), (-7963, -7950))
+        self.assertEqual((here.low, here.top), (-7950, -8300))
+        self.build(j)
+
+    def test_obstacle_over_two_sections(self):
+        """One that sticks out too far is cut where they meet: the game tests a section only near its corners."""
+        for s in (FLAT, HILL):
+            j = self.track(s, blocks=[rect(SEAM - 1500, 19350, SEAM + 1500, 19450)])
+            a, b = self.boxes(self.build(j))
+            self.assertEqual([(o.section, o.bbox[0], o.bbox[3]) for o in (a, b)],
+                             [(1, SEAM, SEAM + 1500), (2, SEAM - 1500, SEAM)])
+            self.assertEqual((a.bbox[2], a.bbox[5]), (b.bbox[2], b.bbox[5]))
+
+    def test_obstacle_beside_the_road(self):
+        self.assertIn("nicht ganz auf der Straße", self.messages(self.track(blocks=[rect(9000, 18700, 9200, 18900)])))
+
+    def test_way_round(self):
+        for s in (FLAT, HILL):
+            for block in (rect(SEAM - 300, 19350, SEAM + 300, 19450), rect(15800, 21900, 15950, 22200)):
+                j = self.track(s, blocks=[block])
+                orig = trackdir.original(STOCK, j)
+                j = trackdir.whole(gt.read(orig), j)
+                stands = stand.read(orig, j)
+                self.assertTrue(line.crossings(j["racing_line"], j["blocks"], stands))
+                before, j["racing_line"] = line.rerouted(orig, j)
+                new = [v for v in j["racing_line"] if "id" not in v]
+                self.assertTrue(new)
+                height = road.read(s).height
+                self.assertTrue(all(abs(height(v["x"], v["y"]) - v["z"]) <= 2 for v in new), new)
+                self.assertEqual(line.crossings(j["racing_line"], j["blocks"], stands), [])
+                hints = []
+                t = gt.read(self.build(j, hints))
+                self.assertFalse([m for m in hints if "neben der Straße" in m])
+                lap = laps._Lap(t.chunk(0, 0).payload, t.racing_line(0))
+                self.assertEqual([lap.missing(r) for r in lap.rides(1, len(lap.order), 0)], [{}])
+
+    def test_bridges(self):
+        for floors, high in ((BRIDGE, Z - 450), (ACROSS, Z - 800)):
+            ground = Ground(gt.read(self.build(self.track(befahrbar=floors))).chunk(0, 0).payload)
+            self.assertEqual([g[0] for g in ground.column(9500, 19350)][:2], [high, Z])
+        hints = []
+        self.build(self.track(befahrbar=ACROSS, blocks=[rect(9300, 19300, 9500, 19400), dict(
+            rect(9300, 19300, 9500, 19380), boden="quer")]), hints)
+        self.assertFalse([m for m in hints if "Original" in m])
+
+    def test_pictures(self):
+        images = {"a": self.image("a"), "b": self.image("b", 64), "c": self.image("c")}
+        s = dict(FLAT, aussehen={"boden": ["bild:a"], "wand": ["bild:b", "0015_7fc0"]})
+        j = self.track(s, images=images, blocks=[rect(9000, 19350, 9200, 19450, style="bild:a")],
+                       decor=[{"name": "d", "faces": [{"v": [[9000, 19000, -5000], [9400, 19000, -5000],
+                                                             [9400, 19300, -5000]], "style": "0015_7fc0"}]}])
+        t, plain = gt.read(self.build(j)), gt.read(trackdir.original(STOCK, {"strasse": FLAT}))
+        self.assertEqual(self.build(j), gt.write(t))
+        self.assertGreater(len(t.container["tiles"]), len(plain.container["tiles"]))
+        shown = {p.clut for p in t.geometry(0).polys() if p.textured}
+        self.assertEqual(len(shown), 3)                                     # a, b and that of the template
+
+    def test_start(self):
+        s = {"x": 9000, "y": 19400, "z": Z, "angle": 180.0}
+        hints = []
+        self.assertEqual(start.read(gt.read(self.build(self.track(start=s), hints))), s)
+        self.assertEqual(len(hints), 1, hints)                              # only the one about records
+        x, y = next(ring[0] for i, side, ring, _, _ in road.read(FLAT).walls() if i == 15 and side == "rechts")
+        self.assertIn("in einer Wand", self.messages(self.track(start={"x": x - 40, "y": y, "z": Z, "angle": 0.0})))
+        self.assertIn("in Hindernis 1", self.messages(self.track(blocks=[rect(8000, 24500, 12800, 24700)])))
+
+    def test_line_and_start_beside_the_road(self):
+        orig = trackdir.original(STOCK, {"strasse": FLAT})
+        own = trackdir.whole(gt.read(orig), {"strasse": FLAT})
+        hints = []
+        self.build(self.track(bent(y=-3000), racing_line=own["racing_line"], start=own["start"]), hints)
+        found = [m for m in hints if "neben der Straße" in m]
+        self.assertEqual(len(found), 2, hints)
+        self.assertIn("Fahrlinie und Start automatisch", found[0])
+
+    def test_crest(self):
+        def hints(slope):
+            foot = -8000 + 3200 * slope // 100
+            top = bent(z=lambda x, y: -8000 + abs(x - 10086) * slope // 100 if y == 19400 else foot)
+            out = []
+            self.build(self.track(top), out)
+            return [m for m in out if "Kuppe" in m]
+        self.assertEqual(hints(12), [])                                     # 7 degrees up, 7 down
+        sharp, = hints(20)
+        self.assertIn("(10086, 19400)", sharp)
+        self.assertIn("eine Kuppe", sharp)                                  # and not the foot on either side
+
+
+class CommandTest(FolderTest):
+    def setUp(self):
+        super().setUp()
+        self.disc = os.path.join(self.dir, "disc")
+        os.makedirs(self.disc)
+        self.cue = synth.make_disc(self.disc, {"MANIACS/TRACK/RATMAZE1.GT": STOCK,
+                                               "MANIACS/TRACK/RATMAZE1.TT": test_ghost.stock()})
+        self.folder = os.path.join(self.dir, "neu")
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def change(self, **fields):
+        j = trackdir.read_json(self.folder)
+        j.update(fields)
+        trackdir.write_json(os.path.join(self.folder, "track.json"), j)
+
+    def pack(self):
+        sha = cli.disc.image_sha256(self.cue)
+        old, cli.pack.PAL_DISC_SHA256 = cli.pack.PAL_DISC_SHA256, sha
+        self.addCleanup(setattr, cli.pack, "PAL_DISC_SHA256", old)
+        mods = os.path.join(self.dir, "mods")
+        got = self.run_cli("pack", self.cue, "RATMAZE1", self.folder, "--out", mods, "--id", "a.b")
+        return got, os.path.join(mods, "a.b", "1.0.0")
+
+    def test_new_builds(self):
+        self.assertEqual(self.run_cli("new", self.cue, "ratmaze1", self.folder)[0], 0)
+        for template, text in (("FLUME", "RATMAZE1"), ("RATMAZE1", "liegt schon eine Strecke")):
+            code, _, err = self.run_cli("new", self.cue, template, self.folder)
+            self.assertEqual(code, 2)
+            self.assertIn(text, err)
+        code, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
+        self.assertEqual((code, out.count("Speicherkarte")), (0, 1))
+        for time, count in ((None, ghost.target(LAP, "RATMAZE1") // 4), (2000, 500)):
+            if time:
+                self.change(strasse=dict(road.oval(), zielzeit=time))
+            (code, out, err), folder = self.pack()
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out.count("Speicherkarte"), 1)
+            with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
+                self.assertIn("RATMAZE1.TT", fh.read())
+            with open(os.path.join(folder, "assets", "RATMAZE1.TT"), "rb") as fh:
+                data = cli.ghost.mung.parse(fh.read(), "")["blocks"][0][2]
+            self.assertEqual(struct.unpack_from("<H", data, ghost.CHUNK.size + 2)[0], count)
+
+    def test_bad_target_time(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        for time, text in (("16", "zielzeit"), (True, "zielzeit"), (99999, "zu lang")):
+            self.change(strasse=dict(road.oval(), zielzeit=time))
+            (code, _, err), folder = self.pack()
+            self.assertEqual(code, 2)
+            self.assertIn(text, err)
+            self.assertFalse(os.path.exists(folder))
+
+    def test_line(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        path = os.path.join(self.folder, "track.json")
+        with open(path, encoding="utf-8") as fh:
+            before = fh.read()
+        self.assertEqual(self.run_cli("line", self.cue, self.folder)[:2], (0, "0 Umweg-Punkte eingefügt, 0 entfernt\n"))
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), before)                             # it stays automatic
+        self.change(strasse=FLAT, blocks=[rect(SEAM - 300, 19350, SEAM + 300, 19450)])
+        _, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
+        self.assertIn("läuft durch Hindernis 1", out)
+        self.assertEqual(self.run_cli("line", self.cue, self.folder)[0], 0)
+        _, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
+        self.assertNotIn("läuft durch Hindernis 1", out)
+        self.change(strasse=bent(100))
+        code, _, err = self.run_cli("line", self.cue, self.folder)
+        self.assertEqual(code, 2)
+        self.assertIn("breiter machen", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

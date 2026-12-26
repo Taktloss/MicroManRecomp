@@ -24,6 +24,7 @@ ROUNDING = 3            # the corners of obstacle, face and way round are rounde
 MARGIN = 300            # detour distance from an obstacle (spike: AI strays up to ~200 off the line)
 NEAR = 2 * MARGIN       # so far apart a way round and the line it replaces fall at about the same place
 NO_NODE = 0xFF
+ROAD = -1               # stands for the section of an obstacle on the road of a new track, which goes over many
 DOWN = "geht es bei (%d, %d) von der Straße hinunter"
 FALLS = ("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
          "bitte im Spiel prüfen.")
@@ -290,7 +291,8 @@ def context(orig_gt, j):
     rects [(section, z, x0, y0, x1, y1)] and the original wall boxes [(x0, y0, x1, y1, z of the highest feet it holds,
     z of the lowest)], highest > lowest when it holds nobody. Boxes the original line runs through are steps and ramps
     the drivers cross, not walls (BATHROOM). But a wall without a cap has a seventh value then, its outlines: a slanted
-    wall fills only a part of its box (DOMESTIC), and nobody gets onto it."""
+    wall fills only a part of its box (DOMESTIC), and nobody gets onto it. On a new track (base.py) every wall has them,
+    and its other boxes are the road."""
     from . import stand, trackdir                   # here: they need this module
     t = gt.read(orig_gt)
     payload = trackdir.ground_payload(t, j)
@@ -302,12 +304,13 @@ def context(orig_gt, j):
     pts = [(ns[i].x, ns[i].y) for i in order]
     walls, reach = [], stand.original_walls(payload, j.get("befahrbar"))
     secs, polys = spatial.sections(payload), objects._poly_at(gt.Geometry(payload))
+    new = stand.new_track(payload)
     for old, o in zip(objects.read(t.chunk(0, 0).payload), objects.read(payload)):
         if o.type not in objects.BOX_TYPES:
             continue
         # the original line met it at its old place
         r, rings = (old.bbox[0], old.bbox[1], old.bbox[3], old.bbox[4]), ()
-        if any(_rect_hit(r, pts[i - 1], pts[i]) or (r[0] < pts[i][0] < r[2] and r[1] < pts[i][1] < r[3])
+        if new or any(_rect_hit(r, pts[i - 1], pts[i]) or (r[0] < pts[i][0] < r[2] and r[1] < pts[i][1] < r[3])
                for i in range(len(pts))):
             if list(o.trees) != [0x40]:
                 continue
@@ -869,16 +872,17 @@ def _event(now, f, t):
 
 class _Obstacle:
     """One or more obstacles that the line goes round together. stands: their Stands; z: of the floor below them, None
-    on an own one; own: they stand on a bridge; floors: _Floors."""
+    on an own one and on the road of a new track (road); own: they stand on a bridge; floors: _Floors."""
 
     def __init__(self, stands, pts, z, own, floors, margin):
         self.stands, self.z, self.own, self.floors = stands, z, own, floors
+        self.road = stands[0].on is not None and not own
         self.names = sorted(s.number for s in stands)
         hull = _hull(pts)
         self.corners = _round_out(_offset(hull, margin))
         self.test = _offset(hull, margin - 2)          # rounding moves an edge in by < 1.5
         # without an own face near it an obstacle counts by the height of the line alone, as before there were bridges
-        self.near = own or any(_overlap([v[:2] for v in f.ring], self.test) for f in floors.faces)
+        self.near = own or self.road or any(_overlap([v[:2] for v in f.ring], self.test) for f in floors.faces)
         self.fault = None                              # where a way round could not be driven, from _worse
         self.least = None                              # (length, way, falls) that gets on no worse than the line (_way)
         self.falls = []                                # [(point before, point after, place)] of the ways taken so
@@ -1034,13 +1038,15 @@ def _obstacles(blocks, floors, margin, stands, own, over):
         raise LineError(["blocks muss eine Liste sein."])
     known = {s.number: s for s in stands or ()}
     # obstacles whose grown outlines overlap on one floor become one (detour around both)
-    groups = []                                     # [[stands], points, (section, None) or (None, bridge), z]
+    groups = []                                     # [[stands], points, (section or ROAD, None) or (None, bridge), z]
     for n, b in enumerate(blocks, 1):
         ring, s = _ring(b) if isinstance(b, dict) else None, known.get(n)
         boden = ring is not None and b.get("boden") is not None
         if ring is None or stands is not None and s is None or boden and (s is None or s.on is None):
             raise LineError(["Hindernis %d ist ungültig; erst mit build prüfen." % n])
-        if boden:
+        if s is not None and s.on is not None and not boden:
+            key, z = (ROAD, None), None
+        elif boden:
             key, z = (None, own[s.on.faces[0]].group), None
         else:
             section, z = _place(n, ring, b, floors)
@@ -1066,7 +1072,7 @@ def _obstacles(blocks, floors, margin, stands, own, over):
                     break
             if merged:
                 break
-    return [_Obstacle(sorted(g[0]), g[1], g[3], g[3] is None, over, margin) for g in groups]
+    return [_Obstacle(sorted(g[0]), g[1], g[3], g[2][0] is None, over, margin) for g in groups]
 
 
 def _side_by_side(a, c):
@@ -1181,7 +1187,7 @@ def _way(ob, line, path, obs, walls, floors, flat):
     where the line does, no deeper, is kept as ob.least, for where there is no other."""
     p, q = line[0], line[-1]
     chain = [p, *path, q]
-    if ob.own or any(ob.floors.has_own(u, v) for u, v in zip(chain, chain[1:])):
+    if ob.own or ob.road or any(ob.floors.has_own(u, v) for u, v in zip(chain, chain[1:])):
         return _way_driven(ob, p, path, q, obs, walls)
     z, total, gone = ob.z, _length(chain), 0
     way = []
@@ -1282,7 +1288,7 @@ def _way_driven(ob, p, path, q, obs, walls):
             zs.append(way.end())
         if abs(zs[-1] - end) > STEP_WARN:
             return None
-        bends = [_bend(way, *chain[i:i + 2], *zs[i:i + 2]) for i, way in enumerate(ways)]
+        bends = [_bend(way, *chain[i:i + 2], *zs[i:i + 2], ob.road) for i, way in enumerate(ways)]
         bends = [(i, v) for i, v in enumerate(bends) if v]
         if not bends:
             break
@@ -1302,13 +1308,13 @@ def _way_driven(ob, p, path, q, obs, walls):
     return pts[1:-1]
 
 
-def _bend(way, a, b, z0, z1):
+def _bend(way, a, b, z0, z1, road):
     """The point (x, y) of the segment a->b, driven as way says from the height z0 to z1, at the edge of an own face
-    where a floor lies farthest from the straight line between them, or None when none does by more than STEP_WARN. Else
-    a figure put back onto the line there would come out below the bridge."""
+    (road: of any floor) where a floor lies farthest from the straight line between them, or None when none does by
+    more than STEP_WARN. Else a figure put back onto the line there would come out below the bridge."""
     edges = {t for _, _, f in way.parts if f.face for s in [_span(_values(_outline(f.face.ring), a, b))] if s for t in s}
     # where it gets from one floor to the next, up to half a joint beside the edge: a step has two sides
-    steps = {t for (_, t, f), (_, _, g) in zip(way.parts, way.parts[1:]) if f.face or g.face}
+    steps = {t for (_, t, f), (_, _, g) in zip(way.parts, way.parts[1:]) if f.face or g.face or road}
     for ts in edges, steps:
         off = [(max(abs(f.z(t) - z0 - t * (z1 - z0)) for t0, t1, f in way.parts if t0 <= t <= t1), -t, v)
                for t in ts for v in [tuple(round(k) for k in _point(a, b, t))] if v not in (tuple(a), tuple(b))]

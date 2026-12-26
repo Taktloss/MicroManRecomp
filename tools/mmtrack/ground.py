@@ -78,6 +78,13 @@ class Ground:
             self.fine[i, j] = out
         return out
 
+    def road(self, lo, hi):
+        """[(ring, section)] of the floor polygons that the rectangle lo..hi may touch, sorted."""
+        found = {id(f): f for i in range(lo[0] // BUCKET, hi[0] // BUCKET + 1)
+                 for j in range(lo[1] // BUCKET, hi[1] // BUCKET + 1) for f in self.buckets.get((i, j), ())}
+        return sorted((f[0], f[2]) for f in found.values() if all(
+            min(p[k] for p in f[0]) <= hi[k] and max(p[k] for p in f[0]) >= lo[k] for k in (0, 1)))
+
     def over(self, lo, hi):
         """[(ring, normal)] of the floors that may share an area with the rectangle lo..hi (x, y): corners in
         their order around the floor (either way), and a normal of the plane from which column takes the height

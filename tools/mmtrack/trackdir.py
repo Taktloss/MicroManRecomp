@@ -7,15 +7,17 @@ racing distances are recomputed, textures are mapped into the existing palettes.
 folder cannot express (new polygons, other lists) is refused with a readable message.
 Messages are German: they are shown to the person editing the circuit.
 """
+import functools
 import json
+import math
 import os
-import struct
 import re
 import struct
+from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (blocks, bridge, crossing, decor, derive, drive, gt, images, laps, limit, line, objects, ownsection, png,
-               respawn, sections, spatial, stand, start, visual, vram)
+from . import (base, blocks, bridge, crossing, decor, derive, drive, gt, images, laps, limit, line, objects, ownsection,
+               png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -24,6 +26,9 @@ TWO_POINTS = ("verbinden Punkt %d und Punkt %d der Fahrlinie und lassen das Stü
 ONE_POINT = ("gehören beide zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. "
              "Fahrlinie über die Brücke legen oder die Brücke verschieben.")
 ONE_FOOT = " Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen."
+NOT_EMPTY = ("Bei einer neuen Strecke (strasse) muss %s leer sein: Die Flächen der Vorlage gibt es dort nicht. Eigene "
+             "Flächen gehören in decor oder befahrbar.")
+OF_THE_TEMPLATE = "lists", "floors", "textures"          # fields of track.json that change what the original has
 GRAZES = " Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen."
 
 
@@ -121,6 +126,97 @@ def export(track, name, disc_sha256, out_dir):
     if [c for c in track.entries[0] if c.type == 11]:
         j["start"] = start.read(track)
     write_json(os.path.join(out_dir, "track.json"), j)
+
+
+# ---- new tracks (part 17) ----
+
+def original(stock, j, slots=None):
+    """The .GT that track.json j changes: the one on the disc (stock) itself, for a new track (j has "strasse") the
+    empty one that base.py builds on it. BuildError with what is wrong with the road. Only "track" and "strasse" of j
+    count. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
+    which only the build itself minds."""
+    if "strasse" not in j:
+        return stock
+    fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed)
+
+
+@functools.lru_cache(8)
+def _base(stock, strasse, slots):
+    strasse = json.loads(strasse)
+    if slots is None:
+        slots = [(n, 8, 8, 0, 0, 0, 0) for n in _road_images(strasse)]
+    try:
+        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots})
+    except road.RoadError as e:
+        raise BuildError(e.messages)
+
+
+def _road_images(strasse):
+    """The names of the own pictures on the road."""
+    looks = strasse.get("aussehen") if isinstance(strasse, dict) else None
+    styles = [s for v in looks.values() if isinstance(v, list) for s in v] if isinstance(looks, dict) else []
+    return _named(styles)
+
+
+def _named(styles):
+    """The names of the own pictures among the styles."""
+    return {s[len(images.STYLE):] for s in styles if isinstance(s, str) and s.startswith(images.STYLE)}
+
+
+def whole(track, j):
+    """track.json of a new track with the racing line and the start that it gets by itself (track: original) where it
+    has none; any other as it is."""
+    if "strasse" not in j:
+        return j
+    return {"racing_line": line.to_json(track.racing_line(0)), "start": start.read(track), **j}
+
+
+NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
+OFF_ROAD = "Entweder die Straße zurückformen oder den Knopf „Fahrlinie und Start automatisch“ drücken."
+
+
+def off_road(way, j, manual):
+    """Warnings about the racing line and the start of a new track, as far as the user made them (manual: the names of
+    these fields), that do not lie on the road any more, and about items placed by hand. way: road.Road. Own floors
+    carry them as well: a way over a bridge."""
+    def lies(e):
+        x, y, z = e["x"], e["y"], e["z"]
+        spot = {"polygon": [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]]}
+        on, own = way.height(x, y), j.get("befahrbar")
+        return on is not None and abs(on - z) <= NEAR_ROAD or any(
+            high - NEAR_ROAD <= z <= low + NEAR_ROAD for d in (own if isinstance(own, list) else [])
+            if isinstance(d, dict) for got in [stand.reached(spot, d)] if got for low, high in [got])
+    out = []
+    if "racing_line" in manual:
+        off = [e for e in j["racing_line"] if not lies(e)]
+        if off:
+            out.append("Die Fahrlinie liegt mit %s neben der Straße, zuerst bei (%d, %d). %s" % (
+                "1 Punkt" if len(off) == 1 else "%d Punkten" % len(off), off[0]["x"], off[0]["y"], OFF_ROAD))
+    if "start" in manual and not lies(j["start"]):
+        out.append("Der Start liegt bei (%d, %d) neben der Straße. %s" % (j["start"]["x"], j["start"]["y"], OFF_ROAD))
+    off = [e for e in j.get("strasse", {}).get("teile", []) if way.height(e["x"], e["y"]) is None and not lies(e)]
+    if off:
+        out.append("%s neben der Straße, zuerst bei (%d, %d). Verschieben, oder „Sammelteile“ aus- und wieder "
+                   "einschalten, dann werden sie neu verteilt." % (
+                       "1 Sammelteil liegt" if len(off) == 1 else "%d Sammelteile liegen" % len(off),
+                       off[0]["x"], off[0]["y"]))
+    return out
+
+
+def new(template, stock, disc_sha256, out_dir):
+    """A folder with a new track on the place of a template (base.TEMPLATES): an oval to go on from. stock: the .GT of
+    the template."""
+    if template not in base.TEMPLATES:
+        raise BuildError(["Vorlage %s gibt es nicht; als Vorlage gehen %s." % (template, ", ".join(base.TEMPLATES))])
+    path = os.path.join(out_dir, "track.json")
+    if os.path.exists(path):
+        raise BuildError(["In %s liegt schon eine Strecke. Einen anderen Ordner wählen." % out_dir])
+    j = {"format": FORMAT, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
+         "blocks": [], "decor": [], "strasse": road.oval()}
+    original(stock, j)                              # the template is one that carries a road
+    os.makedirs(out_dir, exist_ok=True)
+    write_json(path, j)
 
 
 def poly_info(track):
@@ -502,7 +598,30 @@ def _image_names(j):
         if isinstance(d, dict) and isinstance(d.get("faces"), list):
             styles += [f.get("style") for f in d["faces"] if isinstance(f, dict)]
     styles += [b.get("style") for b in blocks_ if isinstance(b, dict)]
-    return {s[len(images.STYLE):] for s in styles if isinstance(s, str) and s.startswith(images.STYLE)}
+    return _road_images(j.get("strasse")) | _named(styles)
+
+
+CREST = 15                  # degrees: over a sharper one figures fly more than 0.2 s (driven, part 17)
+TAN_CREST = 0.2679491924
+CRESTS = ("Hinweis: Die Straße hat %s mit einem Knick von mehr als %d°: %s. Figuren heben dort ab und lassen sich kurz "
+          "nicht lenken. Die Kuppe runder ziehen (mehr Punkte) oder flacher machen.")
+RECORDS = ("Hinweis: Rekorde und Turnier dieser Strecke zählt das Spiel für %s, deren Platz sie hat. Für neue Strecken "
+           "am besten eine eigene Speicherkarte benutzen.")
+
+
+def _road_hints(j, manual):
+    """Hints about a new track that was built. manual: see off_road."""
+    out = ["Hinweis: " + m for m in off_road(road.read(j["strasse"]), j, manual)]
+    points = [tuple(p[k] for k in ("x", "y", "z")) for p in j["strasse"]["punkte"]]
+    steps = [(math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), a[2] - b[2])          # length, up
+             for a, b in zip(points, points[1:] + points[:1])]
+    sharp = [i for i, (v, w) in enumerate(zip(steps[-1:] + steps, steps))
+             if v[1] * w[0] - w[1] * v[0] > TAN_CREST * (v[0] * w[0] + v[1] * w[1])]
+    if sharp:
+        where = ", ".join("Punkt %d bei (%d, %d)" % (i + 1, *points[i][:2]) for i in sharp[:3])
+        out.append(CRESTS % ("eine Kuppe" if len(sharp) == 1 else "%d Kuppen" % len(sharp), CREST,
+                             where + (" und weitere" if len(sharp) > 3 else "")))
+    return out + [RECORDS % j["track"]]
 
 
 def _prepare_images(t, j, track_dir, errors):
@@ -520,8 +639,8 @@ def _prepare_images(t, j, track_dir, errors):
 
 
 def build(original_bytes, track_dir, hints=None):
-    """New .GT bytes from the original and the folder; BuildError lists every problem. hints: a list that gets
-    the hints about drivable floors (drive.step_hints).
+    """New .GT bytes from the original on the disc and the folder; BuildError lists every problem. hints: a list that
+    gets the hints about drivable floors (drive.step_hints) and about a new road (_road_hints).
     When the sections of the track will not do for a bridge, everything is built again with one of its own for it
     (part 15), as often as there are more such bridges."""
     crossings, walks = [], {}
@@ -545,22 +664,33 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     if errors:
         raise BuildError(errors)
     slots, tiles = _prepare_images(t, j, track_dir, errors)
+    if "strasse" in j:
+        errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
     if errors:
         raise BuildError(errors)
-    base = t.geometry(0)
-    exported = _textures(base.polys())
+    if "strasse" in j:
+        original_bytes = original(original_bytes, j, slots)
+        t = gt.read(original_bytes)
+        manual = [k for k in ("racing_line", "start") if k in j]
+        j = whole(t, j)
+    stock = t.geometry(0)
+    exported = _textures(stock.polys())
+    # a new track has no textures of its own to paint, but its decor may use those of the template
+    rects = j.get("textures", {}) if "strasse" not in j else {
+        _key_name(k): {"rect": list(r)} for k, (r, _) in exported.items()}
     # problems of obstacles on own floors. early: those that no section changes; late: the section may change with
     # the next run
     floors, lost, early, late = [], {}, blocks.check(j.get("blocks"), j.get("befahrbar")), []
     through = []                        # hints about walls that stick through a floor or out from under it
     for e in range(len(t.entries)):
         geo = t.geometry(e)
-        if [p.raw for p in geo.polys()] != [p.raw for p in base.polys()]:
+        if [p.raw for p in geo.polys()] != [p.raw for p in stock.polys()]:
             errors.append("Eintrag %d hat andere Polygone als Eintrag 0; diese Strecke lässt sich "
                           "so noch nicht bearbeiten." % e)
             break
         before = t.chunk(e, 0).payload
-        _apply_polys(geo, j, errors)
+        if "strasse" not in j:
+            _apply_polys(geo, j, errors)
         if errors:
             break
         t.set_geometry(e, geo)
@@ -606,7 +736,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
                 new, more = limit.apply(new, j.get("blocks"), j.get("befahrbar"), held)
                 through += [m for m in more if m not in through]
             if not errors and not lost:                                                # drawn only
-                new = decor.apply(new, j.get("decor", []), j.get("textures", {}), errors, images=slots,
+                new = decor.apply(new, j.get("decor", []), rects, errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
@@ -624,6 +754,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         errors += late
     if not errors and not lost and not early:
         if hints is not None:
+            hints += _road_hints(j, manual) if "strasse" in j else []
             hints += through
             hints += dict.fromkeys(m for e, change in enumerate(changes)
                                    for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change))

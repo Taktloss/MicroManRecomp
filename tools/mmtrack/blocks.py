@@ -298,11 +298,13 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
     built into the payload, drive_entries: the "befahrbar" they come from, source: the gt.Geometry before any
     obstacle, for the wall styles. N counts all blocks either way."""
     from . import stand                             # here: it needs drive, and that needs this module
+    from .ground import Ground
     images = images or {}
     if not isinstance(blocks, list):
         errors.append("blocks muss eine Liste sein.")
         return payload
     planes = floors_xy(payload) if floors is None else []
+    road = Ground(payload) if floors is None and stand.new_track(payload) else None
     touched = {}
     styles = orig = colour = None                   # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
@@ -314,8 +316,12 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             continue
         pts, h, want, vis, style = got
         # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
-        on = None
-        if floors is None:
+        on, boxes = None, None
+        if road is not None:
+            on, problem = stand.on_road(payload, road, pts)
+            if on is not None:
+                sec, z, high, boxes = on.section, on.low, on.high, on.boxes
+        elif floors is None:
             sec, z, problem = _ground_under(planes, pts, want)
             high = z
         else:
@@ -330,12 +336,13 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d, an der tiefsten Stelle %d); "
                           "niedriger bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h, z - top))
             continue
-        pieces = decompose(pts)
-        s = spatial.sections(payload)[sec]
-        count = struct.unpack_from("<H", payload, s.offset + 0x9E)[0]
-        if count + len(pieces) > objects.MAX_OBJECTS:
+        pieces = boxes or [(sec, p) for p in decompose(pts)]
+        held = {i: struct.unpack_from("<H", payload, spatial.sections(payload)[i].offset + 0x9E)[0]
+                + sum(k == i for k, _ in pieces) for i, _ in pieces}
+        full = next((i for i in held if held[i] > objects.MAX_OBJECTS), None)
+        if full is not None:
             errors.append("%s: Sektion %d hätte %d Objekte (Grenze %d)."
-                          % (name, sec, count + len(pieces), objects.MAX_OBJECTS))
+                          % (name, full, held[full], objects.MAX_OBJECTS))
             continue
         if not -32768 <= top:
             errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
@@ -387,12 +394,12 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                     tmpl = styles[key]
         try:
             out = payload
-            for piece in pieces:
+            for part, piece in pieces:
                 rings, edges = carriers(piece)
-                out, offs = insert.add_polys(out, sec, [_carrier_poly(r, z) for r in rings])
+                out, offs = insert.add_polys(out, part, [_carrier_poly(r, z) for r in rings])
                 chain = [(offs[j], 4 if len(rings[j]) == 4 else 0, k) for j, k in edges]
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
-                out = objects.add_box(out, sec, chain, (min(xs), min(ys), top, max(xs), max(ys), z))
+                out = objects.add_box(out, part, chain, (min(xs), min(ys), top, max(xs), max(ys), z))
             if tmpl is not None:
                 polys = visual.faces(pts, high, h, tmpl, rgb, on and on.at)
                 if slot is not None:
@@ -402,9 +409,11 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             errors.append("%s: %s" % (name, e))
             continue
         payload = out
+        if road is not None:                    # the 34 hits count for every object alone (NOTES.md, part 13)
+            continue
         touched.setdefault(sec, []).extend(
             (min(p[0] for p in pc) - MARGIN, min(p[1] for p in pc) - MARGIN,
-             max(p[0] for p in pc) + MARGIN, max(p[1] for p in pc) + MARGIN, 1) for pc in pieces)
+             max(p[0] for p in pc) + MARGIN, max(p[1] for p in pc) + MARGIN, 1) for _, pc in pieces)
     for sec, new in sorted(touched.items()):
         rects = [_box_rect(o) for o in objects.read(payload) if o.section == sec and o.type in objects.BOX_TYPES]
         n, at = _max_overlap(rects, new)

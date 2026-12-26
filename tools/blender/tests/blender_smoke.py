@@ -18,6 +18,8 @@ import addon_utils  # noqa: E402
 import bpy  # noqa: E402
 
 import synth  # noqa: E402
+import test_base  # noqa: E402
+import test_ghost  # noqa: E402
 import test_trackdir  # noqa: E402
 from mmtrack import disc, trackdir, gt  # noqa: E402
 
@@ -912,43 +914,6 @@ def image_smoke(tmp):
     check(abs(rows[0][0][0] - 128) <= 2 and rows[0][0][3] == 255, "16-bit PNG exported as sRGB: %s" % (rows[0][0],))
 
 
-def _stand_ins():
-    """What the add-on calls of mmtrack and is not written yet: course.default_items (task 5), trackdir.new and
-    trackdir.original (task 7). Those that are there are used."""
-    import types
-    import mmtrack
-    from mmtrack import road
-    try:
-        from mmtrack import course  # noqa: F401
-    except ImportError:
-        print("stand-in for course.default_items")
-        course = types.ModuleType("mmtrack.course")
-        course.default_items = lambda r, stock: [dict(zip("xyz", r.at(r.length * k / 10)), art=3) for k in range(1, 11)]
-        sys.modules["mmtrack.course"] = mmtrack.course = course
-
-    def new(template, stock, disc_sha256, out_dir):
-        os.makedirs(out_dir)
-        trackdir.write_json(os.path.join(out_dir, "track.json"), {
-            "format": 1, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
-            "blocks": [], "decor": [], "strasse": road.oval()})
-
-    def original(stock, j):
-        """A plane as high as the start under everything, with line and start on the road."""
-        if "strasse" not in j:
-            return stock
-        r = road.read(j["strasse"])
-        x, y, z = r.at(0)
-        n = int(r.length) // 1000
-        nodes = [(*r.at(r.length * k / n - 185), (k + 1) % n) for k in range(n)]
-        geo = synth.section((3, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]},
-                            objects=[synth.plane(z, rect=(0, 0, 32000, 32000))])
-        return synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk(x, y, z, *r.way(0))])
-    for f in (new, original):
-        if not hasattr(trackdir, f.__name__):
-            print("stand-in for trackdir." + f.__name__)
-            setattr(trackdir, f.__name__, f)
-
-
 def _drag(ob, k, by):
     """What a user does: select a point of the road's curve and move it."""
     bpy.context.view_layer.objects.active = ob
@@ -960,18 +925,18 @@ def _drag(ob, k, by):
 
 
 def road_smoke(tmp):
-    """A new track: made, bent, widened, exported, imported again, with an obstacle on it."""
+    """A new track: made, bent, widened, exported, imported again, with an obstacle on it, built."""
     import math
-    from mmtrack import road
+    from unittest import mock
+    from mmtrack import base, pack, road
     from mmtrack_blender import convert, ops
-    _stand_ins()
     d = os.path.join(tmp, "neu")
     os.makedirs(d)
-    stock = synth.make_gt(geo=gt.read(test_trackdir.started()).chunk(0, 0).payload, vram=test_trackdir.own_tile(),
-                          tiles=[0x410], extra_chunks=[synth.start_chunk(),
-                                                       synth.chunk(6, 1, struct.pack("<3hH8x", 0, 0, 0, 3))])
-    cue = synth.make_disc(d, {"MANIACS/TRACK/RATMAZE1.GT": stock})
-    bpy.context.preferences.addons["mmtrack_blender"].preferences.cue = cue
+    check([t[0] for t in ops.TEMPLATES] == list(base.TEMPLATES), "the same templates as mmtrack")
+    cue = synth.make_disc(d, {"MANIACS/TRACK/RATMAZE1.GT": test_base.stock(),
+                              "MANIACS/TRACK/RATMAZE1.TT": test_ghost.stock()})
+    p = bpy.context.preferences.addons["mmtrack_blender"].preferences
+    p.cue, p.out, p.mod_id = cue, os.path.join(d, "mods"), "smoke.neu"
 
     def make():
         return bpy.ops.mmtrack.new_track(directory=d, vorlage="RATMAZE1", ordner="oval")
@@ -1076,6 +1041,12 @@ def road_smoke(tmp):
           and "start" not in _json(folder), "way round the obstacle is written")
     routed = _text(folder)
     check(export() == routed, "and stays")
+    with mock.patch.object(pack, "PAL_DISC_SHA256", disc.image_sha256(cue)):
+        got = _told(ops.MMTRACK_OT_build)
+    package = os.path.join(d, "mods", "smoke.neu", "1.0.0", "assets")
+    check({"RATMAZE1.GT", "RATMAZE1.TT"} <= set(os.listdir(package)), "package with ghost: %s" % got)
+    check(sum("Speicherkarte" in m for _, m in got) == 1 and not any("Hindernis 1" in m for _, m in got),
+          "one hint about records, none about the obstacle: %s" % got)
     obs.remove(obs["mm_block_000"])
     check(bpy.ops.mmtrack.auto_line() == {"FINISHED"} and export() == bent, "line automatic again")
 

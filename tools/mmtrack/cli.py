@@ -5,6 +5,8 @@
                 lists, polygons, textures and racing line of one circuit
   export <cue> <TRACK> <DIR>
                 the circuit as an editable track folder (track.json + textures/*.png)
+  new <cue> <TEMPLATE> <DIR>
+                a folder with a whole new track, an oval to go on from, on the place of a circuit of the game
   build <cue> <DIR> --out FILE.GT
                 apply a track folder to the original circuit (checks everything first)
   line <cue> <DIR>
@@ -21,7 +23,7 @@ import sys
 
 import os
 
-from . import disc, gt, images, line, pack, stand, start, trackdir, vram
+from . import base, disc, ghost, gt, images, line, pack, stand, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -90,6 +92,19 @@ def cmd_export(a):
     return 0
 
 
+def cmd_new(a):
+    template = a.template.upper()
+    try:
+        f = _track(a.cue, template) if template in base.TEMPLATES else None         # else new says which there are
+        trackdir.new(template, f and disc.read_file(a.cue, f), disc.image_sha256(a.cue), a.dir)
+    except trackdir.BuildError as e:
+        for m in e.messages:
+            print("Fehler: %s" % m, file=sys.stderr)
+        return 2
+    print("%s -> %s" % (template, a.dir))
+    return 0
+
+
 def _build(cue, folder, hints):
     """(disc file, original bytes, new bytes) for a track folder; BuildError on any problem. hints: see
     trackdir.build."""
@@ -134,8 +149,11 @@ def _has_block_images(folder):
 
 
 def _hints(folder, orig, floors):
-    """Prints the hints about a folder that was built; floors: those of the build."""
+    """Prints the hints about a folder that was built; orig: the original on the disc; floors: those of the build."""
     j = trackdir.read_json(folder)
+    if "strasse" in j:
+        orig = trackdir.original(orig, j)
+        j = trackdir.whole(gt.read(orig), j)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", []), stand.read(orig, j)):
         print(m)
     for m in start.problems(orig, j)[1]:
@@ -157,15 +175,21 @@ def cmd_line(a):
         if j.get("disc_sha256") != sha:
             raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
-        hints = []
-        entries, new = line.rerouted(orig, j, hints)
+        hints, before = [], j.get("racing_line")
+        if "strasse" in j:
+            try:
+                orig = trackdir.original(orig, j)
+            except trackdir.BuildError as e:
+                raise line.LineError(e.messages)
+            before = trackdir.whole(gt.read(orig), j)["racing_line"]
+        entries, new = line.rerouted(orig, dict(j, racing_line=before), hints)
     except line.LineError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)
         return 2
     added = sum("id" not in e for e in new) - sum("id" not in e for e in entries)
     removed = len(entries) + added - len(new)
-    if new != j.get("racing_line"):
+    if new != before:                               # the automatic line of a new track stays automatic
         j["racing_line"] = new
         trackdir.write_json(os.path.join(a.dir, "track.json"), j)
     for m in hints:
@@ -174,13 +198,28 @@ def cmd_line(a):
     return 0
 
 
+def _ghost(cue, folder, name, gt_bytes):
+    """What pack takes as ghost for a new track: its target time and a figure that drives it; None for any other.
+    gt_bytes: the track that was built."""
+    j = trackdir.read_json(folder)
+    if "strasse" not in j:
+        return None
+    f, nodes = disc.find(cue, name + ".TT"), gt.read(gt_bytes).racing_line(0)
+    stock, time = disc.read_file(cue, f), j["strasse"].get("zielzeit")
+    if time is None:
+        time = ghost.target(nodes[0].distance, name)
+    elif isinstance(time, bool) or not isinstance(time, int):
+        raise ghost.GhostError("strasse: zielzeit muss eine ganze Zahl sein, in Hundertstelsekunden (%r)." % (time,))
+    return f, stock, ghost.build(stock, nodes, time)
+
+
 def cmd_pack(a):
     sha = disc.image_sha256(a.cue)
     if sha != pack.PAL_DISC_SHA256:
         raise disc.DiscError("%s is not the supported disc (%s PAL); data track sha256 %s"
                              % (a.cue, pack.GAME_ID, sha))
     f = _track(a.cue, a.track)
-    blocky, hints = False, []
+    blocky, hints, more = False, [], {}
     if os.path.isdir(a.file):
         blocky = _has_block_images(a.file)
         try:
@@ -192,6 +231,13 @@ def cmd_pack(a):
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
         _hints(a.file, orig, hints)
+        try:
+            driven = _ghost(a.cue, a.file, _bare(f), new)
+        except ghost.GhostError as e:
+            print("Fehler: %s" % e, file=sys.stderr)
+            return 2
+        if driven:
+            more["ghost"] = driven
     else:
         try:
             with open(a.file, "rb") as fh:
@@ -200,7 +246,7 @@ def cmd_pack(a):
             raise disc.DiscError(str(e))
     try:
         folder = pack.pack(new, f, disc.read_file(a.cue, f), sha, a.out, a.id, a.version,
-                           a.name or "Circuit %s" % os.path.basename(f.name))
+                           a.name or "Circuit %s" % os.path.basename(f.name), **more)
     except pack.PackError as e:
         print("error: %s" % e, file=sys.stderr)
         if blocky:
@@ -232,6 +278,11 @@ def main(argv=None):
     e.add_argument("track")
     e.add_argument("dir")
     e.set_defaults(fn=cmd_export)
+    n = sub.add_parser("new")
+    n.add_argument("cue")
+    n.add_argument("template")
+    n.add_argument("dir")
+    n.set_defaults(fn=cmd_new)
     b = sub.add_parser("build")
     b.add_argument("cue")
     b.add_argument("dir")
