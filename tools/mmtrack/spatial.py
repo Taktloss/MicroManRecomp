@@ -97,15 +97,16 @@ def decode(geo):
 
 
 def build(geo):
-    """Chunk-0 payload with every cell table recomputed from the lists' current vertices."""
+    """Chunk-0 payload with every cell table recomputed from the lists' current vertices. Lists that no cell names
+    (insert.add_polys, base.py) still have none; the original tracks have no such lists."""
     idx = decode(geo)
     lists = geo.lists()
     for s in idx.sections:
         if not s.cells:
             continue
-        cells = [0] * len(s.cells)
+        cells, listed = [0] * len(s.cells), set(s.list_starts())
         for pl in lists:
-            if not s.table < pl.start < s.end:
+            if pl.start not in listed:
                 continue
             verts = [v for _, g in pl.groups for p in g for v in p.vertices]
             if not verts:

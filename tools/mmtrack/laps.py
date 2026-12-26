@@ -744,6 +744,17 @@ def mend(payload, nodes, change, own=()):
     return {(i, k): node for (i, k), node in lap.names.items() if lap.track.grids[i].cells[k + 2] != node}
 
 
+def fill(payload, nodes, besides):
+    """(chunk-0 payload of an all new track (base.py), in which cells are handed out anew where a figure so far beside
+    the line would not get every node, whether it gets all of them now). besides: the distances, 0 for the line."""
+    change = Change(payload, nodes, nodes, [None] * len(nodes))
+    lap = _Lap(payload, nodes, (), change.walks)
+    ways = _ways(lap, change, besides)
+    if any(_lacking(lap, change, ways, (0,)).values()):
+        _hand_out(_Mend(lap, change, ways), lap, change, ways)
+    return rename(payload, lap.names), not any(_lacking(lap, change, ways, (0,)).values())
+
+
 def rename(payload, names):
     """Chunk-0 payload with the nodes names (mend) in its cells."""
     out, secs = bytearray(payload), spatial.sections(payload)

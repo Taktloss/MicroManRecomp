@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import gt, spatial  # noqa: E402
+from mmtrack import gt, insert, spatial  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -43,6 +43,12 @@ class SpatialTest(unittest.TestCase):
         p = self.payload(translation=(-2048, 0, 0))
         idx = spatial.decode(gt.Geometry(spatial.build(gt.Geometry(p))))
         self.assertEqual([c != 0 for c in idx.sections[0].cells], [True, True, False])
+
+    def test_build_leaves_lists_without_a_cell(self):
+        payload = synth.geometry_payload([synth.poly0([(0, 0, 0), (400, 0, 0), (0, 400, 0)])])
+        payload, _ = insert.add_polys(payload, 0, [gt.Poly(0, synth.poly0([(1, 1, 0), (90, 0, 0), (0, 90, 0)]))])
+        self.assertEqual(len(gt.Geometry(payload).lists()), 2)
+        self.assertEqual(spatial.build(gt.Geometry(payload)), payload)
 
     def test_build_two_lists_one_cell_raises(self):
         p = self.payload()

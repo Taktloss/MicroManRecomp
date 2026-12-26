@@ -1,0 +1,403 @@
+"""An empty track to drive on, from a stock track (the template) and a road (part 17). The parts before work on it as on
+a stock track.
+
+- Chunk 0: section 0 is a net that eliminates whoever leaves the road, without it a figure falls for ever. Behind it
+  the road in sections that meet edge to edge, with the same corners (driven, 20 of 20 passes).
+- What the template has at places of its own goes: chunks 12 and 15, of chunk 1 all but the camera flight, of chunk 10
+  all but one face. A chunk with nothing in it is left out, the game stops at one with the count 0. Everything else
+  stays, and so do the pictures in VRAM.
+- Both entries get the same.
+- One polygon for every texture and wall style of the template is kept in a list that no cell names, so it is not
+  drawn: obstacles, decor and pictures take their templates from the track they are built on.
+- Same bytes on every computer: whole numbers, fractions, and floats only with + - * / and sqrt.
+"""
+import math
+import struct
+from typing import NamedTuple
+
+from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, laps, objects, \
+    ownsection, road as roads, spatial, visual, vram
+from .line import NO_NODE, _int
+from .road import RoadError
+
+
+class Template(NamedTuple):
+    """A stock track that new ones can be built on."""
+    source: str         # name of the level in the build stamp (chunk 13): it tells which track the file is
+    material: int       # of the road, entry of chunk 14
+    cell: int           # material pattern of the grid cells, entry of chunk 21
+    background: int     # the level face of chunk 10 that stays as the ground of the room
+
+
+TEMPLATES = {
+    "RATMAZE1": Template("ratmaze1", 0, 1, 0),
+    "SLICDICE": Template("Slice&Dice", 0, 0, 0),
+    "TOYSWEEP": Template("toyshop", 0, 2, 0),
+    "DIY": Template("Diy", 0, 0, 0),
+    "SK8BOARD": Template("carpentry-sk8board", 0, 0, 0),
+}
+CAMERA = struct.pack("<2H2h", 0x999, 0xE66, 0x200, 0)   # preset of chunk 5, as on RATMAZE1
+FLIGHT = 13                 # object type in chunk 1
+
+LENGTH = 16000              # of the road in a section, at most
+CROWD = 400                 # objects in a section, at most: leaves room for obstacles, and the build stays fast
+CELLS = ownsection.CELL, 256    # of the grids of the road: small ones only where a wide road bends so sharply that the
+                            # others are too coarse for its nodes. The stock tracks have all sizes from 5 on
+RIM = 100                   # beside the line, and from the edge: up to there a figure gets every node
+DEADLY = 44                 # surface type that eliminates in the air too
+DEPTH = 1500                # of the net under the lowest point of the road
+AROUND = 4000               # so far the grid of the net goes on around the road
+CELL = 2048                 # of that grid
+UNDER = 2100                # the background under the lowest point: under the net
+TILE = 512                  # visible faces of the road, at most
+WALL_TILE = 1024            # and of the walls
+STRIPE = 120                # length of the start line
+
+NO_TEMPLATE = "Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s."
+NO_MATERIAL = "strasse: material muss eine ganze Zahl von 0 bis %d sein (%r)."
+NO_BOOL = "strasse: hintergrund muss true oder false sein (%r)."
+NO_LOOK = "strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sein (%r)."
+NO_STYLE = "strasse: aussehen: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s)."
+NO_IMAGE = "strasse: aussehen: %s: Bild %s gibt es nicht (vorhanden: %s)."
+NO_IMAGES = "strasse: aussehen: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen."
+TOO_MANY = "Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen."
+NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird."
+
+
+def build(stock, strasse, images=None):
+    """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
+    images.Slot} for the styles bild:<name>. RoadError with everything that is wrong."""
+    t = gt.read(stock)
+    template = _template(t)
+    first = {c.type: c for c in t.entries[0]}
+    try:
+        road, errors = roads.read(strasse), []
+    except RoadError as e:
+        road, errors = None, list(e.messages)
+    strasse = strasse if isinstance(strasse, dict) else {}
+    top = min(63, len(first[14].payload) // 16 - 1)
+    material = strasse.get("material", template.material)
+    if not _int(material, 0, top):
+        errors.append(NO_MATERIAL % (top, material))
+    background = strasse.get("hintergrund", True)
+    if not isinstance(background, bool):
+        errors.append(NO_BOOL % (background,))
+    geo = t.geometry(0)
+    looks = _looks(geo, strasse.get("aussehen", {}), images or {}, errors)
+    if errors:
+        raise RoadError(errors)
+
+    nodes = course.line(road)
+    camera, presets = _camera(first[5])
+    patterns = first[20].payload
+    plain, deadly = _pattern(patterns, 0), _pattern(patterns, DEADLY)
+    if deadly is None:
+        patterns, deadly = patterns + bytes([DEADLY]) * 64, len(patterns) // 64
+    if plain is None or deadly > 255:
+        raise RoadError([NO_PATTERN])
+    parts = _parts(road)
+    net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
+    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo)) for k, pieces in enumerate(parts)]
+    far = min(p[3] for p in road.points) // 2 - RIM
+    besides = dict.fromkeys((0, -RIM, RIM, -far // 2, far // 2, -far, far))
+    for size in CELLS:
+        payload = b"".join([_net(road, net)] + [_gridded(s, size, cell) for s in sections])
+        payload, complete = laps.fill(cells.label(payload, nodes), nodes, list(besides))
+        if complete:
+            break
+
+    def stocked(kind):
+        return first[kind].payload if kind in first else b""
+    new = {0: (payload, 1 + len(sections)), 1: _flight_object(first[1]), 5: presets,
+           6: course.items(road, strasse, stocked(6)),
+           10: _background(road, first.get(10), template.background) if background else None,
+           11: course.respawns(road, stocked(11)), 12: None, 15: None, 19: (course.flight(road), 1),
+           20: (patterns, len(patterns) // 64)}
+    for e, entry in enumerate(t.entries):
+        t.entries[e] = [gt.Chunk(c.type, new[c.type][1], new[c.type][0]) if c.type in new else c
+                        for c in entry if new.get(c.type, c) is not None]
+    t.set_racing_line(nodes)
+    return gt.write(t)
+
+
+def _template(t):
+    """The Template that the file is; RoadError for any other track."""
+    stamp = next((c.payload for c in t.entries[0] if c.type == 13), b"").split(b"..wed")[0].decode("latin-1")
+    for template in TEMPLATES.values():
+        if stamp == ".\\" + template.source:
+            return template
+    raise RoadError([NO_TEMPLATE % ", ".join(TEMPLATES)])
+
+
+def _camera(chunk):
+    """(number of CAMERA in chunk 5, (payload, count)). The race starts with the last preset (0x800A32FC): there it
+    goes unless it already is."""
+    old = [chunk.payload[k:k + 8] for k in range(0, len(chunk.payload), 8)]
+    if old[-1:] != [CAMERA]:
+        old.append(CAMERA)
+    return old.index(CAMERA), (b"".join(old), len(old))
+
+
+def _pattern(patterns, kind):
+    """Number of the first pattern of chunk 20 that is all of this surface type, None without one a cell can name."""
+    return next((k for k in range(min(256, len(patterns) // 64)) if patterns[64 * k:64 * k + 64] == bytes([kind]) * 64),
+                None)
+
+
+# ---- what stays of the template ----
+
+def _flight_object(chunk):
+    """Chunk 1 with the camera flight alone."""
+    out, n, at = b"", 0, 0
+    for _ in range(chunk.count):
+        kind, size = struct.unpack_from("<2H", chunk.payload, at)
+        if kind == FLIGHT:
+            out, n = out + chunk.payload[at:at + size], n + 1
+        at += size
+    return (out, n) if n else None
+
+
+def _background(road, chunk, number):
+    """Chunk 10 with the face of this number alone, its middle under that of the road."""
+    if chunk is None:
+        return None
+    at = 0
+    for _ in range(number):
+        at += struct.unpack_from("<I", chunk.payload, at)[0]
+    out = bytearray(chunk.payload[at:at + struct.unpack_from("<I", chunk.payload, at)[0]])
+    corners = [struct.unpack_from("<3h", out, 12 + 8 * k) for k in range(4)]
+    middle = [(min(p[k] for p in road.points) + max(p[k] for p in road.points)) // 2 for k in (0, 1)]
+    middle.append(max(p[2] for p in road.points) + UNDER)
+    move = [min(to - (min(v) + max(v)) // 2, 32767 - max(v)) for to, v in zip(middle, zip(*corners))]
+    for k, corner in enumerate(corners):
+        struct.pack_into("<3h", out, 12 + 8 * k, *(a + b for a, b in zip(corner, move)))
+    for field, sign in (44, 1), (80, -1):                   # its place in the world, and the way back
+        old = struct.unpack_from("<3i", out, field)
+        struct.pack_into("<3i", out, field, *(a + sign * b for a, b in zip(old, move)))
+    return bytes(out), 1
+
+
+def _spares(geo):
+    """The polygons to keep as templates (see above). Those with a texture show all of it, for its size in
+    track.json."""
+    found = {}
+    for name, p in sorted(decor.texture_templates(geo).items()):
+        q = gt.Poly(p.kind, p.raw)
+        ring = decor._rect_uv(_rect(geo, name), 4)
+        q.uv = ring[:3] if q.nv == 3 else [ring[0], ring[1], ring[3], ring[2]]
+        found[q.kind, bytes(q.raw)] = q
+    rest = [*visual.wall_styles(geo).values(), visual.color_template(geo), imgs.poly_template(geo, quad_only=True)]
+    for p in filter(None, rest):
+        found.setdefault((p.kind, bytes(p.raw)), gt.Poly(p.kind, p.raw))
+    return list(found.values())
+
+
+def _rect(geo, name):
+    return vram.rect_for([p.uv for p in geo.polys() if p.textured and decor._key_name(vram.texture_key(p)) == name])
+
+
+# ---- sections ----
+
+def _parts(road):
+    """The pieces of the road in runs, one for every section: as few as LENGTH and CROWD allow, of about the same
+    length."""
+    n, sums = len(road.points), road._sums
+    objects_of = [len(road.sides)] * n
+    for i, _ in road.floors():
+        objects_of[i] += 1
+    for count in range(math.ceil(road.length / LENGTH), ownsection.MOST):
+        out = {}
+        for i in range(n):
+            out.setdefault((sums[i] + sums[i + 1]) * count // (2 * sums[-1]), []).append(i)
+        if all(sums[p[-1] + 1] - sums[p[0]] <= LENGTH * roads.UNIT and sum(objects_of[i] for i in p) <= CROWD
+               for p in out.values()):
+            return list(out.values())
+    raise RoadError([TOO_MANY % (n, ownsection.MOST - 1)])
+
+
+def _net(road, cell):
+    """Section 0: an endless level plane under the whole road, and a grid around it with the given cell."""
+    rims = [p for side in (road.left, road.right) for p in side]
+    lo = [min(p[k] for p in rims) - AROUND for k in (0, 1)] + [min(p[2] for p in rims) - road.wall_height]
+    end = [max(p[k] for p in rims) + AROUND for k in (0, 1)]
+    z = max(p[2] for p in rims) + DEPTH
+    nx, ny = (-(-(end[k] - lo[k]) // CELL) for k in (0, 1))
+    # the corners have 16 bits. Beyond them the plane ends, but the grid does not and eliminates in the air
+    corner = [min(32700, end[0]), min(32700, end[1]), z]
+    out = bytearray(ownsection._empty([[tuple(lo), tuple(corner)]])[:spatial.HEADER])
+    plane = struct.pack("<3h2Bi", 0, 0, -4096, 0x82, 0x10, -z) + bytes(40)
+    grid = len(out) + 4 + len(plane)
+    struct.pack_into("<I", out, 0, grid + 8 * nx * ny)
+    struct.pack_into("<5I", out, 8, 0, 0, 0, 0, 0)                          # nothing to draw
+    struct.pack_into("<H", out, 0x9E, 1)
+    struct.pack_into("<I", out, 0xAC, len(out))
+    struct.pack_into("<4HI3hH", out, 0xB0, CELL, CELL, nx, ny, grid, 0, 0, lo[2] - z, 1)
+    return bytes(out) + struct.pack("<I", 4) + plane + cell * (nx * ny)
+
+
+def _gridded(section, size, cell):
+    """The section, whose second grid comes last, with that in cells of this size, all alike."""
+    old, _, nx, ny, grid = struct.unpack_from("<4HI", section, 0xB0)
+    nx, ny = nx * old // size, ny * old // size
+    out = bytearray(section[:grid]) + cell * (nx * ny)
+    struct.pack_into("<I", out, 0, len(out))
+    struct.pack_into("<4H", out, 0xB0, size, size, nx, ny)
+    return bytes(out)
+
+
+def _section(road, pieces, looks, material, spares):
+    """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
+    to keep in it."""
+    inside = set(pieces)
+    floors = [ring for i, ring in road.floors() if i in inside]
+    walls = [(ring, low, high) for i, _, ring, low, high in road.walls() if i in inside]
+    hull = floors + [[(*p, z) for p in ring for z in (low, high)] for ring, low, high in walls]
+    out = bytearray(ownsection.alone(hull, bytes(32)))
+    # level of the second grid: the game finds the section for a figure in the air anywhere over its road, else it
+    # would take the net below and eliminate
+    struct.pack_into("<h", out, 0xC0, min(p[2] for r in hull for p in r) - max(p[2] for r in floors for p in r))
+
+    word = drive.surface_word(drive.SPEZIAL["normal"], material)
+    out, offsets = insert.add_polys(bytes(out), 0, [drive._carrier(r, bytes(8 * len(r) + 8), word) for r in floors] +
+                                    [blocks._carrier_poly(ring, low) for ring, low, _ in walls])
+    base = objects._base(spatial.sections(out)[0])
+    for ring, at in zip(floors, offsets):
+        lo, hi = ([f(p[k] for p in ring) for k in range(3)] for f in (min, max))
+        head = bytearray(objects.BOX_HEAD)
+        struct.pack_into("<3h", head, 0, *lo)
+        struct.pack_into("<3h", head, 8, *hi[:2], max(hi[2], lo[2] + 1))
+        struct.pack_into("<I", head, 0x3C, len(head))
+        out = objects.add_object(out, 0, head, drive.cap_chain((at - base) // 4, len(ring)))
+    for (ring, low, high), at in zip(walls, offsets[len(floors):]):
+        xs, ys = zip(*ring)
+        out = objects.add_box(out, 0, [(at, 4, k) for k in range(4)], (min(xs), min(ys), high, max(xs), max(ys), low))
+
+    s, groups = spatial.sections(out)[0], {}
+    for p in _drawn(road, pieces, looks):
+        groups.setdefault(s.cell_of([sum(v[k] for v in p.vertices) / p.nv for k in range(3)]), []).append(p)
+    for k in sorted(groups):
+        out = insert.add_to_cell(out, 0, groups[k])[0]
+    return insert.add_polys(out, 0, spares)[0] if spares else out
+
+
+# ---- looks ----
+
+class _Look(NamedTuple):
+    """tmpl, rgb, rect: as decor.faces takes them; slot: the images.Slot of an own picture. That one lies once over
+    a piece of the road, a texture once on every tile."""
+    tmpl: object
+    rgb: tuple = None
+    rect: tuple = None
+    slot: object = None
+
+
+def _looks(geo, wanted, images, errors):
+    """{"boden": [_Look], "wand": [_Look], "start": [_Look]}, the pieces take them in turn."""
+    tex, colour, picture = decor.texture_templates(geo), visual.color_template(geo), imgs.poly_template(geo)
+    have, out = sorted(tex) + ["farbe:RRGGBB"] * bool(colour), {}
+    default = roads.oval()["aussehen"]
+    if not isinstance(wanted, dict):
+        errors.append("strasse: aussehen muss ein Objekt mit boden und wand sein (%r)." % (wanted,))
+        return out
+    for part in ("boden", "wand"):
+        styles, out[part] = wanted.get(part, default[part]), []
+        if not isinstance(styles, list) or not styles or not all(isinstance(v, str) for v in styles):
+            errors.append(NO_LOOK % (part, styles))
+            continue
+        for style in dict.fromkeys(styles):
+            try:
+                rgb = visual.parse_color(style)
+            except ValueError as e:
+                errors.append("strasse: aussehen: %s: %s" % (part, e))
+                continue
+            if style.startswith(imgs.STYLE):
+                name = style[len(imgs.STYLE):]
+                if name not in images:
+                    errors.append(NO_IMAGE % (part, name, ", ".join(sorted(images)) or "keine"))
+                elif picture is None:
+                    errors.append(NO_IMAGES % part)
+            elif not (colour if rgb else style in tex):
+                errors.append(NO_STYLE % (part, style, ", ".join(have) or "keine"))
+        if errors:
+            continue
+        for style in styles:
+            slot = images[style[len(imgs.STYLE):]] if style.startswith(imgs.STYLE) else None
+            if slot:
+                look = _Look(imgs.retarget(picture, slot), None, (slot.u0, slot.v0, slot.w, slot.h), slot)
+            elif visual.parse_color(style):
+                look = _Look(colour, visual.parse_color(style))
+            else:
+                look = _Look(tex[style], None, _rect(geo, style))
+            out[part].append(look)
+    out["start"] = [_Look(colour, (255, 255, 255))] if colour else []
+    return out
+
+
+def _drawn(road, pieces, looks):
+    """The visible polygons of the pieces: road, both sides and top of the walls, start line."""
+    out, points, inside, floors = [], road.points, set(pieces), {}
+    for i, ring in road.floors():
+        floors.setdefault(i, []).append(ring)
+    for i in pieces:
+        k = (i + 1) % len(points)
+        ring = [road.left[i], road.left[k], road.right[k], road.right[i]]
+        out += _patch(looks["boden"][i % len(looks["boden"])], ring, TILE, True, floors[i])
+    for i, _, ring, _, _ in road.walls():
+        if i in inside:
+            look = looks["wand"][i % len(looks["wand"])]
+            near, far = points[i][2], points[(i + 1) % len(points)][2]
+            a, b, c, d = foot = [(*p, z) for p, z in zip(ring, (near, far, far, near))]
+            e, f, g, h = [(x, y, z - road.wall_height) for x, y, z in foot]
+            out += _patch(look, [b, a, e, f], WALL_TILE, False) + _patch(look, [d, c, g, h], WALL_TILE, False)
+            out += _patch(look, [h, g, f, e], WALL_TILE, True)
+    if looks["start"] and road._locate(0)[0] in inside:
+        near, far = ([(x + side * v * half // 4096, y - side * u * half // 4096, z - 6) for side in (1, -1)]
+                     for s in (0, STRIPE)
+                     for (x, y, z), (u, v), half in [(road.at(s), road.way(s), road.width(s) // 2 - 20)])
+        out += _patch(looks["start"][0], [near[0], far[0], far[1], near[1]], TILE, True)
+    return out
+
+
+def _patch(look, ring, tile, level, floors=None):
+    """gt.Poly faces of a quad with the look, on the side its ring shows (decor.normal), in tiles of at most this
+    size. ring: of a level one near left, far left, far right, near right as seen in driving direction; of a wall
+    right, left, top left, top right as seen from outside. floors: the rings whose planes give the heights."""
+    a, b, c, d = ring
+    n, m = (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // tile))
+            for edges in (((a, b), (d, c)), ((a, d), (b, c))))
+
+    def corner(i, j):
+        """The point i of n along a-b and j of m along a-d."""
+        p = [_round(v * (n - i) * (m - j) + w * i * (m - j) + x * i * j + y * (n - i) * j, n * m)
+             for v, w, x, y in zip(a, b, c, d)]
+        if floors and len(floors) > 1:
+            p[2] = _height(floors, *p[:2])
+        return p
+
+    def texel(i, j):
+        columns, rows = (n, m) if look.slot else (1, 1)
+        across, up = ((j, rows), (i, columns)) if level else ((columns - i, columns), (j, rows))
+        u, v, w, h = look.rect
+        return u + _round((w - 1) * across[0], across[1]), v + _round((h - 1) * (up[1] - up[0]), up[1])
+
+    out = []
+    for i in range(n):
+        for j in range(m):
+            face = {"v": [corner(i + p, j + q) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))]}
+            if look.rect:
+                at = (i, j) if look.slot else (0, 0)
+                face["uv"] = [texel(at[0] + p, at[1] + q) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            if decor.normal(face["v"]):                     # none at the tip of a bend
+                out += decor.faces(face, look.tmpl, look.rgb, look.rect, both=False)
+    return blockcut.split(out, look.slot) if look.slot else out
+
+
+def _height(triangles, x, y):
+    """z of the road at a point of a piece that is cut into two triangles."""
+    ring = max(triangles, key=lambda r: min(roads._turn(p, q, (x, y)) for p, q in zip(r, r[1:] + r[:1])))
+    a, n = ring[0], roads._normal(*ring)
+    return a[2] - _round(n[0] * (x - a[0]) + n[1] * (y - a[1]), n[2])
+
+
+def _round(v, n):
+    return (2 * v + n) // (2 * n)
