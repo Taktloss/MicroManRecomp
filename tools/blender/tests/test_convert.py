@@ -1173,6 +1173,12 @@ class RoadTest(unittest.TestCase):
         self.assertIn("Straße.001", errors[0])
         self.assertEqual(len(self.back([])[1]), 1)
 
+    def test_two_points_at_one_place(self):
+        """As where a curve turns back on itself: one of them is enough, the shape gives the message."""
+        line = self.curve()
+        out, errors = self.back([("Straße", True, line[:5] + line[4:] + line[:1])])
+        self.assertEqual((out["punkte"], errors), (self.strasse["punkte"], []))
+
     def test_not_a_number(self):
         line = self.curve()
         line[3] = ((math.inf, 0.0, 0.0), 1.0)
@@ -1271,6 +1277,107 @@ class RoadTest(unittest.TestCase):
         out, errors = self.back([("Straße", True, convert.sample_line(points, True))])
         self.assertEqual(errors, [])
         self.assertLess(len(self.road.read(out).points), 80)
+
+    # ---- few points
+
+    def fit(self, strasse):
+        """(points as Blender keeps them [[index, point, types]], what the curve remembers)"""
+        points = [[i, tuple(tuple(f32(c) for c in q) for q in p[:3]) + (f32(p[3]),), kinds]
+                  for i, p, kinds in convert.fit_curve(strasse)]
+        return points, convert.curve_marks(strasse, [i for i, _, _ in points], [p for _, p, _ in points])
+
+    def moved(self, points, k, by):
+        """The points after k was moved, with the handles that Blender then gives the automatic ones."""
+        places = [p[0] for _, p, _ in points]
+        places[k] = tuple(c + d for c, d in zip(places[k], by))
+        out = []
+        for m, (i, (_, left, right, radius), kinds) in enumerate(points):
+            if m == k:
+                left, right = (tuple(c + d for c, d in zip(q, by)) for q in (left, right))
+            if kinds[0] == "AUTO":
+                left, right = convert.auto_handles(places[m - 1], places[m], places[(m + 1) % len(places)])
+            out.append([i, (places[m], left, right, radius), kinds])
+        return out
+
+    def drawn(self, points, known, old):
+        out, errors = self.back([("Straße", True, convert.sample_line([p for _, p, _ in points], True, known))],
+                                convert.road_props(old), old)
+        self.assertEqual(errors, [])
+        return out
+
+    def off(self, a, b):
+        """How far the cross-sections of a are from the line through those of b: (in plan view, in height)."""
+        a, b = ([(p["x"], p["y"], p["z"]) for p in s["punkte"]] for s in (a, b))
+        worst = [0, 0]
+        for x, y, z in a:
+            (far, t), p, q = min((convert._aside(p, q, x, y), p, q) for p, q in zip(b, b[1:] + b[:1]))
+            worst = [max(worst[0], far), max(worst[1], abs(p[2] + (q[2] - p[2]) * t - z))]
+        return worst
+
+    def test_few_points(self):
+        points, known = self.fit(self.strasse)
+        self.assertLessEqual(len(points), 8)
+        self.assertEqual(points[0][0], 0)
+        self.assertLessEqual({k for _, _, kinds in points for k in kinds}, {"AUTO", "ALIGNED"})
+        self.assertEqual(self.drawn(points, known, self.strasse), self.strasse)     # untouched: number for number
+        again = self.drawn(points, None, self.strasse)                              # what the curve itself says
+        self.assertLess(self.off(self.strasse, again)[0], 45)   # 25, and what a straight cuts off a bend
+        self.assertLess(self.off(again, self.strasse)[0], 60)
+
+    def test_drag_any_point(self):
+        points, known = self.fit(self.strasse)
+        for k in range(len(points)):
+            a, b = points[k - 1][1][0], points[(k + 1) % len(points)][1][0]
+            x, y, _ = convert._unit((b[0] - a[0], b[1] - a[1], 0.0))
+            for dx, dy in ((x, y), (-x, -y), (y, -x), (-y, x)):
+                self.road.read(self.drawn(self.moved(points, k, (1.5 * dx, 1.5 * dy, 0.0)), known, self.strasse))
+
+    def test_rest_stays(self):
+        """Where nobody changed the curve the points of the file stay; moved as a whole they move."""
+        points, known = self.fit(self.strasse)
+        out = self.drawn(self.moved(points, 2, (0.7, 0.0, 0.3)), known, self.strasse)["punkte"]
+        begin = points[4][0]
+        self.assertEqual(out[-(34 - begin):], self.strasse["punkte"][begin:])
+        whole = [[i, tuple((x + 1.0, y, z + 0.5) for x, y, z in p[:3]) + p[3:], kinds] for i, p, kinds in points]
+        self.assertEqual(self.drawn(whole, known, self.strasse)["punkte"],
+                         [dict(p, x=p["x"] + 1000, z=p["z"] - 500) for p in self.strasse["punkte"]])
+
+    def test_five_cycles(self):
+        """Change, export, import, export: the same file, and what was not changed does not wander."""
+        now = self.strasse
+        for n in range(5):
+            points, known = self.fit(now)
+            k = min(range(len(points)), key=lambda k: abs(now["punkte"][points[k][0]]["x"] - 15886))
+            now = self.drawn(self.moved(points, k, (0.4 * (-1) ** n, 0.2 * (-1) ** n, 0.1 * (-1) ** n)), known, now)
+            self.road.read(now)
+            again, known = self.fit(now)
+            self.assertEqual(self.drawn(again, known, now), now)
+            left = [p for p in self.strasse["punkte"] if p["x"] < 7000]
+            self.assertEqual([p for p in now["punkte"] if p["x"] < 7000], left)
+        # even drawn anew from its curve every time
+        now = self.strasse
+        for n in range(5):
+            now = self.drawn(self.fit(now)[0], None, now)
+        self.assertLess(max(self.off(now, self.strasse)[0], self.off(self.strasse, now)[0]), 75)
+
+    def test_sharp_road_keeps_more(self):
+        """Corners, a kink in the slope and a step in the width by hand."""
+        ps = [(3000 + 1000 * k, 3000) for k in range(6)] + [(8000, 3000 + 1000 * k) for k in range(1, 6)]
+        ps += [(8000 - 1000 * k, 8000) for k in range(1, 6)] + [(3000, 8000 - 1000 * k) for k in range(1, 5)]
+        ps = [{"x": x, "y": y, "z": -4000, "breite": 800} for x, y in ps]
+        j = dict(self.strasse, punkte=ps)
+        points, known = self.fit(j)
+        self.assertEqual(len(points), 4)
+        self.assertEqual(max(self.off(j, self.drawn(points, None, j))), 0)
+        ps[2]["z"] = ps[3]["z"] = -4600
+        ps[7]["breite"] = 1100
+        self.road.read(j)
+        points, known = self.fit(j)
+        self.assertTrue({1, 2, 3, 4, 6, 7, 8} <= {i for i, _, _ in points}, points)
+        again = self.drawn(points, None, j)
+        self.assertLess(max(self.off(j, again) + self.off(again, j)), 26)
+        self.assertIn(ps[7], again["punkte"])
+        self.assertEqual(self.drawn(points, known, j), j)
 
     def test_preview(self):
         j = dict(self.strasse, wand={"hoehe": 500, "links": True, "rechts": False})

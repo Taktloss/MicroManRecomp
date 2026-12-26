@@ -1000,21 +1000,25 @@ def _switch_items(self, context):
         _show_items(coll, [])
 
 
-def _road_lines(ob):
-    """The samples for convert.road_from_curve of one curve."""
+def _bezier_points(ob, sp):
+    mw = ob.matrix_world
+    return [(tuple(mw @ p.co), tuple(mw @ p.handle_left), tuple(mw @ p.handle_right), p.radius) for p in sp.bezier_points]
+
+
+def _road_lines(ob, known):
+    """The samples for convert.road_from_curve of one curve. known: convert.curve_marks."""
     if ob.mode == "EDIT":
         ob.update_from_editmode()
     out, mw = [], ob.matrix_world
     for sp in ob.data.splines:
         if sp.type == "BEZIER":
-            points = [(tuple(mw @ p.co), tuple(mw @ p.handle_left), tuple(mw @ p.handle_right), p.radius)
-                      for p in sp.bezier_points]
+            points = _bezier_points(ob, sp)
         elif sp.type == "POLY":
             points = [(tuple(mw @ p.co.xyz), None, None, p.radius) for p in sp.points]
         else:
             raise convert.ConvertError(["%s: Diese Linienart (NURBS) geht nicht. Im Bearbeitungsmodus Kurve > Spline-Typ "
                                         "setzen > Bézier wählen." % ob.name])
-        out.append((ob.name, sp.use_cyclic_u, convert.sample_line(points, sp.use_cyclic_u)))
+        out.append((ob.name, sp.use_cyclic_u, convert.sample_line(points, sp.use_cyclic_u, known)))
     return out
 
 
@@ -1051,14 +1055,16 @@ def scene_road(context, coll, j):
         return None
     if "strasse" not in j:
         raise convert.ConvertError(["%s: Der Streckenordner gehört zu einer Strecke des Spiels, sie kann keine eigene "
-                                    "Straße bekommen. Dafür „Neue Strecke …“ benutzen und diese Kurve löschen." % roads[0].name])
+                                    "Straße bekommen. Dafür „Neue Strecke …“ benutzen und diese Kurve löschen."
+                                    % roads[0].name])
     if not roads:
         raise convert.ConvertError(["Die Kurve „%s“ fehlt. Rückgängig machen oder die Strecke neu importieren." % ROAD_NAME])
     core(context)
     context.view_layer.update()
     ob, errors = roads[0], []
-    strasse = convert.road_from_curve([line for r in roads for line in _road_lines(r)], _props_of(ob), errors, j["strasse"])
     placed, known = json.loads(ob["mm_auto"]), json.loads(ob["mm_road_points"])
+    strasse = convert.road_from_curve([line for r in roads for line in _road_lines(r, known)], _props_of(ob), errors,
+                                      j["strasse"])
     items = _items(coll, ob, placed, errors)
     if errors:
         raise convert.ConvertError(errors)
@@ -1081,19 +1087,22 @@ def _fill_road(coll, new):
     cu = bpy.data.curves.new(ROAD_NAME, "CURVE")
     cu.dimensions = "3D"
     sp = cu.splines.new("BEZIER")
-    points = convert.road_to_curve(strasse)
-    sp.bezier_points.add(len(points) - 1)
-    for p, (co, radius) in zip(sp.bezier_points, points):
-        p.co, p.radius = co, radius
-        p.handle_left_type = p.handle_right_type = "AUTO"
+    fit = convert.fit_curve(strasse)
+    sp.bezier_points.add(len(fit) - 1)
     sp.use_cyclic_u = True
+    for p, (_, (co, left, right, radius), _) in zip(sp.bezier_points, fit):
+        p.handle_left_type = p.handle_right_type = "FREE"
+        p.co, p.handle_left, p.handle_right, p.radius = co, left, right, radius
+    for p, (_, _, kinds) in zip(sp.bezier_points, fit):         # automatic ones look at the places of the others
+        p.handle_left_type, p.handle_right_type = kinds
     ob = bpy.data.objects.new(ROAD_NAME, cu)
     ob["mm_road"] = 1
     ob.show_in_front = True
     coll.objects.link(ob)
     _set_props(ob, strasse)
-    untouched = convert.road_from_curve(_road_lines(ob), _props_of(ob), [], strasse)
-    ob["mm_road_points"] = json.dumps({"punkte": strasse["punkte"], "kurve": untouched["punkte"]})
+    known = convert.curve_marks(strasse, [i for i, _, _ in fit], _bezier_points(ob, sp))
+    untouched = convert.road_from_curve(_road_lines(ob, known), _props_of(ob), [], strasse)
+    ob["mm_road_points"] = json.dumps(dict(known, kurve=untouched["punkte"]))
     ob["mm_auto"] = json.dumps(convert.automatic(new.line, new.start, new.items if ob.mm_strasse.teile else None))
     coll["mm_road_styles"] = ",".join(sorted(set(core(bpy.context)[3].poly_info(new.stock)["textures"].values())))
     _show_items(coll, strasse.get("teile", new.items))
@@ -1313,7 +1322,7 @@ def _draw_road(col, coll, active):
     for name in ("material", "zielzeit", "teile", "hintergrund"):
         col.prop(p, name)
     col.label(text="Breite an einem Punkt: auswählen, Alt+S")
-    col.label(text="Weich verformen: Taste O, dann G")
+    col.label(text="Form ändern: Tab, Punkt auswählen, G")
 
 
 class MMTRACK_PT_panel(bpy.types.Panel):

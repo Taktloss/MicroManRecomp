@@ -949,6 +949,16 @@ def _stand_ins():
             setattr(trackdir, f.__name__, f)
 
 
+def _drag(ob, k, by):
+    """What a user does: select a point of the road's curve and move it."""
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    for i, q in enumerate(ob.data.splines[0].bezier_points):
+        q.select_control_point = q.select_left_handle = q.select_right_handle = i == k
+    bpy.ops.transform.translate(value=by)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def road_smoke(tmp):
     """A new track: made, bent, widened, exported, imported again, with an obstacle on it."""
     import math
@@ -993,7 +1003,7 @@ def road_smoke(tmp):
     coll, ob = load()
     start = convert.from_blender(obs["mm_start"].location, "", [])
     points = ob.data.splines[0].bezier_points
-    check(len(points) == 34 and ob.mm_strasse.breite == 800 and ob.mm_strasse.material == -1 and len(marks()) == 10,
+    check(len(points) <= 8 and ob.mm_strasse.breite == 800 and ob.mm_strasse.material == -1 and len(marks()) == 10,
           "curve, settings and items")
     preview = obs["mm_strasse_vorschau"]
     check(preview.hide_select and len(preview.data.polygons) == 34 * 11, "locked preview")
@@ -1010,10 +1020,30 @@ def road_smoke(tmp):
     check(preview.name == "mm_strasse_vorschau" and not {"mm_block", "mm_decor", "mm_drive"} & set(preview.keys()),
           "preview not marked")
 
+    # every point dragged once each way: how many of the roads are good ones
+    good, count = {}, len(points)
+    for far in (1.5, 2.0):
+        for k in range(count):
+            a, b = points[k - 1].co, points[(k + 1) % count].co
+            way = (b - a).normalized() * far
+            for name, by in (("out", (way.y, -way.x, 0)), ("sideways", (way.x, way.y, 0))):
+                if name == "out" and (points[k].co - sum((q.co for q in points), a * 0) / count).dot(by) < 0:
+                    by = tuple(-c for c in by)
+                old = tuple(points[k].co)
+                _drag(ob, k, by)
+                points = ob.data.splines[0].bezier_points
+                check(math.dist(points[k].co, old) > far - .01, "point %d dragged" % k)
+                r, msg = run(bpy.ops.mmtrack.update_road)
+                good[far, name] = good.get((far, name), 0) + (r == {"FINISHED"})
+                _drag(ob, k, tuple(-c for c in by))
+                points = ob.data.splines[0].bezier_points
+    print("dragged by 1500 and 2000: %s of %d points give a good road" % (good, count))
+    check(good[1.5, "out"] == good[1.5, "sideways"] == count, "every point can be dragged by 1500")
+    check(bpy.ops.mmtrack.update_road() == {"FINISHED"} and export() == before, "dragged back: same track.json")
+
     # points moved, another width: line, start and items follow and stay automatic
     old = line()
-    for k, far in ((25, .3), (26, .6), (27, .3)):
-        points[k].co.x -= far
+    _drag(ob, max(range(count), key=lambda k: points[k].co.x), (.6, 0, 0))
     ob.mm_strasse.breite = 900
     ob.mm_strasse.wand_1 = (0, 0, 1)
     ob.mm_strasse.zielzeit = 16.2
@@ -1023,7 +1053,8 @@ def road_smoke(tmp):
     s = j["strasse"]
     check(not {"racing_line", "start"} & set(j) and "teile" not in s, "automatic things stay out: %s" % sorted(j))
     check(s["zielzeit"] == 1620 and s["aussehen"]["wand"] == ["farbe:0000ff", "farbe:dcdcdc"]
-          and {p["breite"] for p in s["punkte"]} == {900} and min(p["x"] for p in s["punkte"]) == 5086 - 600,
+          and {p["breite"] for p in s["punkte"]} == {900}
+          and (15886 + 600, 22000) in [(p["x"], p["y"]) for p in s["punkte"]],
           "road in the json: %s" % s)
     check(j["blocks"] == j["decor"] == j["lists"] == [] and "befahrbar" not in j, "preview not exported")
     for _ in range(2):
@@ -1095,17 +1126,16 @@ def road_smoke(tmp):
 
     # a wrong road: message, cursor, nothing written
     saved = _text(folder)
-    p = ob.data.splines[0].bezier_points[20]
-    good = tuple(p.co)
-    p.co.z += 3
+    _drag(ob, 4, (0, 0, 5))
     bpy.context.scene.cursor.location = (0, 0, 0)
     for op in (bpy.ops.mmtrack.update_road, bpy.ops.mmtrack.export_folder, bpy.ops.mmtrack.build_mod):
         r, msg = run(op)
         check(r == {"CANCELLED"} and "zu steil" in msg and "Traceback" not in msg and _text(folder) == saved, "steep: %s" % msg)
-    check(math.dist(bpy.context.scene.cursor.location, ob.matrix_world @ p.co) < 3.5, "cursor at the place")
-    p.co = good
+    x, y, _ = convert.from_blender(bpy.context.scene.cursor.location, "", [])
+    check("(%d, %d)" % (x, y) in msg, "cursor at the place")
+    _drag(ob, 4, (0, 0, -5))
     spline = ob.data.splines[0]
-    for what, key, bad, fine, text in ((p, "radius", 0.0, 1.0, "Radius"),
+    for what, key, bad, fine, text in ((spline.bezier_points[4], "radius", 0.0, 1.0, "Radius"),
                                        (spline, "use_cyclic_u", False, True, "nicht geschlossen")):
         setattr(what, key, bad)
         r, msg = run(bpy.ops.mmtrack.export_folder)
