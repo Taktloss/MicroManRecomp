@@ -3,9 +3,11 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -15,6 +17,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 import synth  # noqa: E402
 import test_base  # noqa: E402
 import test_ghost  # noqa: E402
+import test_menu  # noqa: E402
 from mmtrack import base, cells, cli, ghost, gt, laps, line, objects, png, road, stand, start, trackdir  # noqa: E402
 from mmtrack.ground import Ground  # noqa: E402
 
@@ -282,7 +285,9 @@ class CommandTest(FolderTest):
         self.disc = os.path.join(self.dir, "disc")
         os.makedirs(self.disc)
         self.cue = synth.make_disc(self.disc, {"MANIACS/TRACK/RATMAZE1.GT": STOCK,
-                                               "MANIACS/TRACK/RATMAZE1.TT": test_ghost.stock()})
+                                               "MANIACS/TRACK/RATMAZE1.TT": test_ghost.stock(),
+                                               "SLES_019.21": test_menu.exe(),
+                                               "MANIACS/DATA/TRACKSEL.MNG": test_menu.mng(room=1800)})
         self.folder = os.path.join(self.dir, "neu")
 
     def run_cli(self, *args):
@@ -323,6 +328,20 @@ class CommandTest(FolderTest):
             with open(os.path.join(folder, "assets", "RATMAZE1.TT"), "rb") as fh:
                 data = cli.ghost.mung.parse(fh.read(), "")["blocks"][0][2]
             self.assertEqual(struct.unpack_from("<H", data, ghost.CHUNK.size + 2)[0], count)
+
+    def test_track_selection(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        (code, out, err), folder = self.pack()
+        self.assertEqual((code, "Streckenauswahl" in out), (0, False), err)
+        with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
+            m = tomllib.load(fh)
+        self.assertEqual([o["file"] for o in m["overlay"]][-2:], ["assets/umriss.bin", "assets/bild.bin"])
+        self.assertIn(b"NEU\0RATMAZE1\0".hex(" "), m["patch"][0]["replace"])
+        shutil.rmtree(os.path.dirname(folder))
+        self.change(menue={"name": "Viel zu lang für diesen Platz"})
+        (code, _, err), folder = self.pack()
+        self.assertEqual((code, os.path.exists(folder)), (2, False))
+        self.assertIn("zu lang für die Streckenauswahl", err)
 
     def test_bad_target_time(self):
         self.run_cli("new", self.cue, "RATMAZE1", self.folder)

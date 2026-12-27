@@ -5,9 +5,12 @@ file name follows the name directly, so both share their room: a longer name mov
 Outlines and pictures lie in MANIACS/DATA/TRACKSEL.MNG, both in the order of that table: a list of {"SPL", 0, count, 16,
 count x (x, y, z, 0)}, then a list of {length, picture (mdec.py)}. Everything is replaced in its place, with the same
 length. Found and tried out in the game on 2026-12-27."""
+import os
 import struct
 import unicodedata
 from dataclasses import dataclass
+
+from . import images, mdec, portrait, road as roads
 
 EXE, MNG = "SLES_019.21", "TRACKSEL.MNG"
 LOAD, HEAD = 0x80010000, 0x800          # where the program is loaded to, and where its bytes begin in the file
@@ -28,6 +31,13 @@ class MenuError(Exception):
     def __init__(self, messages):
         self.messages = list(messages)
         super().__init__("\n".join(self.messages))
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What a package changes for the track selection."""
+    patches: list               # [(address, old bytes, new bytes)] in the program
+    overlays: list              # [(file in the package, place on the disc, old bytes, new bytes)]
 
 
 @dataclass(frozen=True)
@@ -172,3 +182,71 @@ def outline(road, count):
     k = RADIUS / max((x * x + y * y) ** .5 for x, y, _ in spots)
     k = min(k, 32000 / max(1, *(abs(p[2]) for p in spots)))
     return b"".join(struct.pack("<4h", *(round(c * k) for c in p), 0) for p in spots)
+
+
+# ---- a track folder
+
+def wanted(j):
+    """(name or None, file of the picture or None) of the field "menue" of a track.json."""
+    menue, errors = j.get("menue", {}), []
+    if not isinstance(menue, dict):
+        raise MenuError(["menue muss ein Objekt mit name und bild sein (%r)." % (menue,)])
+    name, picture = menue.get("name"), menue.get("bild")
+    if name is not None and not isinstance(name, str):
+        errors.append("menue: name muss ein Text sein (%r)." % (name,))
+    if picture is not None and (not isinstance(picture, str) or picture in ("", ".", "..")
+                                or any(c in picture for c in "/\\:\0")):
+        errors.append("menue: bild muss der Name eines PNG im Streckenordner sein (%r)." % (picture,))
+    if errors:
+        raise MenuError(errors)
+    return name, picture
+
+
+def choose(name, places, *others):
+    """(name for the menu, hints). name: the wanted one or None; others: names to take instead, cut where they are
+    too long. The first of them that has a character of the game counts."""
+    if name is not None:
+        text = clean(name)
+        wrong = fits(text, places)
+        if wrong:
+            raise MenuError(wrong)
+        return text, []
+    text = next(filter(None, map(clean, others)), "NEUE STRECKE")
+    short = shorten(text, places)
+    return short, [] if short == text else [
+        "Streckenauswahl: Der Name „%s“ passt nicht ganz hinein und heißt dort „%s“." % (text, short)]
+
+
+def picture(folder, own, road=None, j=None):
+    """The rows of the picture: the own PNG, or the road of the track.json j, drawn."""
+    if own is not None:
+        return portrait.soften(portrait.own(os.path.join(folder, own)))
+    looks = dict(roads.oval()["aussehen"], **j["strasse"].get("aussehen", {}))
+    used = {s[len(images.STYLE):] for styles in looks.values() for s in styles if s.startswith(images.STYLE)}
+    files = {n: e["file"] for n, e in (j.get("images") or {}).items() if n in used}
+    return portrait.soften(portrait.draw(road, looks, {n: portrait.mean(os.path.join(folder, f))
+                                                       for n, f in files.items()}))
+
+
+def entry(folder, j, places, mng, mng_at, name):
+    """(Entry or None, hints) for the package of a track folder. j: its track.json; mng: the bytes of the file on the
+    disc, which begins at mng_at; name: that of the package, if it has one. A changed circuit of the game only gets
+    what "menue" names, a new track gets everything."""
+    text, own = wanted(j)
+    new, hints, out = "strasse" in j, [], Entry([], [])
+    road = roads.read(j["strasse"]) if new else None
+
+    def replace(asset, at, data):
+        out.overlays.append((asset, mng_at + at, mng[at:at + len(data)], data))
+    if text is not None or new:
+        text, hints = choose(text, places, name or "", os.path.basename(os.path.abspath(folder)))
+        out.patches.extend(patches(places, text))
+    if new:
+        replace("assets/umriss.bin", places.outline_at, outline(road, places.points))
+    if own is not None or new:
+        try:
+            replace("assets/bild.bin", places.picture_at,
+                    mdec.encode(picture(folder, own, road, j), places.picture_room))
+        except (portrait.PortraitError, mdec.MdecError) as e:
+            raise MenuError([str(e)])
+    return (out if out.patches or out.overlays else None), hints

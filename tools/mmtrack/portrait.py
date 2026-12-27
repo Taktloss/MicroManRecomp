@@ -2,6 +2,7 @@
 
 Drawn: the whole track on dark ground, seen from above at a slant, turned so that it fills the picture best.
 All in whole pixels of a larger picture, from the back to the front, then made smaller."""
+import functools
 import math
 import os
 import struct
@@ -121,6 +122,21 @@ def draw(road, looks, mean):
     for _, colour, corners in sorted(seen, key=lambda f: f[0]):
         _fill(rows, corners, colour)
     return _smaller(rows, 0, 0, w, h)
+
+
+def mean(path):
+    """The mean colour of a picture that lies on the road, GREY where there is none."""
+    try:
+        return _mean(path, os.stat(path).st_mtime_ns)
+    except (OSError, ValueError, png.PngError):
+        return GREY
+
+
+@functools.lru_cache(64)
+def _mean(path, _):
+    w, h, rows = png.read(path)
+    seen = [p for row in images.shrink(w, h, rows)[2] for p in row if p[3] >= 128]
+    return tuple(sum(p[k] for p in seen) // len(seen) for k in range(3)) if seen else GREY
 
 
 def own(path):

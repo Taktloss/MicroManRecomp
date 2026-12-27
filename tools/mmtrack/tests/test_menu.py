@@ -1,11 +1,12 @@
 import os
 import struct
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 import mung  # noqa: E402
-from mmtrack import menu, road  # noqa: E402
+from mmtrack import mdec, menu, png, portrait, road  # noqa: E402
 
 TRACKS = ["T%02d" % i for i in range(41)]
 TRACKS[8], TRACKS[9], TRACKS[11], TRACKS[13], TRACKS[32] = "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD", "RATMAZE1"
@@ -29,10 +30,10 @@ def exe():
     return b"\0" * (menu.TABLE - menu.LOAD + 0x800) + table + texts + b"after"
 
 
-def mng(points=POINTS):
+def mng(points=POINTS, room=100):
     shapes = b"".join(b"SPL\0" + struct.pack("<3I", 0, points + i % 3, 16) + bytes([i]) * 8 * (points + i % 3)
                       for i in range(41))
-    pictures = b"".join(struct.pack("<I", 100 + 4 * i) + bytes([i]) * (100 + 4 * i) for i in range(41))
+    pictures = b"".join(struct.pack("<I", room + 4 * i) + bytes([i]) * (room + 4 * i) for i in range(41))
     data = b"\1" * menu.SHAPES + struct.pack("<3I", 1, 41, 12 + len(shapes)) + shapes
     data += struct.pack("<3I", 2, 1, 12 + len(pictures)) + pictures + b"rest"
     vram, sound = 2048, 100
@@ -150,6 +151,64 @@ class Outline(unittest.TestCase):
             [(p["x"], p["y"], p["z"], 1200) for p in s["punkte"]], {"hoehe": 0, "links": False, "rechts": False}), 60)))
         high = max(p[2] for p in spots) - min(p[2] for p in spots)
         self.assertTrue(0 < high < 2000, high)
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = os.path.join(tmp.name, "Mein Hügel")
+        os.makedirs(self.folder)
+        png.write(os.path.join(self.folder, "menue.png"), 4, 2, [[(200, 10, 10, 255)] * 4] * 2)
+        self.mng = mng(room=1800)
+
+    def entry(self, j, name=None):
+        return menu.entry(self.folder, j, menu.read(exe(), self.mng, "RATMAZE1"), self.mng, 100000, name)
+
+    def name(self, entry):
+        return entry.patches[0][2].split(b"\0")[0].decode()
+
+    def test_new_track_gets_everything(self):
+        got, hints = self.entry({"strasse": road.oval()})
+        p = menu.read(exe(), self.mng, "RATMAZE1")
+        self.assertEqual((self.name(got), hints, len(got.patches)), ("MEIN HUEGEL", [], 1))     # as long as the old one
+        shape, shown = got.overlays
+        self.assertEqual(shape[:2], ("assets/umriss.bin", 100000 + p.outline_at))
+        self.assertEqual(shown[:2], ("assets/bild.bin", 100000 + p.picture_at))
+        self.assertEqual((len(shape[3]), len(shown[3])), (8 * p.points, p.picture_room))
+        for _, at, old, new in got.overlays:
+            self.assertEqual((old, len(old)), (self.mng[at - 100000:][:len(old)], len(new)))
+        self.assertNotEqual(mdec.decode(shown[3])[32][64], portrait.BLUE)
+
+    def test_original_gets_what_it_names(self):
+        self.assertEqual(self.entry({"track": "RATMAZE1"}, "Mein Paket"), (None, []))
+        self.assertEqual(self.entry({"menue": {}}, "Mein Paket"), (None, []))
+        got, _ = self.entry({"menue": {"name": "Berg"}}, "Mein Paket")
+        self.assertEqual((self.name(got), got.overlays), ("BERG", []))
+        got, _ = self.entry({"menue": {"bild": "menue.png"}}, "Mein Paket")
+        self.assertEqual((got.patches, [o[0] for o in got.overlays]), ([], ["assets/bild.bin"]))
+        r, g, b = mdec.decode(got.overlays[0][3])[32][64]
+        self.assertTrue(r > 190 and g < 25 and b < 25)
+
+    def test_name_from_menue_then_option_then_folder(self):
+        new = {"strasse": road.oval()}
+        self.assertEqual(self.name(self.entry(dict(new, menue={"name": "Eins"}), "Zwei")[0]), "EINS")
+        self.assertEqual(self.name(self.entry(dict(new, menue={"name": None}), "Zwei")[0]), "ZWEI")
+        self.assertEqual(self.name(self.entry(new, "😀")[0]), "MEIN HUEGEL")
+        self.assertEqual(menu.choose(None, places(), "😀", ""), ("NEUE STRECKE", []))
+
+    def test_long_name_of_the_package_is_cut_with_hint(self):
+        got, hints = self.entry({"strasse": road.oval()}, "Der lange Weg nach Hause")
+        self.assertEqual(self.name(got), "DER LANGE WEG")
+        self.assertIn("„DER LANGE WEG“", hints[0])
+
+    def test_refused(self):
+        for menue, text in (({"name": "Der lange Weg nach Hause"}, "zu lang"), ({"name": "😀"}, "leer"), ({"name": ""}, "leer"),
+                            ({"bild": "fehlt.png"}, "fehlt.png"), (5, "menue"), ({"name": 5}, "name"), ({"bild": ""}, "bild"),
+                            ({"bild": "../x.png"}, "bild"), ({"bild": "a\\b.png"}, "bild"), ({"bild": ["x"]}, "bild")):
+            with self.assertRaises(menu.MenuError, msg=menue) as e:
+                self.entry({"strasse": road.oval(), "menue": menue})
+            self.assertIn(text, str(e.exception))
 
 
 if __name__ == "__main__":

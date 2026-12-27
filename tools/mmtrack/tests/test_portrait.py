@@ -61,6 +61,14 @@ class Draw(unittest.TestCase):
         self.assertGreater(count(rows, (10, 200, 30)), 200)
 
 
+    def test_mean(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.png")
+            self.assertEqual(portrait.mean(path), portrait.GREY)
+            png.write(path, 2, 2, [[(10, 20, 30, 255), (30, 40, 50, 255)], [(0, 0, 0, 0)] * 2])
+            self.assertEqual(portrait.mean(path), (20, 30, 40))
+
+
 class Own(unittest.TestCase):
     def own(self, w, h, pixel):
         with tempfile.TemporaryDirectory() as d:

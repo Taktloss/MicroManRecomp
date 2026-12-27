@@ -82,6 +82,24 @@ def _overlay(feature, asset, offset, sha, expected):
     ]
 
 
+def _menu(track, menu):
+    """([(asset, bytes)], manifest text) of a menu.Entry."""
+    feature, lines = "circuit-" + track.lower(), []
+    for asset, offset, old, new in menu.overlays:
+        lines += _overlay(feature, asset, offset, hashlib.sha256(new).hexdigest(), hashlib.sha256(old).hexdigest())
+    for address, old, new in menu.patches:
+        lines += [
+            "[[patch]]",
+            "feature = %s" % _q(feature),
+            'target = "main_exe"',
+            "address = 0x%08x" % address,
+            "expected = %s" % _q(old.hex(" ")),
+            "replace = %s" % _q(new.hex(" ")),
+            "",
+        ]
+    return [(asset, new) for asset, _, _, new in menu.overlays], "\n" + "\n".join(lines)
+
+
 def manifest(mod_id, version, name, disc_sha256, track, asset, offset, sha, expected):
     feature = "circuit-" + track.lower()
     return "\n".join(_head(mod_id, version, name, disc_sha256, track, feature)
@@ -195,12 +213,13 @@ def _ghost_overlay(track, ghost):
 
 
 def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None,
-         growth8=None, ghost=None):
+         growth8=None, ghost=None, menu=None):
     """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
     growth: bytes the data block may grow with 2 MB RAM; None takes limits.max_data_growth(track).
     growth8: the same with 8 MB RAM; None takes limits.max_data_growth_8mb(track). Above growth the
     package requires mmr.ram8 (8 MB), above growth8 it is refused.
     ghost: (DiscFile, stock bytes, new bytes) of the circuit's .TT, or None to leave the stock one.
+    menu: the menu.Entry with name, outline and picture for the track selection, or None to leave them.
     Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
     track = os.path.splitext(os.path.basename(original.name))[0].upper()
     if len(original_bytes) != original.size:
@@ -234,6 +253,10 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
         asset, asset_bytes, more = _ghost_overlay(track, ghost)
         assets.append((asset, asset_bytes))
         text += more
+    if menu is not None:
+        more, lines = _menu(track, menu)
+        assets += more
+        text += lines
     folder = os.path.join(out_root, mod_id, version)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     for asset, asset_bytes in assets:

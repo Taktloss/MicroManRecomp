@@ -56,6 +56,10 @@ class ConvertTest(unittest.TestCase):
     def back(self, **kw):
         return convert.from_meshes(self.j, self.m, TEX, **kw)
 
+    def test_name_and_picture_of_the_track_selection_survive(self):
+        self.j["menue"] = {"name": "BERG", "bild": "menue.png"}
+        self.assertEqual(self.back()["menue"], {"name": "BERG", "bild": "menue.png"})
+
     def test_roundtrip_identity(self):
         self.assertEqual(self.back(), self.j)
         self.assertEqual([m.name for m in self.m], ["mm_list_000", "mm_list_001"])

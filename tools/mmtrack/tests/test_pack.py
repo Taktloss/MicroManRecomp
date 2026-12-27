@@ -8,7 +8,7 @@ import tomllib
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import cli, gt, images, limits, pack  # noqa: E402
+from mmtrack import cli, gt, images, limits, menu, pack  # noqa: E402
 from mmtrack.disc import DiscFile  # noqa: E402
 import synth  # noqa: E402
 
@@ -278,6 +278,21 @@ class PackTest(unittest.TestCase):
         self.assertEqual((hashlib.sha256(small).hexdigest(), hashlib.sha256(large).hexdigest()),
                          ("072af7209c2cff76b53899b587074248ff0228c00c3340f891a5c7f501ebb7e7",
                           "4d262d975a67c181d1ffbd84a50fb4db7007825697e03beab0f7b994626f2c15"))
+
+    def test_menu(self):
+        shown = menu.Entry([(0x800639F8, b"A\0", b"B\0")], [("assets/bild.bin", 5001, b"\1\2", b"\3\4")])
+        for kind, more in ("a", {}), ("b", {"growth": 0, "gt_bytes": grow(EXACT + 1)}):
+            plain = self.manifest(self.run_pack(kind + "0", **more))
+            folder = self.run_pack(kind, menu=shown, **more)
+            m = self.manifest(folder)
+            self.assertEqual(m.pop("patch"), [{"feature": "circuit-a", "target": "main_exe", "address": 0x800639F8,
+                                               "expected": "41 00", "replace": "42 00"}])
+            self.assertEqual(m["overlay"].pop(), {
+                "feature": "circuit-a", "target": "disc_user", "offset": 5001, "file": "assets/bild.bin",
+                "sha256": hashlib.sha256(b"\3\4").hexdigest(), "expected_sha256": hashlib.sha256(b"\1\2").hexdigest()})
+            self.assertEqual(dict(m, overlay=m["overlay"] or None), dict(plain, overlay=plain.get("overlay")))
+            with open(os.path.join(folder, "assets", "bild.bin"), "rb") as fh:
+                self.assertEqual(fh.read(), b"\3\4")
 
     def test_ghost_rejected(self):
         other = DiscFile("MANIACS/TRACK/B.TT", 3000, 4096)
