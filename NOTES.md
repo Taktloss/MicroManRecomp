@@ -1505,8 +1505,8 @@ auch Chunk 0.
 - **Im Spiel nachgefahren (gemessen, f4c01c8, str70):** Spur 0,55 schnell und langsam (Mittel 556), 0,2, 0,05 und 0,95: je 3 von 3 Runden, alle Punktschritte +1. Rennen mit 5 Figuren auf str70, der großen
   Strecke, SK8BOARD und SLICDICE: keine Rückwärtsfahrt, niemand ausgeschieden. Der eine langsame Rivale fährt wie vor der Behebung.
 - **Namen im Spiel** (Bild und Namenstabelle): SLICDICE = BLADE RUNNERS, TOYSWEEP = ALL OVER THE SHOP, DIY = BLUEPRINT SPRINT, SK8BOARD = HALF PIPE DREAM, RATMAZE1 = MICE N EASY.
-- **Offen:** Auf str70 (Start in Richtung −x) verdeckt der Boden die weiße Startlinie bis auf einen Splitter. Auf den Strecken mit Start in Richtung +x ist sie zu sehen. Ob die Richtung der Grund ist, würde ein
-  umgedrehtes Oval zeigen.
+- **Startlinie:** Sie lag 6 über dem Boden und verschwand auf str70 (Start in Richtung −x) unter den Bodenkacheln, weil das Spiel nach Tiefe malt; zu sehen war nur die Fuge zwischen den Kacheln, längs zur
+  Straße. Jetzt ist sie in den Boden eingeschnitten (`base._lengthwise`), von Wand zu Wand. Im Spiel angesehen auf str70 und der großen Strecke: vollständiges Band quer zur Straße.
 
 **Strecken-Editor Teil 16: Regeln des Spiels (2026-12-25; Code gelesen, dazu offscreen gemessen auf RATMAZE1, wenn nichts anderes dabeisteht):**
 - Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`; Berichte in
@@ -2166,7 +2166,7 @@ auch Chunk 0.
   - **Nicht geprüft im Spiel:** eine aus der Blender-Oberfläche exportierte Strecke; mehr als 5 Figuren, Teams, mehr als 2 Netplay-Teilnehmer, echtes Netz; echtes Zurückspulen im Rollback (keine Fehlvorhersage im Lauf);
     eine Strecke, die 8 MB braucht; Rivalen, deren Fahrlinie über eine Brücke führt; eine Brücke quer über die Straße; Zellen von 256; Steigungen über 30°; das Sichern eines Rekords auf der Karte; Klang.
   - **Kameraflug:** nur auf `gross` und nur als Bildfolge im Abstand von etwa 1 s angesehen. Kleine Ruckler wären nicht aufgefallen.
-  - **Kleine Bildfehler, bleiben vorerst:** blaues Straßendreieck über dem Brückenfuß, Haarlinien an Startlinie und Wandfuß, Bodenkacheln am Hang um eine Farbstufe daneben (vermutlich Rundung auf 15 Bit), Straße
+  - **Kleine Bildfehler, bleiben vorerst:** blaues Straßendreieck über dem Brückenfuß, Haarlinien am Wandfuß, Bodenkacheln am Hang um eine Farbstufe daneben (vermutlich Rundung auf 15 Bit), Straße
     verdeckt aus der Ferne den unteren Rand eines Hindernisses.
   - **Hintergrund:** Die Fläche ist kleiner als eine große Strecke, dahinter ist das Bild schwarz. Mehrfach legen?
   - `.TT`: Bedeutung von +4 und der vier Bits vor Bit 79 unbekannt. Chunk 6: Bits 8 bis 14 der Art unbekannt.

@@ -1333,8 +1333,7 @@ Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davo
 
 - **Rand des Hintergrunds:** Die Hintergrundfläche ist kleiner als eine große Strecke. Dahinter ist das Bild schwarz.
 - **Ohne Wand** fällt man hinunter, scheidet aus und steht nach etwa 2 Sekunden wieder auf der Straße.
-- **Startlinie:** Auf einer Teststrecke war die weiße Linie fast ganz vom Boden verdeckt. Runden zählen trotzdem. Vielleicht liegt es an der Fahrtrichtung am Start; geklärt ist das nicht.
-- **Kleine Bildfehler:** eine haarfeine Linie an der Startlinie und stellenweise am Wandfuß; einzelne Bodenkacheln am Hang mit leicht anderem Farbton; ein blaues Straßendreieck
+- **Kleine Bildfehler:** stellenweise eine haarfeine Linie am Wandfuß; einzelne Bodenkacheln am Hang mit leicht anderem Farbton; ein blaues Straßendreieck
   über dem Fuß einer Rampe; aus der Ferne verdeckt die Straße manchmal den unteren Rand eines Hindernisses. Beim Fahren stört das nicht.
 - **Sehr lange Strecken** mit dicht gesetzten Punkten können das 8-MB-Paket brauchen (Teil 3b). Das ist nur gebaut, nicht gefahren.
 - **Runden in jeder Spur:** Der Editor sorgt dafür, dass die Runde zählt, egal wo auf der Straße du fährst. Schafft er es an einer Stelle nicht, nennt ein
