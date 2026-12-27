@@ -119,6 +119,10 @@ Strecken-Editor Teil 16 (Zweige teil16-*, 2026-12-25): Hindernisse, Start und zw
 (Blender trägt es ein); `stand.py` weiß, worauf ein Hindernis steht und in welchen Höhen es sperrt; `limit.py` setzt die Obergrenze (`zmin` im
 Quader) unter Flächen darüber; `laps.py` gibt dem Spieler nach geänderter Linie jeden Knoten. Bau, Prüfung an der Disc und Spieltest
 fertig. Abschnitte unter „Teil 16: …“, Reste unter „Offene Fragen“, Anleitung „Hindernisse und Start auf Brücken (Teil 16)“.
+Strecken-Editor Teil 17 (Zweig strecken-editor-teil17-neue-strecken, 2026-12-26/27): ganz neue Strecken. Neues Feld `strasse` in `track.json`; `base.build`
+macht aus Vorlage und Straße eine leere Grundstrecke, auf der Teil 4 bis 16 wie auf einem Original arbeiten (`trackdir.original`). Neue Dateien `road.py`,
+`base.py`, `cells.py`, `course.py`, `ghost.py`, CLI `new`, in Blender „Neue Strecke …“. Im Spiel und im Netplay (2 Teilnehmer) belegt. Ein Fehler (Runde zählt
+in einer Spur nicht) ist gemessen, siehe „Teil 17: Fehler“. Reste unter „Offene Fragen“, Anleitung „Ganz neue Strecken (Teil 17)“.
 
 ## Entscheidungen
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1396,6 +1400,105 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 17: Aufbau einer ganz neuen Strecke (2026-12-26/27; Code gelesen, Daten verglichen, im Spiel gefahren):**
+- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil17-tor.md`, `teil17/` (`oval.md`, `code.md`, `tor/`, `t8/`, `pruefung/`); Berichte in
+  `.superpowers/sdd/2026-12-26-strecken-editor-teil17-neue-strecken/`.
+- **Laden:** `0x8003C570` prüft nach jedem Handler, ob er genau am Chunk-Ende aufhört, sonst `break` (`0x8003C748…75C`). Einen Chunk weglassen ist erlaubt,
+  Anzahl 0 nicht überall (Chunk 10: `break`). Darum schreibt der Bau nie einen leeren Chunk.
+- **Welcher Eintrag der `.GT`:** Modus 0 und 1 (Zweikampf, Team) Eintrag 1, sonst Eintrag 0 (`0x80028DD0…DEC`). Beide bekommen dieselben neuen Chunks. Nur
+  der Baustempel (Chunk 13) bleibt je Eintrag verschieden, wie im Original.
+
+  | Chunk | Inhalt | Neue Strecke |
+  |---|---|---|
+  | 0 | Abschnitte | **neu:** Abschnitt 0 = Fangnetz, danach die Straße |
+  | 9 | Fahrlinie | **neu** |
+  | 11 | Start, Rücksetzorte, fliegender Start | **neu** |
+  | 19 | Kameraflug | **neu** |
+  | 6 | Sammelteile | **neu**, Arten aus der Vorlage; ohne Teile (und auf SK8BOARD) **weggelassen** |
+  | 1 | bewegliche Teile, Objekt des Kameraflugs | **gekürzt** auf Typ 13 (Kameraflug) |
+  | 10 | große Hintergrundflächen | **gekürzt** auf Fläche 0, 2100 unter die tiefste Stelle geschoben; bei `hintergrund: false` **weggelassen** |
+  | 5 | Voreinstellungen der Rennkamera | **ergänzt** um die von RATMAZE1 (`0x999, 0xE66, 0x200, 0`), wo sie nicht schon zuletzt steht. Das Rennen beginnt mit der letzten (`0x800A32FC`) |
+  | 20 | Untergrundmuster | **behalten**; auf SLICDICE (Nr. 76) und DIY (Nr. 66) um ein Muster nur aus 44 (tödlich auch in der Luft) **ergänzt** |
+  | 12, 15 | Modelle und Bahnen beweglicher Teile | **weggelassen** |
+  | 13, 18, 4, 21, 2, 22, 14, −3 | Stempel, Fahrwerte, Richtungskacheln, Materialkacheln, Licht, ungelesen, Materialien, Klänge | **behalten** |
+
+- **Größe des Oval-Projekts aus `new`** (Datenblock, Original → neu): RATMAZE1 186 476 → 42 260, SLICDICE 433 956 → 60 088, TOYSWEEP 438 708 → 69 296,
+  DIY 375 984 → 56 900, SK8BOARD 447 640 → 67 288.
+- **Fangnetz:** Ohne Abschnitt darunter fällt eine Figur endlos (4 von 4). Abschnitt 0 ist eine unendliche Ebene (Objekt Typ 2) 1500 unter der tiefsten
+  Stelle, dazu ein Raster aus Zellen 2048 × 2048 mit dem Todesmuster, 4000 über den Rand der Straße hinaus.
+- **Straße:** Böden sind Quader-Objekte (Typ 1) mit Deckel, höchstens 16 000 Länge und 400 Objekte je Abschnitt, höchstens 55 Abschnitte plus Netz. Die Abschnitte stoßen Kante an Kante.
+  Böden drehen gegen, Wände im Uhrzeigersinn, sonst halten sie nicht. Sichtbare Flächen zeigt das Spiel nur von einer Seite: Kreuzprodukt (e1−e0)×(e2−e0) mal Normale muss negativ sein.
+- **Zellnummern** (`cells.py`): Eine Zelle nennt den Endpunkt des nächsten Linienstücks, ab 400 davor schon den folgenden. Nannte sie nur das nächste Stück, kreiste ein Rivale 36 s um Punkt 24.
+  Fehlt neben der Linie ein Punkt (rund 30 % der Zufallsstraßen, gerechnet), vergibt `laps.fill` neu; reicht das nicht, gibt es Zellen von 256 statt 512. Zellen von 256 sind auf neuen Strecken nicht gefahren.
+- **Fahrlinie** 14 bis 120 Punkte, Punkt 0 liegt 185 hinter der Startlinie. **Rücksetzorte** etwa alle 2500, der letzte Eintrag 1560 vor dem Start (fliegender Start).
+- **Kameraflug, Chunk 19:** Kopf 8 Bytes {u32 Größe, s16 Zahl der Schlüsselpunkte, s16 Tempo, meist 30}, dann je Punkt 68 Bytes: Auge ab +0x00, Ziel ab +0x20, zuletzt zwei s16 mit 0.
+  In beiden Hälften: Ort +0x00, Beiwert von t +0x08, **von t³ +0x10, von t² +0x18** (je drei s16 und eine 0). Beleg: Code `0x8001AC6C`; an allen 41 Strecken ist
+  die Fahrt nur so ohne Knick (2148 von 2148 Werten, andersherum 47). Der Vorversuch (`oval.py`, `oval.md`) hatte t² und t³ vertauscht. Der letzte Punkt ist gleich dem ersten.
+- **Sammelteile, Chunk 6:** 16 Bytes, Ort und bei +6 ein u16: unteres Byte = Art, Bit 15 = am Rennbeginn nicht da (`0x80029AC8`, `0x80099CDC`). Bits 8 bis 14 sind nicht geklärt; darum übernimmt
+  der Bau das ganze Wort (RATMAZE1: 4097 und 36865).
+- **Hindernisse** auf der Straße stehen auf den Straßenflächen (`stand.on_road`), Unterkante waagrecht an der tiefsten, Höhe ab der höchsten Stelle. Ragt eines mehr als 256
+  aus seinem Abschnitt, wird es an der Naht geteilt.
+
+**Strecken-Editor Teil 17: Zielzeit und Geist, Format der `.TT` (Code ab `0x800B78DC`, 37 Dateien der Disc verglichen):**
+- MUNG-Behälter mit zwei Einträgen (0: Zeitfahren Turnier, 1: Zeitfahren Rennen), je ein Chunk {Typ 0, Anzahl 1}, Nutzdaten 24 008 Bytes. Nur im Zeitfahren geladen (`0x80028E78`).
+
+  | Stelle | Inhalt |
+  |---|---|
+  | +0 u16 | Abspielzähler, beim Laden auf 0 gesetzt |
+  | +2 u16 | Zahl der Proben. **Zielzeit = Proben × 40 ms** (`0x800B7ED0`) |
+  | +4 u16 | nicht geklärt; meist 20000, auch 24680. Übernommen |
+  | +6 u8 | Bit 0 läuft gerade, Bits 1 bis 3 Figurart, Bits 4 bis 7 Figur |
+  | +7 u8 | unteres Halbbyte: 2 = immer sichtbar, 3 = Bit 79 jeder Probe entscheidet, sonst kein Geist. Auf der Disc 2, nur BATHROOM 3 |
+  | ab +8 | je Probe 10 Bytes, niederwertigstes Bit zuerst |
+  | Probe | x, y, −z je 13 Bit (durch 8); Normale 3 × 5 Bit (flach 16, 16, 0); Richtung 8 Bit (0 = +y, 64 = +x); Bewegung 7; Bild 6; 4 Bit ungeklärt; Bit 79 unsichtbar |
+
+- Probe 0 liegt am Punkt 0 der Fahrlinie. Die Nutzdaten bleiben 24 008 Bytes lang, denn ihre Größe begrenzt auch die Aufnahme des Spielers (2400 Proben = 96 s; mit kleinerer Datei nur 401, gemessen).
+- Alle 37 Dateien, 70 729 Proben: gelesen und neu geschrieben ergeben dieselben Bytes.
+- **Zielzeit:** Länge / 1700 zu Fuß (Median von 31 Originalen 1713, Spanne 1309 bis 3232), Skateboard 1780 (nur eine Datei). Eintrag 1 mal 1,18, höchstens 96 s.
+- **Turnier misst an der Zielzeit, Rennen am gespeicherten Rekord** (`0x80065BB4` + 8 · Strecke). Gefahren: Zielzeit 16,00 s, Runde 15,32 s → „SEHR GUT!“; 14,00 s → „ZU LANGSAM!“.
+  Bestzeit und Fortschritt gehören laut Code zum Streckenplatz. Das Sichern auf der Karte ist nicht gefahren.
+- Im Paket ist die `.TT` ein weiteres `[[overlay]]`, auch neben dem Plugin-Weg. Der Mod-Lader nimmt Plugin, Ressource und Overlay zusammen an (Lader-Code außerhalb des Spiels geprüft).
+
+**Strecken-Editor Teil 17: Belege im Spiel (offscreen):**
+- **Vorversuch** (Oval, Runde 27 536, RATMAZE1): zwei Rennen je 95 s, 5 Figuren, 0 Ausscheiden, höchstens 275 neben der Linie. Neben die Straße gesetzt: 8 von 8 nach 1,3 s ausgeschieden und nach 2,4 bis 2,5 s zurück.
+- **Naht zwischen Abschnitten:** 20 von 20 Fahrten ohne Höhensprung und Tempoverlust, Sprünge gelandet; ein Rennen mit 0 von 26 000 Proben ohne Boden. Keine Überlappung nötig.
+- **Knick im Gefälle** (eine Bahn, 13 bis 14 Durchfahrten je Knick):
+
+  | Knick | Kuppe: Abheben Median / größtes | ohne Boden Median / größtes |
+  |---|---|---|
+  | 5° | 8 / 9 | 0,03 / 0,08 s |
+  | 10° | 14 / 20 | 0,12 / 0,14 s |
+  | 15° | 23 / 33 | 0,16 / 0,19 s |
+  | 20° | 40 / 56 | 0,22 / 0,25 s |
+  | 30° | 78 / 120 | 0,33 / 0,37 s |
+
+  Am Fuß der Rampe hebt niemand ab. Tempoverlust 0 bis 3 %, nur 30° hinab 8 %. Daraus: Hinweis ab mehr als 15°; Blender teilt runde Kuppen auf höchstens 10° je Knick.
+- **Sichtbare Einträge** (Zähler `0x80075070`, Grenze 1024, `0x80028078`): höchstens 19, unabhängig von der Zahl der Flächen, denn ein Eintrag ist eine nicht leere Zelle. Hochgerechnet etwa 120 bei Runde 160 000. Darum kein Hinweis.
+- **Schlussprüfung** (Stand 2d37a79, mit `pack` gebaute Pakete):
+
+  | Szene | Ergebnis |
+  |---|---|
+  | Oval auf RATMAZE1, SLICDICE, TOYSWEEP, DIY, SK8BOARD, je ein Rennen | Runden 3/2/2/2/1 auf RATMAZE1, sonst 3/3/3/2/2; 0 ausgeschieden. Stürze ins Netz auf TOYSWEEP und SK8BOARD (je 2): nach 2,0 s zurück |
+  | `gross` (Runde rund 41 400, Hügel, 2 Hindernisse, Brücke, Bilder), 2 Rennen je 85 s | 3/3/2/2/1 und 3/3/3/2/2, 0 ausgeschieden |
+  | Hindernisse am Hang | eines genau über einer Naht hält von vier Seiten, das andere von drei (vierte nicht gefahren) |
+  | Brücke auf `gross`, nur Spieler | hinauf, hinunter, rückwärts, seitlich herunter, unten hindurch |
+  | `rand` (rechts keine Wand, Hügel 1800 hoch), 95 s | 3/2/2/2/1, 0 ausgeschieden; Netz greift 3223 unter der Straße |
+  | Zurückkommen am Hang | `rand` 4 von 4, `gross` 3 von 3 gewerteten, nach 2,0 bis 2,4 s |
+  | Zeitfahren | Ziel 24,44 s (`gross`) und 15,40 s (SK8BOARD) angezeigt; Geist höchstens 5 neben der Linie |
+  | Zweikampf `gross`, 5 Figuren, 150 s | 2 gemeinsame Rücksetzungen, Sieger und Tafel erscheinen |
+  | Netplay `gross`, 2 Teilnehmer | Rollback und Delay je 318 von 318 Prüfsummen gleich; Gegenprobe mit geändertem Speicher schlägt an |
+
+- **Gerechnet:** 2000 Zufallsstraßen (Seed 17, je 400 je Vorlage): 1526 gebaut, 474 mit Meldung abgelehnt, 0 Abstürze, überall Netz darunter. Diese Prüfung fährt fünf feste Spuren und findet den Fehler unten nicht.
+  Projekte ohne `strasse`: 41 Exporte und 271 Ordner bytegleich zu `master` a64eb59.
+
+**Strecken-Editor Teil 17: Fehler – Runde zählt in einer Spur nicht (gemessen, Stand 2d37a79):**
+- Straße `pruefung/str70.json` auf RATMAZE1, eine Fahrt über 75 s in Spur 0,55 (Anteil der Breite) mit Tempo etwa 1100: **2 Zieldurchfahrten, 1 gezählte Runde.**
+- In der ersten Runde wird Punkt 9 gerade noch erfasst. In der zweiten nennt die Zelle bei (6016, 20673) schon Punkt 10, die Figur hat noch 8 (gerechnet war (6020, 20670)). Danach bleibt sie die ganze Runde
+  auf 8, bis sie wieder an 7 bis 9 vorbeikommt. Ursache ist die Regel aus Teil 16: Das Spiel nimmt nur den benachbarten Knoten an (`0x8008FA38`).
+- Vergleich: Spur 0,3 zählt 3 Runden. Spur 0,2 sollte laut Rechnung bei (6539, 22701) auch Runden verlieren, zählte im Spiel aber alle 3. Wenige Einheiten Lage und das Tempo entscheiden also; ein guter Lauf beweist nichts.
+- Gerechnet (Schlussprüfung des Codes): Betroffen sind einzelne Spuren auf etwa einem Drittel der umgeformten Straßen. Auf den sechs gefahrenen Paketen trat es nicht auf.
+- Ebenfalls gefunden, nachgestellt am Build: Dreht man die Punktfolge der Straße um und behält eine von Hand geänderte Fahrlinie, baut dieser Stand **ohne jede Meldung**; die Linie läuft dann gegen die Straße.
+
 **Strecken-Editor Teil 16: Regeln des Spiels (2026-12-25; Code gelesen, dazu offscreen gemessen auf RATMAZE1, wenn nichts anderes dabeisteht):**
 - Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`; Berichte in
   `.superpowers/sdd/2026-12-25-strecken-editor-teil16-hindernisse-auf-bruecken/`.
@@ -2048,6 +2151,16 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- Strecken-Editor Teil 17 (ganz neue Strecken):
+  - **Langsamer Rivale:** In drei Rennen (`gross` zweimal, RATMAZE1) fuhr je einer deutlich langsamer, auf `gross` im ersten mit 958 statt 1365 bis 1850, im zweiten mit 446 bis 958. Er hing nirgends fest und lief im ersten ab 49 s zeitweise 1600. Ursache unbekannt, nicht untersucht.
+  - **Angehaltene Rivalen:** Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.
+  - **Nicht geprüft im Spiel:** eine aus der Blender-Oberfläche exportierte Strecke; mehr als 5 Figuren, Teams, mehr als 2 Netplay-Teilnehmer, echtes Netz; echtes Zurückspulen im Rollback (keine Fehlvorhersage im Lauf);
+    eine Strecke, die 8 MB braucht; Rivalen, deren Fahrlinie über eine Brücke führt; eine Brücke quer über die Straße; Zellen von 256; Steigungen über 30°; das Sichern eines Rekords auf der Karte; Klang.
+  - **Kameraflug:** nur auf `gross` und nur als Bildfolge im Abstand von etwa 1 s angesehen. Kleine Ruckler wären nicht aufgefallen.
+  - **Kleine Bildfehler, bleiben vorerst:** blaues Straßendreieck über dem Brückenfuß, Haarlinien an Startlinie und Wandfuß, Bodenkacheln am Hang um eine Farbstufe daneben (vermutlich Rundung auf 15 Bit), Straße
+    verdeckt aus der Ferne den unteren Rand eines Hindernisses.
+  - **Hintergrund:** Die Fläche ist kleiner als eine große Strecke, dahinter ist das Bild schwarz. Mehrfach legen?
+  - `.TT`: Bedeutung von +4 und der vier Bits vor Bit 79 unbekannt. Chunk 6: Bits 8 bis 14 der Art unbekannt.
 - Strecken-Editor Teil 16 (Hindernisse, Start, Stockwerke):
   - **Naht:** Die Lücke zwischen zwei Plattenstücken bleibt; eine Behebung änderte die Bytes jeder Brücke. Wie oft trifft ein Sprung sie im echten Spiel?
   - **Ausreißer RAMPSTEP:** Eine Fahrt kam 15 neben der Seitenkante am Hindernis vorbei (S7 O9). 40 von 40 Nachfahrten und 24 von 24 mit schiebendem Rivalen halten. Vermutung (geschoben) nicht belegt.
