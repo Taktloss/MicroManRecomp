@@ -590,6 +590,16 @@ class ObstacleTest(unittest.TestCase):
             with self.assertRaises(project.ProjectError):
                 p.shape(dict(p.state(), hindernisse=bad))
 
+    def test_items_keep_away_and_the_line_comes_later(self):
+        p = self.opened()
+        plain = p.follow(p.state(), STOCK)
+        x, y, _ = plain["teile"][3]
+        p = self.opened(self.ABOVE, {"polygon": rect(round(1000 * x), round(-1000 * y), 40, 40)})
+        got = p.follow(p.state(), STOCK)
+        self.assertEqual((got["linie"], got["umweg"], plain["umweg"]), ([], True, False))
+        self.assertEqual([i for i, (a, b) in enumerate(zip(got["teile"], plain["teile"])) if a != b], [3])
+        self.assertFalse(self.opened(self.ABOVE).follow(self.opened(self.ABOVE).state(), STOCK)["umweg"])
+
     def test_shape_is_what_is_built(self):
         hill = road.oval()
         for q in hill["punkte"]:

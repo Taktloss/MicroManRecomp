@@ -202,6 +202,11 @@ def bodies(entries):
     return [body(b) for b in entries] if isinstance(entries, list) else entries
 
 
+def rings(entries):
+    """The outlines of those of the entries (bodies) that hold figures on the road."""
+    return [b["polygon"] for b in entries if isinstance(b, dict) and "gezeichnet" in b] if isinstance(entries, list) else []
+
+
 FINE = 200, 90              # largest pieces of its sides that the camera sees: the game paints by the middle depth of a face
 SUNK = 8                    # they go so far under the road, which has a hole there (base._around)
 MAX_VISIBLE_HEIGHT = 3000     # drawn heights proven in game (NOTES.md, "Teil 5: Spike")

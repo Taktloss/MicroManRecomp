@@ -362,9 +362,11 @@ class Project:
 
     def follow(self, state, items):
         """What takes longer or needs the disc, for when the user lets go: racing line, items and warnings about them.
-        items: the payload of chunk 6 of the template, None without the disc."""
+        items: the payload of chunk 6 of the template, None without the disc. umweg: the line goes round obstacles; it is
+        not here yet."""
         d = self._draw(state)
-        out = {"linie": [], "teile": [], "start": self._start(d), "hinweise": [], "koerper": self._bodies(d)}
+        out = {"linie": [], "teile": [], "start": self._start(d), "hinweise": [], "koerper": self._bodies(d),
+               "umweg": d.settings["linie"] == "auto" and bool(d.obstacles)}
         if d.road is None or d.problems:
             return out
         j, manual = self.result(state)[0], []
@@ -373,9 +375,10 @@ class Project:
                 manual = [k for k in ("racing_line", "start") if k in j]
             if "racing_line" in manual:
                 out["linie"] = [_view((e["x"], e["y"], e["z"])) for e in j["racing_line"]]
-            else:
+            elif not out["umweg"]:                      # else it takes a while: trackdir.detour
                 out["linie"] = [_view((n.x, n.y, n.z)) for n in course.line(d.road)]
-            teile = j["strasse"]["teile"] if "teile" in j["strasse"] else course.default_items(d.road, items or b"")
+            teile = j["strasse"]["teile"] if "teile" in j["strasse"] else course.default_items(
+                d.road, items or b"", blocks.rings(blocks.bodies(d.blocks)))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
             out["hinweise"] = [self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
         except road.RoadError as e:

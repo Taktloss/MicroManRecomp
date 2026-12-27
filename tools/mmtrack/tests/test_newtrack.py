@@ -316,6 +316,21 @@ class WayRoundTest(FolderTest):
         self.assertEqual(trackdir.read_json(self.dir), j)
         self.assertEqual([m for m in hints if "Fahrlinie" in m], [])
 
+    def test_the_way_round_for_the_editor(self):
+        j = self.track(self.WIDE, blocks=self.THREE)
+        t, got = gt.read(self.build(j)), trackdir.detour(STOCK, j)
+        self.assertEqual(got["linie"], [[n.x / 1000, -n.y / 1000, -n.z / 1000] for n in t.racing_line(0)])
+        self.assertEqual(got["teile"], [[x / 1000, -y / 1000, -z / 1000] for x, y, z, _ in
+                                        course.ITEM.iter_unpack(t.chunk(0, 6).payload)])
+        self.assertEqual(got["fehler"], [])
+        j = self.track(bent(800), blocks=[box(12486, 24600)])
+        got = trackdir.detour(STOCK, j)
+        self.assertEqual((got["linie"], len(got["fehler"])), ([], 1))
+        self.assertTrue(got["fehler"][0].startswith("Hindernis 1"))
+        self.assertEqual(trackdir.detour(None, j), {"linie": [], "teile": [], "fehler": []})
+        for bad in ([5], [{"height": 5}], 5):
+            self.assertEqual(trackdir.detour(STOCK, self.track(self.WIDE, blocks=bad))["linie"], [])
+
     def test_overlapping_bodies(self):
         j = self.track(self.WIDE, blocks=[box(12486, 24600), box(12766, 24600)])
         self.assertEqual(self.through(self.build(j), j), [])

@@ -16,7 +16,7 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, course, crossing, decor, derive, drive, gt, images, laps, limit, line, objects,
+from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, images, laps, limit, line, objects,
                ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
@@ -184,6 +184,35 @@ def complete(orig, j, hints=None, detour=True):
     if detour and new["blocks"] and "racing_line" not in j:
         new["racing_line"] = line.rerouted(orig, new, hints)[1]
     return new
+
+
+def detour(stock, j):
+    """What a new track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
+    [what is in the way]}, places as on the page (curve.to_view). stock: the .GT of the template, None without it."""
+    out = {"linie": [], "teile": [], "fehler": []}
+    if stock is None:
+        return out
+    try:
+        orig = original(stock, j)
+        try:
+            built = complete(orig, j)
+        except line.LineError as e:
+            built, out["fehler"] = complete(orig, j, detour=False), e.messages
+        else:
+            out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in built["racing_line"]]
+        t = gt.read(orig)
+        items = next((c.payload for c in t.entries[0] if c.type == 6), b"")
+        if "teile" not in j["strasse"]:
+            items = _items(j, built["blocks"], items)
+        out["teile"] = [list(curve.to_view(v[:3])) for v in course.ITEM.iter_unpack(items)]
+    except (BuildError, road.RoadError, line.LineError) as e:
+        out["fehler"] = out["fehler"] or e.messages
+    return out
+
+
+def _items(j, entries, stock):
+    """Chunk 6 of a new track that has items by itself, beside its obstacles (complete)."""
+    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries))[0] if stock else b""
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -768,8 +797,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         except line.LineError as e:             # what is wrong with the obstacles themselves says more
             j, no_way = complete(original_bytes, j, detour=False), e.messages
         if j["blocks"] and "teile" not in j["strasse"] and any(c.type == 6 for c in t.entries[0]):
-            rings = [b["polygon"] for b in j["blocks"] if isinstance(b, dict) and "gezeichnet" in b]
-            got = course.items(road.read(j["strasse"]), j["strasse"], t.chunk(0, 6).payload, rings)[0]
+            got = _items(j, j["blocks"], t.chunk(0, 6).payload)
             for e in range(len(t.entries)):
                 t.chunk(e, 6).payload = got
     stock = t.geometry(0)

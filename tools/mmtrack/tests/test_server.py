@@ -2,6 +2,7 @@
 import base64
 import http.client
 import json
+import multiprocessing
 import os
 import sys
 import tempfile
@@ -22,6 +23,11 @@ TOKEN = "geheim"
 BUILD = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f)\n"
          "open(os.path.join(f,'manifest.toml'),'w').write('[[feature]]\\nid = \"circuit-ratmaze1\"\\n')\n"
          "print('Der Start liegt bei (11000, 24600) neben der Straße.')")
+
+
+def slow_detour(stock, j):
+    time.sleep(2)
+    return {"linie": [[1, 2, 3]], "teile": [], "fehler": ["%s blockiert." % ("Hindernis %d" % len(j["blocks"]))]}
 
 
 class ServerCase(unittest.TestCase):
@@ -218,6 +224,29 @@ class ServerTest(ServerCase):
         self.assertEqual((more["nr"], len(more["linie"]) > 10, more["teile"]), (8, True, []))
         self.refused("form", ordner=self.folder, zustand={"stuetzen": 5}, nr=1)
 
+    def test_way_round_obstacles(self):
+        """Other questions are answered while it is computed."""
+        block = {"polygon": [[12000, 24500], [12200, 24500], [12200, 24700], [12000, 24700]], "height": 200}
+        self.write(track(road.oval(), blocks=[block]))
+        state = self.api("oeffnen", ordner=self.folder)["zustand"]
+        self.assertEqual(self.api("folgen", ordner=self.folder, zustand=state, nr=1)["linie"], [])
+        self.server.editor.aside.close()
+        self.server.editor.aside, got = server.Aside(slow_detour), []
+        t = threading.Thread(target=lambda: got.append(self.api("linie", ordner=self.folder, zustand=state, nr=5)))
+        t.start()
+        time.sleep(.5)
+        for _ in range(5):
+            before = time.monotonic()
+            self.api("form", ordner=self.folder, zustand=state, nr=2)
+            self.assertLess(time.monotonic() - before, .1)
+        self.assertEqual(got, [])
+        t.join()
+        self.assertEqual(got, [{"nr": 5, "linie": [[1, 2, 3]], "teile": [], "fehler": [
+            {"text": "Hindernis 1 blockiert.", "orte": [[12.1, -24.6]], "stuetzen": [], "hindernisse": [0]}]}])
+        self.server.shutdown()
+        self.thread.join()
+        self.assertEqual(multiprocessing.active_children(), [])
+
     def test_save(self):
         state = self.moved()
         stand = self.api("oeffnen", ordner=self.folder)["stand"]
@@ -360,7 +389,7 @@ class ServerTest(ServerCase):
         os.makedirs(outside)
         with open(os.path.join(outside, "track.json"), "w") as fh:
             json.dump(track(road.oval()), fh)
-        for name in ("oeffnen", "form", "folgen", "speichern", "sichern", "sicherung_weg", "bauen", "installieren"):
+        for name in ("oeffnen", "form", "folgen", "linie", "speichern", "sichern", "sicherung_weg", "bauen", "installieren"):
             for folder in (outside, os.path.join(self.root, "..", "fremd"), self.root, "oval", "", None, 5, ["x"]):
                 self.refused(name, ordner=folder, zustand={}, nr=1, stand="")
 
