@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln oder neu bauen
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 17:
+SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 18:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -18,9 +18,72 @@ SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 17:
 - Brücken bauen: oben fahren, unten hindurch (Teil 14),
 - Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15),
 - Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16),
-- ganz neue Strecken aus einer Linie bauen (Teil 17).
+- ganz neue Strecken aus einer Linie bauen (Teil 17),
+- neue Strecken ohne Blender zeichnen, im eigenen Editor (Teil 18).
 
-Willst du gleich eine neue Strecke bauen, richte das Add-on ein (Abschnitt 2) und lies dann „Ganz neue Strecken (Teil 17)“.
+Willst du gleich eine neue Strecke bauen, nimm den eigenen Editor im nächsten Abschnitt. Blender brauchst du erst für
+Hindernisse, Brücken, Bilder und umgebaute Originalstrecken.
+
+## Der eigene Editor (Teil 18)
+
+![Der Editor: die Straße von oben, darunter das Höhenprofil, rechts die Werte](bilder/strecken-editor.png)
+
+### Starten
+
+```bash
+python3 -m tools.mmtrack edit
+```
+
+Oder im Dateimanager `Strecken-Editor.desktop` doppelklicken (Linux; beim ersten Mal fragt der Dateimanager, ob er sie
+ausführen darf). Der Editor öffnet ein Fenster im Browser und läuft nur auf deinem Rechner. Etwa eine halbe Minute nach dem Schließen des Fensters
+endet er von selbst. Mit `--kein-browser` zeigt er nur die Adresse an.
+
+Beim ersten Start fragt er nach der `.cue` deiner Disc, dem Ordner des Spiels (`build-release`) und einem Ordner für deine
+Strecken. Ändern kannst du das später mit „Ordner“.
+
+### Zeichnen
+
+„Neu“ legt ein Oval an. Jede neue Strecke ersetzt eine Strecke des Spiels: Mice N Easy, Blade Runners, All Over The Shop,
+Blueprint Sprint oder Half Pipe Dream.
+
+| Aktion | Bedienung |
+|---|---|
+| Punkt verschieben | ziehen; mehrere vorher mit Umschalt wählen; Pfeiltasten für kleine Schritte |
+| Punkt einfügen, löschen | Doppelklick auf die Straße; Entf |
+| Kurve formen | Punkt anklicken und an den beiden gelben Griffen ziehen; rechts „automatisch“, „rund“ oder „Ecke“ |
+| Breite | Zahl rechts, oder den Rand der Straße ziehen |
+| Höhe | Zahl rechts, oder den Punkt im Höhenprofil unten ziehen |
+| Ansicht | leere Fläche ziehen, Mausrad, Taste F passt ein |
+| Rückgängig, wiederholen, speichern | Strg+Z, Strg+Umschalt+Z, Strg+S |
+
+Das grüne Feld ist der erlaubte Bereich. Blaue Rauten sind Sammelteile, die gestrichelte Linie ist die Fahrlinie der
+Computerfahrer; beide rechnet der Editor selbst. Fehler sind rot eingekreist und stehen unten, ein Klick springt hin.
+Speichern geht auch mit Fehlern, bauen nicht.
+
+### Bauen, fahren, installieren
+
+- **Bauen** speichert und legt das Paket in den Unterordner `paket` der Strecke.
+- **Fahren** baut bei Bedarf und startet das Spiel mit dieser Strecke. Der Editor sagt, wo sie im Menü steht. Deine Mods, Einstellungen und
+  Speicherkarten bleiben dabei, wie sie sind; andere eigene Strecken sind für diesen Start aus. Übersetzten Spielcode
+  legt das Spiel wie immer in seinem `cache` ab.
+- **Im Spiel installieren** kopiert das Paket nach `mods/installed`. Einschalten musst du es im Launcher unter Mods.
+
+### Editor und Blender
+
+Beide arbeiten mit demselben Streckenordner. Hindernisse, Deko und Brücken aus Blender zeigt der Editor als graue Umrisse und
+lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das. Ändert sich die Datei,
+während sie im Editor offen ist, fragt er beim Speichern, welche Fassung gilt.
+
+### Wo was liegt
+
+| Was | Ort |
+|---|---|
+| Punkte und Griffe, Name, Mod-ID | `editor.json` neben `track.json` |
+| Ordner-Einstellungen | `~/.config/mmtrack/editor.json` (Windows: `%APPDATA%\mmtrack`) |
+| Sicherung nicht gespeicherter Änderungen | `sicherungen/` daneben |
+| Testspiel mit eigenen Speicherkarten | `testspiel/` daneben, Karten in `testspiel/karten` |
+
+Unter Windows ist der Editor noch nicht ausprobiert.
 
 ## Was du brauchst
 

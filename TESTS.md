@@ -150,6 +150,24 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Projekte ohne `strasse` bauen bytegleich
       (2026-12-27: 41 Exporte und 271 Ordner ok)
 
+## J – Strecken-Editor: eigener Editor im Browser (Teil 18)
+- [ ] `node tools/mmtrack/tests/browser_smoke.mjs <cue>`: letzte Zeile `BROWSER OK`
+      (2026-12-27: ok; Reaktion beim Ziehen 17 ms, bei Länge 139 564 19 ms)
+- [ ] `node --test tools/mmtrack/tests/js/*.mjs`
+      (2026-12-27: 13 von 13)
+- [ ] `Strecken-Editor.desktop` im Dateimanager, auch aus einem Ordner mit Leerzeichen
+      (2026-12-27: mit `gio launch` und `kioclient` ok; nicht per Doppelklick)
+- [ ] Strecke mit Hügeln zeichnen, „Fahren“, drei Runden: Runden zählen, niemand scheidet aus
+      (2026-12-27: Mice N Easy mit Rivalen und Blueprint Sprint im Zeitfahren ok, unsichtbar gefahren)
+- [ ] Danach sind Mods, Einstellungen und Speicherkarten des Spiels unverändert
+      (2026-12-27: ok; nur der `cache` wuchs um 8 Dateien)
+- [ ] Spielfenster schließen: Das Testspiel endet, „Fahren“ geht wieder
+      (2026-12-27: ok)
+- [ ] In Blender öffnen und ohne Änderung exportieren: beide Dateien bytegleich; Straße in Blender ändern: Der Editor sagt es
+      (2026-12-27: ok)
+- [ ] Unter Windows starten, bauen, fahren
+      (nicht geprüft)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

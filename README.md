@@ -98,6 +98,11 @@ framework tools and OpenBIOS.
   or run `python3 psxrecomp/psxrecomp_cli.py ensure-toolchain`.
 - **Windows**: downloads its build toolchain (cmake-clang-v1) on first start.
 
+### Your own tracks
+
+`python3 -m tools.mmtrack edit` opens a track editor in the browser: draw a new track, build it from your own disc and
+drive it. The guide is in German: [docs/strecken-editor.md](docs/strecken-editor.md).
+
 <!-- retcomm-readme-launcher -->
 ## Retro Launcher
 

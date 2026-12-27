@@ -1400,6 +1400,18 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 18, Stufe 1: Belege (2026-12-27, offscreen):**
+- Eigener Editor: `python3 -m tools.mmtrack edit`. Server auf 127.0.0.1 mit Kennwort (`server.py`), Strecke als Daten
+  (`project.py`), Kurve im Kern (`curve.py`), Seite in `tools/mmtrack/editor/`.
+- „Fahren“ startet aus einem Testordner mit Verweisen auf `build-release` (Listen in `play.py`). Zwei Strecken mit Hügeln
+  (Rundenlänge 40 011): Mice N Easy, 5 Figuren, 80 s, Spieler 3 Runden (24,0 / 46,1 / 68,3 s), 0 ausgeschieden;
+  Blueprint Sprint im Zeitfahren, 3 Runden, Geist da, Rekord 22,84 s.
+- Prüfsummen von 11 985 Dateien (`build-release`, `saves`) vorher und nachher gleich, dazu 8 neue im `cache` (zwei übersetzte
+  Overlay-Teile, wie beim normalen Spielen). Nicht lesbar und damit ungeprüft: `ttk/combobox.tcl` und `ttk/entry.tcl` (siehe Offene Fragen).
+- Mit leerer Speicherkarte sind im Zeitfahren alle fünf Vorlagen wählbar, im VS nur Mice N Easy.
+- Reaktion von der Mausbewegung bis zum Bild (Median / 95 %): Oval 17 / 18 ms, Länge 139 564 19 / 19 ms.
+- Namen der Strecken stehen in der EXE (MICE N EASY Datei 0x541f8, BLUEPRINT SPRINT 0x53fbc).
+
 **Strecken-Editor Teil 17: Aufbau einer ganz neuen Strecke (2026-12-26/27; Code gelesen, Daten verglichen, im Spiel gefahren):**
 - Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil17-tor.md`, `teil17/` (`oval.md`, `code.md`, `tor/`, `t8/`, `pruefung/`,
   `spielbericht.md`).
@@ -2160,6 +2172,11 @@ auch Chunk 0.
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
+- **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
+  auch der große `cache`). Eigener Name und eigenes Bild in der Streckenwahl (Wunsch vom 2026-12-27): Bilder und Umriss vermutlich in
+  `MANIACS/DATA/TRACKSEL.MNG`, nicht untersucht.
+- **Vor dem nächsten Release-Kit:** `build-release/overlay_toolchain/python/lib/tk8.6/ttk/combobox.tcl` und `entry.tcl` sind seit dem
+  Dateisystemschaden nicht lesbar (Eingabe-/Ausgabefehler) und müssen ersetzt werden.
 - Strecken-Editor Teil 17 (ganz neue Strecken):
   - **Langsamer Rivale:** In drei Rennen (`gross` zweimal, RATMAZE1) fuhr je einer deutlich langsamer, auf `gross` im ersten mit 958 statt 1365 bis 1850, im zweiten mit 446 bis 958. Er hing nirgends fest und lief im ersten ab 49 s zeitweise 1600. Ursache unbekannt, nicht untersucht.
   - **Angehaltene Rivalen:** Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.

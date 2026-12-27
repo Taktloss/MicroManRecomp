@@ -197,6 +197,11 @@ liegen (vermutlich `TRACKSEL.MNG`), wo der Name sonst noch erscheint, und ob ein
 
 - Im Zeitfahren sind alle fünf Vorlagen mit leerer Karte wählbar. Der Testordner braucht darum keinen Freigabe-Mod. Im VS-Modus steht mit leerer Karte nur Mice N Easy.
 
+- „Fahren“ und „Im Spiel installieren“ nehmen nur ein Paket, das in dieser Sitzung aus dem gespeicherten Stand gebaut wurde. Sonst baut der Editor vorher.
+- „Meine behalten“ nach einer Änderung von außen ersetzt nur die Straße; Hindernisse und anderes aus der Datei bleiben.
+- Das Testspiel ergänzt den gemeinsamen `cache` um übersetzten Spielcode. Alles andere im Spielordner bleibt unverändert.
+- Ohne Verweise (Windows) wird der Testordner kopiert. Nicht ausprobiert.
+
 ## Danach
 
 Als Webseite veröffentlichen, Freihand zeichnen, Hindernisse und Brücken im eigenen Editor, eigene Bilder, direkt auf die Strecke springen, ein fertiges Programm für Windows und Linux zum Herunterladen.
