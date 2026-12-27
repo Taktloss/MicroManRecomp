@@ -1,5 +1,5 @@
 // The track in space: WebGL and mouse. What is shown is worked out in raum.js; nothing is edited here.
-import { strasse, koerper, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, Kamera } from "./raum.js";
+import { strasse, koerper, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, runde, fahrt, winkel, TEMPO, Kamera } from "./raum.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
 const OHNE = "Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.";
@@ -27,6 +27,9 @@ export class Raumansicht {
     Object.assign(this, { canvas, h: halter, kamera: new Kamera(), zug: null, gemalt: 0, dreiecke: 0, fehlt: false });
     const [von, bis] = grenzen.xy.map((v) => v / 1000);
     this.feld = { x0: von, x1: bis, y0: -bis, y1: -von };
+    this.spiel = grenzen.kamera;
+    this.fahrt = { an: false, laeuft: false, anteil: 0, tempo: 1 };
+    this.uhr = null;                // when the drive was last drawn
     this.hinweis = canvas.parentElement.querySelector("p");
     this.gl = canvas.getContext("webgl", { antialias: true, alpha: false });
     if (this.gl) this.#ruest();
@@ -41,7 +44,49 @@ export class Raumansicht {
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     new ResizeObserver(() => this.bitte()).observe(canvas);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.bitte());
+    this.#knoepfe();
     this.neueStrecke();
+  }
+
+  // ---- the drive
+
+  #knopf(was) { return this.canvas.parentElement.querySelector("#fahrt-" + was); }
+
+  #knoepfe() {
+    this.#knopf("frei").onclick = () => this.fahre({ an: false, laeuft: false });
+    this.#knopf("an").onclick = () => this.fahre({ an: true });
+    this.#knopf("los").onclick = () => this.fahre({ laeuft: !this.fahrt.laeuft });
+    this.#knopf("tempo").onclick = () => this.fahre({ tempo: this.fahrt.tempo === 1 ? 3 : 1 });
+    this.#knopf("stelle").oninput = (e) => this.fahre({ anteil: e.target.value / 1000 });
+  }
+
+  fahre(neu) {
+    if (neu.laeuft) this.uhr = null;
+    Object.assign(this.fahrt, neu);
+    const { an, laeuft, tempo } = this.fahrt;
+    this.#knopf("frei").setAttribute("aria-pressed", !an);
+    this.#knopf("an").setAttribute("aria-pressed", an);
+    this.#knopf("los").textContent = laeuft ? "Pause" : "Start";
+    this.#knopf("tempo").textContent = tempo + "×";
+    for (const was of ["los", "tempo", "stelle"]) this.#knopf(was).hidden = !an;
+    this.canvas.parentElement.querySelector("#einpassen-3d").hidden = an;
+    this.#zeigeStelle();
+    this.bitte();
+  }
+
+  #zeigeStelle() {
+    const f = this.#knopf("stelle"), wert = String(Math.round(this.fahrt.anteil * 1000));
+    if (f.value !== wert) f.value = wert;
+  }
+
+  /** Goes on by the time since the last picture; after a pause of the page not all at once. */
+  #weiterfahren() {
+    const jetzt = performance.now(), dt = this.uhr === null ? 0 : Math.min(0.1, (jetzt - this.uhr) / 1000), { fahrt: f } = this;
+    this.uhr = jetzt;
+    const lang = runde(this.h.form.mitte);
+    if (lang) f.anteil = (f.anteil + TEMPO * f.tempo * dt / lang) % 1;
+    this.#zeigeStelle();
+    this.bitte();
   }
 
   #sage(fehlt) {
@@ -49,6 +94,7 @@ export class Raumansicht {
     const text = fehlt ? OHNE : this.h.zustand?.einstellungen.hintergrund ? HINTERGRUND : "";
     if (this.hinweis.textContent !== text) this.hinweis.textContent = text;
     this.hinweis.hidden = !text;
+    this.canvas.parentElement.querySelector("#fahrt").hidden = fehlt;
   }
 
   // ---- what the graphics card holds
@@ -106,10 +152,12 @@ export class Raumansicht {
   /** Another track is open. */
   neueStrecke() {
     Object.assign(this.kamera, { drehung: Math.PI / 4, neigung: 0.8 });
+    this.fahre({ laeuft: false, anteil: 0 });
     this.einpassen();
   }
 
   zeigeOrt(ort) {
+    this.fahre({ an: false, laeuft: false });
     this.#frei();
     if (this.h.form) this.kamera.ziel = hoeheBei(this.h.form, ort);
     this.kamera.abstand = Math.min(this.kamera.abstand, 14);
@@ -131,14 +179,22 @@ export class Raumansicht {
 
   aufBild(ort) { return aufBild(this.#blick(), ort, this.canvas.clientWidth, this.canvas.clientHeight); }
 
-  #blick() { this.#passe(); return this.kamera.matrix(this.#seiten()); }
+  /** Where the drive is, null with the free camera. */
+  #unterwegs() { return this.fahrt.an && this.h.form ? fahrt(this.h.form, this.fahrt.anteil, this.spiel) : null; }
+
+  #blick(dort = this.#unterwegs()) {
+    this.#passe();
+    const seiten = this.#seiten();
+    return dort ? blickMatrix(dort.auge, dort.ziel, winkel(seiten), seiten) : this.kamera.matrix(seiten);
+  }
 
   #male() {
     const { gl, canvas } = this, { form, folge, zustand, wahl, stelle, strecke } = this.h, f = devicePixelRatio || 1;
     if (this.fehlt || !canvas.clientWidth || !canvas.clientHeight) return;
     const [b, h] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.round(v * f));
     if (canvas.width !== b || canvas.height !== h) Object.assign(canvas, { width: b, height: h });
-    const t = this.h.farben(), blick = this.#blick();
+    if (form && this.fahrt.laeuft) this.#weiterfahren();
+    const t = this.h.farben(), dort = this.#unterwegs(), blick = this.#blick(dort);
     gl.viewport(0, 0, b, h);
     gl.clearColor(...vier(t.tisch));
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -151,7 +207,7 @@ export class Raumansicht {
     if (!form) return;
     gl.useProgram(this.flaechen.p);
     gl.uniformMatrix4fv(this.flaechen.u.blick, false, blick);
-    gl.uniform3fv(this.flaechen.u.auge, this.kamera.auge());
+    gl.uniform3fv(this.flaechen.u.auge, dort?.auge ?? this.kamera.auge());
     const { einstellungen } = zustand, still = folge && !this.h.zieht();
     if (folge) this.#flaechen(this.#haben("koerper", [folge], () => koerper(folge.koerper)), 0);
     this.#flaechen(this.#haben("strasse", [form, einstellungen, strecke], () => strasse(form, einstellungen, strecke.farben)), 0);
@@ -166,6 +222,7 @@ export class Raumansicht {
     this.#punkte(blick, stellen.map((o) => hoeheBei(form, o)), vier(t["fehler-bild"]), 16 * f);
     if (stelle) this.#punkte(blick, [hoeheBei(form, stelle)], vier(t["fehler-bild"]), 24 * f);
     this.#punkte(blick, punkte.filter((_, i) => wahl.has(i)), vier(t.griff), 18 * f);
+    if (dort) this.#punkte(blick, [dort.ziel], vier(t.griff), 13 * f);
   }
 
   #flaechen({ puffer, anzahl }, vor) {
@@ -234,9 +291,10 @@ export class Raumansicht {
 
   #weiter(e) {
     const z = this.zug, hier = this.#ort(e);
-    if (!z) { if (!this.fehlt) this.canvas.style.cursor = this.#punkt(hier) === null ? "grab" : "pointer"; return; }
+    if (!z) { if (!this.fehlt) this.canvas.style.cursor = this.#punkt(hier) === null ? (this.fahrt.an ? "default" : "grab") : "pointer"; return; }
     if (!z.gezogen && Math.hypot(hier[0] - z.anfang[0], hier[1] - z.anfang[1]) < RUCK) return;
     z.gezogen = true;
+    if (this.fahrt.an) return;                      // the drive has its own camera
     this.#frei();
     const dx = hier[0] - z.zuletzt[0], dy = hier[1] - z.zuletzt[1];
     z.zuletzt = hier;
@@ -258,7 +316,7 @@ export class Raumansicht {
 
   #rad(e) {
     e.preventDefault();
-    if (this.fehlt) return;
+    if (this.fehlt || this.fahrt.an) return;
     this.#frei();
     const c = this.canvas, [x, y] = this.#ort(e);
     this.kamera.zoome(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), this.kamera.ort(x, y, c.clientWidth, c.clientHeight));

@@ -159,3 +159,37 @@ test("band: ein Streifen entlang einer geschlossenen Linie", () => {
   nah([Math.min(...e.slice(0, 6).map((q) => q.ort[1])), Math.max(...e.slice(0, 6).map((q) => q.ort[1]))], [-0.1, 0.1]);
   assert.equal(r.band([], 0.2, "#ffffff").length, 0);
 });
+
+const SPIEL = [2.457, 3.686, 45];
+
+test("fahrt: ab der Startlinie, mit festem Versatz, ohne Sprung", () => {
+  const f = form();
+  f.mitte[2][2] = 6;                                 // a hill
+  const bei = (a) => r.fahrt(f, a, SPIEL);
+  nah(bei(0).ziel, [12, -8.5, 4]);
+  assert.ok(bei(0.01).ziel[0] > 12);
+  nah(bei(1).ziel, bei(0).ziel);
+  const lang = r.runde(f.mitte), hoehen = [];
+  for (let i = 0; i < 1000; i++) {
+    const { auge, ziel } = bei(i / 1000), n = bei((i + 1) / 1000).ziel;
+    nah(auge.map((v, k) => v - ziel[k]), [-1.7373614, -1.7373614, 3.686], 1e-5);
+    assert.ok(Math.hypot(...n.map((v, k) => v - ziel[k])) < lang / 1000 + 1e-9);
+    hoehen.push(ziel[2]);
+  }
+  assert.ok(Math.max(...hoehen) > 5.9 && Math.min(...hoehen) === 4);
+  f.start.richtung = [-1, 0];                        // the other way round
+  assert.ok(r.fahrt(f, 0.01, SPIEL).ziel[0] < 12);
+});
+
+test("fahrt: ohne Start, ohne Länge, ohne Straße", () => {
+  nah(r.fahrt({ ...form(), start: null }, 0, SPIEL).ziel, form().mitte[0]);
+  const platt = { ...form(), mitte: Array(4).fill([9, -9, 4]) };
+  for (const a of [0, 0.5, 1]) assert.ok(Object.values(r.fahrt(platt, a, SPIEL)).flat().every(Number.isFinite));
+  assert.equal(r.fahrt({ ...form(), mitte: [] }, 0.5, SPIEL), null);
+});
+
+test("winkel: nie weniger als das Bild des Spiels", () => {
+  const breit = (s) => Math.tan(r.winkel(s) / 2) * s, grad = Math.PI / 180;
+  nah([r.winkel(4 / 3), r.winkel(2)], [28.07 * grad, 28.07 * grad], 1e-9);
+  nah([breit(0.8)], [breit(4 / 3)], 1e-9);
+});

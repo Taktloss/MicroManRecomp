@@ -216,6 +216,52 @@ try {
   await s.ruhig();
   assert.deepEqual(await z(), anfang);
 
+  // the drive: nothing runs by itself; speed, pause, slider, the free camera comes back
+  await pause(100);
+  const vorRad = (await raum()).kamera.abstand;
+  await s.maus("mouseWheel", ...await mitte3d(), { button: "none", buttons: 0, deltaX: 0, deltaY: -200 });
+  await s.bis(`editor.raum().kamera.abstand < ${vorRad}`);
+  const frei = (await raum()).kamera, fahrt = async () => (await raum()).fahrt;
+  assert.deepEqual(await fahrt(), { an: false, laeuft: false, anteil: 0, tempo: 1 });
+  await s.auf("#fahrt-an");
+  const steht = (await raum()).gemalt;
+  await pause(300);
+  assert.deepEqual([(await fahrt()).an, (await fahrt()).anteil], [true, 0]);
+  assert.ok((await raum()).gemalt <= steht + 2);
+  await s.bild("3c-fahrt-start");
+  const laenge = await s.js("editor.form().mitte.reduce((w, p, i, m) => { const q = m[(i + 1) % m.length]; return w + Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); }, 0)");
+  for (const mal of [1, 3]) {
+    if (mal === 3) await s.auf("#fahrt-tempo");
+    await s.auf("#fahrt-los");
+    const lies = "[performance.now(), editor.raum().fahrt.anteil]", [t0, a0] = await s.js(lies);
+    await pause(1000);
+    const [t1, a1] = await s.js(lies), soll = 1.7 * mal * (t1 - t0) / 1000 / laenge;
+    assert.ok(Math.abs((a1 - a0) / soll - 1) < 0.25, `${mal}x: ${a1 - a0} statt ${soll}`);
+    if (mal === 3) {                                 // edited while it runs, also through a shape without a road
+      const p = await s.punkt(2), q = await s.punkt(5);
+      await s.maus("mousePressed", ...p);
+      for (const w of [0.5, 1, 1, 0.5, 0]) { await s.maus("mouseMoved", p[0] + (q[0] - p[0]) * w, p[1] + (q[1] + 100 * w - p[1]) * w); await pause(60); }
+      await s.maus("mouseReleased", ...p);
+      await s.ruhig();
+      assert.ok((await fahrt()).laeuft && (await fahrt()).anteil > a1 && (await raum()).kamera.ziel.every(Number.isFinite));
+      await s.taste("z", 2, 90);
+      await s.ruhig();
+    }
+    await s.auf("#fahrt-los");
+    const halt = (await fahrt()).anteil;
+    await pause(200);
+    assert.equal((await fahrt()).anteil, halt);
+  }
+  await s.js("(() => { const f = document.querySelector('#fahrt-stelle'); f.value = 500; f.dispatchEvent(new Event('input')); })()");
+  assert.equal((await fahrt()).anteil, 0.5);
+  await s.bild("3d-fahrt-mitte");
+  await s.auf("#fahrt-los");
+  await s.auf("#fahrt-frei");
+  assert.deepEqual([(await fahrt()).an, (await fahrt()).laeuft], [false, false]);
+  assert.deepEqual((await raum()).kamera, frei);
+  await s.js("document.activeElement.blur()");
+  assert.deepEqual(await z(), anfang);
+
   // the graphics are taken away and come back
   await s.js("window.verlust = document.querySelector('#raum canvas').getContext('webgl').getExtension('WEBGL_lose_context'); verlust.loseContext()");
   await s.bis("editor.raum().fehlt && document.querySelector('#raum-hinweis').textContent.includes('kein 3D')");
@@ -397,12 +443,17 @@ try {
   j.strasse.punkte = lang();
   mkdirSync(join(strecken, "lang"));
   writeFileSync(join(strecken, "lang/track.json"), JSON.stringify(j));
+  await s.auf("#fahrt-an");
+  await s.auf("#fahrt-los");
+  await s.bis("editor.raum().fahrt.anteil > 0.01");
   const vorLang = (await raum()).kamera;
   await s.auf("#oeffnen");
   await titel("Strecke öffnen");
   await knopf("lang");
   await s.bis("editor.form().mitte.length > 100");
   await s.bis(`editor.raum().kamera.abstand !== ${vorLang.abstand}`, "neu eingepasst");
+  assert.deepEqual([(await raum()).fahrt.laeuft, (await raum()).fahrt.anteil], [false, 0]);
+  await s.auf("#fahrt-frei");
   await s.ruhig();
   await s.bild("8-lang");
   const weit = await reaktion(s);

@@ -431,7 +431,7 @@ async function beginne() {
     zustand: () => structuredClone(offen.zustand), form: () => structuredClone(offen.form), wahl: () => [...offen.wahl],
     aufBild: (ort) => { const r = $("ansicht").getBoundingClientRect(), [x, y] = ansicht.aufBild(ort); return [x + r.left, y + r.top]; },
     aufBild3d: (ort) => { const r = document.querySelector("#raum canvas").getBoundingClientRect(), [x, y] = raum.aufBild(ort); return [x + r.left, y + r.top]; },
-    raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), kamera: { ...raum.kamera } }),
+    raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), fahrt: { ...raum.fahrt }, kamera: { ...raum.kamera } }),
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
     stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
     menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),

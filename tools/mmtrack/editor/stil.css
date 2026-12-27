@@ -51,8 +51,15 @@ main {
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 canvas:focus-visible { outline-offset: -3px; }
 #massstab, #raum-hinweis { position: absolute; left: 12px; bottom: 10px; margin: 0; padding: 2px 8px; border-radius: 3px; background: var(--leiste); font-size: 13px; pointer-events: none; }
-#massstab, #raum-hinweis { max-width: calc(100% - 130px); }
-#einpassen, #einpassen-3d { position: absolute; right: 12px; bottom: 10px; }
+#massstab { max-width: calc(100% - 130px); }
+#raum-hinweis { bottom: auto; top: 10px; max-width: calc(100% - 24px); }
+#einpassen { position: absolute; right: 12px; bottom: 10px; }
+#fahrt { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+#fahrt > * { pointer-events: auto; }
+#fahrt .gruppe { flex-wrap: nowrap; }
+#fahrt-los { min-width: 5.2em; }
+#fahrt-stelle { flex: 1; min-width: 40px; max-width: 420px; accent-color: var(--griff); }
+#einpassen-3d { margin-left: auto; }
 
 #panel { grid-area: panel; overflow-y: auto; padding: 14px 16px 20px; background: var(--leiste); border-left: 1px solid var(--linie); }
 #panel h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }

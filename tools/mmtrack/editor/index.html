@@ -41,7 +41,16 @@
   <section id="raum" aria-label="Strecke in 3D">
     <canvas tabindex="0" aria-label="Strecke in 3D. Ziehen dreht, mit der rechten Taste oder Umschalt schiebt es, das Mausrad zoomt. Ein Klick wählt einen Punkt."></canvas>
     <p id="raum-hinweis" role="status" hidden></p>
-    <button id="einpassen-3d" title="Taste F">Einpassen</button>
+    <div id="fahrt">
+      <div class="gruppe verbunden" role="group" aria-label="Kamera">
+        <button id="fahrt-frei" title="Die Kamera mit der Maus bewegen">Frei</button>
+        <button id="fahrt-an" title="Die Runde abfahren, mit der Kamera des Spiels">Fahrt</button>
+      </div>
+      <button id="fahrt-los">Start</button>
+      <input id="fahrt-stelle" type="range" min="0" max="1000" value="0" aria-label="Stelle in der Runde">
+      <button id="fahrt-tempo" title="Tempo der Fahrt"></button>
+      <button id="einpassen-3d" title="Taste F">Einpassen</button>
+    </div>
   </section>
   </div>
   <aside id="panel"></aside>

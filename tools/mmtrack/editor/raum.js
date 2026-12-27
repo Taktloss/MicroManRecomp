@@ -2,6 +2,7 @@
 // Places are those of the page: 1 = 1000 units, y and height upwards. The form comes from the server, nothing is judged.
 
 export const OEFFNUNG = 45 * Math.PI / 180;        // of the free camera, from top to bottom
+export const WINKEL = 28.07, TEMPO = 1.7;          // of the game: its camera, degrees; a figure, units per second
 const NEIGUNG = [5, 89].map((g) => g * Math.PI / 180), ABSTAND = [0.5, 120];
 const GRAU = 0.72, TIEFER = 0.2;                   // of bodies; the mat under the lowest place
 
@@ -99,20 +100,25 @@ export function hoeheBei(form, [x, y]) {
   return [x, y, form.mitte[weit.indexOf(Math.min(...weit))][2]];
 }
 
+/** The piece of the closed line nearest to a place, how far along it (0 to 1), and whether the way [u, v] goes along it. */
+function stelleAuf(mitte, ort, [u, v]) {
+  let bestes = { stueck: 0, t: 0, vorwaerts: true }, naechst = Infinity;
+  mitte.forEach((a, stueck) => {
+    const b = mitte[(stueck + 1) % mitte.length], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;
+    const t = lang ? zwischen(((ort[0] - a[0]) * w[0] + (ort[1] - a[1]) * w[1]) / lang, [0, 1]) : 0;
+    const weit = Math.hypot(a[0] + w[0] * t - ort[0], a[1] + w[1] * t - ort[1]);
+    if (weit < naechst) [bestes, naechst] = [{ stueck, t, vorwaerts: u * w[0] + v * w[1] >= 0 }, weit];
+  });
+  return bestes;
+}
+
 /** The white line across the road and an arrow the way it goes, just above it. */
 export function startlinie(form) {
   const aus = [], { mitte, breiten } = form, weiss = [1, 1, 1];
   if (!form.start) return new Float32Array(aus);
-  const { ort, richtung: [u, v] } = form.start, n = mitte.length;
-  let stueck = 0, naechst = Infinity;
-  for (let i = 0; i < n; i++) {                       // the piece it lies on
-    const a = mitte[i], b = mitte[(i + 1) % n], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;
-    const t = lang ? zwischen(((ort[0] - a[0]) * w[0] + (ort[1] - a[1]) * w[1]) / lang, [0, 1]) : 0;
-    const weit = Math.hypot(a[0] + w[0] * t - ort[0], a[1] + w[1] * t - ort[1]);
-    if (weit < naechst) [stueck, naechst] = [i, weit];
-  }
+  const { ort, richtung: [u, v] } = form.start, n = mitte.length, { stueck, vorwaerts } = stelleAuf(mitte, ort, [u, v]);
   const a = mitte[stueck], b = mitte[(stueck + 1) % n], lang = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const steil = lang ? (b[2] - a[2]) / lang * Math.sign(u * (b[0] - a[0]) + v * (b[1] - a[1]) || 1) : 0, halb = breiten[stueck] / 2000;
+  const steil = lang ? (b[2] - a[2]) / lang * (vorwaerts ? 1 : -1) : 0, halb = breiten[stueck] / 2000;
   const p = (vor, quer) => [ort[0] + u * vor - v * quer, ort[1] + v * vor + u * quer, ort[2] + steil * vor + 0.02];
   const viereck = (vorn, hinten, breit) => {
     dreieck(aus, p(hinten, -breit), p(vorn, -breit), p(vorn, breit), [0, 0, 1], weiss);
@@ -228,3 +234,28 @@ export class Kamera {
     return weg[2] < 0 && weit < 4 * this.abstand ? auge.map((c, i) => c + weg[i] * weit) : [...this.ziel];
   }
 }
+
+// ---- the drive
+
+const strecken = (mitte) => mitte.map((a, i) => Math.hypot(...minus(mitte[(i + 1) % mitte.length], a)));
+
+/** How long the middle of the road is. */
+export const runde = (mitte) => strecken(mitte).reduce((a, b) => a + b, 0);
+
+/** Where the camera of the game is once this part of the lap (0 to 1) is done, from the start line on. It never turns.
+ *  kamera: [how far beside, how high above, degrees where it looks to]. null without a road. */
+export function fahrt(form, anteil, [abstand, hoehe, grad]) {
+  const { mitte, start } = form, n = mitte.length;
+  if (!n) return null;
+  const stuecke = strecken(mitte), lang = stuecke.reduce((a, b) => a + b, 0);
+  const { stueck, t, vorwaerts } = start ? stelleAuf(mitte, start.ort, start.richtung) : { stueck: 0, t: 0, vorwaerts: true };
+  let weg = stuecke.slice(0, stueck).reduce((a, b) => a + b, 0) + t * stuecke[stueck] + (vorwaerts ? 1 : -1) * anteil * lang, i = 0;
+  weg = lang ? (weg % lang + lang) % lang : 0;
+  while (i < n - 1 && weg > stuecke[i]) weg -= stuecke[i++];
+  const a = mitte[i], b = mitte[(i + 1) % n], k = stuecke[i] ? Math.min(1, weg / stuecke[i]) : 0;
+  const ziel = a.map((v, j) => v + (b[j] - v) * k), um = grad * Math.PI / 180;
+  return { ziel, auge: [ziel[0] - Math.cos(um) * abstand, ziel[1] - Math.sin(um) * abstand, ziel[2] + hoehe] };
+}
+
+/** The angle from top to bottom that shows at least what the 4:3 picture of the game does. */
+export const winkel = (seiten) => 2 * Math.atan(Math.tan(WINKEL * Math.PI / 360) * Math.max(1, 4 / 3 / seiten));
