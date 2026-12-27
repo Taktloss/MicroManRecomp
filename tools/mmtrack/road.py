@@ -23,6 +23,9 @@ MIN_XY, MAX_XY, MIN_Z = 500, 32000, -20000
 MIN_LAP, MAX_LAP = 12000, 160000
 MAX_SPACING, FEWEST = 1024, 8
 WALL = 100                              # thickness
+BEHIND = 60                             # so far behind the line that holds the middle of a figure the walls are drawn,
+                                        # as on RATMAZE1: else half of the figure is in them
+SEAM = 12                               # so far the drawn road goes on under them, or slits show
 UNIT = 256                              # lengths are whole numbers of 1/UNIT
 STRAIGHT = 64                           # of 4096: a stretch that turns less (about 1 degree) counts as straight
 SIDES = "links", "rechts"
@@ -74,6 +77,9 @@ class Road:
         self.length = Fraction(self._sums[-1], UNIT)
         self.left, self.right = self._edge("links"), self._edge("rechts")
         self._outer = {side: self._edge(side, WALL) for side in SIDES}
+        (self.seen_left, self.seen_right), (self.floor_left, self.floor_right) = (
+            [self._edge(side, beyond) if side in self.sides else edge
+             for side, edge in zip(SIDES, (self.left, self.right))] for beyond in (BEHIND, BEHIND + SEAM))
         self._rings = None              # of floors, for height
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
@@ -105,13 +111,20 @@ class Road:
 
     def walls(self):
         """[(piece, "links" or "rechts", ring, low, high)]: ring [(x, y)] clockwise; low: z of the lower end of the
-        road, high: z of the top of the wall at its upper end."""
+        road, high: z of the top of the wall at its upper end. These are the bodies that hold the figures."""
+        return self._walls(self.left, self.right)
+
+    def seen_walls(self):
+        """The walls as they are drawn, like walls: they begin BEHIND further out, the road is drawn up to them."""
+        return self._walls(self.seen_left, self.seen_right)
+
+    def _walls(self, left, right):
         out, n = [], len(self.points)
         for i in range(n):
             k = (i + 1) % n
             z = self.points[i][2], self.points[k][2]
             for side in self.sides:
-                a, b = (self.left, self._outer[side]) if side == "links" else (self._outer[side], self.right)
+                a, b = (left, self._outer[side]) if side == "links" else (self._outer[side], right)
                 out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z), min(z) - self.wall_height))
         return out
 

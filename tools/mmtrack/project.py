@@ -290,12 +290,13 @@ class Project:
         """What the page draws while the user drags: the road, its walls and what is wrong with it."""
         d = self._draw(state)
         r = d.road
-        walls = [] if r is None else r.walls()
+        walls = [] if r is None else r.seen_walls()
         return {"stuetzen": _entries(d.anchors), "gueltig": r is not None and not d.problems,
                 "laenge": None if r is None else int(r.length),
                 "mitte": [_view((p["x"], p["y"], p["z"])) for p in d.places], "breiten": [p["breite"] for p in d.places],
-                "links": [] if r is None else [_view(p) for p in r.left],
-                "rechts": [] if r is None else [_view(p) for p in r.right], "stuetze": list(d.begins),
+                # as far as it is drawn: up to the walls, which stand a little behind the edges
+                "links": [] if r is None else [_view(p) for p in r.seen_left],
+                "rechts": [] if r is None else [_view(p) for p in r.seen_right], "stuetze": list(d.begins),
                 "waende": [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in walls],
                 # as they are drawn: along the road. low and high are those of the bodies one runs into
                 "hoehen": [[-r.points[k % len(r.points)][2] / 1000 for k in (i, i + 1)] for i, _, _, _, _ in walls],

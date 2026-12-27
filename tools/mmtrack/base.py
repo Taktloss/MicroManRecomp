@@ -51,6 +51,13 @@ CELL = 2048                 # of that grid
 UNDER = 2100                # the background under the lowest point: under the net
 TILE = 512                  # visible faces of the road, at most
 WALL_TILE = 1024            # and of the walls
+# The game paints by the middle depth of a face. The side of a wall that stands behind the figures for the camera would
+# hide them: it is cut into short pieces, and in one colour it goes on below the road, which is painted over it.
+BACK_TILE = 400             # its pieces along the road
+BACK_FINE = 90              # and up, with a picture, which cannot go on
+STRIP, LAP = 110, 8         # in colour the road before it is a strip of its own so wide, for the feet; the rest goes on over it
+FEET = 270                  # its pieces along the road; those of the strip before the other wall may be long
+BACK_HIGH, BELOW = 500, 320 # so high it is one piece; its middle is half of BELOW under the road
 STRIPE = 120                # length of the start line
 
 NO_TEMPLATE = "Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s."
@@ -336,20 +343,53 @@ def _drawn(road, pieces, looks):
     out, points, inside, floors = [], road.points, set(pieces), {}
     for i, ring in road.floors():
         floors.setdefault(i, []).append(ring)
+    # both strips on every piece, so that the corners of neighbours meet
+    strips = {side: [road._edge(side, -STRIP + lap) for lap in (0, LAP)] for side in road.sides}
     for i in pieces:
+        k, left, right = (i + 1) % len(points), road.floor_left, road.floor_right
         for look, lo, hi in _lengthwise(road, i, looks):
-            ring = [_between(edge[i], edge[(i + 1) % len(points)], t)
-                    for edge, t in ((road.left, lo), (road.left, hi), (road.right, hi), (road.right, lo))]
-            out += _patch(look, ring, TILE, True, floors[i], (lo, hi))
-    for i, _, ring, _, _ in road.walls():
+            bands, inner = [], [left, right]
+            if not look.rect:                           # a picture stays in one piece
+                for side, (far, near) in strips.items():
+                    edges, way = ((left, far), (k, i)) if side == "links" else ((far, right), (i, k))
+                    back = _faces_camera([edges[side == "rechts"][p] for p in way])
+                    bands.append((*edges, FEET if back else WALL_TILE))
+                    inner[side == "rechts"] = near
+            bands.append((*inner, TILE))
+            for a, b, size in bands:
+                ring = [_between(edge[i], edge[k], t) for edge, t in ((a, lo), (a, hi), (b, hi), (b, lo))]
+                out += _patch(look, ring, (size, TILE), True, floors[i], (lo, hi))
+    for i, side, ring, _, _ in road.seen_walls():
         if i in inside:
             look = looks["wand"][i % len(looks["wand"])]
             near, far = points[i][2], points[(i + 1) % len(points)][2]
             a, b, c, d = foot = [(*p, z) for p, z in zip(ring, (near, far, far, near))]
             e, f, g, h = [(x, y, z - road.wall_height) for x, y, z in foot]
-            out += _patch(look, [b, a, e, f], WALL_TILE, False) + _patch(look, [d, c, g, h], WALL_TILE, False)
-            out += _patch(look, [h, g, f, e], WALL_TILE, True)
+            inner, outer = ([b, a, e, f], [d, c, g, h])[::1 if side == "links" else -1]
+            back = _faces_camera(inner)
+            if back:                                    # its outer side is never seen, and would hide the figures
+                out += _back(look, inner, road.wall_height)
+            else:
+                out += _patch(look, inner, (WALL_TILE,) * 2, False) + _patch(look, outer, (WALL_TILE,) * 2, False)
+            out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
     return out
+
+
+def _back(look, face, height):
+    """The faces of a side of a wall that stands behind the figures."""
+    if look.rect:
+        return _patch(look, face, (BACK_TILE, BACK_FINE), False)
+    a, b, c, d = face
+    high = min(height, BACK_HIGH)
+    (e, f), (g, h) = ([(*p[:2], p[2] + dz) for p in (a, b)] for dz in (-high, high + BELOW))
+    out = _patch(look, [g, h, f, e], (BACK_TILE, 2 * BACK_HIGH + BELOW), False)
+    return out + (_patch(look, [e, f, c, d], (BACK_TILE, BACK_HIGH), False) if height > high else [])
+
+
+def _faces_camera(face):
+    """Whether the camera sees this side of a wall. It always looks the same way (CAMERA): towards +x and -y."""
+    (ax, ay, _), (bx, by, _) = face[:2]
+    return bx - ax + by - ay < 0
 
 
 def _lengthwise(road, i, looks):
@@ -370,12 +410,12 @@ def _between(p, q, t):
 
 def _patch(look, ring, tile, level, floors=None, part=(0, 1)):
     """gt.Poly faces of a quad with the look, on the side its ring shows (decor.normal), in tiles of at most this
-    size. ring: of a level one near left, far left, far right, near right as seen in driving direction; of a wall
+    size (a-b, a-d). ring: of a level one near left, far left, far right, near right as seen in driving direction; of a wall
     right, left, top left, top right as seen from outside. floors: the rings whose planes give the heights. part: from
     where to where along the road the quad has the own picture."""
     a, b, c, d = ring
-    n, m = (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // tile))
-            for edges in (((a, b), (d, c)), ((a, d), (b, c))))
+    n, m = (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // size))
+            for size, edges in zip(tile, (((a, b), (d, c)), ((a, d), (b, c)))))
 
     def corner(i, j):
         """The point i of n along a-b and j of m along a-d."""

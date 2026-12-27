@@ -366,7 +366,10 @@ class ProjectTest(unittest.TestCase):
                 k = (i + 1) % n
                 a, b, c, d = s["links"][i], s["links"][k], s["rechts"][k], s["rechts"][i]
                 rings += {0: [[a, b, c, d]], 1: [[a, b, c], [a, c, d]], 2: [[a, b, d], [b, c, d]]}[cut]
-            self.assertEqual(rings, [[list(curve.to_view(q)) for q in ring] for _, ring in r.floors()])
+            drawn = {**dict(zip(r.left, r.seen_left)), **dict(zip(r.right, r.seen_right))}
+            self.assertEqual(rings, [[list(curve.to_view(drawn[q])) for q in ring] for _, ring in r.floors()])
+            self.assertEqual(s["waende"], [[list(curve.to_view((*q, 0)))[:2] for q in ring]
+                                           for _, _, ring, _, _ in r.seen_walls()])
             self.assertTrue(any(s["teilung"]))
 
     def test_no_road_no_heights(self):

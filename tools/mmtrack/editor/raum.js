@@ -120,12 +120,17 @@ export function startlinie(form) {
   const { ort, richtung: [u, v] } = form.start, n = mitte.length, { stueck, vorwaerts } = stelleAuf(mitte, ort, [u, v]);
   const a = mitte[stueck], b = mitte[(stueck + 1) % n], lang = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const steil = lang ? (b[2] - a[2]) / lang * (vorwaerts ? 1 : -1) : 0, halb = breiten[stueck] / 2000;
-  const p = (vor, quer) => [ort[0] + u * vor - v * quer, ort[1] + v * vor + u * quer, ort[2] + steil * vor + 0.02];
-  const viereck = (vorn, hinten, breit) => {
-    dreieck(aus, p(hinten, -breit), p(vorn, -breit), p(vorn, breit), [0, 0, 1], weiss);
-    dreieck(aus, p(hinten, -breit), p(vorn, breit), p(hinten, breit), [0, 0, 1], weiss);
+  const weit = (rand) => {                                  // it reaches to both edges
+    const [c, d] = [rand[stueck], rand[(stueck + 1) % n]], breit = c && Math.hypot(d[0] - c[0], d[1] - c[1]);
+    return breit ? Math.abs((d[0] - c[0]) * (ort[1] - c[1]) - (d[1] - c[1]) * (ort[0] - c[0])) / breit : halb;
   };
-  viereck(0.12, -0.12, halb);
+  const [l, r] = vorwaerts ? [weit(form.links), weit(form.rechts)] : [weit(form.rechts), weit(form.links)];
+  const p = (vor, quer) => [ort[0] + u * vor - v * quer, ort[1] + v * vor + u * quer, ort[2] + steil * vor + 0.02];
+  const viereck = (vorn, hinten, breit, rechts = breit) => {
+    dreieck(aus, p(hinten, -rechts), p(vorn, -rechts), p(vorn, breit), [0, 0, 1], weiss);
+    dreieck(aus, p(hinten, -rechts), p(vorn, breit), p(hinten, breit), [0, 0, 1], weiss);
+  };
+  viereck(0.12, -0.12, l, r);
   viereck(0.75, 0.35, 0.06);
   dreieck(aus, p(0.75, -0.2), p(1.15, 0), p(0.75, 0.2), [0, 0, 1], weiss);
   return new Float32Array(aus);
