@@ -25,7 +25,7 @@ import sys
 
 import os
 
-from . import base, disc, ghost, gt, images, line, pack, stand, start, trackdir, vram
+from . import base, disc, ghost, gt, images, line, menu, pack, stand, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -215,6 +215,20 @@ def _ghost(cue, folder, name, gt_bytes):
     return f, stock, ghost.build(stock, nodes, time)
 
 
+def _menu(cue, folder, name, title):
+    """What pack takes as menu; prints the hints. title: the name of the package or None."""
+    j = trackdir.read_json(folder)
+    if "strasse" not in j and "menue" not in j:
+        return None
+    menu.wanted(j)                              # what is wrong with it needs no disc
+    exe, mng = disc.find(cue, menu.EXE), disc.find(cue, menu.MNG)
+    data = disc.read_file(cue, mng)
+    shown, hints = menu.entry(folder, j, menu.read(disc.read_file(cue, exe), data, name), data, mng.lba * 2048, title)
+    for m in hints:
+        print(m)
+    return shown
+
+
 def cmd_pack(a):
     sha = disc.image_sha256(a.cue)
     if sha != pack.PAL_DISC_SHA256:
@@ -240,6 +254,14 @@ def cmd_pack(a):
             return 2
         if driven:
             more["ghost"] = driven
+        try:
+            shown = _menu(a.cue, a.file, _bare(f), a.name)
+        except menu.MenuError as e:
+            for m in e.messages:
+                print("Fehler: %s" % m, file=sys.stderr)
+            return 2
+        if shown:
+            more["menu"] = shown
     else:
         try:
             with open(a.file, "rb") as fh:

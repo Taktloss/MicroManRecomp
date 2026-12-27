@@ -9,7 +9,7 @@ import re
 import sys
 import unicodedata
 
-from . import disc, pack, trackdir
+from . import disc, pack, portrait, trackdir
 from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
@@ -201,7 +201,9 @@ def save(folder, project, state, stamp, force=False):
             j, mine = dict(there), j
             if any(opened.get(k) != mine.get(k) for k in line):         # the two belong together
                 j = {**{k: v for k, v in there.items() if k not in line}, **{k: mine[k] for k in line if k in mine}}
-            strasse = mine["strasse"]
+            strasse, shown = mine["strasse"], [f.get("menue", {}) for f in (opened, mine, there)]
+            shown = _merge(*shown) if isinstance(shown[2], dict) else shown[1]
+            j = {**{k: v for k, v in j.items() if k != "menue"}, **({"menue": shown} if shown else {})}
             if isinstance(there["strasse"], dict):
                 j["strasse"] = dict(_merge(opened["strasse"], strasse, there["strasse"]), punkte=strasse["punkte"])
             try:
@@ -218,6 +220,29 @@ def save(folder, project, state, stamp, force=False):
     if side != _read(path) and (os.path.exists(path) or project.name or project.mod_id or project.changed(state)):
         _write(path, side)
     return now
+
+
+def add_picture(folder, data):
+    """Puts a PNG for the track selection into the folder; its name. Nothing that is there is written over."""
+    n = 1
+    while True:
+        name = "menue.png" if n == 1 else "menue-%d.png" % n
+        path = os.path.join(folder, name)
+        try:
+            with open(path, "xb") as fh:
+                fh.write(data)
+            break
+        except FileExistsError:
+            with open(path, "rb") as fh:
+                if fh.read() == data:
+                    return name
+        n += 1
+    try:
+        portrait.own(path)
+    except portrait.PortraitError as e:
+        os.remove(path)
+        raise ProjectError([str(e)])
+    return name
 
 
 # ---- backups of what is not saved yet

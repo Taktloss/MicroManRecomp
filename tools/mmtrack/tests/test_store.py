@@ -9,7 +9,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import pack, project, road, store  # noqa: E402
+from mmtrack import pack, project, png, road, store  # noqa: E402
 from test_project import track  # noqa: E402
 
 
@@ -111,6 +111,34 @@ class StoreTest(unittest.TestCase):
         store.save(self.folder, p, state, stamp, force=True)
         self.assertNotIn("racing_line", json.loads(self.read()))
         self.assertEqual(json.loads(self.read())["blocks"], [{"height": 5}])
+
+    def test_track_selection_changed_here_and_there(self):
+        for there, wanted in (({"bild": "b.png", "x": 1}, {"name": "HIER", "bild": "b.png", "x": 1}), (None, {"name": "HIER"}),
+                              (7, {"name": "HIER"})):
+            self.write(track(road.oval(), menue={"name": "ALT"}))
+            p, stamp = store.load(self.folder)
+            state = p.state()
+            state["einstellungen"]["menuname"] = "HIER"
+            self.write(track(road.oval(), blocks=[], **({} if there is None else {"menue": there}), neu=1))
+            store.save(self.folder, p, state, stamp, force=True)
+            got = json.loads(self.read())
+            self.assertEqual((got["menue"], got["neu"]), (wanted, 1))
+        p, stamp = store.load(self.folder)
+        self.write(dict(json.loads(self.read()), menue={"name": "DORT"}))
+        store.save(self.folder, p, self.moved(p), stamp, force=True)
+        self.assertEqual(json.loads(self.read())["menue"], {"name": "DORT"})
+
+    def test_add_picture(self):
+        def data(c):
+            path = os.path.join(self.folder, "quelle")
+            png.write(path, 2, 2, [[(c, 0, 0, 255)] * 2] * 2)
+            with open(path, "rb") as fh:
+                return fh.read()
+        self.assertEqual([store.add_picture(self.folder, data(c)) for c in (1, 2, 1, 2, 3)],
+                         ["menue.png", "menue-2.png", "menue.png", "menue-2.png", "menue-3.png"])
+        with self.assertRaises(store.ProjectError):
+            store.add_picture(self.folder, b"kein Bild")
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "menue-4.png")))
 
     def test_deleted_or_broken_on_the_disk(self):
         p, stamp = store.load(self.folder)

@@ -1400,6 +1400,20 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 19: Name, Bild und Umriss der Streckenauswahl (2026-12-27, im Spiel belegt, offscreen):**
+- Tabelle in `SLES_019.21` ab `0x8006581C`: 41 × {Zeiger Name, Zeiger Dateiname, u32}. Der Dateiname steht direkt hinter dem Namen; der Bau packt beide
+  neu und verschiebt den zweiten Zeiger. Platz: RATMAZE1 14, SLICDICE 18, TOYSWEEP 19 (22 wären da), DIY 19, SK8BOARD 18 Zeichen.
+- Menüschrift: A–Z, 0–9, Leerzeichen, `! " - . / : ?`, jedes Zeichen mit eigener Breite (`menu.WIDTHS`). Breitester Originalname 182 Punkte
+  (YELLOW BONUS TRACK); ab etwa 194 läuft der Name links aus dem Bild. Grenze im Bau: 183.
+- `MANIACS/DATA/TRACKSEL.MNG`: Umrisse ab `0x25F8` (je `SPL`, Anzahl, Punkte 4 × s16), Bilder ab `0xBC6C` (je Länge und MDEC v3, 128 × 64). Die
+  Längenfelder der beiden Blöcke zählen ihren 12-Byte-Kopf mit. Der Umriss ist ein offener Zug, das Spiel zeichnet die beiden Enden nicht: Mit den
+  ersten drei Punkten noch einmal am Schluss ist der Ring geschlossen.
+- Code: `mdec.py` (Bild lesen und schreiben), `menu.py` (Tabelle, Name, Umriss), `portrait.py` (gezeichnetes Bild). Das Paket ändert die EXE per
+  Patch und die `.MNG` per Overlay, je Strecke nur die eigenen Stellen.
+- Im Spiel: fünf Pakete zugleich, alle 41 Einträge angesehen; das Ladebild zeigt den Namen auch. Rennen auf SLICDICE (Bestzeit 37,32 s) und DIY, je 3 Runden,
+  0 ausgeschieden. Ohne Pakete alles original. 41 Exporte und die Pakete umgebauter Originalstrecken ohne `menue` bytegleich mit vorher.
+- Editor: Reaktion beim Ziehen 17 / 18 ms, bei Länge 139 564 19 / 20 ms (Median / 95 %).
+
 **Strecken-Editor Teil 18, Stufe 1: Belege (2026-12-27, offscreen):**
 - Eigener Editor: `python3 -m tools.mmtrack edit`. Server auf 127.0.0.1 mit Kennwort (`server.py`), Strecke als Daten
   (`project.py`), Kurve im Kern (`curve.py`), Seite in `tools/mmtrack/editor/`.
@@ -2173,8 +2187,9 @@ auch Chunk 0.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
-  auch der große `cache`). Eigener Name und eigenes Bild in der Streckenwahl (Wunsch vom 2026-12-27): Bilder und Umriss vermutlich in
-  `MANIACS/DATA/TRACKSEL.MNG`, nicht untersucht.
+  auch der große `cache`).
+- **Strecken-Editor Teil 19:** Netplay mit einem Paket, das Namen und Bild trägt, nicht gefahren (geändert sind nur Menütext, Bild und Umriss,
+  das Paket ist wie bisher bei allen gleich). Umgebaute Originalstrecke mit `menue` nur gebaut, nicht im Spiel angesehen.
 - **Vor dem nächsten Release-Kit:** `build-release/overlay_toolchain/python/lib/tk8.6/ttk/combobox.tcl` und `entry.tcl` sind seit dem
   Dateisystemschaden nicht lesbar (Eingabe-/Ausgabefehler) und müssen ersetzt werden.
 - Strecken-Editor Teil 17 (ganz neue Strecken):

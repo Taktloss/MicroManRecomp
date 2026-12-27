@@ -45,6 +45,36 @@ class ProjectTest(unittest.TestCase):
     def opened(self, strasse=None, side=None, **more):
         return project.Project(track(strasse or road.oval(), **more), side)
 
+    def test_name_and_picture_of_the_track_selection(self):
+        p = self.opened()
+        state = through_json(p.state())
+        self.assertEqual([state["einstellungen"][k] for k in ("menuname", "menubild")], [None, None])
+        self.assertNotIn("menue", p.result(state)[0])
+        state["einstellungen"].update(menuname="Übung", menubild="menue.png")
+        self.assertTrue(p.changed(state))
+        self.assertEqual(p.result(state)[0]["menue"], {"name": "Übung", "bild": "menue.png"})
+        for menue in ({}, {"name": None}, {"name": "", "mehr": 1}, {"bild": "a.png", "mehr": 1}):
+            p = self.opened(menue=menue)
+            self.assertEqual(p.result(through_json(p.state()))[0]["menue"], menue)
+        state = through_json(p.state())
+        state["einstellungen"].update(menubild=None)
+        self.assertEqual(p.result(state)[0]["menue"], {"mehr": 1})
+        for menue in 5, {"name": 5}, {"bild": "../a.png"}:
+            with self.assertRaises(project.ProjectError):
+                self.opened(menue=menue)
+        for bad in {"menuname": 5}, {"menuname": "x" * 201}, {"menubild": "a/b.png"}, {"menubild": 5}:
+            state = through_json(p.state())
+            state["einstellungen"].update(bad)
+            with self.assertRaises(project.ProjectError, msg=bad):
+                p.result(state)
+
+    def test_state_from_before_there_was_a_name(self):
+        p = self.opened()
+        state = through_json(p.state())
+        for k in "menuname", "menubild":
+            del state["einstellungen"][k]
+        self.assertFalse(p.changed(state))
+
     def moved(self, p, n=2, by=1.5):
         state = through_json(p.state())
         state["stuetzen"][n]["ort"][0] += by
