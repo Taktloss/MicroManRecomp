@@ -47,7 +47,7 @@
 | `tools/mmtrack/editor/app.js`, `index.html`, `stil.css` | Umschalter, Aufteilung, Bedienung der Fahrt |
 | `tools/mmtrack/tests/js/raum.test.mjs` (neu) | Tests für `raum.js` |
 
-Reihenfolge 1 bis 6. Task 0 ist unabhängig und liefert nur Zahlen für Task 5.
+Reihenfolge 1 bis 6. Task 0 ist erledigt (Werte in der Spec).
 
 ---
 
@@ -163,17 +163,18 @@ def test_bodies_from_blender(self):
 
 **Files:** Modify `raum.js`, `ansicht3d.js`, `app.js`, `index.html`, `stil.css`; Tests `raum.test.mjs`, `browser_smoke.mjs`
 
-**Consumes:** `BLICK` aus Task 0.
+**Consumes:** `base.CAMERA` (Task 0): Der Server liefert sie in `start.grenzen.kamera` als `[abstand, hoehe, grad]` = `[2.457, 3.686, 45]`.
 
-**Produces:** in `raum.js` `BLICK = {hinten, hoch, voraus, winkel}`, `TEMPO = 1.7` (Einheiten der Seite je Sekunde), `runde(mitte) → Länge`, `fahrt(form, anteil, blick) → {auge, ziel}` mit Anteil 0 bis 1 ab der Startlinie in Fahrtrichtung.
+**Produces:** in `raum.js` `TEMPO = 1.7` (Einheiten der Seite je Sekunde), `WINKEL = 28.07`, `runde(mitte) → Länge`, `fahrt(form, anteil, kamera) → {auge, ziel}` mit Anteil 0 bis 1 ab der Startlinie in Fahrtrichtung. `ziel` liegt auf der Mitte der Straße, `auge` = `ziel` + fester Versatz: `hoehe` darüber, `abstand` entgegen der
+Blickrichtung (Seite: x+, y+ bei 45°).
 
-- [ ] **Step 1: Tests schreiben.** `fahrt(form, 0)` schaut an der Startlinie in `start.richtung`; Anteil 1 ist gleich Anteil 0; in kleinen Schritten über die Startlinie und über den letzten Querschnitt springt das Auge nie weiter als das Doppelte des Schritts plus 0,05; auf einem Hügel folgt es der
-  Höhe; ohne `start` beginnt es bei Querschnitt 0; zwei gleiche Orte in `mitte` geben kein `NaN`. Im Browser: „Fahrt“ steht still, bis man startet; nach 1 s Lauf liegt der Anteil bei 1,7 / Länge (Spielraum 25 %), mit 3× beim Dreifachen; Pause hält; der Regler setzt die Stelle; einen Punkt in 2D
+- [ ] **Step 1: Tests schreiben.** `fahrt(form, 0).ziel` ist `start.ort`, kurz danach liegt es in `start.richtung`; `auge − ziel` ist überall gleich, `(−1,737, −1,737, 3,686)`; Anteil 1 ist gleich Anteil 0; in kleinen Schritten springt es über Startlinie und letzten Querschnitt nicht; auf einem Hügel folgt es der
+  Höhe; ohne `start` beginnt es bei Querschnitt 0; gleiche Orte in `mitte` geben kein `NaN`. Im Browser: „Fahrt“ steht still, bis man startet; nach 1 s Lauf liegt der Anteil bei 1,7 / Länge (Spielraum 25 %), mit 3× beim Dreifachen; Pause hält; der Regler setzt die Stelle; einen Punkt in 2D
   ziehen, während sie läuft, auch zur Acht und zurück: Sie läuft weiter, kein Fehler; „Frei“ bringt die alte Kamera zurück; andere Strecke öffnen hält die Fahrt an und setzt sie auf den Start.
 - [ ] **Step 2: Scheitern sehen.**
-- [ ] **Step 3: Bauen.** Die Richtung über etwa 1 Einheit glätten, damit die Kamera an Querschnitten nicht ruckt. Im Hintergrund-Fenster keine Zeit nachholen (höchstens 0,1 s je Bild). Angehalten wird nichts gezeichnet.
+- [ ] **Step 3: Bauen.** Ein gelber Punkt zeigt die Stelle der Figur. Im Hintergrund-Fenster keine Zeit nachholen (höchstens 0,1 s je Bild). Angehalten wird nichts gezeichnet.
 - [ ] **Step 4: Grün**, `BROWSER OK`.
-- [ ] **Step 5: Vergleich mit dem Spiel:** dieselbe Strecke im Testordner bauen und fahren, ein Bild an der Startlinie neben eines der Vorschau legen. Horizont und Breite der Straße unten im Bild sollen auf etwa ein Zehntel der Bildhöhe passen; sonst `BLICK` nachstellen.
+- [ ] **Step 5: Vergleich mit dem Spiel:** dieselbe Strecke im Testordner bauen und fahren, ein Bild an der Startlinie neben eines der Vorschau legen. Horizont und Breite der Straße unten im Bild sollen auf etwa ein Zehntel der Bildhöhe passen; sonst die Ursache suchen. Die Strecke dafür hat einen Hügel.
 - [ ] **Step 6: Commit** `mmtrack edit: a drive around the lap in the preview`
 
 ### Task 6: Doku und Schluss

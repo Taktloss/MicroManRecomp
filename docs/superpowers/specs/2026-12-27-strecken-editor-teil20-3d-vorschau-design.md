@@ -65,9 +65,11 @@ Webseite bleibt frei.
 
 Die Kamera bleibt über dem Boden und beim Bearbeiten stehen, wo sie ist. Eine Fehlermeldung unten anzuklicken bringt auch die 3D-Ansicht zur Stelle.
 
-**Fahrt:** Die Kamera folgt der Mitte der Straße ab der Startlinie, in Fahrtrichtung, mit 1700 Einheiten je Sekunde wie eine Figur. Es gibt Start und Pause, einen Regler für die Stelle in der Runde und 1× oder 3×
+**Fahrt:** Die Kamera folgt der Mitte der Straße ab der Startlinie, mit 1700 Einheiten je Sekunde wie eine Figur. Es gibt Start und Pause, einen Regler für die Stelle in der Runde und 1× oder 3×
 Tempo. Man kann dabei weiter bearbeiten; die Kamera behält ihren Anteil an der Runde. Sie nimmt die Mitte und nicht die Fahrlinie, weil die Fahrlinie erst nach dem Loslassen kommt und die Kamera sonst springen würde.
 Von allein fährt nichts los.
+
+Wie im Spiel schaut sie dabei immer in dieselbe Himmelsrichtung und dreht sich nicht mit (gemessen, siehe unten). Ein Punkt auf der Straße zeigt, wo die Figur wäre.
 
 **Was gezeichnet wird**
 
@@ -108,8 +110,8 @@ Ziel bleibt das aus Teil 18: höchstens 50 ms, bei den längsten Strecken 100 ms
 
 ## Was früh geklärt werden muss
 
-**Die Kamera des Spiels:** Höhe, Abstand, Neigung und Blickwinkel im Rennen sind noch nicht vermessen. Bekannt sind nur die Voreinstellungen in Chunk 5 (`0x999, 0xE66, 0x200, 0`), nicht ihre Bedeutung. Der erste Schritt
-liest die Werte aus einem laufenden Rennen in einem eigenen Testordner. Gelingt das nicht, stelle ich die Fahrt nach Bildern aus dem Spiel ein.
+**Die Kamera des Spiels, gemessen am 2026-12-27:** Sie steht 3686 Einheiten über der Figur und 2457 daneben, blickt 56° nach unten und hat senkrecht 28° Blickwinkel. Ihre Himmelsrichtung ist fest (45° zwischen den Achsen), sie dreht sich in Kurven nicht mit.
+Neue Strecken bekommen auf allen fünf Vorlagen diese Werte (`base.CAMERA`). Auf Hügeln wurde nicht gemessen; der Bildvergleich am Ende nimmt darum eine Strecke mit Hügel.
 
 ## Danach
 

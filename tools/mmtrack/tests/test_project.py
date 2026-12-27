@@ -349,6 +349,48 @@ class ProjectTest(unittest.TestCase):
             with self.assertRaises(project.ProjectError):
                 project.Project(j, None)
 
+    def test_heights_and_cuts_are_those_of_the_road(self):
+        hills = road.oval()
+        for i, p in enumerate(hills["punkte"]):
+            p["z"] -= 60 * (i % 3)
+        for wall in ({"links": True, "rechts": True}, {"links": False, "rechts": True}):
+            hills["wand"].update(wall)
+            p = self.opened(hills)
+            s, r = p.shape(through_json(p.state())), road.read(hills)
+            self.assertEqual(s["hoehen"], [[-low / 1000, -high / 1000] for _, _, _, low, high in r.walls()])
+            n, rings = len(s["mitte"]), []
+            self.assertEqual(len(s["teilung"]), n)
+            for i, cut in enumerate(s["teilung"]):
+                k = (i + 1) % n
+                a, b, c, d = s["links"][i], s["links"][k], s["rechts"][k], s["rechts"][i]
+                rings += {0: [[a, b, c, d]], 1: [[a, b, c], [a, c, d]], 2: [[a, b, d], [b, c, d]]}[cut]
+            self.assertEqual(rings, [[list(curve.to_view(q)) for q in ring] for _, ring in r.floors()])
+            self.assertTrue(any(s["teilung"]))
+
+    def test_no_road_no_heights(self):
+        p = self.opened()
+        s = p.shape(dict(p.state(), stuetzen=anchors([(9000, 9000)] * 4)))
+        self.assertEqual((s["hoehen"], s["teilung"]), ([], []))
+
+    def test_bodies_from_blender(self):
+        face = {"v": [[1000, 2000, -500], [3000, 2000, -500], [3000, 4000, -500]]}
+        x, y, z = road.read(road.oval()).at(0)
+        on = [[x - 50, y - 50], [x + 50, y - 50], [x + 50, y + 50], [x - 50, y + 50]]
+        beside = [[1000, 2000], [3000, 2000], [3000, 4000]]
+        p = self.opened(blocks=[{"polygon": on, "height": 200}, {"polygon": beside}, {"polygon": on, "boden": "weg"}, 5,
+                                {"polygon": beside, "boden": "steg", "height": 100}, {"polygon": on, "height": "x"}],
+                        decor=[{"name": "a", "faces": [face, {}]}], befahrbar=[{"name": "steg", "faces": [face]}])
+        state = through_json(p.state())
+        got = p.follow(state, STOCK)["koerper"]
+        lowest = max(q["z"] for q in road.oval()["punkte"])
+        heights = [(e["unten"], e["oben"]) for e in got[:5]]
+        self.assertEqual(heights, [(-z / 1000, (200 - z) / 1000), (-lowest / 1000, (754 - lowest) / 1000),
+                                   (-z / 1000, (754 - z) / 1000), (.5, .6), (-z / 1000, (754 - z) / 1000)])
+        self.assertEqual(got[1]["ring"], [[1.0, -2.0], [3.0, -2.0], [3.0, -4.0]])
+        self.assertEqual(got[5:], [{"flaeche": [[1.0, -2.0, .5], [3.0, -2.0, .5], [3.0, -4.0, .5]]}] * 2)
+        everywhere = dict(state, stuetzen=anchors([(9000, 9000)] * 4))
+        self.assertEqual(len(p.follow(everywhere, STOCK)["koerper"]), 7)
+
     def test_foreign_outlines(self):
         block = {"polygon": [[1000, 2000], [3000, 2000], [3000, 4000]]}
         face = {"v": [[1000, 2000, -5], [3000, 2000, -5], [3000, 4000, -5]]}
