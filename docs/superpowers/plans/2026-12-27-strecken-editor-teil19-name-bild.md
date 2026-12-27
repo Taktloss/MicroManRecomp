@@ -61,7 +61,7 @@ Vorlage: `.superpowers/research/teil19/bs.py` und `spike.py` (Tabellen, Bitfolge
 
 - [ ] **Step 1: Zeichensatz im Spiel** auszählen: mit `spike.py` Namen aus allen druckbaren ASCII-Zeichen in Gruppen zu 14 zeigen, Bilder ansehen. Ergebnis als Konstante `LETTERS` und in `befund.md`. Zeichen ohne Bild sind nicht erlaubt.
 - [ ] **Step 2: Tests** mit selbst gebauter EXE und MNG (41 Einträge, erfundene Namen): `test_reads_places`; `test_name_and_file_share_room` (neuer Name + `\0` + Dateiname + `\0`, Zeiger = Adresse + Länge + 1, Gesamtlänge gleich); `test_longest_name`, `test_one_too_long`;
-  `test_clean` (`"Müllers Weg"` → `"MUELLERS WEG"`, `"Straße"` → `"STRASSE"`, `" é😀 "` → `"E"`, `"😀"` → `""` und `fits` meldet es); `test_never_more_than_19`; `test_outline` (genau `count` Punkte, erster = letzter, Radius in x und y ≤ 8150, z-Mitte 0, vierter Wert 0);
+  `test_clean` (`"Müllers Weg"` → `"MUELLERS WEG"`, `"Straße"` → `"STRASSE"`, `" é😀 "` → `"E"`, `"😀"` → `""` und `fits` meldet es); `test_never_more_than_19`; `test_outline` (genau `count` verschiedene Punkte, denn das Spiel schließt den Ring, Radius in x und y ≤ 8150, z-Mitte 0, vierter Wert 0);
   `test_other_disc` (Kennungen `SPL` oder Köpfe passen nicht → `MenuError`)
 - [ ] **Step 3:** Lauf scheitert, umsetzen, Lauf OK. Mit der Disc: Plätze aller 41 Strecken; Namen unverändert zurückgeschrieben ergeben dieselben Bytes.
 - [ ] **Step 4:** Commit `mmtrack: name and outline of a track in the track selection`

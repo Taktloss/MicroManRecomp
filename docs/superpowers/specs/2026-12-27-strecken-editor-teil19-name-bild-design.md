@@ -13,7 +13,7 @@ Probe im Spiel am 2026-12-27 mit einem Paket auf dem Platz von Mice N Easy: Name
 | Teil | Ort | Aufbau |
 |---|---|---|
 | Name | `SLES_019.21`, Tabelle ab `0x8006581C` | 41 × {Zeiger Name, Zeiger Dateiname, u32}. Der Dateiname steht direkt hinter dem Namen. |
-| Umriss | `MANIACS/DATA/TRACKSEL.MNG`, Datenblock ab `0x25F8` | Kopf {1, 41, `0x9674`}, dann 41 × {`SPL\0`, 0, Anzahl, 16, Anzahl × 4 s16}; Mitte 0, Radius bis etwa 8150 |
+| Umriss | `MANIACS/DATA/TRACKSEL.MNG`, Datenblock ab `0x25F8` | Kopf {1, 41, `0x9674`}, dann 41 × {`SPL\0`, 0, Anzahl, 16, Anzahl × 4 s16}; Mitte 0, Radius bis etwa 8150, Ring offen |
 | Bild | derselbe Block ab `0xBC6C` | Kopf {2, 1, `0x1315C`}, dann 41 × {u32 Länge, MDEC-Bild Version 3}; 128 × 64, 32 Makroblöcke spaltenweise |
 
 ## Nicht-Ziele
@@ -44,8 +44,9 @@ Geschrieben wird mit den Mitteln, die Pakete schon haben: `[[patch]]` auf `main_
 
 Ohne `menue` bleibt das Paket einer Originalstrecke bytegleich.
 
-**Name:** Großbuchstaben; Ä, Ö, Ü, ß werden AE, OE, UE, SS, andere Akzente fallen weg. Erlaubt ist, was die Schrift des Spiels zeichnen kann (wird im Spiel ausgezählt). Name und Dateiname teilen sich den Platz, der Zeiger auf den Dateinamen wandert mit. Daraus folgen die Längen:
+**Name:** Großbuchstaben; Ä, Ö, Ü, ß werden AE, OE, UE, SS, andere Akzente fallen weg. Erlaubt ist, was die Schrift des Spiels zeichnen kann (im Spiel ausgezählt: A bis Z, Ziffern, Leerzeichen und `! " - . / : ?`). Name und Dateiname teilen sich den Platz, der Zeiger auf den Dateinamen wandert mit. Daraus folgen die Längen:
 RATMAZE1 14, SLICDICE 18, SK8BOARD 18, TOYSWEEP und DIY 19 (mehr als 19 hat auch das Original nirgends).
+Dazu gilt eine Breite von höchstens 183 Punkten, so breit wie der breiteste Originalname: Die Buchstaben sind verschieden breit, 14 × M liefe links aus dem Bild.
 - Ein zu langes oder unzulässiges `menue.name` ist ein Baufehler mit Angabe der Grenze.
 - Ein Name, der nur aus `--name` oder dem Ordner stammt, wird gekürzt, dazu kommt ein Hinweis.
 
@@ -84,5 +85,4 @@ RATMAZE1 14, SLICDICE 18, SK8BOARD 18, TOYSWEEP und DIY 19 (mehr als 19 hat auch
 
 ## Offen
 
-- Zeichensatz der Menüschrift (wird zu Beginn ausgezählt).
 - Ob Umrisse mit Höhen im Menü gut aussehen: Das Original nutzt z teils (DIY 1131), bei Mice N Easy ist sie 0.
