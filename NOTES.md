@@ -125,7 +125,7 @@ macht aus Vorlage und Straße eine leere Grundstrecke, auf der Teil 4 bis 16 wie
 in einer Spur nicht) ist gemessen, siehe „Teil 17: Fehler“. Reste unter „Offene Fragen“, Anleitung „Ganz neue Strecken (Teil 17)“.
 HD-Texturen (Branch hd-texturen, psxrecomp-Branch hd-enlarge, 2026-12-27): Das Spiel vergrößert seine
 eigenen Texturen beim Spielen (2x/4x, nur im Arbeitsspeicher), Schalter im Launcher, je Spieler frei.
-Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Nicht gemergt, nicht gepusht.
+Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Gemergt und gepusht (2026-12-27).
 
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
@@ -2412,7 +2412,7 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
-- 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Wartet auf OK.
+- 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Gemergt, gepusht, `vr` rebased.
 - 2026-12-20 – Strecken-Editor Teil 9 (Deko): Spike (Rückseiten fehlen → doppelt; große
   Flächen verdecken Fahrer → Kante ≤ 1024), `decor.py`, `track.json` `decor`, Blender „Als Deko
   markieren“, Beleg im Spiel und Netplay 2 Peers. Wartet auf OK.
