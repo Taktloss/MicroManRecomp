@@ -55,6 +55,10 @@ aspect_ratio = "4:3"
 # game timing is untouched (25 Hz flips in races, checked 2026-11-08).
 offer_frame_generation = true
 
+# Start page shows the "Quick Mods" card (HD Textures).
+[launcher]
+quick_controls = true
+
 # Only read while the mmr.widescreen mod selects a wider aspect; 4:3 is stock.
 [widescreen]
 gte_game_mode = true

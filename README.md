@@ -41,6 +41,7 @@ multiplayer, built by static recompilation of your own disc.
 - **Online multiplayer** (netplay) and local play for up to 8 players with two multitaps.
 - **Enhancements**, all optional and chosen per player unless noted:
   - internal resolution, texture filtering, FSR 1 upscaling;
+  - HD textures: the game enlarges its own textures while you play, nothing to download (OpenGL; guide in German: [docs/hd-texturen.md](docs/hd-texturen.md));
   - dithering off, PGXP, CRT and post-processing effects;
   - widescreen 16:9 (mod `mmr.widescreen`; in netplay the host's choice applies to everyone);
   - cheats (mod `mmr.cheats`; in netplay the host's choice applies to everyone);

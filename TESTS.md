@@ -176,6 +176,29 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Ein Rennen auf so einer Strecke; danach Pakete aus: Originalnamen und -bilder
       (2026-12-27: Blade Runners und Blueprint Sprint, je 5 Figuren, 3 Runden, 0 ausgeschieden)
 
+## K – HD-Texturen
+- [ ] Launcher: Karte „Quick Mods“ zeigt HD Textures (schmales Fenster: scrollen), unter Mods stehen Off/2x/4x; Wahl bleibt nach Neustart
+      (2026-12-27: ok bei 1100, 1400 und 1700 Breite, unsichtbar bedient)
+- [ ] Vorspann unverändert, Menüs und Rennen glatter, keine Säume
+      (2026-12-27: Mice N Easy 45 s, eigene Strecke 24 s, auf Standbildern ok; Bewegung nicht von Menschen beurteilt)
+- [ ] Ein und aus im gleichen Rennen: keine zusätzlichen Aussetzer
+      (2026-12-27: 6 Läufe mit 4x: ein Aussetzer von 83 ms im ersten Lauf nach dem Einschalten; 6 Läufe ohne: keiner)
+- [ ] Zehnmal umschalten im laufenden Spiel (`hd_textures`, `enlarge`): kein Hänger
+      (2026-12-27: ok, längste Antwort 0,01 s)
+- [ ] Spielstand laden und zurückspulen: Bild danach wieder vergrößert
+      (2026-12-27: ok; direkt nach dem Zurückspulen kurz ein grobes Bild aus dem Schnappschuss)
+- [ ] Eigenes Bild in `replacements` hat Vorrang, der Rest wird weiter vergrößert
+      (2026-12-27: 64 eingefärbte Bilder ok)
+- [ ] Zusammen mit Smooth motion
+      (2026-12-27: ok, simulierte 175 Hz)
+- [ ] Netplay: einer 4x, einer Off: Start klappt, Prüfsummen gleich
+      (2026-12-27: Rollback, Vs auf Mice N Easy, 248 von 248 Prüfzeilen gleich, desync 0;
+      mit 60 ms Verzögerung je Richtung 306 von 306; Rollback mitten im Rennen kam nicht vor)
+- [ ] Mit Texturfilter (Image Filtering: Bilinear oder xBR): kein dunkler Rand an Ausschnitten
+      (2026-12-27: Grafiktest ok, Bilinear im Netplay-Rennen auf Standbildern ok)
+- [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
+      (2026-12-27: ok, 0 Dateien)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

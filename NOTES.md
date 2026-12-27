@@ -123,8 +123,12 @@ Strecken-Editor Teil 17 (Zweig strecken-editor-teil17-neue-strecken, 2026-12-26/
 macht aus Vorlage und Straße eine leere Grundstrecke, auf der Teil 4 bis 16 wie auf einem Original arbeiten (`trackdir.original`). Neue Dateien `road.py`,
 `base.py`, `cells.py`, `course.py`, `ghost.py`, CLI `new`, in Blender „Neue Strecke …“. Im Spiel und im Netplay (2 Teilnehmer) belegt. Ein Fehler (Runde zählt
 in einer Spur nicht) ist gemessen, siehe „Teil 17: Fehler“. Reste unter „Offene Fragen“, Anleitung „Ganz neue Strecken (Teil 17)“.
+HD-Texturen (Branch hd-texturen, psxrecomp-Branch hd-enlarge, 2026-12-27): Das Spiel vergrößert seine
+eigenen Texturen beim Spielen (2x/4x, nur im Arbeitsspeicher), Schalter im Launcher, je Spieler frei.
+Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Nicht gemergt, nicht gepusht.
 
 ## Entscheidungen
+- 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
 - 2026-11-05 – Framework-Referenz-Checkout unter ~/Projects/psxrecomp (getrennt
   vom gepinnten Submodul im Spiel-Repo) – zum Testen/Bauen ohne Projekt-Pin.
@@ -2182,6 +2186,16 @@ auch Chunk 0.
   andere Stelle der Strecke (Deko nicht im Bild).
 - Last (Spike): 2000 Flächen ohne Bildzeitverlust; 4000 Flächen in einer Sektion sprengen die
   Formatgrenze, der Build meldet das.
+### HD-Texturen beim Spielen (2026-12-27)
+- Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
+  5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
+- 2x spart kaum: Teuer ist der HD-Modus selbst (die CPU zeichnet jede Fläche zusätzlich in das Original-VRAM),
+  so im Code gelesen, nicht mit einem Profiler bestätigt.
+- Netplay-Start verlangte für jeden Mod-Ordner eine Prüfsumme und brach mit HD ab. Für `host_only` entfällt sie jetzt.
+- Schlussprüfung fand drei Fehler, alle mit Test behoben: Texturpakete im Beetle-Format luden bei „Off“ nach 8 MiB teils
+  nicht mehr; mit Texturfilter dunkler Rand an Ausschnitten; Rollback und Spielstand luden alle Texturen neu hoch.
+- Bei offenem Rückspulfenster bearbeitet der Debug-Server keine Spielbefehle (die Spiel-Uhr steht). Tests dafür: Xvfb
+  und `xdotool`.
 
 ## Offene Fragen / unsichere Annahmen
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
@@ -2387,6 +2401,9 @@ auch Chunk 0.
   (timespec_get) ab – nicht von mir, nicht angefasst.
 - Menüs/Figurenauswahl mit Widescreen nicht systematisch angesehen
   (Ladebild 3D breit, sah ok aus).
+- HD-Texturen: schwächere Rechner nicht gemessen; Bewegtbild nicht von einem Menschen beurteilt; Windows ungeprüft.
+- HD-Texturen: Rollback mitten im Netplay-Rennen nicht beobachtet (Runtime wartet bei hoher Verzögerung); nur Grafiktest.
+- HD-Texturen: Einzelne lose Bildpunkte (Krümel auf Mice N Easy) verschwinden mit 4x. Ob das irgendwo stört, ist offen.
 
 ## Bekannte Bugs
 | Nr. | Beschreibung | Wo/wann | Status |
@@ -2395,6 +2412,7 @@ auch Chunk 0.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Wartet auf OK.
 - 2026-12-20 – Strecken-Editor Teil 9 (Deko): Spike (Rückseiten fehlen → doppelt; große
   Flächen verdecken Fahrer → Kante ≤ 1024), `decor.py`, `track.json` `decor`, Blender „Als Deko
   markieren“, Beleg im Spiel und Netplay 2 Peers. Wartet auf OK.
