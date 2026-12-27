@@ -127,6 +127,9 @@ HD-Texturen (Branch hd-texturen, psxrecomp-Branch hd-enlarge, 2026-12-27): Das S
 eigenen Texturen beim Spielen (2x/4x, nur im Arbeitsspeicher), Schalter im Launcher, je Spieler frei.
 Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Gemergt und gepusht (2026-12-27).
 
+Strecken-Editor Teil 20 (Zweig strecken-editor-teil20-3d-vorschau, 2026-12-27): 3D-Vorschau im eigenen Editor, frei oder als Fahrt mit der Kamera
+des Spiels. `project.shape` liefert Wandhöhen und Teilung des Bodens, `follow` die Körper aus Blender; `editor/raum.js` rechnet, `editor/ansicht3d.js` zeichnet.
+
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1404,6 +1407,15 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor Teil 20: Kamera des Rennens (2026-12-27, offscreen gemessen):**
+- Weltmatrix aus der GTE (`gte_state`), Auge = −R⁻¹·T. H = 512, Bildmitte (256, 128), x mit 1,5 gestreckt: Bild 4:3, senkrecht 28,07°.
+- RATMAZE1, drei Runden: Auge 2381 bis 2516 neben und 3686 über der Figur, Neigung 56,4°, Blickrichtung fest −45° (x+, y−). Sie dreht sich in Kurven nicht mit.
+- Chunk 5: {u16 Abstand waagrecht, u16 Höhe, s16 Richtung (4096 = Kreis), 0}, je Voreinstellung 8 Bytes. Neue Strecken: `base.CAMERA` = 2457, 3686, 512.
+- Neue Strecke mit Hügel (900 hoch): 2456 daneben; Höhe folgt verzögert, 3546 bis 3841 über der Figur, im Flachen 3686.
+- Wände: Das Spiel zeichnet sie der Straße entlang. `Road.walls()` gibt die Stoßkörper mit Stufen (`low`, `high`), nicht das Sichtbare.
+- Messfalle: Alle 41 Einträge der Streckentabelle auf RATMAZE1 (Nr. 32) gesetzt, dann Zeitfahren über einen anderen Platz: Der Lader `0x8003C570` läuft endlos.
+  Über den eigenen Platz (Übungsstrecke unten im Menü) lädt dieselbe Strecke. Ursache nicht untersucht.
+
 **Strecken-Editor Teil 19: Name, Bild und Umriss der Streckenauswahl (2026-12-27, im Spiel belegt, offscreen):**
 - Tabelle in `SLES_019.21` ab `0x8006581C`: 41 × {Zeiger Name, Zeiger Dateiname, u32}. Der Dateiname steht direkt hinter dem Namen; der Bau packt beide
   neu und verschiebt den zweiten Zeiger. Platz: RATMAZE1 14, SLICDICE 18, TOYSWEEP 19 (22 wären da), DIY 19, SK8BOARD 18 Zeichen.
@@ -2202,6 +2214,7 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor Teil 20:** Vorschau nur in Chromium ohne Grafikkarte geprüft, nicht in Firefox, nicht unter Windows.
 - **Strecken-Editor Teil 19:** Netplay mit einem Paket, das Namen und Bild trägt, nicht gefahren (geändert sind nur Menütext, Bild und Umriss,
   das Paket ist wie bisher bei allen gleich). Umgebaute Originalstrecke mit `menue` nur gebaut, nicht im Spiel angesehen.
 - **Vor dem nächsten Release-Kit:** `build-release/overlay_toolchain/python/lib/tk8.6/ttk/combobox.tcl` und `entry.tcl` sind seit dem
