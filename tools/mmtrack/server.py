@@ -25,7 +25,7 @@ from .aside import Aside, Gone
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
-FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "ansicht3d.js",
+FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "ansicht.js", "ansicht3d.js",
                                                    "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses

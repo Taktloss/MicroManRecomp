@@ -475,6 +475,14 @@ class ObstacleTest(unittest.TestCase):
         self.assertEqual(self.again(p, state).result(state)[0]["blocks"], odd)
         self.assertNotIn("hindernisse", self.opened().result(self.opened().state())[1])
 
+    def test_outlines_as_the_page_draws_them(self):
+        """The same numbers as in js/hindernisse.test.mjs."""
+        with open(os.path.join(HERE, "umrisse.json"), encoding="utf-8") as fh:
+            cases = json.load(fh)
+        p = self.opened()
+        got = p.shape({**p.state(), "hindernisse": [c["hindernis"] for c in cases]})["hindernisse"]
+        self.assertEqual([e["ring"] for e in got], [c["ring"] for c in cases])
+
     def test_turning_many_times(self):
         for block in self.TURNED, self.L:
             p = self.opened(block)
