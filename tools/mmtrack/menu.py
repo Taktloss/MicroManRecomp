@@ -19,6 +19,7 @@ SHAPES = 0x25F8                         # of the list of outlines, in the data b
 SECTOR = 2048
 LONGEST, WIDEST = 19, 183.0             # the widest name of the game has 182; from about 194 on it leaves the screen
 RADIUS = 8100                           # of an outline; the largest of the game has 8160
+OVERLAP = 3                             # points of an outline that close the ring
 # every character that the font of the menu has, and how far it moves on; measured in the game
 WIDTHS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!\"-./:? ", (
     12.5, 10, 10.6, 11.3, 8.8, 8.1, 11.3, 10, 3.8, 6.9, 10.6, 8.1, 15, 11.3, 11.8, 9.4, 11.9, 10, 9.4, 8.8, 10.6, 11.9,
@@ -175,13 +176,14 @@ def patches(places, name):
 # ---- the outline
 
 def outline(road, count):
-    """The middle of the road as an outline of count points. The game joins the last one to the first."""
-    spots = [road.at(road.length * i / count) for i in range(count)]
+    """The middle of the road as an outline of count points. The game draws a curve without its two ends and does not
+    join them, so the last three points are the first three again."""
+    spots = [road.at(road.length * i / (count - OVERLAP)) for i in range(count - OVERLAP)]
     middle = [(min(c) + max(c)) / 2 for c in zip(*spots)]
     spots = [[c - m for c, m in zip(p, middle)] for p in spots]
     k = RADIUS / max((x * x + y * y) ** .5 for x, y, _ in spots)
     k = min(k, 32000 / max(1, *(abs(p[2]) for p in spots)))
-    return b"".join(struct.pack("<4h", *(round(c * k) for c in p), 0) for p in spots)
+    return b"".join(struct.pack("<4h", *(round(c * k) for c in p), 0) for p in spots + spots[:OVERLAP])
 
 
 # ---- a track folder

@@ -136,7 +136,7 @@ class Outline(unittest.TestCase):
         for count in 45, 9, 120:
             data = menu.outline(r, count)
             spots = list(struct.iter_unpack("<4h", data))
-            self.assertEqual((len(spots), len(set(spots))), (count, count))     # the game closes the ring
+            self.assertEqual((len(spots), len(set(spots)), spots[-3:]), (count, count - 3, spots[:3]))
             self.assertEqual({s[3] for s in spots}, {0})
             far = max((x * x + y * y) ** .5 for x, y, _, _ in spots)
             self.assertTrue(8000 <= far <= 8150, far)
