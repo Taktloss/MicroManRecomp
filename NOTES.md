@@ -127,7 +127,7 @@ HD-Texturen (Branch hd-texturen, psxrecomp-Branch hd-enlarge, 2026-12-27): Das S
 eigenen Texturen beim Spielen (2x/4x, nur im Arbeitsspeicher), Schalter im Launcher, je Spieler frei.
 Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Gemergt und gepusht (2026-12-27).
 
-Strecken-Editor Teil 20 (Zweig strecken-editor-teil20-3d-vorschau, 2026-12-27): 3D-Vorschau im eigenen Editor, frei oder als Fahrt mit der Kamera
+Strecken-Editor Teil 20 (Zweig strecken-editor-teil20-3d-vorschau, 2026-12-27): gemergt und gepusht. 3D-Vorschau im eigenen Editor, frei oder als Fahrt mit der Kamera
 des Spiels. `project.shape` liefert Wandhöhen und Teilung des Bodens, `follow` die Körper aus Blender; `editor/raum.js` rechnet, `editor/ansicht3d.js` zeichnet.
 
 ## Entscheidungen
