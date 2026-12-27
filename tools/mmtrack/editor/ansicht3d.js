@@ -1,5 +1,5 @@
 // The track in space: WebGL and mouse. What is shown is worked out in raum.js; nothing is edited here.
-import { strasse, koerper, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, runde, fahrt, winkel, TEMPO, Kamera } from "./raum.js";
+import { strasse, koerper, hindernisse, kanten, trifftHindernis, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, runde, fahrt, winkel, TEMPO, Kamera } from "./raum.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
 const OHNE = "Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.";
@@ -194,7 +194,7 @@ export class Raumansicht {
     const [b, h] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.round(v * f));
     if (canvas.width !== b || canvas.height !== h) Object.assign(canvas, { width: b, height: h });
     if (form && this.fahrt.laeuft) this.#weiterfahren();
-    const t = this.h.farben(), dort = this.#unterwegs(), blick = this.#blick(dort);
+    const { auswahl } = this.h, linie = this.h.linie(), t = this.h.farben(), dort = this.#unterwegs(), blick = this.#blick(dort);
     gl.viewport(0, 0, b, h);
     gl.clearColor(...vier(t.tisch));
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -211,13 +211,22 @@ export class Raumansicht {
     const { einstellungen } = zustand, still = folge && !this.h.zieht();
     if (folge) this.#flaechen(this.#haben("koerper", [folge], () => koerper(folge.koerper)), 0);
     this.#flaechen(this.#haben("strasse", [form, einstellungen, strecke], () => strasse(form, einstellungen, strecke.farben)), 0);
+    this.#flaechen(this.#haben("hindernisse", [form, zustand.hindernisse, strecke], () => hindernisse(form, zustand, strecke.farben)), 0);
     this.#flaechen(this.#haben("start", [form], () => startlinie(form)), 0.1);
-    if (still) this.#flaechen(this.#haben("linie", [folge], () => band(folge.linie, 0.06, "#ffffff")), 0.1);
+    if (still) this.#flaechen(this.#haben("linie", [linie], () => band(linie, 0.06, "#ffffff")), 0.1);
     if (still) this.#flaechen(this.#haben("teile", [folge], () => teile(folge.teile)), 0);
 
     // seen through walls as well
     gl.disable(gl.DEPTH_TEST);
-    const punkte = zustand.stuetzen.map((p) => p.ort), stellen = [...form.fehler, ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
+    const punkte = zustand.stuetzen.map((p) => p.ort), fehler = this.h.fehler();
+    const stellen = [...fehler.filter((m) => !m.hindernisse), ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
+    const rot = fehler.flatMap((m) => m.hindernisse ?? []);
+    if (rot.length) {
+      this.#einfach(blick, this.#haben("rot", [form, rot.join()], () => kanten(form, rot), 3), gl.LINES, vier(t["fehler-bild"]));
+      const mitten = zustand.hindernisse.flatMap((h, i) => (rot.includes(i) && !auswahl.has(i) ? [h.mitte] : []));
+      this.#punkte(blick, mitten.map((o) => hoeheBei(form, o)), vier(t["fehler-bild"]), 11 * f);
+    }
+    if (auswahl.size) this.#einfach(blick, this.#haben("kanten", [form, auswahl], () => kanten(form, [...auswahl]), 3), gl.LINES, vier(t.griff));
     this.#punkte(blick, punkte.filter((_, i) => !wahl.has(i)), [1, 1, 1, 1], 9 * f);
     this.#punkte(blick, stellen.map((o) => hoeheBei(form, o)), vier(t["fehler-bild"]), 16 * f);
     if (stelle) this.#punkte(blick, [hoeheBei(form, stelle)], vier(t["fehler-bild"]), 24 * f);
@@ -280,6 +289,11 @@ export class Raumansicht {
     return this.h.form ? treffer(this.#blick(), this.h.zustand.stuetzen.map((p) => p.ort), x, y, c.clientWidth, c.clientHeight, FANG) : null;
   }
 
+  #hindernis([x, y]) {
+    const c = this.canvas, { form, zustand } = this.h;
+    return form ? trifftHindernis(this.#blick(), form, zustand, x, y, c.clientWidth, c.clientHeight) : null;
+  }
+
   #runter(e) {
     if (this.fehlt || this.zug || !this.h.form) return;
     if (e.button === 1) e.preventDefault();             // no scrolling by itself
@@ -291,7 +305,7 @@ export class Raumansicht {
 
   #weiter(e) {
     const z = this.zug, hier = this.#ort(e);
-    if (!z) { if (!this.fehlt) this.canvas.style.cursor = this.#punkt(hier) === null ? (this.fahrt.an ? "default" : "grab") : "pointer"; return; }
+    if (!z) { if (!this.fehlt) this.canvas.style.cursor = this.#punkt(hier) === null && this.#hindernis(hier) === null ? (this.fahrt.an ? "default" : "grab") : "pointer"; return; }
     if (!z.gezogen && Math.hypot(hier[0] - z.anfang[0], hier[1] - z.anfang[1]) < RUCK) return;
     z.gezogen = true;
     if (this.fahrt.an) return;                      // the drive has its own camera
@@ -307,11 +321,13 @@ export class Raumansicht {
     const z = this.zug;
     this.zug = null;
     if (!z || z.gezogen || !z.waehlt || e.type !== "pointerup") return;
-    const n = this.#punkt(z.anfang), wahl = new Set(this.h.wahl);
+    const punkt = this.#punkt(z.anfang), n = punkt ?? this.#hindernis(z.anfang);
     if (n === null) return this.h.waehle([]);
-    if (!e.shiftKey) return this.h.waehle([n]);
+    const [alt, waehle] = punkt === null ? [this.h.auswahl, this.h.waehleHindernisse] : [this.h.wahl, this.h.waehle];
+    if (!e.shiftKey) return waehle([n]);
+    const wahl = new Set(alt);
     if (!wahl.delete(n)) wahl.add(n);
-    this.h.waehle([...wahl]);
+    waehle([...wahl]);
   }
 
   #rad(e) {

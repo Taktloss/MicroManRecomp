@@ -317,7 +317,7 @@ class Project:
                 "fehler": [d.problem(p) for p in d.problems] + faults}
 
     def _standing(self, d):
-        """([{"ring", "sperre", "unten", "oben", "fehler"}] of the obstacles, messages about them)."""
+        """([{"nummer", "ring", "sperre", "unten", "oben", "fehler"}] of the obstacles, messages about them)."""
         out, faults, begin = [], [], self._start(d)
         floors = [] if d.road is None else [
             (ring, [f(p[k] for p in ring) for f in (min, max) for k in (0, 1)]) for _, ring in d.road.floors()]
@@ -343,7 +343,7 @@ class Project:
                     said += [ON_THE_GRID % (name, n) for n, p in enumerate(grid, 1)
                              if p in body or _in_ring(body, p)][:1]
             low, high = spot or got and self._ground(d.road, b) or (lowest, lowest)
-            out.append({"ring": [_view((*p, 0))[:2] for p in seen], "sperre": [_view((*p, 0))[:2] for p in body],
+            out.append({"nummer": number, "ring": [_view((*p, 0))[:2] for p in seen], "sperre": [_view((*p, 0))[:2] for p in body],
                         "unten": -low / 1000, "oben": (e["hoehe"] - high) / 1000, "fehler": bool(said)})
             faults += [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "hindernisse": [i]} for m in said]
         self._lying = lying                             # of this road only; the next one keeps what did not change

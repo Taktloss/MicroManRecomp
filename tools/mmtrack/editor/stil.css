@@ -53,6 +53,10 @@ canvas:focus-visible { outline-offset: -3px; }
 #massstab, #raum-hinweis { position: absolute; left: 12px; bottom: 10px; margin: 0; padding: 2px 8px; border-radius: 3px; background: var(--leiste); font-size: 13px; pointer-events: none; }
 #massstab { max-width: calc(100% - 130px); }
 #raum-hinweis { bottom: auto; top: 10px; max-width: calc(100% - 24px); }
+#setzen { position: absolute; left: 12px; top: 10px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
+#setzen button { pointer-events: auto; }
+#setzen button[aria-pressed=true] { background: var(--griff); border-color: var(--griff); color: var(--griff-text); }
+#setzen p { margin: 0; padding: 2px 8px; border-radius: 3px; background: var(--leiste); font-size: 14px; }
 #einpassen { position: absolute; right: 12px; bottom: 10px; }
 #fahrt { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 #fahrt > * { pointer-events: auto; }

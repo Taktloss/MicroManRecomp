@@ -20,7 +20,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, curve, disc, gt, images, job, menu, pack, play, portrait, project, road, store, trackdir
+from . import base, blocks, curve, disc, gt, images, job, menu, obstacles, pack, play, portrait, project, road, store, trackdir
 from .aside import Aside, Gone
 from .project import ProjectError
 
@@ -152,10 +152,12 @@ class Editor:
 
     @staticmethod
     def _colours(folder, j):
-        """{style: "#rrggbb"} of the own pictures on road and walls."""
+        """{style: "#rrggbb"} of the own pictures on road, walls and obstacles."""
         looks, files = j["strasse"].get("aussehen", {}), j.get("images")
+        used = {s for part in curve.ROAD_PARTS for s in looks.get(part, [])}
+        used |= {b["style"] for b in j.get("blocks") or [] if obstacles.own(b) and isinstance(b.get("style"), str)}
         out = {}
-        for style in {s for part in curve.ROAD_PARTS for s in looks.get(part, []) if s.startswith(images.STYLE)}:
+        for style in (s for s in used if s.startswith(images.STYLE)):
             e = files.get(style[len(images.STYLE):]) if isinstance(files, dict) else None
             name = e.get("file") if isinstance(e, dict) else None
             out[style] = "#%02x%02x%02x" % (portrait.mean(os.path.join(folder, name)) if isinstance(name, str)
@@ -177,6 +179,7 @@ class Editor:
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
+                            "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT],
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "ansicht": view if view in VIEWS else VIEWS[0]}
 

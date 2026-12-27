@@ -1,6 +1,7 @@
 // The page: what is open, and what happens when one presses something.
 import { ruf, lebe, Neueste } from "./api.js";
 import { Verlauf } from "./modell.js";
+import * as hindernisse from "./hindernisse.js";
 import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
@@ -14,7 +15,12 @@ const BILD = 512;                   // most pixels of an own picture across; the
 /** What is open; Ansicht, Profil and Panel read it and change it with setze and waehle. */
 const offen = {
   strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), stelle: null, eigeneTeile: false,
-  setze, waehle, eigenesBild,
+  auswahl: new Set(),               // the chosen obstacles; never points and obstacles at once
+  setzt: false,                     // the next click puts a new obstacle
+  umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
+  setze, waehle, waehleHindernisse, stelleSetzen, verdopple, eigenesBild,
+  linie: () => umweg()?.linie ?? offen.folge?.linie ?? [],
+  fehler: () => [...(offen.form?.fehler ?? []), ...(offen.form?.gueltig ? umweg()?.fehler ?? [] : [])],
   farben: () => ansicht.flaeche.farben,
   zieht: () => !!profil.zug?.gezogen || (!!ansicht.zug?.gezogen && ansicht.zug.art !== "schieben"),
 };
@@ -31,11 +37,61 @@ const formen = new Neueste((d) => ruf("form", d), (form) => {
   offen.form = form;
   if (!formen.wartet) {
     offen.zustand = { ...offen.zustand, stuetzen: form.stuetzen };      // with the handles as the server puts them
+    formVon = schluessel(offen.zustand);
     if (merken) halteFest();
+    bestelleUmweg();
   }
   zeige();
 }, abgelehnt);
-const folgen = new Neueste((d) => ruf("folgen", d), (folge) => { offen.folge = folge; zeige(); }, melde);
+const folgen = new Neueste(async (d) => ({ ...await ruf("folgen", d), von: schluessel(d.zustand) }), (folge) => {
+  offen.folge = folge;
+  bestelleUmweg();
+  zeige();
+}, melde);
+
+// ---- the line round the obstacles, which takes a second or more
+
+let formVon = null, bestellt = null;    // what the form is of, and what the line was last asked for
+
+/** What the line depends on: with it an answer that comes late is known to be of another road. */
+function schluessel(zustand) {
+  let s = schluessel.alle.get(zustand);
+  if (s === undefined) {
+    const { menuname, menubild, boden, wand, hintergrund, zielzeit, ...rest } = zustand.einstellungen;
+    s = JSON.stringify([rest, zustand.stuetzen.map(({ ort, links, rechts, radius, art }) => (
+      [ort, radius, art, art[0] === "ALIGNED" || art[0] === "FREE" ? links : 0, art[1] === "ALIGNED" || art[1] === "FREE" ? rechts : 0])),
+    zustand.hindernisse.map((h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe])]);
+    schluessel.alle.set(zustand, s);
+  }
+  return s;
+}
+schluessel.alle = new WeakMap();
+
+const umwege = new Neueste(async (d) => {
+  let a;
+  try { a = await ruf("linie", { ordner: d.ordner, zustand: d.zustand }); } catch (e) {
+    melde(e);
+    a = { linie: [], fehler: [] };
+  }
+  return { linie: a.linie, fehler: a.fehler, schluessel: d.schluessel, ordner: d.ordner, nr: d.nr };
+}, (a) => {
+  if (a.ordner !== offen.strecke?.ordner) return;
+  offen.umweg = a;
+  zeige();
+});
+
+/** The answer, if it is of what is open now. */
+const umweg = () => (offen.umweg && offen.zustand && offen.umweg.schluessel === schluessel(offen.zustand) ? offen.umweg : null);
+
+const umwegFehlt = () => !tot && !!offen.folge?.umweg && !!offen.form?.gueltig && !umweg();
+
+/** Asks for it once form and what follows from it are those of the state. */
+function bestelleUmweg() {
+  const s = schluessel(offen.zustand);
+  if (!umwegFehlt() || formVon !== s || offen.folge.von !== s || bestellt === s) return;
+  bestellt = s;
+  umwege.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand, schluessel: s });
+}
 
 const menues = new Neueste((d) => ruf("menue", d), (menue) => {
   if (menue.ordner === offen.strecke?.ordner) panel.zeigeMenue(menue);
@@ -55,7 +111,7 @@ function abgelehnt(e) {
   melde(e);
   if (tot || formen.wartet || !verlauf || offen.zustand === verlauf.jetzt) return;
   merken = false;
-  offen.wahl = new Set([...offen.wahl].filter((n) => n < verlauf.jetzt.stuetzen.length));
+  kuerzeWahl(verlauf.jetzt);
   setze(verlauf.jetzt, false);
   panel.zeige(true);
 }
@@ -99,8 +155,33 @@ async function sichere() {
 }
 
 function waehle(nummern) {
-  offen.wahl = new Set(nummern);
+  Object.assign(offen, { wahl: new Set(nummern), auswahl: new Set(), setzt: false });
   zeige();
+}
+
+function waehleHindernisse(nummern) {
+  Object.assign(offen, { wahl: new Set(), auswahl: new Set(nummern), setzt: false });
+  zeige();
+}
+
+/** Begins or ends putting a new obstacle, which is done from above. */
+function stelleSetzen(an) {
+  if (!offen.zustand || tot || ansicht.zug) return;
+  if (an && art() === "3d") schalteUm("beides");
+  offen.setzt = an;
+  zeige();
+}
+
+/** Only what there is in a state can be chosen in it. */
+function kuerzeWahl({ stuetzen, hindernisse: alle }) {
+  offen.wahl = new Set([...offen.wahl].filter((n) => n < stuetzen.length));
+  offen.auswahl = new Set([...offen.auswahl].filter((n) => n < alle.length));
+}
+
+function verdopple() {
+  const { zustand, nummern } = hindernisse.verdopple(offen.zustand, [...offen.auswahl]);
+  setze(zustand, true);
+  waehleHindernisse(nummern);
 }
 
 /** Lets the user choose a picture and puts it into the folder of the track, small enough for the game. */
@@ -126,7 +207,7 @@ async function schritt(wohin) {
   await formen.ruhig();
   const zustand = verlauf[wohin]();
   if (!zustand) return;
-  offen.wahl = new Set([...offen.wahl].filter((n) => n < zustand.stuetzen.length));
+  kuerzeWahl(zustand);
   setze(zustand, false);
   panel.zeige(true);
   nachher();
@@ -140,7 +221,7 @@ function zeige() {
   raum.bitte();
   profil.bitte();
   panel.zeige();
-  const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && !!offen.form?.gueltig;
+  const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && baubar();
   const geaendert = da && verlauf.geaendert();
   $("titel").replaceChildren(s ? s.name + (geaendert ? " (nicht gespeichert)" : "") : "Strecken-Editor",
     ...(s ? [el("small", { textContent: `ersetzt ${start.vorlagen.find((v) => v.id === s.vorlage)?.name}` })] : []));
@@ -151,17 +232,22 @@ function zeige() {
   $("vor").disabled = !da || !verlauf.kannVor;
   for (const id of ["bauen", "installieren", "fahren"]) {
     $(id).disabled = !geht;
-    $(id).title = da && offen.form && !offen.form.gueltig ? "Erst die Fehler unten beheben" : "";
+    $(id).title = da && offen.form && !baubar() ? "Erst die Fehler unten beheben" : "";
   }
+  $("hindernis-neu").disabled = !da;
+  $("hindernis-neu").setAttribute("aria-pressed", offen.setzt);
+  $("hindernis-hinweis").hidden = !offen.setzt;
   zeigeMeldungen();
 }
 
+const baubar = () => !!offen.form?.gueltig && !offen.fehler().length;
+
 let alteListe = "";
 function zeigeMeldungen() {
-  const f = offen.form, fehler = f?.fehler ?? [], bau = gebaut?.zeilen ?? [];
+  const f = offen.form, fehler = offen.fehler(), bau = gebaut?.zeilen ?? [];
   let lage = "";
   if (f && fehler.length) lage = `${fehler.length === 1 ? "Ein Fehler" : fehler.length + " Fehler"}: So lässt sich die Strecke noch nicht bauen.`;
-  else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.`;
+  else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.${umwegFehlt() ? " Die Fahrlinie wird berechnet." : ""}`;
   if (arbeit) lage = arbeit;
   $("lage").textContent = lage;
   $("lage").className = !arbeit && fehler.length ? "schlecht" : "";
@@ -171,8 +257,10 @@ function zeigeMeldungen() {
   alteListe = neu;
   $("liste").replaceChildren(...alle.map((m) => el("li", { className: m.art ?? "" }, m.orte?.length
     ? el("button", { textContent: m.text, onclick: () => {
-      offen.stelle = m.orte[0];
-      offen.wahl = new Set((m.stuetzen ?? []).filter((n) => n < offen.zustand.stuetzen.length));
+      offen.stelle = m.hindernisse ? null : m.orte[0];
+      Object.assign(offen, { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), setzt: false });
+      if (offen.auswahl.size) offen.wahl.clear();
+      kuerzeWahl(offen.zustand);
       ansicht.zeigeOrt(m.orte[0]);
       raum.zeigeOrt(m.orte[0]);
       zeige();
@@ -202,8 +290,10 @@ function aus() {
 
 function uebernimm(o) {
   Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, wahl: new Set(), stelle: null,
+    auswahl: new Set(), setzt: false, umweg: null,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
+  [formVon, bestellt] = [schluessel(o.zustand), null];
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
   notizen = o.notizen.map((text) => ({ text }));
@@ -262,7 +352,7 @@ async function ordnerWaehlen(muss = false) {
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
   start = await ruf("start");
-  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set() });
+  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), auswahl: new Set(), setzt: false, umweg: null });
   zeige();
   await auswahl();
 }
@@ -295,7 +385,7 @@ async function speichere(trotzdem = false) {
 
 /** Saves, and builds where that is not done yet; whether there is a package. */
 async function baue(immer) {
-  if (!(await speichere()) || !offen.form.gueltig) return false;
+  if (!(await speichere()) || !baubar()) return false;
   const { ordner, stand } = offen.strecke;
   if (!immer && gebaut?.ok && gebaut.stand === stand) return true;
   gebaut = null;
@@ -379,6 +469,7 @@ function verbinde() {
   for (const [id, [text, was]] of Object.entries(knoepfe)) $(id).onclick = () => tu(text, was);
   $("zurueck").onclick = () => schritt("zurueck");
   $("vor").onclick = () => schritt("vor");
+  $("hindernis-neu").onclick = () => stelleSetzen(!offen.setzt);
   $("einpassen").onclick = () => ansicht.einpassen();
   $("einpassen-3d").onclick = () => raum.einpassen();
   for (const a of ANSICHTEN) $("ansicht-" + a).onclick = () => schalteUm(a);
@@ -396,14 +487,18 @@ function verbinde() {
       } else if ((taste === "z" || taste === "y") && !feld) {
         e.preventDefault();
         schritt(taste === "y" || e.shiftKey ? "vor" : "zurueck");
+      } else if (taste === "d" && !feld) {
+        e.preventDefault();                             // no bookmark
+        if (offen.auswahl.size && !ansicht.zug && !tot) verdopple();
       }
       return;
     }
     if (feld || e.altKey) return;
     if (taste === "f") passeEin();
     else if (taste === "3") schalteUm(ANSICHTEN[(ANSICHTEN.indexOf(art()) + 1) % 3]);
-    else if (taste === "escape") waehle([]);
-    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size && !ansicht.zug && !profil.zug) {
+    else if (taste === "h") stelleSetzen(!offen.setzt);
+    else if (taste === "escape") offen.setzt ? stelleSetzen(false) : waehle([]);
+    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size + offen.auswahl.size && !ansicht.zug && !profil.zug) {
       e.preventDefault();
       panel.loesche();
     }
@@ -437,9 +532,14 @@ async function beginne() {
     zustand: () => structuredClone(offen.zustand), form: () => structuredClone(offen.form), wahl: () => [...offen.wahl],
     aufBild: (ort) => { const r = $("ansicht").getBoundingClientRect(), [x, y] = ansicht.aufBild(ort); return [x + r.left, y + r.top]; },
     aufBild3d: (ort) => { const r = document.querySelector("#raum canvas").getBoundingClientRect(), [x, y] = raum.aufBild(ort); return [x + r.left, y + r.top]; },
+    naeher: (ort, s) => { ansicht.zeigeOrt(ort, s); raum.zeigeOrt(ort); },
     raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), fahrt: { ...raum.fahrt }, kamera: { ...raum.kamera } }),
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
     stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
+    hindernisse: () => ({ auswahl: [...offen.auswahl], setzt: offen.setzt, rechnet: umwegFehlt(), linie: offen.linie(), griffe: ansicht.griffe() && Object.fromEntries(Object.entries(ansicht.griffe()).map(([k, [x, y]]) => {
+      const r = $("ansicht").getBoundingClientRect();
+      return [k, [x + r.left, y + r.top]];
+    })) }),
     menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),
   };
   await tu("", async () => {

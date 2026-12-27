@@ -93,6 +93,49 @@ export function koerper(liste) {
   return new Float32Array(aus);
 }
 
+const sichtbar = (zustand, i) => !!zustand.hindernisse[i] && zustand.hindernisse[i].eintrag?.visible !== false;
+
+/** The obstacles on the road, each in its colour, as high as they are drawn. */
+export function hindernisse(form, zustand, farben) {
+  const aus = [];
+  form.hindernisse.forEach(({ ring, unten, oben }, i) => {
+    if (sichtbar(zustand, i)) koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), ton(zustand.hindernisse[i].stil, "#a0a0a0", farben));
+  });
+  return new Float32Array(aus);
+}
+
+/** The edges of those with these numbers, two places a line. */
+export function kanten(form, nummern) {
+  const aus = [];
+  for (const { ring, unten, oben } of nummern.map((n) => form.hindernisse[n]).filter(Boolean)) {
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      aus.push(...p, unten, ...q, unten, ...p, oben, ...q, oben, ...p, unten, ...p, oben);
+    });
+  }
+  return new Float32Array(aus);
+}
+
+/** The number of the obstacle at a place of the screen, of several the one in front; null if there is none. */
+export function trifftHindernis(m, form, zustand, x, y, b, h) {
+  let bester = null, tiefe = Infinity;
+  form.hindernisse.forEach(({ ring, unten, oben }, nummer) => {
+    if (!zustand.hindernisse[nummer]) return;
+    const aus = [];
+    koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), [0, 0, 0]);
+    for (let i = 0; i < aus.length; i += 27) {
+      const [p, q, r] = [0, 9, 18].map((k) => projiziere(m, aus.slice(i + k, i + k + 3), b, h));
+      if (!p || !q || !r) continue;
+      const dreh = (u, v) => (v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0]), teil = [dreh(q, r), dreh(r, p), dreh(p, q)];
+      const ganz = teil[0] + teil[1] + teil[2];
+      if (!ganz || teil.some((t) => t / ganz < 0)) continue;
+      const nah = ganz / (teil[0] / p[2] + teil[1] / q[2] + teil[2] / r[2]);
+      if (nah < tiefe) [bester, tiefe] = [nummer, nah];
+    }
+  });
+  return bester;
+}
+
 /** The mat lies under everything. */
 export const matte = (form) => ({ z: Math.min(...form.mitte.map((o) => o[2])) - TIEFER });
 

@@ -182,7 +182,13 @@ def complete(orig, j, hints=None, detour=True):
         return j
     new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
     if detour and new["blocks"] and "racing_line" not in j:
-        new["racing_line"] = line.rerouted(orig, new, hints)[1]
+        try:
+            new["racing_line"] = line.rerouted(orig, new, hints)[1]
+        except line.LineError as e:
+            if e.ob is None:
+                raise
+            raise line.LineError([TOO_NEAR % (e.ob.names[0], line.MARGIN) if m.startswith("Punkt 0 ") else m + HELPS
+                                  for m in e.messages], e.ob) from None
     return new
 
 
@@ -683,6 +689,10 @@ LOST = ("Hinweis: Bei %s kann das Spiel je nach Spur einen Punkt der Fahrlinie a
         "Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen.")
 CIRCLES = ("Hinweis: Bei %s finden die Computerfahrer vielleicht nicht den richtigen Weg. Die Kurve dort weiter ziehen "
            "oder die Straße schmaler machen.")
+BLOCKED = ("Hinweis: Neben einem Hindernis, bei %s, finden die Computerfahrer vielleicht nicht den richtigen Weg. Das "
+           "Hindernis dort verschieben oder kleiner machen und einmal zur Probe fahren.")
+TOO_NEAR = "Hindernis %s steht zu nah an der Startlinie; mindestens %d davon weg rücken."
+HELPS = " Das Hindernis verschieben oder schmaler machen oder die Straße verbreitern."
 CROWDED = ("Hinweis: Um %s liegen die Punkte der Fahrlinie zu dicht. Die Runden zählen, aber die Computerfahrer "
            "steuern dort vielleicht einen zu fernen Punkt an. Punkte weiter auseinander setzen oder welche löschen.")
 FEW, APART = 3, 1500        # so many places in a hint, and what lies closer together is one
@@ -697,6 +707,16 @@ def _places(points):
         if all(spatial.far(p, q) > APART for q in found):
             found.append(p)
     return ", ".join("(%d, %d)" % p for p in found[:FEW]) + (" und weiteren Stellen" if len(found) > FEW else "")
+
+
+def _astray_hints(wrong, entries, by_hand):
+    """Hints about places [(x, y)] where computer drivers may go astray; by_hand: the line is not the automatic one."""
+    if by_hand:
+        return [CROWDED % _places(wrong)] if wrong else []
+    rings = [b["polygon"] for b in entries]
+    near = [p for p in wrong if any(spatial.far(p, q) <= APART for ring in rings for q in ring)]
+    rest = [p for p in wrong if p not in near]
+    return [text % _places(some) for text, some in ((CIRCLES, rest), (BLOCKED, near)) if some]
 
 
 def _lane_hints(way, t, j, manual, missed):
@@ -717,7 +737,7 @@ def _lane_hints(way, t, j, manual, missed):
     if lost or j.get("befahrbar"):
         out += missed
     if wrong and (not lost or "racing_line" not in manual):
-        out.append((CROWDED if "racing_line" in manual else CIRCLES) % _places(wrong))
+        out += _astray_hints(wrong, j.get("blocks") or [], "racing_line" in manual)
     return out
 
 

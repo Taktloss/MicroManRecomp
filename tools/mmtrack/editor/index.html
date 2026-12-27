@@ -34,12 +34,16 @@
 <main>
   <div id="ansichten" data-ansicht="beides">
   <section id="matte" aria-label="Strecke von oben">
-    <canvas id="ansicht" tabindex="0" aria-label="Strecke von oben. Punkte mit der Maus ziehen, Doppelklick auf die Straße setzt einen Punkt."></canvas>
+    <canvas id="ansicht" tabindex="0" aria-label="Strecke von oben. Punkte mit der Maus ziehen, Doppelklick auf die Straße setzt einen Punkt, Taste H ein Hindernis."></canvas>
     <p id="massstab"></p>
+    <div id="setzen">
+      <button id="hindernis-neu" title="Taste H" aria-pressed="false">Hindernis setzen</button>
+      <p id="hindernis-hinweis" role="status" hidden>Klicke auf die Straße. Esc bricht ab.</p>
+    </div>
     <button id="einpassen" title="Taste F">Einpassen</button>
   </section>
   <section id="raum" aria-label="Strecke in 3D">
-    <canvas tabindex="0" aria-label="Strecke in 3D. Ziehen dreht, mit der rechten Taste oder Umschalt schiebt es, das Mausrad zoomt. Ein Klick wählt einen Punkt."></canvas>
+    <canvas tabindex="0" aria-label="Strecke in 3D. Ziehen dreht, mit der rechten Taste oder Umschalt schiebt es, das Mausrad zoomt. Ein Klick wählt einen Punkt oder ein Hindernis."></canvas>
     <p id="raum-hinweis" role="status" hidden></p>
     <div id="fahrt">
       <div class="gruppe verbunden" role="group" aria-label="Kamera">

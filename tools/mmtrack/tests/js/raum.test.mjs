@@ -206,3 +206,24 @@ test("winkel: nie weniger als das Bild des Spiels", () => {
   nah([r.winkel(4 / 3), r.winkel(2)], [28.07 * grad, 28.07 * grad], 1e-9);
   nah([breit(0.8)], [breit(4 / 3)], 1e-9);
 });
+
+const MIT = { hindernisse: [{ ring: [[11, -9], [13, -9], [13, -8], [11, -8]], unten: 4, oben: 5 }, { ring: [[11, -8], [13, -8], [12, -7]], unten: 4, oben: 6 }] };
+const zwei = (...mehr) => ({ hindernisse: [{ stil: "farbe:ff0000", eintrag: null, ...mehr[0] }, { stil: null, eintrag: null, ...mehr[1] }] });
+
+test("hindernisse: ihr Umriss von unten bis oben, in ihrer Farbe", () => {
+  const e = ecken(r.hindernisse(MIT, zwei()));
+  assert.equal(e.length, 3 * (2 + 8 + 1 + 6));
+  const erstes = e.slice(0, 30);
+  for (const [k, soll] of [[0, [11, 13]], [1, [-9, -8]], [2, [4, 5]]]) nah([Math.min(...erstes.map((q) => q.ort[k])), Math.max(...erstes.map((q) => q.ort[k]))], soll);
+  assert.ok(erstes.slice(0, 6).every((q) => q.ort[2] === 5 && q.normale[2] === 1));
+  nah(erstes[0].farbe, [1, 0, 0]);
+  nah(e[30].farbe, [160 / 255, 160 / 255, 160 / 255], 1e-6);
+  assert.equal(ecken(r.hindernisse(MIT, zwei({}, { eintrag: { visible: false } }))).length, 30);
+  assert.equal(r.hindernisse(MIT, { hindernisse: [] }).length, 0);         // the form is still that of before
+  assert.equal(r.kanten(MIT, [0, 7]).length, 3 * 2 * 12);
+});
+
+test("trifftHindernis: das vordere, sonst nichts", () => {
+  const m = r.blickMatrix([12, -20, 10], [12, -8, 4], Math.PI / 4, 1), bei = (o) => r.trifftHindernis(m, MIT, zwei(), ...r.aufBild(m, o, 600, 600), 600, 600);
+  assert.deepEqual([bei([12, -8.5, 5]), bei([12, -7.7, 6]), bei([12, -9, 4.5]), bei([15, -8, 4])], [0, 1, 0, null]);
+});

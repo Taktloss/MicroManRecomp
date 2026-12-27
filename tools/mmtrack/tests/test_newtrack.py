@@ -316,6 +316,17 @@ class WayRoundTest(FolderTest):
         self.assertEqual(trackdir.read_json(self.dir), j)
         self.assertEqual([m for m in hints if "Fahrlinie" in m], [])
 
+    def test_hint_names_what_helps(self):
+        """Beside an obstacle it is not the curve that has to change."""
+        beside = box(12486, 24600)
+        for blocks_, there, not_there in ([beside], "Das Hindernis dort", "Kurve"), ([], "Kurve", "Hindernis"):
+            out = trackdir._astray_hints([(12900, 24700)], blocks_, False)
+            self.assertEqual(len(out), 1)
+            self.assertIn(there, out[0])
+            self.assertNotIn(not_there, out[0])
+        self.assertEqual(len(trackdir._astray_hints([(12900, 24700), (3000, 9000)], [beside], False)), 2)
+        self.assertEqual(trackdir._astray_hints([], [beside], False), [])
+
     def test_the_way_round_for_the_editor(self):
         j = self.track(self.WIDE, blocks=self.THREE)
         t, got = gt.read(self.build(j)), trackdir.detour(STOCK, j)
@@ -326,7 +337,10 @@ class WayRoundTest(FolderTest):
         j = self.track(bent(800), blocks=[box(12486, 24600)])
         got = trackdir.detour(STOCK, j)
         self.assertEqual((got["linie"], len(got["fehler"])), ([], 1))
-        self.assertTrue(got["fehler"][0].startswith("Hindernis 1"))
+        self.assertRegex(got["fehler"][0], "^Hindernis 1 blockiert .* verschieben oder schmaler machen oder die Straße verbreitern")
+        start = road.read(self.track(self.WIDE)["strasse"]).at(0)
+        got = trackdir.detour(STOCK, self.track(self.WIDE, blocks=[box(round(start[0]), round(start[1]) + 330)]))
+        self.assertEqual(got["fehler"], ["Hindernis 1 steht zu nah an der Startlinie; mindestens 300 davon weg rücken."])
         self.assertEqual(trackdir.detour(None, j), {"linie": [], "teile": [], "fehler": []})
         for bad in ([5], [{"height": 5}], 5):
             self.assertEqual(trackdir.detour(STOCK, self.track(self.WIDE, blocks=bad))["linie"], [])
