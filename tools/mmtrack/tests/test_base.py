@@ -297,6 +297,17 @@ class LookTest(unittest.TestCase):
         bare = road.read(dict(OVAL, wand={"hoehe": 500, "links": False, "rechts": False}))
         self.assertEqual((bare.floor_left, bare.floor_right), (bare.left, bare.right))
 
+    def test_walls_are_drawn_as_high_as_the_road_says(self):
+        """Their tops meet at the cross-sections, and nothing stands out over them."""
+        for strasse in (OVAL, HILLS):
+            r, polys = road.read(strasse), self.drawn(strasse)
+            seen, corners = r.seen_heights(), {v for p in polys for v in p.vertices}
+            for side, edge, outer in (("links", r.seen_left, r._outer["links"]), ("rechts", r.seen_right, r._outer["rechts"])):
+                for i, h in enumerate(seen[side]):
+                    for x, y, z in (edge[i], outer[i]):
+                        self.assertIn((x, y, z - h), corners)
+                        self.assertEqual([v for v in corners if v[:2] == (x, y) and v[2] < z - h], [])
+
     def test_sides_of_the_walls_show_away_from_them(self):
         r = road.read(OVAL)
         sides = [p for p in self.drawn(OVAL) if p.normal[2] == 0]

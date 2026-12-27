@@ -12,7 +12,7 @@ function form(teilung = [0, 0, 0, 0]) {
   const hoch = ([x, y]) => [x, y, 4], [a, m, i, w] = [ring(0), ring(0.5), ring(1), ring(1.1)];
   return {
     links: i.map(hoch), rechts: a.map(hoch), mitte: m.map(hoch), breiten: [1000, 1000, 1000, 1000], teilung,
-    waende: i.map((p, k) => [p, i[(k + 1) % 4], w[(k + 1) % 4], w[k]]), hoehen: i.map(() => [4, 4]), wandhoehe: 0.5,
+    waende: i.map((p, k) => [p, i[(k + 1) % 4], w[(k + 1) % 4], w[k]]), hoehen: i.map(() => [4, 4]), wandhoehen: i.map(() => [0.5, 0.5]),
     start: { ort: [12, -8.5, 4], richtung: [1, 0] },
   };
 }

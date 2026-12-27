@@ -364,26 +364,28 @@ def _drawn(road, pieces, looks):
             look = looks["wand"][i % len(looks["wand"])]
             near, far = points[i][2], points[(i + 1) % len(points)][2]
             a, b, c, d = foot = [(*p, z) for p, z in zip(ring, (near, far, far, near))]
-            e, f, g, h = [(x, y, z - road.wall_height) for x, y, z in foot]
+            high = [road.seen_heights()[side][n] for n in (i, (i + 1) % len(points))]
+            e, f, g, h = [(x, y, z - up) for (x, y, z), up in zip(foot, (*high, *high[::-1]))]
             inner, outer = ([b, a, e, f], [d, c, g, h])[::1 if side == "links" else -1]
             back = _faces_camera(inner)
             if back:                                    # its outer side is never seen, and would hide the figures
-                out += _back(look, inner, road.wall_height)
+                out += _back(look, inner)
             else:
                 out += _patch(look, inner, (WALL_TILE,) * 2, False) + _patch(look, outer, (WALL_TILE,) * 2, False)
             out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
     return out
 
 
-def _back(look, face, height):
+def _back(look, face):
     """The faces of a side of a wall that stands behind the figures."""
     if look.rect:
         return _patch(look, face, (BACK_TILE, BACK_FINE), False)
     a, b, c, d = face
-    high = min(height, BACK_HIGH)
-    (e, f), (g, h) = ([(*p[:2], p[2] + dz) for p in (a, b)] for dz in (-high, high + BELOW))
+    high = [min(p[2] - top[2], BACK_HIGH) for p, top in ((a, d), (b, c))]
+    (e, f), (g, h) = ([(*p[:2], p[2] + sign * up + down) for p, up in zip((a, b), high)]
+                      for sign, down in ((-1, 0), (1, BELOW)))
     out = _patch(look, [g, h, f, e], (BACK_TILE, 2 * BACK_HIGH + BELOW), False)
-    return out + (_patch(look, [e, f, c, d], (BACK_TILE, BACK_HIGH), False) if height > high else [])
+    return out + (_patch(look, [e, f, c, d], (BACK_TILE, BACK_HIGH), False) if (e, f) != (d, c) else [])
 
 
 def _faces_camera(face):

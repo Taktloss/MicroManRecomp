@@ -359,7 +359,8 @@ class ProjectTest(unittest.TestCase):
             s, r = p.shape(through_json(p.state())), road.read(hills)
             z = [-p[2] / 1000 for p in r.points]
             self.assertEqual(s["hoehen"], [[z[i], z[(i + 1) % len(z)]] for i, _, _, _, _ in r.walls()])
-            self.assertEqual(s["wandhoehe"], r.wall_height / 1000)
+            seen = r.seen_heights()
+            self.assertEqual(s["wandhoehen"], [[seen[side][k] / 1000 for k in (i, (i + 1) % len(z))] for i, side, _, _, _ in r.walls()])
             n, rings = len(s["mitte"]), []
             self.assertEqual(len(s["teilung"]), n)
             for i, cut in enumerate(s["teilung"]):

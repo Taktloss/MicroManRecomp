@@ -300,7 +300,8 @@ class Project:
                 "waende": [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in walls],
                 # as they are drawn: along the road. low and high are those of the bodies one runs into
                 "hoehen": [[-r.points[k % len(r.points)][2] / 1000 for k in (i, i + 1)] for i, _, _, _, _ in walls],
-                "wandhoehe": 0 if r is None else r.wall_height / 1000,
+                "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 for k in (i, i + 1)]
+                               for i, side, _, _, _ in walls],
                 "teilung": [] if r is None else self._cuts(r),
                 "start": self._start(d), "fehler": [d.problem(p) for p in d.problems]}
 

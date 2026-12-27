@@ -140,7 +140,7 @@ export class Raumansicht {
 
   #orte() {
     const f = this.h.form;
-    return f ? [...(f.links.length ? [...f.links, ...f.rechts] : f.mitte), ...f.waende.flatMap((ring, i) => ring.map((p) => [...p, Math.max(...f.hoehen[i]) + f.wandhoehe]))] : [];
+    return f ? [...(f.links.length ? [...f.links, ...f.rechts] : f.mitte), ...f.waende.flatMap((ring, i) => ring.map((p) => [...p, Math.max(...f.hoehen[i]) + Math.max(...f.wandhoehen[i])]))] : [];
   }
 
   /** The whole track in the picture, with the next one that is drawn, and again when the size changes until one moves. */
