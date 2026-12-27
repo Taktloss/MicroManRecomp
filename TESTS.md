@@ -180,7 +180,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Launcher: Karte „Quick Mods“ zeigt HD Textures (schmales Fenster: scrollen), unter Mods stehen Off/2x/4x; Wahl bleibt nach Neustart
       (2026-12-27: ok bei 1100, 1400 und 1700 Breite, unsichtbar bedient)
 - [ ] Vorspann unverändert, Menüs und Rennen glatter, keine Säume
-      (2026-12-27: Mice N Easy 45 s, eigene Strecke 24 s, auf Standbildern ok; Bewegung im Rennen vom Nutzer am 2026-12-27 für gut befunden; Figuren in der Auswahl „viel zu hell“, wird untersucht)
+      (2026-12-27: Mice N Easy 45 s, eigene Strecke 24 s, auf Standbildern ok; Bewegung im Rennen vom Nutzer am 2026-12-27 für gut befunden; Figuren in der Auswahl wirken hell: gleich in PCSX-Redux, also Original)
 - [ ] Ein und aus im gleichen Rennen: keine zusätzlichen Aussetzer
       (2026-12-27: 6 Läufe mit 4x: ein Aussetzer von 83 ms im ersten Lauf nach dem Einschalten; 6 Läufe ohne: keiner)
 - [ ] Zehnmal umschalten im laufenden Spiel (`hd_textures`, `enlarge`): kein Hänger
