@@ -963,18 +963,18 @@ def new_road(context, j):
     """What the core makes of "strasse" in track.json: road (mmtrack.road.Road), track (the empty track with it), and
     the automatic line, start and items. ConvertError with its messages, the 3D cursor then at the first place named."""
     _, disc, gt, trackdir = core(context)
-    from mmtrack import course, line, road, start
+    from mmtrack import course, curve, line, road, start
     try:
         got = road.read(j["strasse"])
-        convert.road_props(j["strasse"])
+        curve.road_props(j["strasse"])
         track = original(context, j)
         stock = original(context, {"track": j["track"]})
         items = b"".join(c.payload for c in stock.entries[0] if c.type == 6)
         return SimpleNamespace(j=j, road=got, track=track, stock=stock, line=line.to_json(track.racing_line(0)),
                                start=start.read(track), items=course.default_items(got, items))
-    except (road.RoadError, trackdir.BuildError) as e:
+    except (road.RoadError, curve.CurveError, trackdir.BuildError) as e:
         points = j["strasse"].get("punkte") if isinstance(j["strasse"], dict) else None
-        place = convert.error_place(e.messages, points) if isinstance(points, list) else None
+        place = curve.error_place(e.messages, points) if isinstance(points, list) else None
         if place:
             context.scene.cursor.location = place
         raise convert.ConvertError(e.messages)
@@ -1008,7 +1008,8 @@ def _bezier_points(ob, sp):
 
 
 def _road_lines(ob, known):
-    """The samples for convert.road_from_curve of one curve. known: convert.curve_marks."""
+    """The samples for curve.road_from_curve of one curve. known: curve.curve_marks."""
+    from mmtrack import curve
     if ob.mode == "EDIT":
         ob.update_from_editmode()
     out, mw = [], ob.matrix_world
@@ -1020,12 +1021,12 @@ def _road_lines(ob, known):
         else:
             raise convert.ConvertError(["%s: Diese Linienart (NURBS) geht nicht. Im Bearbeitungsmodus Kurve > Spline-Typ "
                                         "setzen > Bézier wählen." % ob.name])
-        out.append((ob.name, sp.use_cyclic_u, convert.sample_line(points, sp.use_cyclic_u, known)))
+        out.append((ob.name, sp.use_cyclic_u, curve.sample_line(points, sp.use_cyclic_u, known)))
     return out
 
 
 def _props_of(ob):
-    """The settings of the road as convert.road_props gives them."""
+    """The settings of the road as curve.road_props gives them."""
     p = ob.mm_strasse
 
     def look(image, *colors):
@@ -1037,7 +1038,8 @@ def _props_of(ob):
 
 
 def _set_props(ob, strasse):
-    props, p = convert.road_props(strasse), ob.mm_strasse
+    from mmtrack import curve
+    props, p = curve.road_props(strasse), ob.mm_strasse
     p.breite, p.hoehe, p.links, p.rechts = (props[k] for k in ("breite", "hoehe", "links", "rechts"))
     p.material = -1 if props["material"] is None else props["material"]
     p.hintergrund, p.zielzeit = props["hintergrund"], (props["zielzeit"] or 0) / 100
@@ -1062,15 +1064,19 @@ def scene_road(context, coll, j):
     if not roads:
         raise convert.ConvertError(["Die Kurve „%s“ fehlt. Rückgängig machen oder die Strecke neu importieren." % ROAD_NAME])
     core(context)
+    from mmtrack import curve
     context.view_layer.update()
     ob, errors = roads[0], []
     placed, known = json.loads(ob["mm_auto"]), json.loads(ob["mm_road_points"])
-    strasse = convert.road_from_curve([line for r in roads for line in _road_lines(r, known)], _props_of(ob), errors,
-                                      j["strasse"])
+    try:
+        strasse = curve.road_from_curve([line for r in roads for line in _road_lines(r, known)], _props_of(ob), errors,
+                                        j["strasse"])
+    except curve.CurveError as e:
+        raise convert.ConvertError(e.messages)
     items = _items(coll, ob, placed, errors)
     if errors:
         raise convert.ConvertError(errors)
-    kept = convert.keep_road(j, strasse["punkte"], known)
+    kept = curve.keep_road(j, strasse["punkte"], known)
     if kept:
         strasse["punkte"] = j["strasse"]["punkte"]
     if items is not None:
@@ -1085,11 +1091,12 @@ def scene_road(context, coll, j):
 
 def _fill_road(coll, new):
     """The road of an import (new_road): its curve, the preview and the items."""
+    from mmtrack import curve
     strasse = new.j["strasse"]
     cu = bpy.data.curves.new(ROAD_NAME, "CURVE")
     cu.dimensions = "3D"
     sp = cu.splines.new("BEZIER")
-    fit = convert.fit_curve(strasse)
+    fit = curve.fit_curve(strasse)
     sp.bezier_points.add(len(fit) - 1)
     sp.use_cyclic_u = True
     for p, (_, (co, left, right, radius), _) in zip(sp.bezier_points, fit):
@@ -1102,8 +1109,8 @@ def _fill_road(coll, new):
     ob.show_in_front = True
     coll.objects.link(ob)
     _set_props(ob, strasse)
-    known = convert.curve_marks(strasse, [i for i, _, _ in fit], _bezier_points(ob, sp))
-    untouched = convert.road_from_curve(_road_lines(ob, known), _props_of(ob), [], strasse)
+    known = curve.curve_marks(strasse, [i for i, _, _ in fit], _bezier_points(ob, sp))
+    untouched = curve.road_from_curve(_road_lines(ob, known), _props_of(ob), [], strasse)
     ob["mm_road_points"] = json.dumps(dict(known, kurve=untouched["punkte"]))
     ob["mm_auto"] = json.dumps(convert.automatic(new.line, new.start, new.items if ob.mm_strasse.teile else None))
     coll["mm_road_styles"] = ",".join(sorted(set(core(bpy.context)[3].poly_info(new.stock)["textures"].values())))
