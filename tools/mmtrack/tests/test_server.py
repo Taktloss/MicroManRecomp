@@ -149,7 +149,29 @@ class ServerTest(ServerCase):
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600]})
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600],
+                                          "kamera": [2.457, 3.686, 45.0]})
+
+    def test_view_is_remembered(self):
+        self.assertEqual(self.api("start")["ansicht"], "beides")
+        self.assertEqual(self.api("ansicht", ansicht="3d"), {})
+        self.assertEqual(self.api("start")["ansicht"], "3d")
+        self.assertEqual(self.api("start")["einstellungen"], self.paths)
+        self.api("einrichten", **self.paths)
+        self.assertEqual(self.api("start")["ansicht"], "3d")
+        for bad in "x", None, 5, ["2d"]:
+            self.refused("ansicht", ansicht=bad)
+        store.save_settings(dict(self.paths, ansicht=["?"]))
+        self.assertEqual(self.api("start")["ansicht"], "beides")
+
+    def test_colours_of_own_pictures(self):
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["farben"], {})
+        png.write(os.path.join(self.folder, "rot.png"), 4, 4, [[(200, 40, 20, 255)] * 4] * 4)
+        strasse = dict(road.oval(), aussehen={"boden": ["bild:rot", "bild:weg"], "wand": ["farbe:112233", "bild:nix"]})
+        self.write(track(strasse, images={"rot": {"file": "rot.png"}, "weg": {"file": "weg.png"}, "a": 5}))
+        self.server.editor._open.clear()
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["farben"],
+                         {"bild:rot": "#c82814", "bild:weg": "#808080", "bild:nix": "#808080"})
 
     def test_set_up(self):
         store.save_settings({})
@@ -185,7 +207,7 @@ class ServerTest(ServerCase):
 
     def test_open_and_draw(self):
         got = self.api("oeffnen", ordner=self.folder)
-        self.assertEqual(set(got), {"ordner", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd",
+        self.assertEqual(set(got), {"ordner", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
                                     "form", "sicherung"})
         self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
         self.assertTrue(got["form"]["gueltig"])

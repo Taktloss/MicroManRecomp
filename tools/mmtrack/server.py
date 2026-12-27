@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -19,12 +20,14 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, curve, disc, gt, job, menu, pack, play, project, road, store, trackdir
+from . import base, curve, disc, gt, images, job, menu, pack, play, portrait, project, road, store, trackdir
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
-FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "profil.js",
+FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "ansicht3d.js",
+                                                   "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
+VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
          ".svg": "image/svg+xml"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -130,19 +133,35 @@ class Editor:
                 return None
         return self._places[template]
 
+    @staticmethod
+    def _colours(folder, j):
+        """{style: "#rrggbb"} of the own pictures on road and walls."""
+        looks, files = j["strasse"].get("aussehen", {}), j.get("images")
+        out = {}
+        for style in {s for part in curve.ROAD_PARTS for s in looks.get(part, []) if s.startswith(images.STYLE)}:
+            e = files.get(style[len(images.STYLE):]) if isinstance(files, dict) else None
+            name = e.get("file") if isinstance(e, dict) else None
+            out[style] = "#%02x%02x%02x" % (portrait.mean(os.path.join(folder, name)) if isinstance(name, str)
+                                            else portrait.GREY)
+        return out
+
     # ---- settings
 
     def do_start(self, args):
         s = store.settings()
+        view = s.get("ansicht")
         whole = all(isinstance(s.get(k), str) for k in ("cue", "spiel", "strecken"))
         s = {k: s[k] for k in ("cue", "spiel", "strecken")} if whole else None
         game = os.path.join(job.REPOSITORY, "build-release")
+        far, high, turn, _ = struct.unpack("<2H2h", base.CAMERA)
         return {"einstellungen": s, "fehler": store.check_settings(**s) if s else [],
                 "vorschlag": {"cue": "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
                               "strecken": os.path.join(os.path.expanduser("~"), "strecken")},
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
-                            "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST]}}
+                            "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
+                            "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
+                "ansicht": view if view in VIEWS else VIEWS[0]}
 
     def do_einrichten(self, args):
         s = {k: _text(args, k) for k in ("cue", "spiel", "strecken")}
@@ -150,10 +169,17 @@ class Editor:
         if problems:
             raise Refused(*problems)
         os.makedirs(s["strecken"], exist_ok=True)
-        store.save_settings(s)
+        store.save_settings(dict(store.settings(), **s))
         self._open.clear()
         self._items.clear()
         self._places.clear()
+        return {}
+
+    def do_ansicht(self, args):
+        view = _text(args, "ansicht")
+        if view not in VIEWS:
+            raise Refused("Diese Ansicht gibt es nicht.")
+        store.save_settings(dict(store.settings(), ansicht=view))
         return {}
 
     def do_ordner(self, args):
@@ -202,7 +228,8 @@ class Editor:
             except ProjectError:
                 kept = None
         return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
-                "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "form": p.shape(state), "sicherung": kept}
+                "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
+                "form": p.shape(state), "sicherung": kept}
 
     def do_form(self, args):
         return dict(self._project(args)[1].shape(args.get("zustand")), nr=args.get("nr"))
