@@ -34,12 +34,13 @@ an Hindernissen. Beides gehört zusammen, denn sonst baut man sich mit dem neuen
 | Fall | Ergebnis |
 |---|---|
 | Hindernis wie heute | Die Mitte der Figur kommt bis auf 1 bis 46 an die Kante. Der Körper steckt im Kasten oder verschwindet ganz, auch auf der Seite zur Kamera. |
-| Hindernis 60 kleiner gezeichnet, als es sperrt | Figur an fast allen gültigen Stellen gut zu sehen. An langen Seiten zur Kamera hin wird sie noch angeschnitten. |
+| Hindernis 60 kleiner gezeichnet, als es sperrt | Deutlich besser, Kopf und Teile des Körpers sind immer da. An den Seiten zur Kamera wird sie noch angeschnitten, am stärksten an der langen. |
 | Vordere Wand 500 hoch | Figur unsichtbar. |
 | Vordere Wand 200 hoch | Kopf und Oberkörper zu sehen, Beine verdeckt. |
 | Vordere Wand 120 hoch | Figur fast ganz zu sehen. |
 
-Beim zweiten Fall stand die Figur an vier von zwölf Stellen (500 hoher Kasten von drei Seiten, 300 hoher von einer) nicht am Hindernis; sie zählen nicht und werden beim Bauen nachgemessen.
+Beim zweiten Fall zählen nur fünf von zwölf Stellen; an den anderen stand die Figur über 100 entfernt oder woanders, am 500 hohen Kasten überall. An den niedrigen Wänden stand sie 27 bis 78 vor der Wandlinie,
+an der hohen 2 bis 18. Beides wird beim Bauen direkt an der Kante nachgemessen.
 
 Der Bau legt die automatische Linie heute mitten durch Hindernisse und gibt nur Hinweise. Der vorhandene Umweg-Rechner fand bei 3 und bei 12 Hindernissen einen Weg. Er braucht 1,0 bis 1,7 s, dazu nach jeder
 Änderung der Straße 0,7 bis 2,6 s für die Strecke.
@@ -133,8 +134,9 @@ Kein Schalter: „Wandhöhe“ bleibt die Obergrenze, und wer überall niedrige 
 
 ## Was früh geklärt werden muss
 
-1. Ob geteilte Seitenflächen die Figur auch an langen Kästen ganz zeigen. Wenn nicht: Reihenfolge der Flächen wie bei der hinteren Wand anpassen.
-2. Ob die Computerfahrer den Umweg im Rennen sauber fahren, auch bei zwei Hindernissen kurz hintereinander.
+1. Ob geteilte Seitenflächen die Figur direkt an der Kante ganz zeigen, auch an langen und hohen Kästen. Wenn nicht: Reihenfolge der Flächen wie bei der hinteren Wand anpassen.
+2. Ob 120 für die vordere Wand reicht, wenn die Figur ganz an ihr steht; sonst niedriger.
+3. Ob die Computerfahrer den Umweg im Rennen sauber fahren, auch bei zwei Hindernissen kurz hintereinander.
 
 ## Danach
 
