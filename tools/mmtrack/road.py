@@ -10,6 +10,7 @@
 import math
 from bisect import bisect_right
 from fractions import Fraction
+from typing import NamedTuple
 
 from .blocks import MAX_VISIBLE_HEIGHT
 from .drive import _overlap, _pieces
@@ -50,10 +51,15 @@ class RoadError(Exception):
         self.messages = messages
 
 
+class Problem(NamedTuple):
+    text: str
+    places: list            # numbers of the cross-sections, from 0; empty: it has no place
+
+
 class Road:
     """points: [(x, y, z, width)] as given; left, right: the edges [(x, y, z)] at the points; length: of the middle
     line, with its slopes, like the distances of the racing line. at, way and width take a distance s from the start
-    line, of any size and sign. Only read checks the shape."""
+    line, of any size and sign. Only read and survey check the shape."""
 
     def __init__(self, points, wall):
         self.points = points
@@ -158,27 +164,37 @@ class Road:
 def read(strasse):
     """The Road of the field strasse; RoadError with everything that is wrong with its shape. The other fields
     (material, aussehen ...) are not looked at."""
-    points, wall = _parse(strasse)
-    errors = []
+    road, problems = survey(strasse)
+    if problems:
+        raise RoadError([p.text for p in problems])
+    return road
+
+
+def survey(strasse):
+    """(Road, [Problem]): the shape as far as it can be computed, though it may be no road that the game takes, and
+    what is wrong with it. The Road is None where there is no shape: broken fields, too few points, two in a row at
+    the same place."""
+    points, wall, problems = _parse(strasse)
+    if problems:
+        return None, problems
+    n = len(points)
     for i, (x, y, z, width) in enumerate(points):
         for name, v, low, high in (("x", x, MIN_XY, MAX_XY), ("y", y, MIN_XY, MAX_XY), ("z", z, MIN_Z, 0)):
             if not low <= v <= high:
-                errors.append("%s: %s" % (_name(points, i), OUTSIDE % (name, v, low, high)))
+                problems.append(Problem("%s: %s" % (_name(points, i), OUTSIDE % (name, v, low, high)), [i]))
         if width < MIN_WIDTH:
-            errors.append("%s: %s" % (_name(points, i), NARROW % (width, MIN_WIDTH)))
+            problems.append(Problem("%s: %s" % (_name(points, i), NARROW % (width, MIN_WIDTH)), [i]))
         if width > MAX_WIDTH:
-            errors.append("%s: %s" % (_name(points, i), WIDE % (width, MAX_WIDTH)))
-    if len(points) < FEWEST:
-        raise RoadError(errors + ["Die Straße hat %d Punkte, nötig sind mindestens %d; Punkte hinzufügen." % (
-            len(points), FEWEST)])
-    same = [i for i, p in enumerate(points) if p[:2] == points[(i + 1) % len(points)][:2]]
+            problems.append(Problem("%s: %s" % (_name(points, i), WIDE % (width, MAX_WIDTH)), [i]))
+    if n < FEWEST:
+        return None, problems + [Problem("Die Straße hat %d Punkte, nötig sind mindestens %d; Punkte hinzufügen." % (
+            n, FEWEST), [])]
+    same = [i for i, p in enumerate(points) if p[:2] == points[(i + 1) % n][:2]]
     if same:
-        raise RoadError(errors + [SAME % (_name(points, i), _name(points, i + 1)) for i in same])
+        return None, problems + [Problem(SAME % (_name(points, i), _name(points, i + 1)), [i, (i + 1) % n])
+                                 for i in same]
     road = Road(points, wall)
-    errors += _check(road)
-    if errors:
-        raise RoadError(errors)
-    return road
+    return road, problems + _check(road)
 
 
 def oval():
@@ -196,32 +212,33 @@ def oval():
 
 
 def _parse(strasse):
+    """(points, wall, [Problem])"""
     if not isinstance(strasse, dict):
-        raise RoadError(["strasse muss ein Objekt mit punkte und wand sein."])
+        return [], None, [Problem("strasse muss ein Objekt mit punkte und wand sein.", [])]
     errors, points = [], []
     entries, wall = strasse.get("punkte"), strasse.get("wand")
     if not isinstance(entries, list):
-        errors.append("strasse: punkte muss eine Liste von Punkten sein.")
+        errors.append(Problem("strasse: punkte muss eine Liste von Punkten sein.", []))
         entries = []
     for i, e in enumerate(entries, 1):
         p = tuple(e.get(k) for k in ("x", "y", "z", "breite")) if isinstance(e, dict) else (None,)
         if not all(_int(v, -32768, 32767) for v in p):
-            errors.append("Punkt %d: x, y, z und breite müssen ganze Zahlen von -32768 bis 32767 sein (%r)." % (i, e))
+            errors.append(Problem("Punkt %d: x, y, z und breite müssen ganze Zahlen von -32768 bis 32767 sein (%r)."
+                                  % (i, e), [i - 1]))
         points.append(p)
     if not isinstance(wall, dict):
-        errors.append("strasse: wand muss ein Objekt mit hoehe, links und rechts sein.")
+        errors.append(Problem("strasse: wand muss ein Objekt mit hoehe, links und rechts sein.", []))
     else:
         if not _int(wall.get("hoehe"), 1, MAX_VISIBLE_HEIGHT):
-            errors.append("strasse: wand: hoehe muss eine ganze Zahl von 1 bis %d sein (%r)." % (
-                MAX_VISIBLE_HEIGHT, wall.get("hoehe")))
-        errors += ["strasse: wand: %s muss true oder false sein (%r)." % (side, wall.get(side))
+            errors.append(Problem("strasse: wand: hoehe muss eine ganze Zahl von 1 bis %d sein (%r)." % (
+                MAX_VISIBLE_HEIGHT, wall.get("hoehe")), []))
+        errors += [Problem("strasse: wand: %s muss true oder false sein (%r)." % (side, wall.get(side)), [])
                    for side in SIDES if not isinstance(wall.get(side), bool)]
-    if errors:
-        raise RoadError(errors)
-    return points, wall
+    return points, wall, errors
 
 
 def _check(road):
+    """[Problem]"""
     points, n, errors = road.points, len(road.points), []
 
     def name(i):
@@ -230,15 +247,16 @@ def _check(road):
     for i in range(n):
         d2 = sum((points[i][k] - points[(i + 1) % n][k]) ** 2 for k in (0, 1))
         if d2 > MAX_SPACING ** 2:
-            errors.append(FAR % (name(i), name(i + 1), math.isqrt(d2 - 1) + 1, MAX_SPACING))
+            errors.append(Problem(FAR % (name(i), name(i + 1), math.isqrt(d2 - 1) + 1, MAX_SPACING), [i, (i + 1) % n]))
     if road.length < MIN_LAP:
-        errors.append(SHORT % (road.length, MIN_LAP))
+        errors.append(Problem(SHORT % (road.length, MIN_LAP), []))
     if road.length > MAX_LAP:
-        errors.append(LONG % (math.ceil(road.length), MAX_LAP))
+        errors.append(Problem(LONG % (math.ceil(road.length), MAX_LAP), []))
     begin = Fraction(-START_RUN, 2)
     narrow = road._stretch(begin)[1]
     if narrow < START_WIDTH:
-        errors.append(START % (name(road._locate(begin)[0]), START_RUN, START_WIDTH, narrow))
+        i = road._locate(begin)[0]
+        errors.append(Problem(START % (name(i), START_RUN, START_WIDTH, narrow), [i]))
 
     rims = [road._outer[side] if side in road.sides else edge for side, edge in zip(SIDES, (road.left, road.right))]
     outline = [[p[:2] for p in (rims[0][i], rims[0][(i + 1) % n], rims[1][(i + 1) % n], rims[1][i])]
@@ -246,18 +264,19 @@ def _check(road):
     tight = _tight(road, outline)
     for run in _runs(road, tight):
         i = min((k % n for i in run for k in (i, i + 1)), key=lambda k: (_straightness(road, k), k))
-        errors.append("%s: %s" % (name(i), TIGHT % points[i][3]))
+        errors.append(Problem("%s: %s" % (name(i), TIGHT % points[i][3]), [i]))
     for i in range(n):
         out = [p for p in (rims[0][i], rims[1][i]) if not all(-32768 <= v <= 32767 for v in p)]
         if out and not tight & {i, (i - 1) % n} and max(points[i][:2]) <= MAX_XY:
-            errors.append("%s: %s" % (name(i), RIM % out[0][:2]))
+            errors.append(Problem("%s: %s" % (name(i), RIM % out[0][:2]), [i]))
     steep = set()
     for i, ring in road.floors():
         x, y, z = _normal(*ring[:3])
         if i not in tight and x * x + y * y > z * z:
             steep.add(i)
-    errors += [STEEP % (name(run[0]), name(run[-1] + 1)) for run in _runs(road, steep)]
-    errors += [NEAR % (name(i), name(j)) for i, j in _near(road, outline, tight)]
+    errors += [Problem(STEEP % (name(run[0]), name(run[-1] + 1)), [run[0] % n, (run[-1] + 1) % n])
+               for run in _runs(road, steep)]
+    errors += [Problem(NEAR % (name(i), name(j)), [i, j]) for i, j in _near(road, outline, tight)]
     return errors
 
 

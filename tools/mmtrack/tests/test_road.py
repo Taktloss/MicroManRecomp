@@ -298,5 +298,83 @@ class Errors(unittest.TestCase):
         self.assertGreater(good, 50)
 
 
+class SurveyTest(unittest.TestCase):
+    """The shape of a road together with its faults, for somebody who is still drawing it."""
+    def places(self, s):
+        got, problems = road.survey(s)
+        self.assertIsNotNone(got)
+        with self.assertRaises(road.RoadError) as e:
+            road.read(s)
+        self.assertEqual(e.exception.messages, [p.text for p in problems])
+        return [p.places for p in problems]
+
+    def test_sound_road(self):
+        got, problems = road.survey(road.oval())
+        self.assertEqual((got.points, problems), (road.read(road.oval()).points, []))
+
+    def test_survey_gives_shape_and_faults(self):
+        s = road.oval()
+        s["punkte"][5]["breite"] = 300
+        self.assertEqual(self.places(s), [[5]])
+        self.assertEqual(len(road.survey(s)[0].points), 34)
+
+    def test_survey_without_a_shape(self):
+        s = road.oval()
+        s["punkte"][1] = dict(s["punkte"][0])
+        got, problems = road.survey(s)
+        self.assertIsNone(got)
+        self.assertEqual(problems[0].places, [0, 1])
+        s = road.oval()
+        s["punkte"][33] = dict(s["punkte"][0])                  # over the seam
+        self.assertEqual(road.survey(s)[1][0].places, [33, 0])
+        s["punkte"] = s["punkte"][:3]
+        self.assertEqual([p.places for p in road.survey(s)[1]], [[]])
+
+    def test_survey_of_nonsense(self):
+        for s in (None, {}, {"punkte": 3, "wand": []},
+                  {"punkte": [], "wand": {"hoehe": 1, "links": True, "rechts": True}}):
+            got, problems = road.survey(s)
+            self.assertIsNone(got)
+            self.assertTrue(problems)
+        s = road.oval()
+        s["punkte"][4]["x"] = "5"
+        self.assertEqual([p.places for p in road.survey(s)[1]], [[4]])
+
+    def test_lap_has_no_place(self):
+        s = road.oval()
+        for p in s["punkte"]:
+            p.update(x=8000 + p["x"] // 3, y=8000 + p["y"] // 3)
+        got, problems = road.survey(s)
+        self.assertIn([], [p.places for p in problems if "Runde" in p.text])
+
+    def test_too_tight(self):
+        s = strasse(loop(SQUARE))
+        s["punkte"][6]["breite"] = 3000                         # at the corner
+        self.assertIn([6], self.places(s))
+
+    def test_too_steep(self):
+        s = road.oval()
+        s["punkte"][15]["z"] -= 1500
+        self.assertEqual(self.places(s), [[14, 16]])
+
+    def test_too_near(self):
+        for (i, j) in self.places(strasse(loop(WAIST))):
+            a, b = (loop(WAIST)[k] for k in (i, j))
+            self.assertLess(math.dist(a[:2], b[:2]), 1500)
+
+    def test_figure_of_eight(self):
+        s = strasse([(round(16000 + 8000 * math.sin(k * math.tau / 80)), round(16000 + 5000 * math.sin(2 * k * math.tau / 80)),
+                      -4000, 800) for k in range(80)])
+        self.assertTrue(any(len(p) == 2 for p in self.places(s)))
+
+    def test_any_whole_numbers(self):
+        """Whatever is drawn: a shape or a message, never an error of another kind."""
+        rnd = random.Random(18)
+        for n in (7, 8, 12) * 40:
+            s = strasse([tuple(rnd.choice((rnd.randint(-32768, 32767), 0, 5000, 5001)) for _ in range(4)) for _ in range(n)])
+            got, problems = road.survey(s)
+            self.assertTrue(got or problems)
+
+
 if __name__ == "__main__":
     unittest.main()
