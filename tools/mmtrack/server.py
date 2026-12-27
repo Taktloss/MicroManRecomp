@@ -3,6 +3,8 @@
 A server for one page on this computer. It listens on 127.0.0.1 only, and answers only to who knows the password that
 is in the address of the page; it writes nowhere but in track folders, its settings and, when asked to install, in the
 mods of the game. It ends by itself some time after the last page was closed: every page keeps GET /api/lebt open."""
+import base64
+import binascii
 import hmac
 import json
 import os
@@ -17,7 +19,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, curve, disc, gt, job, pack, play, project, road, store, trackdir
+from . import base, curve, disc, gt, job, menu, pack, play, project, road, store, trackdir
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
@@ -54,6 +56,7 @@ class Editor:
         self._open = {}             # folder: (Project, stamp)
         self._jobs = {}             # number: (folder, Job, Project, stamp)
         self._items = {}            # template: payload of chunk 6
+        self._places = {}           # template: menu.Places
 
     def busy(self):
         return any(not j.status()["fertig"] for _, j, _, _ in list(self._jobs.values()))
@@ -116,6 +119,17 @@ class Editor:
                 return None
         return self._items[template]
 
+    def _place(self, template):
+        """The menu.Places of a template, None without the disc."""
+        if template not in self._places:
+            try:
+                cue = self._setting("cue")
+                self._places[template] = menu.read(*(disc.read_file(cue, disc.find(cue, name)) for name in (
+                    menu.EXE, menu.MNG)), template)
+            except (disc.DiscError, menu.MenuError, OSError, Refused):
+                return None
+        return self._places[template]
+
     # ---- settings
 
     def do_start(self, args):
@@ -139,6 +153,7 @@ class Editor:
         store.save_settings(s)
         self._open.clear()
         self._items.clear()
+        self._places.clear()
         return {}
 
     def do_ordner(self, args):
@@ -195,6 +210,24 @@ class Editor:
     def do_folgen(self, args):
         p = self._project(args)[1]
         return dict(p.follow(args.get("zustand"), self._chunk(p.j["track"])), nr=args.get("nr"))
+
+    def do_menue(self, args):
+        """What the track selection of the game will show; the picture as base64 of its pixels, three bytes each."""
+        folder, p, _ = self._project(args)
+        state = args.get("zustand")
+        j, way = p.result(state)[0], p.road(state)
+        shown = menu.preview(folder, j, way, self._place(j["track"]), p.name)
+        rows = shown.pop("bild")
+        return dict(shown, nr=args.get("nr"), ordner=folder, bild=rows and base64.b64encode(
+            bytes(c for row in rows for pixel in row for c in pixel)).decode())
+
+    def do_menuebild(self, args):
+        folder = self._folder(args)
+        try:
+            data = base64.b64decode(_text(args, "png"), validate=True)
+        except (binascii.Error, ValueError):
+            raise Refused("Das Bild ist nicht lesbar.")
+        return {"bild": store.add_picture(folder, data)}
 
     def do_speichern(self, args):
         folder, p, _ = self._project(args)

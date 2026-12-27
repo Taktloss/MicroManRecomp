@@ -6,9 +6,9 @@ const istFarbe = (s) => /^farbe:[0-9a-f]{6}$/i.test(s ?? "");
 const gleich = (werte) => (werte.every((w) => w === werte[0]) ? werte[0] : null);
 
 export class Panel {
-  /** halter as for Ansicht */
+  /** halter as for Ansicht, with eigenesBild() that lets the user choose a picture */
   constructor(ort, halter, grenzen) {
-    Object.assign(this, { ort, h: halter, grenzen, bild: "" });
+    Object.assign(this, { ort, h: halter, grenzen, bild: "", menue: null });
   }
 
   /** Makes the fields anew where something they show has changed. While one types nothing is taken away. */
@@ -18,10 +18,13 @@ export class Panel {
     const nummern = [...wahl], punkte = nummern.map((n) => zustand.stuetzen[n]);
     const bild = JSON.stringify([nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
-    if (bild === this.bild || (aktiv?.type === "color" && !erzwingen)) return;
+    if (bild === this.bild || ((aktiv?.type === "color" || aktiv?.id === "menuname") && !erzwingen)) return;
     this.bild = bild;
     const id = aktiv?.id, tippt = aktiv?.dataset.neu ? aktiv.value : null;
-    this.ort.replaceChildren(this.#punkt(zustand, nummern, punkte), this.#strecke(zustand));
+    const oben = this.ort.scrollTop;
+    this.ort.replaceChildren(this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
+    this.zeigeMenue();
+    this.ort.scrollTop = oben;
     const wieder = id && document.getElementById(id);
     if (wieder) {
       wieder.focus({ preventScroll: true });
@@ -127,6 +130,46 @@ export class Panel {
     const z = this.h.zustand;
     this.h.setze({ ...z, einstellungen: { ...z.einstellungen, ...neu } }, fertig);
     if (fertig) this.zeige(true);
+  }
+
+  /** Name and picture in the track selection of the game. */
+  #auswahl(zustand) {
+    const e = zustand.einstellungen, kasten = el("section", { id: "auswahl" });
+    const feld = el("input", { type: "text", id: "menuname", value: e.menuname ?? "", maxLength: 60, spellcheck: false, autocomplete: "off" });
+    const nimm = (fertig) => this.#stelle({ menuname: feld.value.trim() ? feld.value : null }, fertig);
+    feld.oninput = () => nimm(false);
+    feld.onchange = () => nimm(true);
+    feld.onkeydown = (ev) => { if (ev.key === "Enter") feld.blur(); };
+    const bild = el("canvas", { id: "menuebild", width: 128, height: 64 });
+    bild.setAttribute("role", "img");
+    bild.setAttribute("aria-label", "Bild der Strecke, wie das Spiel es zeigt");
+    kasten.append(el("h2", { textContent: "Streckenauswahl im Spiel" }), bild, el("p", { id: "menue-name" }),
+      this.#zeile("Name", feld), el("p", { id: "menue-meldung", role: "status" }),
+      el("button", { id: "eigenes-bild", textContent: "Eigenes Bild wählen", onclick: () => this.h.eigenesBild() }));
+    if (e.menubild !== null) {
+      kasten.append(el("button", { id: "gezeichnet", textContent: "Gezeichnetes Bild nehmen", onclick: () => this.#stelle({ menubild: null }) }));
+    }
+    return kasten;
+  }
+
+  /** menue: what the server says about the track selection; without it the last one again. */
+  zeigeMenue(menue = this.menue) {
+    this.menue = menue;
+    const bild = document.getElementById("menuebild");
+    if (!bild || !menue) return;
+    const stift = bild.getContext("2d");
+    if (menue.bild) {
+      const roh = atob(menue.bild), punkte = stift.createImageData(128, 64);
+      for (let i = 0; i < 128 * 64; i++) {
+        for (let k = 0; k < 3; k++) punkte.data[4 * i + k] = roh.charCodeAt(3 * i + k);
+        punkte.data[4 * i + 3] = 255;
+      }
+      stift.putImageData(punkte, 0, 0);
+    }
+    document.getElementById("menue-name").textContent = menue.name;
+    const zahl = menue.hoechstens ? `${menue.laenge} von ${menue.hoechstens} Zeichen` : "", meldung = document.getElementById("menue-meldung");
+    meldung.textContent = [...menue.meldungen, zahl].filter(Boolean).join("\n");
+    meldung.className = menue.meldungen.length ? "schlecht" : "";
   }
 
   #strecke(zustand) {

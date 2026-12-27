@@ -212,6 +212,41 @@ try {
   assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
   await s.bild("4-geformt");
 
+  // the track selection: name, own picture, the drawn one again
+  await s.bis("editor.menue()?.bild && editor.menue().name === 'KUECHENTISCH'", "Streckenauswahl");
+  const gezeichnet = await s.js("editor.menue().bild"), vorher = await z();
+  await s.tippe("#menuname", "Mein viel zu langer Name");
+  await s.bis("document.querySelector('#menue-meldung').className === 'schlecht'");
+  assert.equal(await s.js("document.activeElement.id"), "menuname");
+  await s.tippe("#menuname", "Übung 1");
+  await s.taste("Enter", 0, 13);
+  await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'");
+  await s.ruhig();
+  await s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () {
+    if (this.type !== "file") return echt.call(this);
+    HTMLInputElement.prototype.click = echt;
+    const c = document.createElement("canvas"); c.width = 1600; c.height = 900;
+    const g = c.getContext("2d"); g.fillStyle = "#d02010"; g.fillRect(0, 0, 1600, 900);
+    c.toBlob((b) => { const d = new DataTransfer(); d.items.add(new File([b], "foto.jpg", { type: "image/jpeg" })); this.files = d.files; this.onchange(); }, "image/jpeg");
+  }; })()`);
+  await s.auf("#eigenes-bild");
+  await s.bis("(() => { const b = atob(editor.menue().bild), i = 3 * (32 * 128 + 64); return b.charCodeAt(i) > 180 && b.charCodeAt(i + 2) < 60; })()", "eigenes Bild");
+  await s.ruhig();
+  assert.equal((await z()).einstellungen.menubild, "menue.png");
+  assert.ok(await s.js("document.querySelector('#panel').scrollTop > 0"));         // it stays where one works
+  await s.bild("4b-streckenauswahl");
+  await s.auf("#gezeichnet");
+  await s.bis(`editor.menue().bild === ${JSON.stringify(gezeichnet)}`, "gezeichnetes Bild");
+  await s.ruhig();
+  assert.equal(await s.js("document.querySelector('#gezeichnet')"), null);
+  await s.js("document.activeElement.blur()");
+  for (let i = 0; i < 3; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
+  assert.deepEqual(await z(), vorher);
+  await s.taste("Z", 10, 90);
+  await s.ruhig();
+  assert.equal((await z()).einstellungen.menuname, "Übung 1");
+  assert.equal(await s.js("document.querySelector('#menuname').value"), "Übung 1");
+
   // a time beyond the limit becomes the longest one; a refused answer brings back the last state that was good
   await s.auf("#zielzeit-auto");
   await s.ruhig();
@@ -238,7 +273,7 @@ try {
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
   jetzt = await z();
   const ordner = join(strecken, "Küchentisch");
-  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "track.json"]);
+  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "track.json"]);
   await s.ruf("Page.reload");
   await titel("Strecke öffnen");
   await knopf("Küchentisch");

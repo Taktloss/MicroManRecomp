@@ -7,17 +7,18 @@ import { Panel } from "./panel.js";
 import { el, frage, einrichten, neueStrecke, waehleStrecke } from "./dialoge.js";
 
 const $ = (id) => document.getElementById(id);
-const SICHERN = 2000;               // ms after the last change
+const SICHERN = 2000, MENUE = 300;  // ms after the last change
+const BILD = 512;                   // most pixels of an own picture across; the game shows 128
 
 /** What is open; Ansicht, Profil and Panel read it and change it with setze and waehle. */
 const offen = {
   strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), stelle: null, eigeneTeile: false,
-  setze, waehle,
+  setze, waehle, eigenesBild,
 };
 let start, ansicht, profil, panel, verlauf;
 let merken = false;                 // a step is done, its settled form still has to come
 let gebaut = null;                  // {stand, ok, paket, zeilen} of the last build
-let arbeit = "", tot = false, gesichertUm = null, sicherer = null, notizen = [];
+let arbeit = "", tot = false, gesichertUm = null, sicherer = null, zeichner = null, notizen = [];
 
 // ---- the form
 
@@ -30,6 +31,19 @@ const formen = new Neueste((d) => ruf("form", d), (form) => {
   zeige();
 }, abgelehnt);
 const folgen = new Neueste((d) => ruf("folgen", d), (folge) => { offen.folge = folge; zeige(); }, melde);
+
+const menues = new Neueste((d) => ruf("menue", d), (menue) => {
+  if (menue.ordner === offen.strecke?.ordner) panel.zeigeMenue(menue);
+}, melde);
+
+/** The track selection takes longer than the form: it waits until nothing changes for a moment. */
+function menueBald(ms = MENUE) {
+  clearTimeout(zeichner);
+  zeichner = setTimeout(() => {
+    zeichner = null;
+    if (offen.strecke && !tot) menues.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand });
+  }, ms);
+}
 
 /** A state the server does not take: back to the last one that was good, or nothing would be kept from here on. */
 function abgelehnt(e) {
@@ -47,6 +61,7 @@ function setze(zustand, fertig) {
   offen.stelle = null;
   merken ||= fertig;
   formen.stelle({ ordner: offen.strecke.ordner, zustand });
+  menueBald();
   zeige();
 }
 
@@ -75,6 +90,24 @@ async function sichere() {
 function waehle(nummern) {
   offen.wahl = new Set(nummern);
   zeige();
+}
+
+/** Lets the user choose a picture and puts it into the folder of the track, small enough for the game. */
+function eigenesBild() {
+  const feld = el("input", { type: "file", accept: "image/*" }), { ordner } = offen.strecke;
+  feld.onchange = () => tu("Das Bild wird übernommen", async () => {
+    let quelle;
+    try { quelle = await createImageBitmap(feld.files[0]); } catch { return sage("Dieses Bild lässt sich nicht lesen.", "fehler"); }
+    const k = Math.min(1, BILD / Math.max(quelle.width, quelle.height));
+    const flaeche = el("canvas", { width: Math.max(1, Math.round(quelle.width * k)), height: Math.max(1, Math.round(quelle.height * k)) });
+    const stift = flaeche.getContext("2d");
+    stift.imageSmoothingQuality = "high";
+    stift.drawImage(quelle, 0, 0, flaeche.width, flaeche.height);
+    const { bild } = await ruf("menuebild", { ordner, png: flaeche.toDataURL("image/png").split(",")[1] });
+    setze({ ...offen.zustand, einstellungen: { ...offen.zustand.einstellungen, menubild: bild } }, true);
+    panel.zeige(true);
+  });
+  feld.click();
 }
 
 async function schritt(wohin) {
@@ -164,6 +197,8 @@ function uebernimm(o) {
   ansicht.einpassen();
   zeige();
   folgen.stelle({ ordner: o.ordner, zustand: o.zustand });
+  panel.zeigeMenue({ name: "", laenge: 0, hoechstens: null, meldungen: [], bild: null });
+  menueBald(0);
 }
 
 async function oeffne(ordner) {
@@ -354,6 +389,7 @@ async function beginne() {
     aufBild: (ort) => { const r = $("ansicht").getBoundingClientRect(), [x, y] = ansicht.aufBild(ort); return [x + r.left, y + r.top]; },
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
     stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
+    menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),
   };
   await tu("", async () => {
     if (!start.einstellungen || start.fehler.length) await ordnerWaehlen(true);

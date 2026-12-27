@@ -1,4 +1,5 @@
 """The server of the editor, asked over a real connection."""
+import base64
 import http.client
 import json
 import os
@@ -12,7 +13,8 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import job, play, road, server, store, trackdir  # noqa: E402
+import test_menu  # noqa: E402
+from mmtrack import job, play, png, road, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
 
@@ -108,6 +110,40 @@ class ServerCase(unittest.TestCase):
 
 
 class ServerTest(ServerCase):
+    def test_track_selection(self):
+        o = self.api("oeffnen", ordner=self.folder)
+        state, ask = o["zustand"], {"ordner": self.folder, "nr": 4}
+        a = self.api("menue", zustand=state, **ask)
+        self.assertEqual((a["nr"], a["name"], a["laenge"], a["hoechstens"], a["meldungen"]), (4, "OVAL", 4, None, []))
+        self.assertEqual(len(base64.b64decode(a["bild"])), 128 * 64 * 3)
+        with mock.patch.object(server.disc, "find", side_effect=lambda cue, name: name), \
+                mock.patch.object(server.disc, "read_file", side_effect=lambda cue, name: (
+                    test_menu.exe() if name == server.menu.EXE else test_menu.mng(room=1800))):
+            a = self.api("menue", zustand=state, **ask)
+        self.assertEqual((a["hoechstens"], a["meldungen"]), (14, []))
+        state["einstellungen"]["menuname"] = "Viel zu lang für den Platz"
+        a = self.api("menue", zustand=state, **ask)
+        self.assertEqual((a["name"], a["laenge"], len(a["meldungen"])), ("VIEL ZU LANG FUER DEN PLATZ", 27, 1))
+        state["einstellungen"]["menubild"] = "fehlt.png"
+        a = self.api("menue", zustand=state, **ask)
+        self.assertEqual((a["bild"], len(a["meldungen"])), (None, 2))
+        for p in state["stuetzen"]:
+            p["ort"][0] = p["links"][0] = p["rechts"][0] = 0
+        state["einstellungen"]["menubild"] = None
+        self.assertIsNone(self.api("menue", zustand=state, **ask)["bild"])
+
+    def test_own_picture(self):
+        self.api("oeffnen", ordner=self.folder)
+        path = os.path.join(self.tmp, "a.png")
+        png.write(path, 4, 2, [[(9, 8, 7, 255)] * 4] * 2)
+        with open(path, "rb") as fh:
+            good = base64.b64encode(fh.read()).decode()
+        self.assertEqual(self.api("menuebild", ordner=self.folder, png=good), {"bild": "menue.png"})
+        for bad in "", "%%%", "ABCD":
+            self.refused("menuebild", ordner=self.folder, png=bad)
+        self.refused("menuebild", ordner=self.tmp, png=good)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["menue.png", "track.json"])
+
     def test_begin(self):
         got = self.api("start")
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))

@@ -14,13 +14,14 @@ import json
 import math
 import re
 
-from . import base, course, curve, road, trackdir
+from . import base, course, curve, menu, road, trackdir
 
 FORMAT = 1
 KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
 FARTHEST = 1000             # of a place in the state; more is no slip of the mouse
 MOST_POINTS = 1000
 MOST_WIDTH = 32767
+LONGEST_NAME = 200          # for the track selection, before it is cleaned
 MOD_ID = re.compile(r"[a-z0-9]+([._-][a-z0-9]+)*")          # it becomes the name of a folder
 REBUILT = {True: "Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden.",
            False: "editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden."}
@@ -81,13 +82,19 @@ def _whole(v, low, high):
 def _settings(s):
     _need(isinstance(s, dict), "einstellungen")
     s = {k: s.get(k) for k in ("breite", "hoehe", "links", "rechts", "hintergrund", "boden", "wand", "zielzeit", "teile",
-                               "linie")}
+                               "linie", "menuname", "menubild")}
     for key, ok in (("breite", _whole(s["breite"], 1, MOST_WIDTH)), ("hoehe", _whole(s["hoehe"], -32768, 32767)),
                     ("zielzeit", s["zielzeit"] is None or _whole(s["zielzeit"], 1, curve.LONGEST)),
-                    ("teile", s["teile"] in ("auto", "aus", "eigen")), ("linie", s["linie"] in ("auto", "eigen"))):
+                    ("teile", s["teile"] in ("auto", "aus", "eigen")), ("linie", s["linie"] in ("auto", "eigen")),
+                    ("menuname", s["menuname"] is None or isinstance(s["menuname"], str)
+                     and len(s["menuname"]) <= LONGEST_NAME)):
         _need(ok, key)
     for key in ("links", "rechts", "hintergrund"):
         _need(isinstance(s[key], bool), key)
+    try:
+        menu.wanted({"menue": {"bild": s["menubild"]}})
+    except menu.MenuError:
+        _need(False, "menubild")
     for key in curve.ROAD_PARTS:
         _need(isinstance(s[key], list) and 1 <= len(s[key]) <= 2 and all(isinstance(v, str) and v for v in s[key]), key)
         s[key] = [v.lower() if curve._color(v) else v for v in s[key]]
@@ -216,6 +223,10 @@ class Project:
         items = strasse.get("teile")
         props["teile"] = "auto" if items is None else "eigen" if items else "aus"
         props["linie"] = "eigen" if "racing_line" in j or "start" in j else "auto"
+        try:
+            props["menuname"], props["menubild"] = menu.wanted(j)
+        except menu.MenuError as e:
+            raise ProjectError(e.messages)
         self._props = props
         self.by_hand = {"linie": {k: copy.deepcopy(j[k]) for k in ("racing_line", "start") if k in j},
                         "teile": copy.deepcopy(items or [])}
@@ -311,6 +322,11 @@ class Project:
             out.update(linie=[], hinweise=[{"text": BROKEN_LINE, "orte": [], "stuetzen": []}])
         return out
 
+    def road(self, state):
+        """The road of the state, None while something is wrong with it."""
+        d = self._draw(state)
+        return None if d.problems else d.road
+
     def foreign(self):
         """Outlines [[x, y]] of what was built in Blender, so that nobody pulls the road away from under it."""
         out = []
@@ -339,6 +355,12 @@ class Project:
             j.pop(key, None)
         if d.settings["linie"] == "eigen":
             j.update(copy.deepcopy(self.by_hand["linie"]))
+        shown = {"name": d.settings["menuname"], "bild": d.settings["menubild"]}
+        if shown != {"name": self._props["menuname"], "bild": self._props["menubild"]}:
+            kept = {k: v for k, v in j.pop("menue", {}).items() if k not in shown}
+            kept.update((k, v) for k, v in shown.items() if v is not None)
+            if kept:
+                j["menue"] = kept
         side = {"format": FORMAT, "name": self.name, "mod_id": self.mod_id, "breite": d.settings["breite"],
                 "stuetzen": _entries(d.anchors), "herkunft": copy.deepcopy(self._known),
                 "punkte_sha256": _hash(j["strasse"]["punkte"])}

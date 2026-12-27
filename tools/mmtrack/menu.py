@@ -252,3 +252,25 @@ def entry(folder, j, places, mng, mng_at, name):
         except (portrait.PortraitError, mdec.MdecError) as e:
             raise MenuError([str(e)])
     return (out if out.patches or out.overlays else None), hints
+
+
+def preview(folder, j, road, places, title):
+    """For the editor: {"name" as the game shows it, "laenge", "hoechstens" its length, "meldungen", "bild": rows as
+    they come out of the package, None while there is no road}. places: None without the disc."""
+    text, own = wanted(j)
+    out = {"laenge": 0, "hoechstens": places and places.room, "meldungen": [], "bild": None}
+    if text is not None:
+        name = clean(text)
+        out["meldungen"] += fits(name, places) if places else []
+    elif places:
+        name, out["meldungen"] = choose(None, places, title, os.path.basename(os.path.abspath(folder)))
+    else:
+        name = clean(title)
+    out.update(name=name, laenge=len(name))
+    try:
+        if own is not None or road is not None:
+            rows = picture(folder, own, road, j)
+            out["bild"] = mdec.decode(mdec.encode(rows, places.picture_room)) if places else rows
+    except (portrait.PortraitError, mdec.MdecError) as e:
+        out["meldungen"].append(str(e))
+    return out
