@@ -124,6 +124,20 @@ export function startlinie(form) {
   return new Float32Array(aus);
 }
 
+/** A flat strip along a closed line. */
+export function band(orte, breite, hex) {
+  const aus = [], farbe = zahlen(hex);
+  orte.forEach((p, i) => {
+    const q = orte[(i + 1) % orte.length], lang = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (!lang) return;
+    const u = (p[1] - q[1]) / lang * breite / 2, v = (q[0] - p[0]) / lang * breite / 2;
+    const [a, b, c, d] = [[p, 1], [q, 1], [q, -1], [p, -1]].map(([o, k]) => [o[0] + k * u, o[1] + k * v, o[2]]);
+    dreieck(aus, a, b, c, [0, 0, 1], farbe);
+    dreieck(aus, a, c, d, [0, 0, 1], farbe);
+  });
+  return new Float32Array(aus);
+}
+
 /** Items: small blue diamonds over the road. */
 export function teile(orte) {
   const aus = [], blau = zahlen("#7fd0ff"), g = 0.16;

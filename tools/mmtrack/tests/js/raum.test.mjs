@@ -152,3 +152,10 @@ test("hoeheBei nimmt den nächsten Querschnitt", () => {
   f.mitte[2][2] = 7;
   assert.deepEqual(r.hoeheBei(f, [15, -15]), [15, -15, 7]);
 });
+
+test("band: ein Streifen entlang einer geschlossenen Linie", () => {
+  const e = ecken(r.band([[0, 0, 1], [4, 0, 1], [4, 3, 2], [4, 3, 2]], 0.2, "#ffffff"));
+  assert.equal(e.length, 3 * 6);                     // the piece without a length is left out
+  nah([Math.min(...e.slice(0, 6).map((q) => q.ort[1])), Math.max(...e.slice(0, 6).map((q) => q.ort[1]))], [-0.1, 0.1]);
+  assert.equal(r.band([], 0.2, "#ffffff").length, 0);
+});

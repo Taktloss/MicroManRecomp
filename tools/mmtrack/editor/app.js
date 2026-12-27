@@ -2,6 +2,7 @@
 import { ruf, lebe, Neueste } from "./api.js";
 import { Verlauf } from "./modell.js";
 import { Ansicht } from "./ansicht.js";
+import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
 import { Panel } from "./panel.js";
 import { el, frage, einrichten, neueStrecke, waehleStrecke } from "./dialoge.js";
@@ -14,8 +15,12 @@ const BILD = 512;                   // most pixels of an own picture across; the
 const offen = {
   strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), stelle: null, eigeneTeile: false,
   setze, waehle, eigenesBild,
+  farben: () => ansicht.flaeche.farben,
+  zieht: () => !!profil.zug?.gezogen || (!!ansicht.zug?.gezogen && ansicht.zug.art !== "schieben"),
 };
-let start, ansicht, profil, panel, verlauf;
+const ANSICHTEN = ["beides", "2d", "3d"];
+let zuletzt = null;                 // the view one used last: Taste F is for that one
+let start, ansicht, raum, profil, panel, verlauf;
 let merken = false;                 // a step is done, its settled form still has to come
 let gebaut = null;                  // {stand, ok, paket, zeilen} of the last build
 let arbeit = "", tot = false, gesichertUm = null, sicherer = null, zeichner = null, notizen = [];
@@ -126,6 +131,7 @@ async function schritt(wohin) {
 function zeige() {
   if (!start) return;
   ansicht.bitte();
+  raum.bitte();
   profil.bitte();
   panel.zeige();
   const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && !!offen.form?.gueltig;
@@ -162,6 +168,7 @@ function zeigeMeldungen() {
       offen.stelle = m.orte[0];
       offen.wahl = new Set((m.stuetzen ?? []).filter((n) => n < offen.zustand.stuetzen.length));
       ansicht.zeigeOrt(m.orte[0]);
+      raum.zeigeOrt(m.orte[0]);
       zeige();
     } }) : m.text)));
 }
@@ -195,6 +202,7 @@ function uebernimm(o) {
   clearTimeout(sicherer);
   notizen = o.notizen.map((text) => ({ text }));
   ansicht.einpassen();
+  raum.neueStrecke();
   zeige();
   folgen.stelle({ ordner: o.ordner, zustand: o.zustand });
   panel.zeigeMenue({ name: "", laenge: 0, hoechstens: null, meldungen: [], bild: null });
@@ -215,7 +223,11 @@ async function oeffne(ordner) {
 /** Whether what is open may go. */
 async function darfWeg() {
   await formen.ruhig();
-  if (!offen.strecke || !verlauf.geaendert()) return true;
+  if (!offen.strecke) return true;
+  if (!verlauf.geaendert()) {
+    if (sicherer) await sichere();                    // a change taken back a moment ago is not offered again
+    return true;
+  }
   const was = await frage("Änderungen speichern?", `„${offen.strecke.name}“ hat Änderungen, die noch nicht gespeichert sind.`,
     [["Abbrechen", null], ["Verwerfen", "weg"], ["Speichern", "speichern"]]);
   if (was === "weg") await ruf("sicherung_weg", { ordner: offen.strecke.ordner });
@@ -329,6 +341,27 @@ async function tu(text, was) {
   zeige();
 }
 
+// ---- the views
+
+const art = () => $("ansichten").dataset.ansicht;
+
+function schalte(neu) {
+  $("ansichten").dataset.ansicht = neu;
+  for (const a of ANSICHTEN) $("ansicht-" + a).setAttribute("aria-pressed", a === neu);
+  zuletzt = null;
+}
+
+/** Another view, also for the next time. */
+function schalteUm(neu) {
+  if (neu === art() || ansicht.zug || raum.zug) return;
+  schalte(neu);
+  if (!tot) ruf("ansicht", { ansicht: neu }).catch(melde);
+}
+
+function passeEin() {
+  for (const a of [ansicht, raum]) if (!zuletzt || a === zuletzt) a.einpassen();
+}
+
 // ---- begin
 
 function verbinde() {
@@ -341,6 +374,11 @@ function verbinde() {
   $("zurueck").onclick = () => schritt("zurueck");
   $("vor").onclick = () => schritt("vor");
   $("einpassen").onclick = () => ansicht.einpassen();
+  $("einpassen-3d").onclick = () => raum.einpassen();
+  for (const a of ANSICHTEN) $("ansicht-" + a).onclick = () => schalteUm(a);
+  for (const [id, a] of [["matte", ansicht], ["raum", raum]]) {
+    for (const was of ["pointerdown", "wheel"]) $(id).addEventListener(was, () => { zuletzt = a; }, { capture: true, passive: true });
+  }
   addEventListener("keydown", (e) => {
     if ($("dialog").open || !offen.strecke) return;
     const taste = e.key.toLowerCase(), feld = e.target.matches?.("input[type=number], input[type=text], select");
@@ -356,7 +394,8 @@ function verbinde() {
       return;
     }
     if (feld || e.altKey) return;
-    if (taste === "f") ansicht.einpassen();
+    if (taste === "f") passeEin();
+    else if (taste === "3") schalteUm(ANSICHTEN[(ANSICHTEN.indexOf(art()) + 1) % 3]);
     else if (taste === "escape") waehle([]);
     else if ((taste === "delete" || taste === "backspace") && offen.wahl.size && !ansicht.zug && !profil.zug) {
       e.preventDefault();
@@ -380,7 +419,9 @@ async function beginne() {
   lebe(aus);
   try { start = await ruf("start"); } catch (e) { return aus(); }
   ansicht = new Ansicht($("ansicht"), offen, start.grenzen);
+  raum = new Raumansicht(document.querySelector("#raum canvas"), offen, start.grenzen);
   profil = new Profil($("profil"), offen);
+  schalte(start.ansicht);
   panel = new Panel($("panel"), offen, start.grenzen);
   $("massstab").textContent = "1 Kästchen = 1000 Einheiten, eine Figur braucht dafür gut eine halbe Sekunde";
   verbinde();
@@ -389,6 +430,8 @@ async function beginne() {
   window.editor = {
     zustand: () => structuredClone(offen.zustand), form: () => structuredClone(offen.form), wahl: () => [...offen.wahl],
     aufBild: (ort) => { const r = $("ansicht").getBoundingClientRect(), [x, y] = ansicht.aufBild(ort); return [x + r.left, y + r.top]; },
+    aufBild3d: (ort) => { const r = document.querySelector("#raum canvas").getBoundingClientRect(), [x, y] = raum.aufBild(ort); return [x + r.left, y + r.top]; },
+    raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), kamera: { ...raum.kamera } }),
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
     stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
     menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),

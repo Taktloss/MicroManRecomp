@@ -18,6 +18,11 @@
     <button id="vor" class="nur-zeichen" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">↷</button>
   </div>
   <h1 id="titel">Strecken-Editor</h1>
+  <div class="gruppe verbunden" role="group" aria-label="Ansicht (Taste 3)">
+    <button id="ansicht-2d" title="Nur von oben (Taste 3 schaltet um)">2D</button>
+    <button id="ansicht-beides" title="Von oben und in 3D (Taste 3 schaltet um)">Beides</button>
+    <button id="ansicht-3d" title="Nur in 3D (Taste 3 schaltet um)">3D</button>
+  </div>
   <div class="gruppe">
     <button id="einrichten">Ordner</button>
     <button id="bauen">Bauen</button>
@@ -27,11 +32,18 @@
 </header>
 <div id="warnung" role="alert" hidden></div>
 <main>
+  <div id="ansichten" data-ansicht="beides">
   <section id="matte" aria-label="Strecke von oben">
     <canvas id="ansicht" tabindex="0" aria-label="Strecke von oben. Punkte mit der Maus ziehen, Doppelklick auf die Straße setzt einen Punkt."></canvas>
     <p id="massstab"></p>
     <button id="einpassen" title="Taste F">Einpassen</button>
   </section>
+  <section id="raum" aria-label="Strecke in 3D">
+    <canvas tabindex="0" aria-label="Strecke in 3D. Ziehen dreht, mit der rechten Taste oder Umschalt schiebt es, das Mausrad zoomt. Ein Klick wählt einen Punkt."></canvas>
+    <p id="raum-hinweis" role="status" hidden></p>
+    <button id="einpassen-3d" title="Taste F">Einpassen</button>
+  </section>
+  </div>
   <aside id="panel"></aside>
   <section id="hoehe" aria-label="Höhenprofil">
     <canvas id="profil" tabindex="0" aria-label="Höhe entlang der Runde. Punkte senkrecht ziehen."></canvas>

@@ -53,6 +53,7 @@ export class Ansicht {
     this.h = halter;
     this.grenzen = grenzen;
     Object.assign(FELD, { x0: grenzen.xy[0] / 1000, x1: grenzen.xy[1] / 1000, y0: -grenzen.xy[1] / 1000, y1: -grenzen.xy[0] / 1000 });
+    this.gross = null;              // the size it was fitted to; "frei" once the user has moved it
     this.blick = null;              // {s: pixels per unit, x, y: place in the middle}
     this.zug = null;
     this.flaeche = new Flaeche(canvas, (...a) => this.#male(...a));
@@ -84,6 +85,7 @@ export class Ansicht {
     return this.blick;
   }
 
+  /** All of it in the picture, and again when the size changes until one moves it. */
   einpassen() {
     const c = this.flaeche.canvas, f = this.h.form;
     const orte = f ? [...f.mitte, ...f.links, ...f.rechts, ...this.h.zustand.stuetzen.map((p) => p.ort)] : [];
@@ -92,6 +94,7 @@ export class Ansicht {
       const xs = orte.map((o) => o[0]), ys = orte.map((o) => o[1]);
       [x0, y0, x1, y1] = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
     }
+    this.gross = `${c.clientWidth} ${c.clientHeight}`;
     const s = Math.min(c.clientWidth / (x1 - x0), c.clientHeight / (y1 - y0));
     this.blick = { s: Math.min(400, Math.max(2, s || 20)), x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
     this.bitte();
@@ -100,6 +103,7 @@ export class Ansicht {
   zeigeOrt([x, y]) {
     const b = this.#sicher();
     this.blick = { s: Math.max(b.s, 45), x, y };
+    this.gross = "frei";
     this.bitte();
   }
 
@@ -148,6 +152,7 @@ export class Ansicht {
     if (!z.gezogen && Math.hypot(hier[0] - z.start[0], hier[1] - z.start[1]) < RUCK) return;
     z.gezogen = true;
     if (z.art === "schieben") {
+      this.gross = "frei";
       this.blick = { ...z.blick, x: z.blick.x - (hier[0] - z.start[0]) / z.blick.s, y: z.blick.y + (hier[1] - z.start[1]) / z.blick.s };
       return this.bitte();
     }
@@ -190,6 +195,7 @@ export class Ansicht {
     e.preventDefault();
     const hier = this.flaeche.ort(e), [x, y] = this.#vomBild(hier), b = this.blick;
     const s = Math.min(400, Math.max(2, b.s * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+    this.gross = "frei";
     this.blick = { s, x: x - (x - b.x) * b.s / s, y: y - (y - b.y) * b.s / s };
     if (this.zug) Object.assign(this.zug, { start: hier, blick: { ...this.blick } });
     this.bitte();
@@ -207,6 +213,7 @@ export class Ansicht {
   // ---- picture
 
   #male(g, b, h, t) {
+    if (this.gross !== "frei" && this.gross !== `${b} ${h}` && !this.zug) this.einpassen();
     g.fillStyle = t.tisch;
     g.fillRect(0, 0, b, h);
     this.#matte(g, t);
