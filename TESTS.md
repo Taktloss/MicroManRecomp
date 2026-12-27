@@ -121,6 +121,35 @@ Strecke aus Blender bauen (Export → „Mod bauen“), nicht von Hand. Einzelhe
       (2026-12-25: FIGEIGHT, 2 Spieler ok; ohne echtes Zurückspulen)
 - [ ] Alte Projekte ohne Hindernis unter einer Fläche und ohne geänderte Linie bauen bytegleich
 
+## I – Strecken-Editor: ganz neue Strecken (Teil 17)
+Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, eigene Speicherkarte benutzen. Einzelheiten: NOTES.md, „Teil 17“.
+- [ ] Oval unverändert bauen und ein Rennen fahren: Runden zählen, niemand scheidet aus
+      (2026-12-27: alle fünf Vorlagen ok, mit `pack` gebaut)
+- [ ] In Blender anlegen, verformen, „Mod bauen“, dann fahren
+      (2026-12-27: ohne Maus gebaut ok; so gebautes Paket nicht gefahren)
+- [ ] Verformte Straße innen, in der Mitte und außen abfahren, je zwei Runden: Jede Runde zählt
+      (2026-12-27: Stand 2d37a79 **fehlerhaft**, Straße str70, Spur 0,55: 2 Zieldurchfahrten, 1 Runde)
+- [ ] Hügel und Kuppen: niemand hängt oder scheidet aus; Hinweis beim Bauen bei mehr als 15° Knick
+      (2026-12-27: bis 30° ok)
+- [ ] Hindernis am Hang und über einer Naht: hält von allen Seiten, Rivalen kommen mit Umweg vorbei
+      (2026-12-27: ok; eine Seite eines Hindernisses nicht gefahren)
+- [ ] Wand aus: Sturz auch von der höchsten Stelle endet im Netz, die Figur steht nach etwa 2 s wieder auf der Straße
+      (2026-12-27: Hügel 1800 hoch ok)
+- [ ] Zeitfahren Turnier: Zielzeit wird angezeigt, Geist fährt auf der Linie; Zeitfahren Rennen: Geist da, nur Rekord
+      (2026-12-27: große Strecke und SK8BOARD ok)
+- [ ] Kameraflug vor dem Rennen: Straße im Bild, kein Ruck
+      (2026-12-27: nur als Bildfolge auf der großen Strecke)
+- [ ] Zweikampf mit 5 Figuren bis zum Sieger, gemeinsames Rücksetzen landet auf der Straße
+      (2026-12-27: große Strecke ok)
+- [ ] Netplay, Rollback und Delay: Prüfsummen gleich
+      (2026-12-27: 2 Teilnehmer auf einem Rechner ok; ohne echtes Zurückspulen)
+- [ ] Fahrlinie von Hand ändern, dann die Straße verschieben oder umdrehen: Der Build meldet es
+      (2026-12-27: Verschieben ok; Umdrehen im Stand 2d37a79 ohne Meldung)
+- [ ] Falsche Straße (zu eng, zu schmal, zu steil, zu nah): Meldung mit Ort, nichts wird geschrieben
+      (2026-12-27: ok)
+- [ ] Projekte ohne `strasse` bauen bytegleich
+      (2026-12-27: 41 Exporte und 271 Ordner ok)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 17: Ganz neue Strecken – Entwurf
 
-Stand 2026-12-26, Entwurf zur Freigabe. Grundlage: der Vorversuch mit einem Oval auf RATMAZE1 und die Code-Lesung dazu
+Stand 2026-12-26, Entwurf zur Freigabe; Nachträge vom 2026-12-27 am Ende. Grundlage: der Vorversuch mit einem Oval auf RATMAZE1 und die Code-Lesung dazu
 (`.superpowers/research/teil17/oval.md`, `code.md`, git-ignoriert; die Belege kommen mit diesem Teil in NOTES.md).
 
 ## Absicht
@@ -180,3 +180,46 @@ In dieser Reihenfolge, jeweils mit Ausweg:
 ## Was dem Umsetzer bleibt
 
 Genaue Form des Ovals zum Start, Aufteilung in Abschnitte, Weg der Kamera, Verteilung der Sammelteile, Wortlaut der Meldungen, Aussehen der Vorschau.
+
+## Nachträge (2026-12-27): was anders gebaut ist
+
+Der Entwurf oben bleibt, wie er freigegeben wurde. Wo er vom Gebauten abweicht (Stand 2d37a79), gilt dieser Abschnitt.
+
+**Fragen von „Was früh geklärt werden muss“:** Nähte tragen ohne Überlappung. Figuren fahren bis 30° Steigung. Zweikampf und alle fünf Vorlagen laufen. Von den 1024
+sichtbaren Einträgen waren höchstens 19 belegt.
+
+**Straße und Prüfungen**
+
+- Der **Start** hängt nicht am ersten Punkt. `road.py` sucht das geradeste Stück von 900 Länge, das mindestens 700 breit ist; `s = 0` ist seine Mitte.
+- Der Punktabstand 1024 gilt im Grundriss. Die 45° gelten für die Bodenflächen, in Kurven also für den Innenrand.
+- Zusätzliche Fehler: weniger als 8 Punkte, Rand jenseits von 32 767, zwei Punkte am selben Ort, Wandhöhe außerhalb 1 bis 3000, kein Platz für die acht Startplätze, Kurve zu eng für die Fahrlinie, mehr als 30 Sammelteile.
+- **Hinweis zu Knicken:** nur an Kuppen, ab mehr als 15°. Zu engen Kurven gibt es keinen Hinweis, sie sind Fehler.
+- **Der Hinweis zu 1024 sichtbaren Einträgen entfällt** (gemessen unter 1 je 1000 Länge).
+
+**`strasse` in `track.json`**
+
+- `material` ist ohne Angabe 0; die 1 im Beispiel oben ist nur ein Beispiel. `art` ist das ganze 16-Bit-Wort der Vorlage (RATMAZE1: 4097 und 36865), die 0 im Beispiel lehnt der Build ab.
+- `racing_line` und `start` fehlen, solange sie automatisch sind; auch `mmtrack line` schreibt nur bei einem nötigen Umweg.
+
+**Grundstrecke**
+
+- **Chunk 5** bleibt nicht unverändert: Er bekommt die gefahrene Kamera von RATMAZE1 als letzten Eintrag, wo sie fehlt.
+- **Zellnummern:** Die Regel „400 davor der nächste Punkt“ steht nur in `cells.py`. `laps.py` nutzt sie nicht mit, sondern vergibt danach Zellen neu, wo ein Punkt fehlt; notfalls gibt es Zellen von 256 statt 512.
+- Ein Abschnitt hat zusätzlich höchstens 400 Objekte.
+- Beide Einträge der `.GT` sind gleich bis auf den Baustempel (Chunk 13).
+- Je Textur und Wandstil der Vorlage bleibt eine nicht gezeichnete Fläche als Muster für Hindernisse, Deko und Bilder.
+
+**Hindernisse:** Die Straße besteht aus Bodenkästen, nicht aus Ebenen. Hindernisse stehen darum auf den Straßenflächen wie auf einer befahrbaren Fläche, aber ohne `boden` und auch über Knicken und Nähten
+(`stand.on_road`). Für Strecken des Spiels ändert sich nichts.
+
+**Zielzeit und Geist**
+
+- Eintrag 1 (Rennen) wird bei 96 s gekappt, statt lange Runden abzulehnen. Seine Zeit zeigt das Spiel nirgends.
+- Die Zielzeit prüft `pack`, nicht `build`.
+
+**Blender:** Die Kurve hat wenige Punkte mit Griffen (das Oval 7) statt eines Punkts je Querschnitt. Unberührte Stücke behalten beim Export die Zahlen der Datei. Runde Kuppen werden so geteilt, dass kein Knick über 10° liegt.
+
+**Kameraflug:** t³ liegt bei +0x10 und t² bei +0x18. Der Vorversuch hatte beides vertauscht.
+
+**Prüfung:** Die 2000 Zufallsstraßen fahren fünf feste Spuren und haben einen Fehler nicht gefunden: In einzelnen Spuren kann eine Runde nicht zählen (NOTES.md, „Teil 17: Fehler“). Auch eine Straße gegen eine von Hand
+geänderte Fahrlinie baute ohne Meldung. Beides wird getrennt behoben.

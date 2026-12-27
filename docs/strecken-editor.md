@@ -1,7 +1,7 @@
-# Strecken-Editor: eine Strecke in Blender abwandeln
+# Strecken-Editor: eine Strecke in Blender abwandeln oder neu bauen
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) und spielst sie als Mod. Stand Teil 16:
+SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 17:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -17,9 +17,10 @@ SLES-01921) und spielst sie als Mod. Stand Teil 16:
 - eigene Plateaus und Rampen befahrbar machen, auch als Schanze oder tödlich (Teil 13),
 - Brücken bauen: oben fahren, unten hindurch (Teil 14),
 - Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15),
-- Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16).
+- Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16),
+- ganz neue Strecken aus einer Linie bauen (Teil 17).
 
-Ganz neue Strecken sind noch nicht möglich (siehe „Grenzen“).
+Willst du gleich eine neue Strecke bauen, richte das Add-on ein (Abschnitt 2) und lies dann „Ganz neue Strecken (Teil 17)“.
 
 ## Was du brauchst
 
@@ -1128,6 +1129,229 @@ Auf RATMAZE2 und NURSERY lassen sich Punkte nur verschieben; der Knopf geht dort
 
 Einzelheiten: `NOTES.md`, „Strecken-Editor Teil 16“.
 
+## Ganz neue Strecken (Teil 17)
+
+Du ziehst in Blender eine Linie, und der Editor baut daraus eine ganz neue Straße mit Wänden. Alles andere macht er selbst:
+Fahrlinie, Start, Rücksetzorte, Runden, Kameraflug, Sammelteile, Zielzeit und Geist.
+
+Die neue Strecke hat keinen eigenen Platz im Menü. Sie **ersetzt eine Strecke des Spiels, die Vorlage**. Von ihr bleiben Fahrzeug,
+Klänge, Licht und Hintergrund. Vorlagen sind `RATMAZE1` (Mice N Easy, voreingestellt), `SLICDICE`, `TOYSWEEP`, `DIY` und
+`SK8BOARD` (Skateboard, ohne Sammelteile).
+
+### In fünf Schritten zum ersten Rennen
+
+Das Add-on muss eingerichtet sein (Abschnitt 2). Trage dort am besten eine eigene Mod-ID für die neue Strecke ein.
+
+1. **Anlegen:** Eine leere Blender-Datei öffnen und **Neue Strecke …** drücken. Den Ort wählen, rechts **Vorlage** und **Neuer Ordner**
+   (Name des Ordners) einstellen. Es erscheint ein fertiges Oval, das du sofort bauen und fahren kannst.
+2. **Verformen:** Die Kurve **Straße** anklicken, Tab drücken, einen Punkt auswählen und mit G verschieben. Nach oben ziehen macht einen Hügel.
+   Alt+S macht die Straße an diesem Punkt breiter oder schmaler. Punkte hinzufügen und löschen geht wie bei jeder Kurve.
+3. **Ansehen:** **Straße aktualisieren** zeichnet Straße und Wände neu und prüft sie. Stimmt etwas nicht, kommt eine Meldung, und der
+   3D-Cursor springt an die erste genannte Stelle.
+4. **Bauen:** **Mod bauen** schreibt den Ordner und baut das Paket.
+5. **Fahren:** Im Launcher unter **Mods** das Feature „Circuits“ des Pakets einschalten, dann im Spiel die Strecke der Vorlage wählen.
+
+Ohne Blender legst du den Ordner so an. Die Straße änderst du dann in `track.json`:
+
+```bash
+python3 -m tools.mmtrack new  <cue> RATMAZE1 ~/strecken/neu
+python3 -m tools.mmtrack pack <cue> RATMAZE1 ~/strecken/neu --out <Spielordner>/mods/installed --id mmtrack.neuestrecke
+```
+
+`build` prüft und baut nur die `.GT`. Zielzeit und Geist entstehen erst mit `pack`, also auch die Meldungen dazu.
+
+### Was in der Szene steht
+
+| Objekt | Bedeutung |
+|---|---|
+| `Straße` | die geschlossene Kurve. Nur sie bestimmt die Form. |
+| `mm_strasse_vorschau` | Bild von Straße und Wänden. Es lässt sich nicht anklicken und wird nicht exportiert. |
+| `mm_racing_line`, `mm_start` | Fahrlinie und Startpfeil, wie in Teil 7 und 8 |
+| `mm_teil_NNN` | ein Sammelteil. Verschieben, kopieren und löschen geht. Die Art steht im Panel. |
+
+**Fahrlinie, Start und Sammelteile folgen der Straße**, solange du sie nicht anfasst. Hast du eines davon geändert, bleibt es stehen, wo es ist.
+Forme deshalb zuerst die Straße fertig und ändere erst danach die Fahrlinie. Auch **Fahrlinie um Hindernisse legen** zählt als Änderung, sobald ein Umweg
+nötig war. **Fahrlinie und Start automatisch** verwirft deine Änderungen an beiden.
+
+**Start:** Der Editor sucht das geradeste Stück von 900 Länge, das mindestens 700 breit ist, und setzt den Start in die Mitte.
+
+**Hindernisse, Deko, eigene Bilder, befahrbare Flächen und Brücken** gehen wie auf den Strecken des Spiels. Ein Hindernis steht von selbst auf der Straße, auch am Hang und
+über einem Knick. Es muss ganz auf der Straße liegen. `boden` brauchst du nur, wenn es auf einer eigenen Brücke stehen soll. Eine Brücke quer über die
+Straße lässt sich bauen, ist aber nicht gefahren; lege sie mindestens 710 über die Straße, damit die Wände darunter ganz sperren.
+
+### Einstellungen
+
+Die Einstellungen erscheinen im Panel, wenn die Kurve **Straße** angeklickt ist.
+
+| Im Panel | In `strasse` | Bedeutung | Vorgabe | Erlaubt |
+|---|---|---|---|---|
+| Breite | `breite` je Punkt | Breite dort, wo der Radius des Punktes 1 ist | 800 | 400 bis 3000, am Start mindestens 700 |
+| Wandhöhe | `wand.hoehe` | Höhe der Wände über der Straße | 500 | 1 bis 3000 |
+| Wand links, Wand rechts | `wand.links`, `wand.rechts` | in Fahrtrichtung gesehen | an | an oder aus |
+| Straße, Wand: zwei Farben | `aussehen.boden`, `aussehen.wand` | wechseln sich von Stück zu Stück ab | Brauntöne, Rot und Weiß | jede Farbe |
+| Bild | wie oben | statt der Farben ein eigenes Bild (`bild:name`, Material `mm_bild_name`, siehe Teil 10) oder eine Textur der Vorlage | leer | Vorschläge erscheinen beim Tippen |
+| Material | `material` | Untergrund aus der Tabelle der Vorlage | −1 = automatisch (im Ordner fehlt das Feld) | RATMAZE1 0 bis 2, SLICDICE 0 bis 14, TOYSWEEP 0 bis 16, DIY 0 bis 17, SK8BOARD 0 bis 12 |
+| Zielzeit (s) | `zielzeit` in Hundertstelsekunden | Zeit, die man im Zeitfahren (Turnier) schlagen muss | 0 = automatisch (im Ordner fehlt das Feld) | bis 96 s |
+| Sammelteile | `teile` | aus = keine (leere Liste). Aus- und wieder einschalten verteilt sie neu. | an, 10 Stück | höchstens 30 |
+| Hintergrund der Vorlage | `hintergrund` | eine Bodenfläche der Vorlage weit unter der Straße; aus = schwarz | an | an oder aus |
+
+**Grenzen der Form**, in Spieleinheiten (1000 = 1 m in Blender):
+
+| Was | Erlaubt |
+|---|---|
+| Ort eines Punktes | x und y 500 bis 32 000, z −20 000 bis 0 (in Blender: Y −0,5 bis −32, Höhe 0 bis 20) |
+| Länge der Runde | 12 000 bis 160 000 (das Oval hat rund 27 500) |
+| Steigung | höchstens 45°, gemessen an der Fahrbahn; in Kurven zählt der steilere Innenrand |
+| Abstand der Punkte in `track.json` | höchstens 1024 von oben gesehen. Blender setzt die Zwischenpunkte selbst. |
+| Zahl der Punkte in `track.json` | mindestens 8 |
+| zwei Teile der Straße | dürfen sich von oben gesehen nicht berühren, Wände mitgerechnet, auch nicht in verschiedener Höhe |
+
+**Hügel:** Bis 30° fuhren im Test alle Figuren hinauf und hinunter. Über eine scharfe Kuppe hüpfen sie. Ein Knick bis 10° macht
+kaum etwas aus. Ab mehr als 15° kommt ein Hinweis. Runde Kurven teilt Blender so fein, dass der Hinweis nicht kommt.
+
+### Beispiel: eine kleine Runde mit Hügel
+
+Die Runde ist rund 14 000 lang. Hinten liegt ein flacher Hügel, oben ist die Straße 1200 statt 800 breit. Ersetze damit den Eintrag `strasse` in
+einem Ordner, den `new` angelegt hat. Dieses Beispiel ist gebaut und gepackt, aber nicht gefahren.
+
+```json
+"strasse": {
+  "punkte": [
+    {"x": 6000, "y": 10000, "z": -4000, "breite": 800},
+    {"x": 7000, "y": 10000, "z": -4000, "breite": 800},
+    {"x": 8000, "y": 10000, "z": -4000, "breite": 800},
+    {"x": 9000, "y": 10000, "z": -4000, "breite": 800},
+    {"x": 10000, "y": 10000, "z": -4000, "breite": 800},
+    {"x": 10707, "y": 10707, "z": -4000, "breite": 800},
+    {"x": 10707, "y": 11707, "z": -4000, "breite": 800},
+    {"x": 10000, "y": 12414, "z": -4000, "breite": 800},
+    {"x": 9000, "y": 12414, "z": -4120, "breite": 800},
+    {"x": 8000, "y": 12414, "z": -4240, "breite": 1200},
+    {"x": 7000, "y": 12414, "z": -4120, "breite": 800},
+    {"x": 6000, "y": 12414, "z": -4000, "breite": 800},
+    {"x": 5293, "y": 11707, "z": -4000, "breite": 800},
+    {"x": 5293, "y": 10707, "z": -4000, "breite": 800}
+  ],
+  "wand": {"hoehe": 500, "links": true, "rechts": true},
+  "aussehen": {"boden": ["farbe:405060", "farbe:506070"], "wand": ["farbe:c83c32", "farbe:dcdcdc"]},
+  "hintergrund": true,
+  "zielzeit": 900
+}
+```
+
+- Die Punkte stehen in Fahrtrichtung. Der letzte ist wieder mit dem ersten verbunden. Kleineres `z` ist höher.
+- `punkte` und `wand` müssen da sein, alles andere darf fehlen.
+- Ein Sammelteil ist ein Eintrag `{"x": …, "y": …, "z": …, "art": …}` in `teile`. Als `art` gehen nur Zahlen, die auch die Vorlage benutzt; auf RATMAZE1 sind
+  das 4097 und 36865. Bei einer falschen Zahl nennt die Meldung die möglichen.
+- `lists`, `floors` und `textures` bleiben leer.
+
+### Zielzeit, Geist, Rekorde und Speicherkarte
+
+- **Zeitfahren im Turnier:** Du fährst gegen die Zielzeit deiner Strecke. Ohne eigene Angabe rechnet der Editor Rundenlänge durch 1700 (Skateboard: 1780) in
+  Sekunden. Das ist ein Mittelwert der Originalstrecken und kann zu leicht oder zu schwer sein. Ändere ihn dann im Panel.
+- **Geist:** Ein erzeugter Geist fährt in genau dieser Zeit die Fahrlinie ab. Eine eigene bessere Runde ersetzt ihn.
+- **Zeitfahren im Rennen:** Hier zeigt das Spiel keine Zielzeit, sondern den **gespeicherten Rekord**. Der Geist braucht dort 18 % mehr Zeit als im
+  Turnier, höchstens aber 96 s.
+- **Rekorde gehören zum Platz im Menü, nicht zu deiner Strecke.** Anfangs steht dort der alte Rekord der Vorlage. Fährst du schneller und
+  speicherst, ist der alte Rekord weg. Auch ein geschafftes Turnier zählt für die Vorlage. (Das steht so im Spielcode; das Speichern selbst ist nicht ausprobiert.)
+
+**Nimm für neue Strecken deshalb eine eigene Speicherkarte.** Im Launcher legt **New** beim Steckplatz der Speicherkarte eine leere Karte an. Mit
+**Browse** wählst du später wieder deine alte. Das Spiel muss dafür beendet sein.
+
+### Meldungen
+
+Punkte zählen in Meldungen ab 1. Gemeint sind die Punkte in `track.json`, nicht die wenigen Kurvenpunkte in Blender. Richte dich nach dem Ort in
+Klammern oder nach dem 3D-Cursor.
+
+**Fehler** (es wird nichts gebaut):
+
+| Meldung | Was hilft |
+|---|---|
+| „Die Straße ist hier N breit, nötig sind mindestens 400; …“ / „… erlaubt sind höchstens 3000; …“ | Radius des Punktes mit Alt+S ändern, oder **Breite** im Panel. |
+| „Der Start braucht ein Stück von 900 Länge, das überall mindestens 700 breit ist; …“ | Ein gerades Stück der Straße breiter machen. |
+| „Die acht Startplätze passen hier nicht auf die Straße, …“ | Die Straße am Start gerader ziehen oder breiter machen. |
+| „Die Kurve ist zu eng für die Breite N, der Innenrand überschlägt sich. …“ | Die Kurve weiter ziehen oder die Straße dort schmaler machen. |
+| „Die Kurve ist zu eng für die Fahrlinie, …“ | Die Kurve weiter und runder ziehen. |
+| „… ist die Straße zu steil, erlaubt sind höchstens 45° …“ | Hügel flacher machen oder länger ziehen. |
+| „Zwei Teile der Straße kommen sich hier zu nah, …“ | Auseinanderziehen oder schmaler machen. Kreuzen darf sich die Straße nicht. |
+| „x ist N, erlaubt ist 500 bis 32000; …“ (auch y und z) | Den Punkt in den erlaubten Bereich schieben. |
+| „Der Rand der Straße reicht hier bis (x, y), das Spiel kennt nur Orte bis 32767; …“ | Den Punkt weiter nach innen schieben. |
+| „Die Runde ist N lang, nötig sind mindestens 12000; …“ / „… erlaubt sind höchstens 160000; …“ | Die Straße größer oder kleiner ziehen. |
+| „Von Punkt … bis Punkt … sind es im Grundriss N, erlaubt sind höchstens 1024; …“ | Kommt nur bei Punkten von Hand in `track.json`. Punkte dazwischen einfügen. |
+| „Die Straße hat zu viele enge Kurven: …“ / „Die Straße hat zu viele Punkte …“ | Kurven weiter ziehen oder die Runde kürzen. Bei zu vielen Punkten welche löschen. |
+| „Die Linie ist nicht geschlossen. …“ | Alle Punkte auswählen und Alt+C drücken. |
+| „Die Szene hat N Straßen (…), eine neue Strecke hat genau eine Linie. …“ | Die anderen Kurven löschen. |
+| „Die Kurve „Straße“ fehlt. …“ | Rückgängig machen oder den Ordner neu importieren. |
+| „Es ist schon eine Strecke geladen …“ | Eine neue Blender-Datei öffnen. |
+| „In … liegt schon eine Strecke. …“ | Einen anderen Namen oder Ordner wählen. |
+| „Vorlage … gibt es nicht; als Vorlage gehen …“ | Eine der fünf Vorlagen nehmen. |
+| „Bei einer neuen Strecke (strasse) muss … leer sein: …“ | `lists`, `floors` und `textures` in `track.json` leeren. Eigene Flächen gehören in `decor` oder `befahrbar`. |
+| „strasse: material muss eine ganze Zahl von 0 bis N sein …“ | Kleinere Zahl nehmen, oder −1 im Panel. |
+| „strasse: aussehen: … Stil … gibt es auf dieser Vorlage nicht …“ / „… Bild … gibt es nicht …“ | Einen der Namen in Klammern nehmen. |
+| „Sammelteil N: art … gibt es in der Vorlage nicht, möglich sind …“ | Eine der genannten Zahlen nehmen. |
+| „strasse: N Sammelteile sind zu viele, erlaubt sind höchstens 30.“ | Welche löschen. |
+| „strasse: Die Vorlage hat keine Sammelteile; …“ | Auf SK8BOARD gehen keine. Marken löschen. |
+| „Die Zielzeit N s ist zu lang: erlaubt sind höchstens 96,00 s. …“ | Kürzere Zielzeit einstellen. |
+| „Hindernis N: liegt nicht ganz auf der Straße; verschieben oder kleiner machen.“ | Das Hindernis ragt über den Rand oder in die Wand. |
+| „Hindernis N: liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen.“ | Es ist zu groß für eine Naht. Teilen. |
+| TODO-FIX (Straße läuft gegen eine von Hand geänderte Fahrlinie; Wortlaut folgt) | **Fahrlinie und Start automatisch** drücken, oder die Richtung der Kurve wieder umdrehen. |
+
+**Hinweise** (gebaut wird trotzdem):
+
+| Meldung | Was hilft |
+|---|---|
+| „Die Straße hat eine Kuppe mit einem Knick von mehr als 15°: …“ | Die Kuppe runder ziehen oder flacher machen. |
+| TODO-FIX (Straße steiler als 30°; Wortlaut folgt) | Flacher machen. Steiler als 30° ist im Spiel nicht gefahren. |
+| „Die Fahrlinie liegt mit N Punkten neben der Straße, …“ | Du hast die Straße nach der Fahrlinie verschoben. **Fahrlinie und Start automatisch** drücken. Weitere Hinweise zu Punkten und Rücksetzorten verschwinden dann meist mit. |
+| „Der Start liegt bei (x, y) neben der Straße. …“ | Ebenso. |
+| „N Sammelteile liegen neben der Straße, …“ | Verschieben, oder **Sammelteile** aus- und wieder einschalten. |
+| „Rekorde und Turnier dieser Strecke zählt das Spiel für RATMAZE1, …“ | Kommt bei jedem Bau. Siehe oben: eigene Speicherkarte. |
+
+Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davor. „Straßenwand“ meint dort die Wand deiner Straße.
+
+### Was eine neue Strecke nicht kann
+
+- einen eigenen Platz, ein eigenes Vorschaubild oder eine eigene Karte im Menü haben. Dort steht weiter die Vorlage.
+- eigene Rekorde haben,
+- sich selbst kreuzen, über sich selbst führen oder sich verzweigen. Eine eigene Brücke quer darüber geht.
+- quer geneigte Kurven haben. Die Straße ist quer immer waagrecht.
+- bewegliche Teile (Ratten, Züge) oder Klangquellen an einem Ort haben,
+- eine selbst gefahrene Runde als Geist mitliefern.
+
+**Gut zu wissen:**
+
+- **Rand des Hintergrunds:** Die Hintergrundfläche ist kleiner als eine große Strecke. Dahinter ist das Bild schwarz.
+- **Ohne Wand** fällt man hinunter, scheidet aus und steht nach etwa 2 Sekunden wieder auf der Straße.
+- **Kleine Bildfehler:** eine haarfeine Linie an der Startlinie und stellenweise am Wandfuß; einzelne Bodenkacheln am Hang mit leicht anderem Farbton; ein blaues Straßendreieck
+  über dem Fuß einer Rampe; aus der Ferne verdeckt die Straße manchmal den unteren Rand eines Hindernisses. Beim Fahren stört das nicht.
+- **Sehr lange Strecken** mit dicht gesetzten Punkten können das 8-MB-Paket brauchen (Teil 3b). Das ist nur gebaut, nicht gefahren.
+- **Runden in jeder Spur:** TODO-FIX. Mit dem Stand vor der Korrektur zählte auf einer Teststrecke eine von drei gefahrenen Spuren eine Runde nicht. Fahre eine stark
+  verformte Straße deshalb innen, in der Mitte und außen ab und achte auf den Rundenzähler.
+- **Netplay:** Wie immer brauchen alle dasselbe Paket. Gib den Streckenordner weiter.
+
+### Stand Teil 17
+
+**Im Spiel gefahren (belegt):**
+
+- Das Oval auf allen fünf Vorlagen, je ein Rennen mit fünf Figuren: Niemand schied aus, die Runden zählten. Auf TOYSWEEP und SK8BOARD wurden je zwei Stürze
+  daneben gemessen; nach 2 Sekunden stand die Figur wieder auf der Straße.
+- Eine große Strecke (Runde rund 41 400) mit Hügel, zwei Hindernissen am Hang, Brücke und eigenen Bildern: zwei Rennen, alle Rivalen kamen an den Hindernissen
+  vorbei. Über die Brücke fuhr nur der Spieler, die Rivalen fahren daneben.
+- Eine Strecke ohne rechte Wand mit einem 1800 hohen Hügel: ein Rennen ohne Ausscheiden. Nach Stürzen vom Hügel standen die Figuren wieder richtig auf dem Hang (4 von 4).
+- Zeitfahren: Zielzeit wird angezeigt, der Geist folgt der Fahrlinie auch am Hang (große Strecke und SK8BOARD).
+- Zweikampf mit fünf Figuren auf der großen Strecke, bis zum Sieger.
+- Netplay mit zwei Teilnehmern auf der großen Strecke, Rollback und Delay: Alle 318 Prüfsummen waren gleich.
+- Steigungen bis 30°, auf einer eigenen Testbahn.
+
+**Nur gerechnet:** 2000 zufällige Straßen auf den fünf Vorlagen: 1526 gebaut, 474 mit Meldung abgelehnt, kein Absturz.
+
+**Nicht geprüft:** Bauen über die Blender-Knöpfe mit der Maus und danach fahren, mehr als fünf Figuren, Teams, Netplay mit mehr als zwei Teilnehmern oder über
+ein echtes Netz, Strecken mit 8 MB, Rivalen auf einer Brücke über der neuen Straße, Steigungen über 30°.
+
+**Ungeklärt:** In mehreren Rennen fuhr je ein Rivale die ganze Zeit deutlich langsamer als die anderen. Er hing nirgends fest. Der Grund ist nicht bekannt.
+
+Einzelheiten: `NOTES.md`, „Strecken-Editor Teil 17“.
+
 ## Größere Strecken (Teil 3a)
 
 `pack` nimmt auch eine `.GT` an, die größer als das Original ist, etwa aus einem anderen
@@ -1166,7 +1390,8 @@ verlangt, und sagt das mit einem Hinweis.
 
 ## Grenzen (Teil 2)
 
-Der Build prüft und meldet Folgendes verständlich:
+Für ganz neue Strecken gilt „Was eine neue Strecke nicht kann“ in Teil 17. Bei Strecken des Spiels
+prüft und meldet der Build Folgendes verständlich:
 
 - Koordinaten außerhalb -32768..32767.
 - Polygone oder Listen hinzufügen oder entfernen.
