@@ -1135,8 +1135,15 @@ Du ziehst in Blender eine Linie, und der Editor baut daraus eine ganz neue Stra�
 Fahrlinie, Start, Rücksetzorte, Runden, Kameraflug, Sammelteile, Zielzeit und Geist.
 
 Die neue Strecke hat keinen eigenen Platz im Menü. Sie **ersetzt eine Strecke des Spiels, die Vorlage**. Von ihr bleiben Fahrzeug,
-Klänge, Licht und Hintergrund. Vorlagen sind `RATMAZE1` (Mice N Easy, voreingestellt), `SLICDICE`, `TOYSWEEP`, `DIY` und
-`SK8BOARD` (Skateboard, ohne Sammelteile).
+Klänge, Licht und Hintergrund. Diese fünf gehen:
+
+| Vorlage | Name im Spiel | |
+|---|---|---|
+| `RATMAZE1` | Mice N Easy | voreingestellt |
+| `SLICDICE` | Blade Runners | |
+| `TOYSWEEP` | All Over The Shop | |
+| `DIY` | Blueprint Sprint | |
+| `SK8BOARD` | Half Pipe Dream | Skateboard, ohne Sammelteile |
 
 ### In fünf Schritten zum ersten Rennen
 
@@ -1294,14 +1301,18 @@ Klammern oder nach dem 3D-Cursor.
 | „Die Zielzeit N s ist zu lang: erlaubt sind höchstens 96,00 s. …“ | Kürzere Zielzeit einstellen. |
 | „Hindernis N: liegt nicht ganz auf der Straße; verschieben oder kleiner machen.“ | Das Hindernis ragt über den Rand oder in die Wand. |
 | „Hindernis N: liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen.“ | Es ist zu groß für eine Naht. Teilen. |
-| TODO-FIX (Straße läuft gegen eine von Hand geänderte Fahrlinie; Wortlaut folgt) | **Fahrlinie und Start automatisch** drücken, oder die Richtung der Kurve wieder umdrehen. |
+| „Die Fahrlinie läuft gegen die Fahrtrichtung der Straße, so zählt keine Runde. …“ | Du hast die Straße umgedreht, nachdem du die Fahrlinie geändert hast. **Fahrlinie und Start automatisch** drücken, oder die Richtung der Kurve wieder umdrehen. |
 
 **Hinweise** (gebaut wird trotzdem):
 
 | Meldung | Was hilft |
 |---|---|
 | „Die Straße hat eine Kuppe mit einem Knick von mehr als 15°: …“ | Die Kuppe runder ziehen oder flacher machen. |
-| TODO-FIX (Straße steiler als 30°; Wortlaut folgt) | Flacher machen. Steiler als 30° ist im Spiel nicht gefahren. |
+| „Steiler als 30° ist die Straße von (x, y) bis (x, y). …“ | Flacher machen. Steiler als 30° ist im Spiel nicht gefahren. |
+| „Die Fahrlinie führt nicht genau einmal um die Straße herum, …“ | Nur bei einer Fahrlinie von Hand. Ihre Punkte der Reihe nach auf die Straße legen, oder **Fahrlinie und Start automatisch** drücken. |
+| „Bei (x, y) kann das Spiel je nach Spur einen Punkt der Fahrlinie auslassen, dann zählt die Runde nicht. …“ | Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen. |
+| „Um (x, y) liegen die Punkte der Fahrlinie zu dicht. …“ | Die Runden zählen, aber die Computerfahrer lenken dort vielleicht ungenau. Punkte weiter auseinander setzen. |
+| „Bei (x, y) finden die Computerfahrer vielleicht nicht den richtigen Weg. …“ | Die Kurve dort weiter ziehen oder die Straße schmaler machen. |
 | „Die Fahrlinie liegt mit N Punkten neben der Straße, …“ | Du hast die Straße nach der Fahrlinie verschoben. **Fahrlinie und Start automatisch** drücken. Weitere Hinweise zu Punkten und Rücksetzorten verschwinden dann meist mit. |
 | „Der Start liegt bei (x, y) neben der Straße. …“ | Ebenso. |
 | „N Sammelteile liegen neben der Straße, …“ | Verschieben, oder **Sammelteile** aus- und wieder einschalten. |
@@ -1322,11 +1333,13 @@ Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davo
 
 - **Rand des Hintergrunds:** Die Hintergrundfläche ist kleiner als eine große Strecke. Dahinter ist das Bild schwarz.
 - **Ohne Wand** fällt man hinunter, scheidet aus und steht nach etwa 2 Sekunden wieder auf der Straße.
+- **Startlinie:** Auf einer Teststrecke war die weiße Linie fast ganz vom Boden verdeckt. Runden zählen trotzdem. Vielleicht liegt es an der Fahrtrichtung am Start; geklärt ist das nicht.
 - **Kleine Bildfehler:** eine haarfeine Linie an der Startlinie und stellenweise am Wandfuß; einzelne Bodenkacheln am Hang mit leicht anderem Farbton; ein blaues Straßendreieck
   über dem Fuß einer Rampe; aus der Ferne verdeckt die Straße manchmal den unteren Rand eines Hindernisses. Beim Fahren stört das nicht.
 - **Sehr lange Strecken** mit dicht gesetzten Punkten können das 8-MB-Paket brauchen (Teil 3b). Das ist nur gebaut, nicht gefahren.
-- **Runden in jeder Spur:** TODO-FIX. Mit dem Stand vor der Korrektur zählte auf einer Teststrecke eine von drei gefahrenen Spuren eine Runde nicht. Fahre eine stark
-  verformte Straße deshalb innen, in der Mitte und außen ab und achte auf den Rundenzähler.
+- **Runden in jeder Spur:** Der Editor sorgt dafür, dass die Runde zählt, egal wo auf der Straße du fährst. Schafft er es an einer Stelle nicht, nennt ein
+  Hinweis den Ort. Auf eigenen Brücken über der neuen Straße prüft er nur die Spuren neben der Fahrlinie.
+- **Viele Punkte von Hand:** Ab etwa 100 Punkten in einer eigenen Fahrlinie dauert ein Bau 15 bis 40 Sekunden, und es kommen eher Hinweise.
 - **Netplay:** Wie immer brauchen alle dasselbe Paket. Gib den Streckenordner weiter.
 
 ### Stand Teil 17
@@ -1338,6 +1351,7 @@ Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davo
 - Eine große Strecke (Runde rund 41 400) mit Hügel, zwei Hindernissen am Hang, Brücke und eigenen Bildern: zwei Rennen, alle Rivalen kamen an den Hindernissen
   vorbei. Über die Brücke fuhr nur der Spieler, die Rivalen fahren daneben.
 - Eine Strecke ohne rechte Wand mit einem 1800 hohen Hügel: ein Rennen ohne Ausscheiden. Nach Stürzen vom Hügel standen die Figuren wieder richtig auf dem Hang (4 von 4).
+- Eine stark verformte Straße in vier Spuren, eine davon auch langsam: Jede Runde zählte (15 von 15). Dazu ein Rennen mit fünf Figuren.
 - Zeitfahren: Zielzeit wird angezeigt, der Geist folgt der Fahrlinie auch am Hang (große Strecke und SK8BOARD).
 - Zweikampf mit fünf Figuren auf der großen Strecke, bis zum Sieger.
 - Netplay mit zwei Teilnehmern auf der großen Strecke, Rollback und Delay: Alle 318 Prüfsummen waren gleich.

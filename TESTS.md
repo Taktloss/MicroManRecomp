@@ -128,7 +128,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] In Blender anlegen, verformen, „Mod bauen“, dann fahren
       (2026-12-27: ohne Maus gebaut ok; so gebautes Paket nicht gefahren)
 - [ ] Verformte Straße innen, in der Mitte und außen abfahren, je zwei Runden: Jede Runde zählt
-      (2026-12-27: Stand 2d37a79 **fehlerhaft**, Straße str70, Spur 0,55: 2 Zieldurchfahrten, 1 Runde)
+      (2026-12-27: Stand 2d37a79 fehlerhaft in Spur 0,55 von str70; mit f4c01c8 ok, 5 Fahrten zu je 3 Runden)
 - [ ] Hügel und Kuppen: niemand hängt oder scheidet aus; Hinweis beim Bauen bei mehr als 15° Knick
       (2026-12-27: bis 30° ok)
 - [ ] Hindernis am Hang und über einer Naht: hält von allen Seiten, Rivalen kommen mit Umweg vorbei
@@ -144,7 +144,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netplay, Rollback und Delay: Prüfsummen gleich
       (2026-12-27: 2 Teilnehmer auf einem Rechner ok; ohne echtes Zurückspulen)
 - [ ] Fahrlinie von Hand ändern, dann die Straße verschieben oder umdrehen: Der Build meldet es
-      (2026-12-27: Verschieben ok; Umdrehen im Stand 2d37a79 ohne Meldung)
+      (2026-12-27: ok seit f4c01c8, Umdrehen wird abgelehnt)
 - [ ] Falsche Straße (zu eng, zu schmal, zu steil, zu nah): Meldung mit Ort, nichts wird geschrieben
       (2026-12-27: ok)
 - [ ] Projekte ohne `strasse` bauen bytegleich

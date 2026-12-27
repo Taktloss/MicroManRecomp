@@ -1498,6 +1498,15 @@ auch Chunk 0.
 - Vergleich: Spur 0,3 zählt 3 Runden. Spur 0,2 sollte laut Rechnung bei (6539, 22701) auch Runden verlieren, zählte im Spiel aber alle 3. Wenige Einheiten Lage und das Tempo entscheiden also; ein guter Lauf beweist nichts.
 - Gerechnet (Schlussprüfung des Codes): Betroffen sind einzelne Spuren auf etwa einem Drittel der umgeformten Straßen. Auf den sechs gefahrenen Paketen trat es nicht auf.
 - Ebenfalls gefunden, nachgestellt am Build: Dreht man die Punktfolge der Straße um und behält eine von Hand geänderte Fahrlinie, baut dieser Stand **ohne jede Meldung**; die Linie läuft dann gegen die Straße.
+- **Behoben in f4c01c8.** Ursache war, dass Zellen den Punkt des nächsten Linienstücks nannten. Jetzt zählt der Platz entlang der Straße, und Zellen, die nacheinander gelesen werden können, nennen
+  denselben oder einen benachbarten Punkt (`cells.py`). Damit geht in keiner Spur und bei keinem Tempo ein Punkt verloren. Eine Fahrlinie gegen die Straße lehnt der Build ab.
+- Gerechnet, Straßen mit mindestens einer verlorenen Spur (21 Spuren, 4 Tempi, 4 Phasen, 4 Runden), vorher → nachher: 61 gezogene Ovale 27 → 0, umgedreht 26 → 0; 22 wildere 9 → 0, umgedreht 9 → 0;
+  300 neue Zufallsstraßen 136 → 0. Dazu 80 gebaute Fälle mit Hindernis, Umweg oder Handänderung: 0.
+- **Im Spiel nachgefahren (gemessen, f4c01c8, str70):** Spur 0,55 schnell und langsam (Mittel 556), 0,2, 0,05 und 0,95: je 3 von 3 Runden, alle Punktschritte +1. Rennen mit 5 Figuren auf str70, der großen
+  Strecke, SK8BOARD und SLICDICE: keine Rückwärtsfahrt, niemand ausgeschieden. Der eine langsame Rivale fährt wie vor der Behebung.
+- **Namen im Spiel** (Bild und Namenstabelle): SLICDICE = BLADE RUNNERS, TOYSWEEP = ALL OVER THE SHOP, DIY = BLUEPRINT SPRINT, SK8BOARD = HALF PIPE DREAM, RATMAZE1 = MICE N EASY.
+- **Offen:** Auf str70 (Start in Richtung −x) verdeckt der Boden die weiße Startlinie bis auf einen Splitter. Auf den Strecken mit Start in Richtung +x ist sie zu sehen. Ob die Richtung der Grund ist, würde ein
+  umgedrehtes Oval zeigen.
 
 **Strecken-Editor Teil 16: Regeln des Spiels (2026-12-25; Code gelesen, dazu offscreen gemessen auf RATMAZE1, wenn nichts anderes dabeisteht):**
 - Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`; Berichte in

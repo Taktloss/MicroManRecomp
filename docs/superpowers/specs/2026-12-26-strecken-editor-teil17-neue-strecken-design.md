@@ -183,7 +183,7 @@ Genaue Form des Ovals zum Start, Aufteilung in Abschnitte, Weg der Kamera, Verte
 
 ## Nachträge (2026-12-27): was anders gebaut ist
 
-Der Entwurf oben bleibt, wie er freigegeben wurde. Wo er vom Gebauten abweicht (Stand 2d37a79), gilt dieser Abschnitt.
+Der Entwurf oben bleibt, wie er freigegeben wurde. Wo er vom Gebauten abweicht, gilt dieser Abschnitt.
 
 **Fragen von „Was früh geklärt werden muss“:** Nähte tragen ohne Überlappung. Figuren fahren bis 30° Steigung. Zweikampf und alle fünf Vorlagen laufen. Von den 1024
 sichtbaren Einträgen waren höchstens 19 belegt.
@@ -204,7 +204,8 @@ sichtbaren Einträgen waren höchstens 19 belegt.
 **Grundstrecke**
 
 - **Chunk 5** bleibt nicht unverändert: Er bekommt die gefahrene Kamera von RATMAZE1 als letzten Eintrag, wo sie fehlt.
-- **Zellnummern:** Die Regel „400 davor der nächste Punkt“ steht nur in `cells.py`. `laps.py` nutzt sie nicht mit, sondern vergibt danach Zellen neu, wo ein Punkt fehlt; notfalls gibt es Zellen von 256 statt 512.
+- **Zellnummern:** Eine Zelle bekommt ihren Punkt nach ihrem Platz entlang der Straße, nicht nach dem nächsten Linienstück (`cells.py`, 400 davor der nächste). Zellen, die eine Figur nacheinander lesen kann,
+  nennen denselben oder einen benachbarten Punkt. Reichen Zellen von 512 nicht, nimmt der Build 256 oder 128.
 - Ein Abschnitt hat zusätzlich höchstens 400 Objekte.
 - Beide Einträge der `.GT` sind gleich bis auf den Baustempel (Chunk 13).
 - Je Textur und Wandstil der Vorlage bleibt eine nicht gezeichnete Fläche als Muster für Hindernisse, Deko und Bilder.
@@ -222,4 +223,4 @@ sichtbaren Einträgen waren höchstens 19 belegt.
 **Kameraflug:** t³ liegt bei +0x10 und t² bei +0x18. Der Vorversuch hatte beides vertauscht.
 
 **Prüfung:** Die 2000 Zufallsstraßen fahren fünf feste Spuren und haben einen Fehler nicht gefunden: In einzelnen Spuren kann eine Runde nicht zählen (NOTES.md, „Teil 17: Fehler“). Auch eine Straße gegen eine von Hand
-geänderte Fahrlinie baute ohne Meldung. Beides wird getrennt behoben.
+geänderte Fahrlinie baute ohne Meldung. Beides ist behoben (f4c01c8).
