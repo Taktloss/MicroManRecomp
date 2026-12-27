@@ -530,6 +530,11 @@ class ObstacleTest(unittest.TestCase):
         self.assertFalse(p.changed(state))
         self.assertEqual(p.result(state)[0]["blocks"], self.ALL)
 
+    def test_start_nobody_can_read(self):
+        for begin in (5, [], {"x": "a"}):
+            p = self.opened(self.BOX, start=begin)
+            self.assertEqual([h["nummer"] for h in p.shape(through_json(p.state()))["hindernisse"]], [1])
+
     def test_undo_after_saving(self):
         p = self.opened(self.TURNED)
         first = through_json(p.state())

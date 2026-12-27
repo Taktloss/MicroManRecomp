@@ -499,6 +499,14 @@ try {
   await s.bis("document.querySelector('#lage').className === 'schlecht' && document.querySelector('#liste').textContent.includes('Hindernis 2')");
   assert.equal(await gesperrt(), true);
   await s.bild("5e-kein-weg");
+  // undone while it is still computed: the answer that comes late must not stay in the place of the right one
+  await s.taste("ArrowLeft", 0, 37);
+  await s.bis("editor.stand().ruhig && editor.hindernisse().rechnet");      // quiet: it has been asked for
+  await s.taste("z", 2, 90);
+  await pause(4000);
+  await umwegDa();
+  assert.equal(await gesperrt(), true);
+  assert.ok(await s.js("document.querySelector('#liste').textContent.includes('Hindernis 2')"));
   await s.taste("Delete", 0, 46);
   await umwegDa();
   assert.ok(!await gesperrt() && !await s.js("document.querySelector('#liste').textContent.includes('Hindernis 2')"));

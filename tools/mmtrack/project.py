@@ -339,7 +339,7 @@ class Project:
                 spot = lying[key] = self._lying[key] if key in self._lying else stand.lie(body, seen, near)
                 if spot is None:
                     said.append("%s: %s" % (name, stand.BESIDE % stand.THE_ROAD))
-                elif abs(spot[0] + 1000 * begin["ort"][2]) <= start.HEIGHT:
+                elif begin is not None and abs(spot[0] + 1000 * begin["ort"][2]) <= start.HEIGHT:
                     said += [ON_THE_GRID % (name, n) for n, p in enumerate(grid, 1)
                              if p in body or _in_ring(body, p)][:1]
             low, high = spot or got and self._ground(d.road, b) or (lowest, lowest)

@@ -248,6 +248,8 @@ class Editor:
                 kept = kept if p.changed(kept["zustand"]) else None
             except ProjectError:
                 kept = None
+        if kept:                                            # from before there were obstacles: those of the file
+            kept["zustand"].setdefault("hindernisse", state["hindernisse"])
         return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
                 "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}

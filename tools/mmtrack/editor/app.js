@@ -77,6 +77,8 @@ const umwege = new Neueste(async (d) => {
 }, (a) => {
   if (a.ordner !== offen.strecke?.ordner) return;
   offen.umweg = a;
+  bestellt = null;                      // of an older state, after undoing: that of now is asked for again
+  bestelleUmweg();
   zeige();
 });
 

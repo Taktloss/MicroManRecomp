@@ -278,6 +278,15 @@ class ServerTest(ServerCase):
         store.backup(self.folder, {"stuetzen": 5}, "x")
         self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
 
+    def test_backup_from_before_there_were_obstacles(self):
+        self.write(track(road.oval(), blocks=[{"polygon": [[12000, 24500], [12300, 24500], [12300, 24700], [12000, 24700]], "height": 200}]))
+        state = self.moved()
+        there = state.pop("hindernisse")
+        self.api("sichern", ordner=self.folder, zustand=state)
+        got = self.api("oeffnen", ordner=self.folder)
+        self.assertEqual(len(there), 1)
+        self.assertEqual(got["sicherung"]["zustand"], dict(state, hindernisse=there))
+
     def test_undo_after_saving(self):
         line = [{"id": i, "x": x, "y": y, "z": -4194} for i, (x, y) in enumerate(((11000, 24600), (15700, 23000), (11000, 19400)))]
         self.write(track(road.oval(), racing_line=line))
