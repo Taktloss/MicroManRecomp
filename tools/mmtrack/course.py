@@ -8,7 +8,7 @@ import struct
 from bisect import bisect_right
 
 from . import gt
-from .line import _int, _segment_d2
+from .line import _in_ring, _int, _segment_d2
 from .respawn import ENTRY, FORMATIONS, PACE, PAIR
 from .road import RoadError, _name
 from .sections import CLEAR, STEP_WARN, _inside, _normal, _plane
@@ -97,27 +97,40 @@ def flight(road):
     raise AssertionError("no flight")                      # share 0 at one height always does
 
 
-def default_items(road, stock):
+def default_items(road, stock, rings=()):
     """The items of a road without the field teile, in the form of that field: ITEMS in even distances, left and right
-    in turn. stock: payload of the template's chunk 6, b"" where it has none; its kinds are used in their order."""
+    in turn. stock: payload of the template's chunk 6, b"" where it has none; its kinds are used in their order.
+    rings: outlines of obstacles; an item in or beside one moves along the road to the next free place."""
     kinds = [v[3] for v in ITEM.iter_unpack(stock)]
     if not kinds:
         return []
     out, floor = [], _Floor(road)
-    for i in range(ITEMS):
-        s = 1500 + (road.length - 3000) * i / (ITEMS - 1)
+
+    def place(s, side):
         (x, y, z), (u, v) = road.at(s), road.way(s)
-        aside = min(200, road.width(s) // 4) * (1 if i % 2 else -1)
-        x, y = x - v * aside // 4096, y + u * aside // 4096
+        aside = min(200, road.width(s) // 4) * side
+        return x - v * aside // 4096, y + u * aside // 4096, z
+    for i in range(ITEMS):
+        s, side = 1500 + (road.length - 3000) * i / (ITEMS - 1), 1 if i % 2 else -1
+        steps = range(round(road.length / ITEMS / STEP)) if rings else (0,)
+        s = next((t for n in steps for t in (s + n * STEP, s - n * STEP) if 0 <= t < road.length
+                  and not any(_beside(place(t, side)[:2], r) for r in rings)), s)
+        x, y, z = place(s, side)
         under = floor.under(s, x, y)
         out.append({"x": x, "y": y, "z": z if under is None else under, "art": kinds[i * len(kinds) // ITEMS]})
     return out
 
 
-def items(road, strasse, stock):
-    """(chunk 6, number of items), or None when the track gets none and the chunk has to go. art is the word the
+def _beside(p, ring):
+    """Whether the point lies in the outline or so near to it that an item there would stick in the obstacle."""
+    return _in_ring(ring, p) or any(_segment_d2(p, a, b) < STEP ** 2 for a, b in zip(ring, ring[1:] + ring[:1]))
+
+
+def items(road, strasse, stock, rings=()):
+    """(chunk 6, number of items), or None when the track gets none and the chunk has to go. rings: see
+    default_items. art is the word the
     template has for an item: the kind in the low byte, bit 15 for one that is not there at first."""
-    teile = strasse["teile"] if "teile" in strasse else default_items(road, stock)
+    teile = strasse["teile"] if "teile" in strasse else default_items(road, stock, rings)
     if not isinstance(teile, list):
         raise RoadError(["strasse: teile muss eine Liste von Sammelteilen sein."])
     if not teile:

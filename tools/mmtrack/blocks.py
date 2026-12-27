@@ -7,6 +7,7 @@ triangles) fanned from the piece's first corner. Pieces turn like the game's wal
 (negative shoelace sum in game coordinates). Obstacles with "boden" stand on a drivable floor of their own project
 (stand.py) and are built after those floors, all others before them. Messages are German.
 """
+import math
 import struct
 
 from . import blockcut, gt, images as imgs, insert, objects, spatial, visual
@@ -166,6 +167,48 @@ def carriers(piece):
     return polys, [(j, k) for _, j, k in edges]
 
 
+HOLD = 60                   # so far before the drawn outline an obstacle on the road of a new track holds the middle of a
+                            # figure: at the outline itself half of her would be in it
+
+
+def grown(ring, by):
+    """The outline with its edges moved out by so much, corners rounded; corners sharper than 60 degrees are cut off.
+    The outline itself where nothing usable comes out."""
+    pts = clean(ring)
+    way, n, out = 1 if _area2(pts) > 0 else -1, len(pts), []
+    sides = []
+    for (x, y), (u, v) in zip(pts, pts[1:] + pts[:1]):
+        far = math.sqrt((u - x) ** 2 + (v - y) ** 2)
+        sides.append((way * (v - y) / far, way * (x - u) / far))
+    for i, (x, y) in enumerate(pts):
+        (a, b), (c, d) = sides[i - 1], sides[i]
+        cos, out_ = a * c + b * d, way * _cross(pts[i - 1], pts[i], pts[(i + 1) % n]) > 0
+        if out_ and cos < -0.5:
+            out += [(round(x + by * a), round(y + by * b)), (round(x + by * c), round(y + by * d))]
+        else:
+            k = by / max(1 + cos, 1e-6)
+            out.append((round(x + k * (a + c)), round(y + k * (b + d))))
+    fine = all(abs(v) <= 32767 for p in out for v in p) and not problems(out) and _area2(out) * way > 0
+    return clean(out) if fine else pts
+
+
+def bodies(entries):
+    """The blocks of a new track as the game tests them: "polygon" is where they hold figures, "gezeichnet" what is
+    drawn. Those with "boden", broken ones and those that are like that already stay."""
+    def body(b):
+        if not isinstance(b, dict) or b.get("boden") is not None or "gezeichnet" in b or _read(b, "", []) is None:
+            return b
+        return dict(b, polygon=[list(p) for p in grown(b["polygon"], HOLD)], gezeichnet=b["polygon"])
+    return [body(b) for b in entries] if isinstance(entries, list) else entries
+
+
+def rings(entries):
+    """The outlines of those of the entries (bodies) that hold figures on the road."""
+    return [b["polygon"] for b in entries if isinstance(b, dict) and "gezeichnet" in b] if isinstance(entries, list) else []
+
+
+FINE = 200, 90              # largest pieces of its sides that the camera sees: the game paints by the middle depth of a face
+SUNK = 8                    # they go so far under the road, which has a hole there (base._around)
 MAX_VISIBLE_HEIGHT = 3000     # drawn heights proven in game (NOTES.md, "Teil 5: Spike")
 DEFAULT_HEIGHT = 754        # wall templates: box z from floor - 754 to floor
 MARGIN = 245                # box prefilter margin in x/y (0x8008A1FC)
@@ -315,10 +358,11 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         if got is None:
             continue
         pts, h, want, vis, style = got
+        seen = clean(b["gezeichnet"]) if road is not None and "gezeichnet" in b else pts
         # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
         on, boxes = None, None
         if road is not None:
-            on, problem = stand.on_road(payload, road, pts)
+            on, problem = stand.on_road(payload, road, pts, seen=seen)
             if on is not None:
                 sec, z, high, boxes = on.section, on.low, on.high, on.boxes
         elif floors is None:
@@ -357,7 +401,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             key = style
             slot = None
             if key is None:
-                key = (visual.nearest_wall_style(orig, pts) if styles
+                key = (visual.nearest_wall_style(orig, seen) if styles
                        else visual.DEFAULT_COLOR if colour else None)
             if key is None:
                 errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
@@ -401,7 +445,8 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                 xs, ys = [p[0] for p in piece], [p[1] for p in piece]
                 out = objects.add_box(out, part, chain, (min(xs), min(ys), top, max(xs), max(ys), z))
             if tmpl is not None:
-                polys = visual.faces(pts, high, h, tmpl, rgb, on and on.at)
+                polys = (visual.faces(seen, high, h, tmpl, rgb, on and on.at) if road is None else
+                         visual.faces(seen, high, h, tmpl, rgb, lambda x, y: on.at(x, y) + SUNK, FINE))
                 if slot is not None:
                     polys = blockcut.split(polys, slot)
                 out, _ = insert.add_to_cell(out, sec, polys)

@@ -47,14 +47,14 @@ function zerlege(ring) {
   return [...aus, rest];
 }
 
-/** A body over a ring, so high, from the heights of its corners on: its top and its sides. */
+/** A body over a ring, so high at its corners, from the heights of its corners on: its top and its sides. */
 function koerperAuf(aus, ring, unten, hoehe, farbe) {
   const n = ring.length, flaeche = ring.reduce((s, p, i) => s + p[0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * p[1], 0);
-  for (const ecken of zerlege(ring)) dreieck(aus, ...ecken.map((i) => [...ring[i], unten[i] + hoehe]), [0, 0, 1], farbe);
+  for (const ecken of zerlege(ring)) dreieck(aus, ...ecken.map((i) => [...ring[i], unten[i] + hoehe[i]]), [0, 0, 1], farbe);
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % n], lang = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, um = flaeche < 0 ? -1 : 1;
     const aussen = [um * (q[1] - p[1]) / lang, um * (p[0] - q[0]) / lang, 0], z = [unten[i], unten[(i + 1) % n]];
-    const [a, b, c, d] = [[...p, z[0]], [...q, z[1]], [...q, z[1] + hoehe], [...p, z[0] + hoehe]];
+    const [a, b, c, d] = [[...p, z[0]], [...q, z[1]], [...q, z[1] + hoehe[(i + 1) % n]], [...p, z[0] + hoehe[i]]];
     dreieck(aus, a, b, c, aussen, farbe);
     dreieck(aus, a, c, d, aussen, farbe);
   });
@@ -78,7 +78,8 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
     for (const t of form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]]) dreieck(aus, ...t, oben, farbe);
   }
   const seiten = links + rechts || 1;
-  form.waende.forEach((ring, j) => koerperAuf(aus, ring, [0, 1, 1, 0].map((k) => form.hoehen[j][k]), form.wandhoehe, von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
+  const ecken = (paar) => [0, 1, 1, 0].map((k) => paar[k]);
+  form.waende.forEach((ring, j) => koerperAuf(aus, ring, ecken(form.hoehen[j]), ecken(form.wandhoehen[j]), von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
   return new Float32Array(aus);
 }
 
@@ -86,10 +87,53 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
 export function koerper(liste) {
   const aus = [], grau = [GRAU, GRAU, GRAU];
   for (const { ring, unten, oben, flaeche } of liste) {
-    if (ring) koerperAuf(aus, ring, ring.map(() => unten), oben - unten, grau);
+    if (ring) koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), grau);
     else for (let i = 2; i < flaeche.length; i++) dreieck(aus, flaeche[0], flaeche[i - 1], flaeche[i], [0, 0, 1], grau);
   }
   return new Float32Array(aus);
+}
+
+const sichtbar = (zustand, i) => !!zustand.hindernisse[i] && zustand.hindernisse[i].eintrag?.visible !== false;
+
+/** The obstacles on the road, each in its colour, as high as they are drawn. */
+export function hindernisse(form, zustand, farben) {
+  const aus = [];
+  form.hindernisse.forEach(({ ring, unten, oben }, i) => {
+    if (sichtbar(zustand, i)) koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), ton(zustand.hindernisse[i].stil, "#a0a0a0", farben));
+  });
+  return new Float32Array(aus);
+}
+
+/** The edges of those with these numbers, two places a line. */
+export function kanten(form, nummern) {
+  const aus = [];
+  for (const { ring, unten, oben } of nummern.map((n) => form.hindernisse[n]).filter(Boolean)) {
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      aus.push(...p, unten, ...q, unten, ...p, oben, ...q, oben, ...p, unten, ...p, oben);
+    });
+  }
+  return new Float32Array(aus);
+}
+
+/** The number of the obstacle at a place of the screen, of several the one in front; null if there is none. */
+export function trifftHindernis(m, form, zustand, x, y, b, h) {
+  let bester = null, tiefe = Infinity;
+  form.hindernisse.forEach(({ ring, unten, oben }, nummer) => {
+    if (!zustand.hindernisse[nummer]) return;
+    const aus = [];
+    koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), [0, 0, 0]);
+    for (let i = 0; i < aus.length; i += 27) {
+      const [p, q, r] = [0, 9, 18].map((k) => projiziere(m, aus.slice(i + k, i + k + 3), b, h));
+      if (!p || !q || !r) continue;
+      const dreh = (u, v) => (v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0]), teil = [dreh(q, r), dreh(r, p), dreh(p, q)];
+      const ganz = teil[0] + teil[1] + teil[2];
+      if (!ganz || teil.some((t) => t / ganz < 0)) continue;
+      const nah = ganz / (teil[0] / p[2] + teil[1] / q[2] + teil[2] / r[2]);
+      if (nah < tiefe) [bester, tiefe] = [nummer, nah];
+    }
+  });
+  return bester;
 }
 
 /** The mat lies under everything. */

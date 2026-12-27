@@ -58,8 +58,47 @@ Blueprint Sprint oder Half Pipe Dream.
 | Rückgängig, wiederholen, speichern | Strg+Z, Strg+Umschalt+Z, Strg+S |
 
 Das grüne Feld ist der erlaubte Bereich. Blaue Rauten sind Sammelteile, die gestrichelte Linie ist die Fahrlinie der
-Computerfahrer; beide rechnet der Editor selbst. Fehler sind rot eingekreist und stehen unten, ein Klick springt hin.
+Computerfahrer; beide rechnet der Editor selbst. Fehler sind rot und stehen unten, ein Klick springt hin.
 Speichern geht auch mit Fehlern, bauen nicht.
+
+### Hindernisse (Teil 21)
+
+![Ein gewähltes Hindernis mit seinen Griffen; die Fahrlinie führt daran vorbei](bilder/strecken-editor-hindernisse.png)
+
+„Hindernis setzen“ oben links (oder Taste H), dann auf die Straße klicken. Ein neues Hindernis ist 200 × 200 groß, 200 hoch und
+nach der Straße ausgerichtet.
+
+| Aktion | Bedienung |
+|---|---|
+| Setzen | Knopf oder Taste H, dann klicken; Esc bricht ab |
+| Wählen | anklicken, in 2D oder 3D; mit Umschalt mehrere |
+| Verschieben | ziehen; Pfeiltasten für kleine Schritte |
+| Drehen | am runden gelben Griff ziehen, mit Umschalt in 15°-Schritten; oder Zahl rechts |
+| Größe | an den vier eckigen Griffen ziehen, oder Zahlen rechts. Sieht man die Griffe nicht, heranzoomen |
+| Verdoppeln, löschen | Knöpfe rechts, Strg+D und Entf |
+
+- **Gestrichelter Rand:** So weit reicht das Hindernis im Spiel, 60 um das gezeichnete herum. Figuren halten dort an und bleiben
+  ganz zu sehen. Der Rand darf über die Straße hinausreichen, das Hindernis selbst nicht.
+- **Fahrlinie:** Sie weicht von selbst aus. Das rechnet der Editor nach dem Loslassen, ein bis drei Sekunden lang; so lange steht unten „Die
+  Fahrlinie wird berechnet“, und du kannst weiterarbeiten. Neben dem gestrichelten Rand braucht sie auf einer Seite 300 Platz. Auf einer 800 breiten
+  Straße muss ein 200 breites Hindernis darum aus der Mitte rücken.
+- **Höhe:** Höhere als 200 verdecken mehr von der Straße dahinter. Das Hindernis folgt der Höhe der Straße. Verschiebst du die Straße, bleibt es an seinem Ort.
+- **Von Hand gelegte Fahrlinie** (aus Blender): Sie bleibt, wie sie ist. „Fahrlinie und Start automatisch“ macht daraus eine, die ausweicht.
+- **Aus Blender:** Hindernisse auf der Straße kannst du hier weiter bearbeiten. Andere Formen als Kästen lassen sich schieben und drehen, ihre Größe bleibt.
+  Hindernisse auf Brücken bleiben grau und werden in Blender bearbeitet.
+
+| Meldung | Was hilft |
+|---|---|
+| „Hindernis N: liegt nicht ganz auf der Straße“ | weiter zur Mitte schieben oder kleiner machen |
+| „Hindernis N: steht auf Startplatz M“ | weiter weg vom Start setzen |
+| „Hindernis N steht zu nah an der Startlinie“ | mindestens 300 davon weg rücken |
+| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ | zur Seite rücken, schmaler machen oder die Straße verbreitern |
+| „Hinweis: Neben einem Hindernis, bei …, finden die Computerfahrer vielleicht nicht den richtigen Weg“ | nur ein Hinweis; einmal zur Probe fahren, sonst das Hindernis verschieben |
+
+**Vordere Wand:** Die Wand zwischen Kamera und Straße zeichnet das Spiel höchstens 120 hoch, damit sie keine Figur verdeckt. Anhalten tut sie weiter in ihrer
+ganzen Höhe. Neue Strecken, die vor Teil 21 gebaut wurden, bekommen das und die Hindernisse mit Rand erst, wenn du sie einmal neu baust.
+
+**Viele Hindernisse auf sehr langen Strecken** brauchen Platz: Die längste Strecke (152 200) mit 30 Hindernissen verlangt das 8-MB-Paket (Teil 3b). Der Bau sagt es.
 
 ### 3D-Vorschau (Teil 20)
 
@@ -73,7 +112,7 @@ wird in der 2D-Ansicht und im Höhenprofil; die 3D-Ansicht bewegt sich dabei mit
 | Drehen und neigen | ziehen |
 | Schieben | mit der rechten Taste oder mit Umschalt ziehen |
 | Zoomen | Mausrad, auf die Stelle unter dem Zeiger zu |
-| Punkt wählen | anklicken, mit Umschalt mehrere |
+| Punkt oder Hindernis wählen | anklicken, mit Umschalt mehrere |
 | Ganze Strecke zeigen | „Einpassen“ oder Taste F (für die Ansicht, die du zuletzt benutzt hast) |
 | Runde abfahren | „Fahrt“, dann „Start“; der Regler springt an eine Stelle, `1×` schaltet auf dreifaches Tempo |
 
@@ -83,7 +122,7 @@ Punkt ist die Stelle, an der die Figur wäre. Du kannst dabei weiter zeichnen. B
 Das zeigt die Vorschau nicht:
 
 - Texturen, Figuren und den Hintergrund der Vorlage. Eigene Bilder erscheinen in ihrer Durchschnittsfarbe, Texturen des Spiels grau.
-- Hindernisse, Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
+- Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
 - Auf Hügeln folgt die Kamera im Spiel etwas verzögert, in der Vorschau sofort.
 
 Steht dort „Dieser Browser zeigt hier kein 3D“, geht das Zeichnen in 2D trotzdem. Meist ist dann die Grafikbeschleunigung im Browser aus.
@@ -128,11 +167,11 @@ einmal neu bauen genügt.
 
 ### Editor und Blender
 
-Beide arbeiten mit demselben Streckenordner. Hindernisse, Deko und Brücken aus Blender zeigt der Editor als graue Umrisse und
-lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das.
+Beide arbeiten mit demselben Streckenordner. Hindernisse auf der Straße bearbeiten beide. Deko, Brücken und was auf ihnen steht zeigt
+der Editor als graue Umrisse und lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das.
 
 Ändert sich die Datei, während sie im Editor offen ist, fragt er beim Speichern. „Meine behalten“ nimmt den Verlauf der Straße
-aus dem Editor und alles, was du dort geändert hast. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
+aus dem Editor und alles, was du dort geändert hast, auch die Hindernisse auf der Straße. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
 
 **In der anderen Richtung** fragt Blender, bevor es eine neuere Straße, Fahrlinie oder einen neueren Start überschreibt. Das gilt für
 „In Streckenordner schreiben“, „Mod bauen“ und „Fahrlinie um Hindernisse legen“. „Überschreiben“ nimmt die Straße aus Blender. Willst
@@ -349,6 +388,9 @@ schneidet. Auf einer Brücke bleibt der Umweg auf der Brücke (Teil 16). Punkte 
 werden gemeinsam umfahren. Ein zweiter Druck ändert nichts mehr. Die Kurve in Blender wird
 danach neu aufgebaut.
 
+Auf **ganz neuen Strecken** (Teil 17) brauchst du den Knopf seit Teil 21 nicht mehr: Solange die Fahrlinie automatisch ist, weicht sie beim Bauen
+und im eigenen Editor von selbst aus. Der Knopf macht daraus eine eigene Linie, die danach nicht mehr mitgeht, wenn du Hindernisse verschiebst.
+
 **Von der Straße hinunter** führt ein Umweg nur dort, wo auch die Linie vorher in der Nähe schon hinunterfiel, und kaum tiefer. Dann warnt der
 Knopf: „Der Umweg um Hindernis N verlässt bei (x, y) die Straße, wie die Fahrlinie dort schon vorher; bitte im Spiel prüfen.“ Das steht **nur
 beim Knopf** (und bei `line`), nicht noch einmal beim Bauen. Gibt es keinen solchen Weg, bleibt die Linie, wie sie ist, und die Meldung nennt die Stelle.
@@ -385,7 +427,7 @@ erste Export aus Blender oder `line` schreibt sie im neuen Format.
 | Meldung | Was hilft |
 |---|---|
 | „Hinweis: Die Fahrlinie läuft durch Hindernis N (zwischen Punkt i und j)“ | i und j zählen ab 1. Knopf **Fahrlinie um Hindernisse legen** oder die Kurve von Hand herumführen. Nur ein Hinweis, der Build geht trotzdem. |
-| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ | Auf keiner Seite sind 300 Einheiten Platz bis zur Wand oder zum Bodenrand. Hindernis schmaler machen oder versetzen, oder die Linie von Hand legen. Folgt „Daneben geht es bei (x, y) von der Straße hinunter“ oder „Daneben steht bei (x, y) eine Wand“, siehst du dort, woran es liegt. Weitere Meldungen zum Knopf an Brücken stehen in Teil 16. |
+| „Hindernis N blockiert die Fahrlinie, kein Platz zum Ausweichen“ (auf neuen Strecken hält das den Bau an) | Auf keiner Seite sind 300 Einheiten Platz bis zur Wand oder zum Bodenrand. Hindernis schmaler machen oder versetzen, oder die Linie von Hand legen. Folgt „Daneben geht es bei (x, y) von der Straße hinunter“ oder „Daneben steht bei (x, y) eine Wand“, siehst du dort, woran es liegt. Weitere Meldungen zum Knopf an Brücken stehen in Teil 16. |
 | „Punkt 0 … liegt im Hindernis N oder näher als 300 daran“ | Hindernis oder den ersten Kurvenpunkt verschieben. |
 | „Punkt 0 … muss als erster Punkt in der Liste stehen“ / „… fehlt“ | In Blender den ersten Kurvenpunkt nicht löschen; in `track.json` den Eintrag mit `id: 0` nach vorn. |
 | „… im alten Format (mit next) und hat N Punkte statt M“ | Ordner neu exportieren oder in Blender importieren und wieder exportieren. |
@@ -1462,7 +1504,7 @@ Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davo
 - **Rand des Hintergrunds:** Die Hintergrundfläche ist kleiner als eine große Strecke. Dahinter ist das Bild schwarz.
 - **Ohne Wand** fällt man hinunter, scheidet aus und steht nach etwa 2 Sekunden wieder auf der Straße.
 - **Kleine Bildfehler:** stellenweise eine haarfeine Linie am Wandfuß; einzelne Bodenkacheln am Hang mit leicht anderem Farbton; ein blaues Straßendreieck
-  über dem Fuß einer Rampe; aus der Ferne verdeckt die Straße manchmal den unteren Rand eines Hindernisses. Beim Fahren stört das nicht.
+  über dem Fuß einer Rampe. Beim Fahren stört das nicht.
 - **Sehr lange Strecken** mit dicht gesetzten Punkten können das 8-MB-Paket brauchen (Teil 3b). Das ist nur gebaut, nicht gefahren.
 - **Runden in jeder Spur:** Der Editor sorgt dafür, dass die Runde zählt, egal wo auf der Straße du fährst. Schafft er es an einer Stelle nicht, nennt ein
   Hinweis den Ort. Auf eigenen Brücken über der neuen Straße prüft er nur die Spuren neben der Fahrlinie.

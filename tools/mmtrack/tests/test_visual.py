@@ -95,6 +95,23 @@ class FacesTest(unittest.TestCase):
         self.assertEqual(max(zs), FLOOR)
         self.assertTrue(all(f.kind == 12 for f in faces))
 
+    def test_sides_to_the_camera_in_small_pieces(self):
+        for t in self.st.values():
+            whole, fine = (visual.faces(SQUARE, FLOOR, 754, t, fine=f) for f in (None, (200, 90)))
+
+            def sides(faces, front):
+                return [f for f in self.walls(faces) if (f.normal[0] - f.normal[1] < 0) == front]
+            self.assertEqual([f.raw for f in sides(whole, False)], [f.raw for f in sides(fine, False)])
+            for f in sides(fine, True):
+                xs, zs = [v[0] + v[1] for v in f.vertices], [v[2] for v in f.vertices]
+                self.assertLessEqual((max(xs) - min(xs) <= 200, max(zs) - min(zs) <= 90), (True, True))
+            # no slit between them and the cap: it has a corner wherever they have one
+            top = {v for f in fine if f.normal == (0, 0, -4096) for v in f.vertices}
+            self.assertEqual({v for f in sides(fine, True) for v in f.vertices if v[2] == FLOOR - 754} - top, set())
+            self.assertEqual({v for f in whole for v in f.vertices} - {v for f in fine for v in f.vertices}, set())
+            self.assertEqual({c for f in sides(whole, True) for c in f.uv or []} -
+                             {c for f in sides(fine, True) for c in f.uv or []}, set())
+
     def test_lit_style_kind4(self):
         faces = visual.faces(SQUARE, FLOOR, 754, self.st["beleuchtet"])
         self.assertTrue(all(f.kind == 4 for f in faces))

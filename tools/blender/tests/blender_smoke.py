@@ -1045,7 +1045,7 @@ def road_smoke(tmp):
     _obstacle("Klotz", 9000, 19250, 9200, 19450, -4194, 300)
     got = _told(ops.MMTRACK_OT_export)
     check(len(_json(folder)["blocks"]) == 1 and not any("Klotz" in m for _, m in got), "obstacle on the road: %s" % got)
-    check(any("Hindernis 1" in m for kind, m in got if kind == {"WARNING"}), "it blocks the automatic line: %s" % got)
+    check(not any("Hindernis 1" in m for _, m in got), "the automatic line goes round it: %s" % got)
     with_block = _text(folder)
     _reset_scene()
     load()

@@ -48,7 +48,36 @@ def messages(j):
     return []
 
 
+def circle(wall):
+    """Every direction occurs in it."""
+    j = strasse([(round(16000 + 5000 * math.cos(k * math.pi / 24)), round(16000 + 5000 * math.sin(k * math.pi / 24)), 0, 800)
+                 for k in range(48)])
+    j["wand"]["hoehe"] = wall
+    return j
+
+
 class Shape(unittest.TestCase):
+    def test_walls_before_the_figures_are_drawn_low(self):
+        r = road.read(circle(500))
+        seen = r.seen_heights()
+        for side in road.SIDES:
+            self.assertAlmostEqual(min(seen[side]), road.FRONT, delta=1)
+            self.assertEqual(max(seen[side]), 500)
+            steps = [abs(a - b) for a, b in zip(seen[side], seen[side][1:] + seen[side][:1])]
+            self.assertLess(max(steps), 200)                    # it rises little by little
+            edge = r.left if side == "links" else r.right
+            near = min(range(48), key=lambda i: edge[i][0] - edge[i][1])            # where the camera stands
+            outside = math.dist(edge[near][:2], (16000, 16000)) > 5000
+            self.assertEqual(seen[side][near] < 130, outside)
+
+    def test_low_walls_stay_as_they_are(self):
+        self.assertEqual({h for v in road.read(circle(100)).seen_heights().values() for h in v}, {100})
+        self.assertEqual(list(road.read(strasse(loop(SQUARE), links=False)).seen_heights()), ["rechts"])
+
+    def test_bodies_of_the_walls_do_not_change(self):
+        r = road.read(circle(500))
+        self.assertEqual({high for _, _, _, _, high in r.walls()}, {-500})
+
     def test_oval_is_valid(self):
         r = road.read(road.oval())
         self.assertIsInstance(r.length, Fraction)

@@ -1,0 +1,7 @@
+[
+{"hindernis": {"mitte": [12.0, -24.6], "drehung": 0.0, "breite": 200, "laenge": 300, "form": null, "hoehe": 200, "stil": null, "eintrag": null}, "ring": [[11.85, -24.7], [12.15, -24.7], [12.15, -24.5], [11.85, -24.5]]},
+{"hindernis": {"mitte": [12.0, -24.6], "drehung": 30.0, "breite": 120, "laenge": 200, "form": null, "hoehe": 200, "stil": null, "eintrag": null}, "ring": [[11.943, -24.702], [12.117, -24.602], [12.057, -24.498], [11.883, -24.598]]},
+{"hindernis": {"mitte": [9.123, -24.61], "drehung": -47.3, "breite": 200, "laenge": 300, "form": null, "hoehe": 200, "stil": null, "eintrag": null}, "ring": [[8.948, -24.568], [9.151, -24.788], [9.298, -24.652], [9.095, -24.432]]},
+{"hindernis": {"mitte": [12.0, -24.6], "drehung": 90.0, "breite": 77, "laenge": 501, "form": null, "hoehe": 200, "stil": null, "eintrag": null}, "ring": [[12.038, -24.85], [12.038, -24.35], [11.962, -24.35], [11.962, -24.85]]},
+{"hindernis": {"mitte": [12.15, -19.4], "drehung": 15.0, "breite": 200, "laenge": 300, "form": [[-0.15, -0.1], [-0.05, -0.1], [-0.05, 0], [0.15, 0], [0.15, 0.1], [-0.15, 0.1]], "hoehe": 200, "stil": null, "eintrag": null}, "ring": [[12.031, -19.535], [12.128, -19.51], [12.102, -19.413], [12.295, -19.361], [12.269, -19.265], [11.979, -19.342]]}
+]

@@ -9,7 +9,7 @@ import re
 import sys
 import unicodedata
 
-from . import disc, pack, portrait, trackdir
+from . import disc, obstacles, pack, portrait, trackdir
 from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
@@ -201,6 +201,8 @@ def save(folder, project, state, stamp, force=False):
             j, mine = dict(there), j
             if any(opened.get(k) != mine.get(k) for k in line):         # the two belong together
                 j = {**{k: v for k, v in there.items() if k not in line}, **{k: mine[k] for k in line if k in mine}}
+            if opened.get("blocks") != mine.get("blocks"):              # those from here, and what is not edited here
+                j["blocks"] = obstacles.merged(there.get("blocks"), [b for b in mine["blocks"] if obstacles.own(b)])[0]
             strasse, shown = mine["strasse"], [f.get("menue", {}) for f in (opened, mine, there)]
             shown = _merge(*shown) if isinstance(shown[2], dict) else shown[1]
             j = {**{k: v for k, v in j.items() if k != "menue"}, **({"menue": shown} if shown else {})}

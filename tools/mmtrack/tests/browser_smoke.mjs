@@ -411,6 +411,128 @@ try {
   await s.ruhig();
   assert.deepEqual(await z(), jetzt);
 
+  // obstacles: put, move, turn, pull, fields, copies, delete, and all of it back
+  const h = () => s.js("editor.hindernisse()"), umwegDa = () => s.bis("editor.stand().ruhig && !editor.hindernisse().rechnet", "Umweg");
+  const hier = (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`), stehen = async () => (await z()).hindernisse;
+  const gesperrt = () => s.js("document.querySelector('#bauen').disabled");
+  await s.taste("Escape", 0, 27);
+  // a wide straight to put them on
+  const breit = await s.js("(() => { const f = editor.form(); return f.mitte.map((m, i) => i).filter((i) => f.stuetze[i] === 3)[2]; })()");
+  await s.klick(...await s.punkt(3));
+  for (const n of [4, 3]) {
+    await s.klick(...await s.punkt(n));
+    await s.tippe("#breite", "1800");
+    await s.taste("Enter", 0, 13);
+    await s.ruhig();
+  }
+  await s.js("document.activeElement.blur()");
+  const ohneHindernis = await z(), platz = await s.js(`editor.form().mitte[${breit}]`);
+  await s.taste("h", 0, 72);
+  assert.ok((await h()).setzt && !await s.js("document.querySelector('#hindernis-hinweis').hidden"));
+  await s.taste("Escape", 0, 27);
+  assert.ok(!(await h()).setzt);
+  await s.taste("h", 0, 72);
+  await s.klick(...await hier(platz));
+  assert.deepEqual([(await h()).auswahl, (await h()).setzt, (await stehen()).length, await s.js("editor.wahl()")], [[0], false, 1, []]);
+  await umwegDa();
+  assert.equal(await gesperrt(), false);
+  assert.ok((await h()).linie.length > 20, JSON.stringify(await h()));
+  const [erstes] = await stehen();
+  assert.deepEqual([erstes.breite, erstes.laenge, erstes.hoehe], [200, 200, 200]);
+  await s.js(`editor.naeher(${JSON.stringify(platz)}, 160)`);
+  let g = (await h()).griffe;
+  const gehe = async (von, um) => { await s.ziehe(von, [von[0] + um[0], von[1] + um[1]]); g = (await h()).griffe; return (await stehen())[0]; };
+  let k = await gehe(await hier(erstes.mitte), [16, 0]);
+  assert.ok(Math.abs(k.mitte[0] - erstes.mitte[0] - 0.1) < 0.01);
+  await s.bild("5a-griffe");
+  k = await gehe(g.dreh, [30, 30]);
+  assert.ok(k.drehung !== erstes.drehung && Number.isInteger(k.drehung), JSON.stringify([erstes, k, g]));
+  const vornVorher = k;
+  k = await gehe(g.vorn, [g.vorn[0] - g.hinten[0], g.vorn[1] - g.hinten[1]]);
+  assert.deepEqual([k.laenge, k.breite, k.drehung], [400, 200, vornVorher.drehung]);
+  for (const [feld, wert] of [["hoehe", "260"], ["breite", "180"], ["drehung", "15"]]) {
+    await s.tippe("#hindernis-" + feld, wert);
+    await s.taste("Enter", 0, 13);
+    await s.ruhig();
+  }
+  await s.js(`(() => { const f = document.querySelector("#hindernis-farbe"); f.focus(); f.value = "#d06020"; f.dispatchEvent(new Event("input")); f.dispatchEvent(new Event("change")); f.blur(); })()`);
+  await s.ruhig();
+  [k] = await stehen();
+  assert.deepEqual([k.hoehe, k.breite, k.drehung, k.stil], [260, 180, 15, "farbe:d06020"]);
+  await umwegDa();
+  await s.bild("5b-hindernis");
+  await s.taste("ArrowUp", 0, 38);                   // nothing: no view has the focus
+  await s.taste("d", 2, 68);
+  await s.ruhig();
+  assert.deepEqual([(await stehen()).length, (await h()).auswahl], [2, [1]]);
+  await s.taste("Delete", 0, 46);
+  await s.ruhig();
+  assert.deepEqual([(await stehen()).length, (await h()).auswahl], [1, []]);
+  // in space
+  await s.taste("f", 0, 70);
+  await s.js(`editor.naeher(${JSON.stringify(platz)}, 0)`);
+  await s.klick(...await s.js("(() => { const { ring, unten, oben } = editor.form().hindernisse[0], m = [0, 1].map((k) => ring.reduce((w, p) => w + p[k], 0) / ring.length); return editor.aufBild3d([...m, oben]); })()"));
+  assert.deepEqual([(await h()).auswahl, await s.js("editor.wahl()")], [[0], []]);
+  await s.bild("5c-hindernis-3d");
+  await s.klick(...await s.punkt(6));
+  assert.deepEqual([(await h()).auswahl, await s.js("editor.wahl()")], [[], [6]]);
+  await s.taste("Escape", 0, 27);
+  // over the edge: red, no build, the message leads there
+  const gutes = await z();
+  await s.js(`editor.naeher(${JSON.stringify(platz)}, 100)`);
+  const quer = await s.js(`(() => { const f = editor.form(), l = f.links[${breit}], m = f.mitte[${breit}]; return [l[0] - m[0], l[1] - m[1]]; })()`);
+  await gehe(await hier(k.mitte), [quer[0] * 100, -quer[1] * 100]);
+  await s.bis("document.querySelector('#lage').className === 'schlecht' && document.querySelector('#bauen').disabled");
+  await s.taste("Escape", 0, 27);
+  await s.auf("#liste button");
+  assert.deepEqual((await h()).auswahl, [0]);
+  await s.bild("5d-hindernis-fehler");
+  await s.taste("z", 2, 90);
+  await s.ruhig();
+  assert.deepEqual(await z(), gutes);
+  // no way round it: the line says so, a little later
+  await s.taste("Escape", 0, 27);
+  await s.taste("f", 0, 70);
+  await s.taste("h", 0, 72);
+  await s.klick(...await s.js("editor.aufBild(editor.form().mitte[editor.form().stuetze.indexOf(7) + 2])"));
+  await s.bis("editor.hindernisse().rechnet && document.querySelector('#lage').textContent.includes('Fahrlinie wird berechnet')");
+  await s.bis("document.querySelector('#lage').className === 'schlecht' && document.querySelector('#liste').textContent.includes('Hindernis 2')");
+  assert.equal(await gesperrt(), true);
+  await s.bild("5e-kein-weg");
+  // undone while it is still computed: the answer that comes late must not stay in the place of the right one
+  await s.taste("ArrowLeft", 0, 37);
+  await s.bis("editor.stand().ruhig && editor.hindernisse().rechnet");      // quiet: it has been asked for
+  await s.taste("z", 2, 90);
+  await pause(4000);
+  await umwegDa();
+  assert.equal(await gesperrt(), true);
+  assert.ok(await s.js("document.querySelector('#liste').textContent.includes('Hindernis 2')"));
+  await s.taste("Delete", 0, 46);
+  await umwegDa();
+  assert.ok(!await gesperrt() && !await s.js("document.querySelector('#liste').textContent.includes('Hindernis 2')"));
+  // deleted while it is still computed: nothing about it comes any more
+  await s.taste("h", 0, 72);
+  await s.klick(...await s.js("editor.aufBild(editor.form().mitte[editor.form().stuetze.indexOf(7) + 2])"));
+  await s.bis("editor.hindernisse().rechnet");
+  await s.taste("Delete", 0, 46);
+  for (let i = 0; i < 60; i++) { assert.equal(await s.js("document.querySelector('#lage').className"), ""); await pause(50); }
+  await umwegDa();
+  const zumBauen = await z();
+  for (let i = 0; i < 40 && (await z()).hindernisse.length; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
+  assert.deepEqual(await z(), ohneHindernis);
+  for (let i = 0; i < 40 && await s.js("!document.querySelector('#vor').disabled"); i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+  assert.deepEqual(await z(), zumBauen);
+  // the backup has them as well
+  await pause(2300);
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await titel("Nicht gespeicherte Änderungen");
+  await knopf("Änderungen übernehmen");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.includes('nicht gespeichert')");
+  await s.ruhig();
+  assert.deepEqual(await z(), zumBauen);
+
   await s.auf("#bauen");
   await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.')");
   assert.ok(existsSync(join(ordner, "paket/mmtrack.kuechentisch/1.0.0/manifest.toml")));
@@ -422,6 +544,7 @@ try {
   await s.bild("7-dunkel");
 
   // crash: what was not saved is offered again
+  jetzt = await z();
   await s.taste("Escape", 0, 27);
   const p1 = await s.punkt(1);
   await s.ziehe(p1, [p1[0], p1[1] - 25]);
@@ -433,7 +556,7 @@ try {
   await knopf("Küchentisch");
   await titel("Nicht gespeicherte Änderungen");
   await knopf("Änderungen übernehmen");
-  await s.bis("!document.querySelector('dialog').open");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.includes('nicht gespeichert')");
   await s.ruhig();
   assert.deepEqual(await z(), verloren);
 
@@ -463,7 +586,7 @@ try {
   await oeffneAndere("Zwei");
   await titel("Nicht gespeicherte Änderungen");
   await s.taste("Escape", 0, 27);
-  await s.bis("!document.querySelector('dialog').open");
+  await s.bis("!document.querySelector('dialog').open && !document.querySelector('#oeffnen').disabled");
   await s.auf("#oeffnen");
   await titel("Strecke öffnen");
   assert.equal(gesichert(), 1);
@@ -491,6 +614,10 @@ try {
   assert.deepEqual(await z(), vorName);
   const j = JSON.parse(readFileSync(join(ordner, "track.json")));
   j.strasse.punkte = lang();
+  j.blocks = Array.from({ length: 30 }, (_, i) => {   // on the rows, at the edge
+    const p = j.strasse.punkte, q = p.filter((e, n) => e.y === p[(n + 1) % p.length].y && e.y === p.at(n - 1).y && e.x > 5000), { x, y } = q[Math.floor((i + 1) * q.length / 31)];
+    return { polygon: [[x - 60, y + 180], [x + 60, y + 180], [x + 60, y + 300], [x - 60, y + 300]], height: 200 };
+  });
   mkdirSync(join(strecken, "lang"));
   writeFileSync(join(strecken, "lang/track.json"), JSON.stringify(j));
   await s.auf("#fahrt-an");
@@ -505,12 +632,16 @@ try {
   assert.deepEqual([(await raum()).fahrt.laeuft, (await raum()).fahrt.anteil], [false, 0]);
   await s.auf("#fahrt-frei");
   await s.ruhig();
+  assert.equal((await z()).hindernisse.length, 30);
+  const seit = Date.now();
+  await umwegDa();
+  console.log("Umweg um 30 Hindernisse noch " + (Date.now() - seit) + " ms; " + await s.js("document.querySelector('#meldungen').innerText"));
   await s.bild("8-lang");
   const weit = await reaktion(s);
   await s.auf("#ansicht-2d");
   await pause(100);
   const weit2 = await reaktion(s), t = ([a, b]) => `${a} / ${b} ms`;
-  console.log(`Reaktion mit Vorschau (Median / 95 %): Oval ${t(kurz)}, ${await s.js("editor.form().laenge")} lang ${t(weit)}; nur 2D: ${t(kurz2)}, ${t(weit2)}`);
+  console.log(`Reaktion mit Vorschau (Median / 95 %): Oval ${t(kurz)}, ${await s.js("editor.form().laenge")} lang mit 30 Hindernissen ${t(weit)}; nur 2D: ${t(kurz2)}, ${t(weit2)}`);
   await s.auf("#ansicht-beides");
 
   // a browser without WebGL

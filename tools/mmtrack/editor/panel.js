@@ -1,5 +1,7 @@
 // The fields beside the track: of the chosen points, and of the whole road.
 import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen } from "./modell.js";
+import * as hindernisse from "./hindernisse.js";
+import { HELL } from "./ansicht.js";
 import { el, frage } from "./dialoge.js";
 
 const istFarbe = (s) => /^farbe:[0-9a-f]{6}$/i.test(s ?? "");
@@ -20,7 +22,7 @@ export class Panel {
 
   /** Makes the fields anew where something they show has changed. While one types nothing is taken away. */
   zeige(erzwingen = false) {
-    const { zustand, wahl } = this.h;
+    const { zustand, wahl, auswahl } = this.h;
     if (!zustand) return this.ort.replaceChildren();
     if (this.gedrueckt) {
       this.spaeter = true;
@@ -28,13 +30,14 @@ export class Panel {
     }
     this.spaeter = false;
     const nummern = [...wahl], punkte = nummern.map((n) => zustand.stuetzen[n]);
-    const bild = JSON.stringify([nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
+    const gewaehlt = [...auswahl], nummer = this.h.form?.hindernisse[gewaehlt[0]]?.nummer ?? gewaehlt[0] + 1, koerper = gewaehlt.map((n) => zustand.hindernisse[n]);
+    const bild = JSON.stringify([gewaehlt, nummer, koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
     if (bild === this.bild || ((aktiv?.type === "color" || aktiv?.id === "menuname") && !erzwingen)) return;
     this.bild = bild;
     const id = aktiv?.id, tippt = aktiv?.dataset.neu ? aktiv.value : null;
     const oben = this.ort.scrollTop;
-    this.ort.replaceChildren(this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
+    this.ort.replaceChildren(gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer) : this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
     this.zeigeMenue();
     this.ort.scrollTop = oben;
     const wieder = id && document.getElementById(id);
@@ -91,7 +94,7 @@ export class Panel {
     const kasten = el("section");
     if (!nummern.length) {
       kasten.append(el("h2", { textContent: "Kein Punkt gewählt" }),
-        el("p", { textContent: "Klicke einen Punkt an und ziehe ihn. Ein Doppelklick auf die Straße setzt einen neuen." }));
+        el("p", { textContent: "Klicke einen Punkt an und ziehe ihn. Ein Doppelklick auf die Straße setzt einen neuen. Mit „Hindernis setzen“ oder Taste H stellst du etwas darauf." }));
       return kasten;
     }
     const breite = zustand.einstellungen.breite, eins = nummern.length === 1;
@@ -112,7 +115,40 @@ export class Panel {
     return kasten;
   }
 
+  #hindernis(nummern, koerper, nummer) {
+    const kasten = el("section", { id: "hindernis" }), eins = nummern.length === 1;
+    const stelle = (felder, fertig = true) => this.h.setze(hindernisse.stelle(this.h.zustand, nummern, felder), fertig);
+    kasten.append(el("h2", { textContent: eins ? `Hindernis ${nummer}` : `${nummern.length} Hindernisse` }));
+    if (koerper.every((h) => !h.form)) {
+      for (const [mass, text] of [["breite", "Breite"], ["laenge", "Länge"]]) {
+        kasten.append(this.#zahl("hindernis-" + mass, text, gleich(koerper.map((h) => h[mass])), [20, 10000], (v) => stelle({ [mass]: Math.round(v) })));
+      }
+    } else kasten.append(el("p", { textContent: "Die Form kommt aus der Datei. Drehen und schieben geht, die Größe bleibt." }));
+    kasten.append(this.#zahl("hindernis-hoehe", "Höhe", gleich(koerper.map((h) => h.hoehe)), this.grenzen.hindernis, (v) => stelle({ hoehe: Math.round(v) })),
+      this.#zahl("hindernis-drehung", "Drehung (°)", gleich(koerper.map((h) => Math.round(h.drehung * 10) / 10)), [-360, 360],
+        (v) => this.h.setze(nummern.reduce((z, n) => hindernisse.drehe(z, n, v, false), this.h.zustand), true), 1));
+    const stil = gleich(koerper.map((h) => h.stil ?? "")), feld = el("input", { type: "color", id: "hindernis-farbe",
+      value: istFarbe(stil) ? "#" + stil.slice(6).toLowerCase() : HELL });
+    const nimm = (fertig) => stelle({ stil: "farbe:" + feld.value.slice(1).toLowerCase() }, fertig);
+    feld.oninput = () => nimm(false);
+    feld.onchange = () => { nimm(true); this.zeige(true); };
+    const zeile = this.#zeile("Farbe", feld);
+    if (!istFarbe(stil)) {
+      zeile.append(el("span", { className: "stil", textContent: stil === null ? "Jetzt verschiedene. Eine Farbe ersetzt sie alle."
+        : stil ? `Jetzt: ${stil}. Eine Farbe ersetzt das.` : "Jetzt keine eigene." }));
+    }
+    kasten.append(zeile, el("button", { id: "hindernis-doppelt", textContent: "Verdoppeln", title: "Strg+D", onclick: () => this.h.verdopple() }),
+      el("button", { id: "hindernis-weg", textContent: "Löschen", title: "Entf", onclick: () => this.loesche() }));
+    return kasten;
+  }
+
+  /** What is chosen, points or obstacles. */
   loesche() {
+    if (this.h.auswahl.size) {
+      const ohne = hindernisse.loesche(this.h.zustand, [...this.h.auswahl]);
+      this.h.waehle([]);
+      return this.h.setze(ohne, true);
+    }
     const neu = loesche(this.h.zustand, [...this.h.wahl]);
     if (neu === this.h.zustand) return;
     this.h.waehle([]);

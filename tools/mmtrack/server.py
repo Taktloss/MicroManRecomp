@@ -20,11 +20,12 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, curve, disc, gt, images, job, menu, pack, play, portrait, project, road, store, trackdir
+from . import base, blocks, curve, disc, gt, images, job, menu, obstacles, pack, play, portrait, project, road, store, trackdir
+from .aside import Aside, Gone
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
-FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "ansicht3d.js",
+FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "ansicht.js", "ansicht3d.js",
                                                    "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
@@ -50,6 +51,13 @@ def _text(args, key):
     return v
 
 
+class Later:
+    """An answer that takes a while: work() while others are answered, then done(what it gave) as the answer."""
+
+    def __init__(self, work, done):
+        self.work, self.done = work, done
+
+
 class Editor:
     """What the page can ask for: the methods named do_...; one at a time."""
 
@@ -60,11 +68,14 @@ class Editor:
         self._jobs = {}             # number: (folder, Job, Project, stamp)
         self._items = {}            # template: payload of chunk 6
         self._places = {}           # template: menu.Places
+        self._stock = {}            # template: its .GT
+        self.aside = Aside(trackdir.detour)
 
     def busy(self):
         return any(not j.status()["fertig"] for _, j, _, _ in list(self._jobs.values()))
 
     def close(self):
+        self.aside.close()
         for _, j, _, _ in self._jobs.values():
             j.stop()
 
@@ -112,11 +123,17 @@ class Editor:
             out = "%s%d" % (mod_id, n)
         return out
 
+    def _template(self, template):
+        """The .GT of a template from the disc."""
+        if template not in self._stock:
+            cue = self._setting("cue")
+            self._stock[template] = disc.read_file(cue, disc.find(cue, template + ".GT"))
+        return self._stock[template]
+
     def _chunk(self, template):
         if template not in self._items:
             try:
-                cue = self._setting("cue")
-                t = gt.read(disc.read_file(cue, disc.find(cue, template + ".GT")))
+                t = gt.read(self._template(template))
                 self._items[template] = next((c.payload for c in t.entries[0] if c.type == 6), b"")
             except (disc.DiscError, gt.FormatError, OSError, Refused):
                 return None
@@ -135,10 +152,12 @@ class Editor:
 
     @staticmethod
     def _colours(folder, j):
-        """{style: "#rrggbb"} of the own pictures on road and walls."""
+        """{style: "#rrggbb"} of the own pictures on road, walls and obstacles."""
         looks, files = j["strasse"].get("aussehen", {}), j.get("images")
+        used = {s for part in curve.ROAD_PARTS for s in looks.get(part, [])}
+        used |= {b["style"] for b in j.get("blocks") or [] if obstacles.own(b) and isinstance(b.get("style"), str)}
         out = {}
-        for style in {s for part in curve.ROAD_PARTS for s in looks.get(part, []) if s.startswith(images.STYLE)}:
+        for style in (s for s in used if s.startswith(images.STYLE)):
             e = files.get(style[len(images.STYLE):]) if isinstance(files, dict) else None
             name = e.get("file") if isinstance(e, dict) else None
             out[style] = "#%02x%02x%02x" % (portrait.mean(os.path.join(folder, name)) if isinstance(name, str)
@@ -160,6 +179,7 @@ class Editor:
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
+                            "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT],
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "ansicht": view if view in VIEWS else VIEWS[0]}
 
@@ -172,6 +192,7 @@ class Editor:
         store.save_settings(dict(store.settings(), **s))
         self._open.clear()
         self._items.clear()
+        self._stock.clear()
         self._places.clear()
         return {}
 
@@ -227,6 +248,8 @@ class Editor:
                 kept = kept if p.changed(kept["zustand"]) else None
             except ProjectError:
                 kept = None
+        if kept:                                            # from before there were obstacles: those of the file
+            kept["zustand"].setdefault("hindernisse", state["hindernisse"])
         return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
                 "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
@@ -237,6 +260,19 @@ class Editor:
     def do_folgen(self, args):
         p = self._project(args)[1]
         return dict(p.follow(args.get("zustand"), self._chunk(p.j["track"])), nr=args.get("nr"))
+
+    def do_linie(self, args):
+        """The automatic line round the obstacles, and the items beside them. It takes a second or more: Later."""
+        p, state = self._project(args)[1], args.get("zustand")
+        j = p.result(state)[0]
+        try:
+            stock = self._template(j["track"])
+        except (disc.DiscError, OSError, Refused):
+            stock = None
+
+        def done(got):
+            return dict(got, nr=args.get("nr"), fehler=[p.message(m, state) for m in got["fehler"]])
+        return Later(lambda: self.aside.ask(stock, j), done)
 
     def do_menue(self, args):
         """What the track selection of the game will show; the picture as base64 of its pixels, three bytes each."""
@@ -437,9 +473,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with self.server.one:
                 out = do(args)
+            if isinstance(out, Later):
+                got = out.work()
+                with self.server.one:
+                    out = out.done(got)
         except (Refused, ProjectError, trackdir.BuildError) as e:
             status, out = 400, {"fehler": e.messages}
-        except (disc.DiscError, OSError) as e:
+        except (disc.DiscError, OSError, Gone) as e:
             status, out = 400, {"fehler": [str(e)]}
         except Exception as e:          # a mistake in here: the page says so, and the user can still save
             traceback.print_exc()

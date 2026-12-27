@@ -130,6 +130,9 @@ Anleitung `docs/hd-texturen.md`, Prüfliste TESTS.md Abschnitt K. Gemergt und ge
 Strecken-Editor Teil 20 (Zweig strecken-editor-teil20-3d-vorschau, 2026-12-27): gemergt und gepusht. 3D-Vorschau im eigenen Editor, frei oder als Fahrt mit der Kamera
 des Spiels. `project.shape` liefert Wandhöhen und Teilung des Bodens, `follow` die Körper aus Blender; `editor/raum.js` rechnet, `editor/ansicht3d.js` zeichnet.
 
+Strecken-Editor Teil 21 (Zweig teil21-hindernisse, 2026-12-27): Hindernisse im eigenen Editor (`editor/hindernisse.js`, `obstacles.py`), Fahrlinie weicht auf neuen
+Strecken von selbst aus (`trackdir.complete`), im Editor in einem Nebenprozess (`aside.py`). Vordere Wand niedrig gezeichnet, Hindernisse mit Sperre 60 (`blocks.HOLD`).
+
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -1418,6 +1421,19 @@ auch Chunk 0.
   mit Texturwänden bis +88 %.
 - Bleibt: Die Wand vor der Figur verdeckt sie weiterhin, wenn sie hoch ist (500 verdeckt gut 200 der Straße).
 
+**Strecken-Editor Teil 21: Hindernisse und vordere Wand (2026-12-27, offscreen gemessen):**
+- Vordere Wand höchstens 120 hoch gezeichnet (`road.FRONT`): Figur 19 bis 47 davor ganz zu sehen, fünf Stellen, flach und am Hang. Stoßkörper unverändert.
+- Hindernis: Körper 60 größer als gezeichnet. An 12 Stellen (Abstand 10 bis 48): davor ganze Figur; dahinter bei Höhe 200 Kopf und mehr, bei 500 fast verdeckt.
+- Große Straßenstücke malte das Spiel über die Kastenseiten (sortiert wird nach der mittleren Tiefe). Darum unter dem Kasten ein Loch, die Straße daneben fein
+  geteilt (`base.NEAR` 120), die Seiten 8 tiefer (`blocks.SUNK`).
+- Hügelstrecke aus dem Editor mit fünf Hindernissen, ein Rennen, 5 Figuren, 95 s: niemand scheidet aus, 3 Runden beim Spieler und einem Rivalen gezählt, die anderen auf Runde 2,
+  keiner hängt fest. Der Hinweis „finden die Computerfahrer vielleicht nicht den richtigen Weg“ kam dort an drei Stellen und traf nicht zu.
+- **Zweikampf, gleiche Strecke** (1 Mensch, 4 Rivalen): Beim Fahren ist die Kamera dieselbe wie im Rennen, Richtung −45,0°, Neigung 56,3° (über 900 Messungen, fast eine ganze Runde).
+  Sie dreht sich nur bei „POINT WIN“ und in der Ergebnistafel. Vordere Wand und Hindernis verdecken die Figur dort auch nicht. Ein Match lief bis zum Sieger.
+- Speicher, Strecke mit Länge 152 200: `.GT` 903 168 Bytes, vor und nach Teil 21 gleich; mit 30 Hindernissen 1 071 104, rund 5600 je Hindernis. Dann verlangt das Paket 8 MB.
+- Editor: 139 564 lang mit 30 Hindernissen 24 / 39 ms von der Maus bis zum Bild (Median / 95 %); die Fahrlinie braucht dort rund 3 s, nebenher.
+- Fünf umgebaute Originalstrecken: `.GT` bytegleich mit dem Stand vor Teil 21.
+
 **Strecken-Editor Teil 20: Kamera des Rennens (2026-12-27, offscreen gemessen):**
 - Weltmatrix aus der GTE (`gte_state`), Auge = −R⁻¹·T. H = 512, Bildmitte (256, 128), x mit 1,5 gestreckt: Bild 4:3, senkrecht 28,07°.
 - RATMAZE1, drei Runden: Auge 2381 bis 2516 neben und 3686 über der Figur, Neigung 56,4°, Blickrichtung fest −45° (x+, y−). Sie dreht sich in Kurven nicht mit.
@@ -2225,7 +2241,8 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
-- **Strecken-Editor, Wände:** Figuren an Hindernissen (`blocks`) sind nicht auf dasselbe geprüft; Vs-Modus und Texturböden auch nicht.
+- **Strecken-Editor Teil 21:** Hindernisse mit Texturen aus dem Spiel und auf Texturböden sind nicht auf Kerben am Fuß geprüft. Netplay mit so einer Strecke nicht gefahren.
+  Das 8-MB-Paket der langen Strecke mit 30 Hindernissen ist gebaut, nicht gefahren.
 - **Strecken-Editor Teil 20:** Vorschau nur in Chromium ohne Grafikkarte geprüft, nicht in Firefox, nicht unter Windows.
 - **Strecken-Editor Teil 19:** Netplay mit einem Paket, das Namen und Bild trägt, nicht gefahren (geändert sind nur Menütext, Bild und Umriss,
   das Paket ist wie bisher bei allen gleich). Umgebaute Originalstrecke mit `menue` nur gebaut, nicht im Spiel angesehen.

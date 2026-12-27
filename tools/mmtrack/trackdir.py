@@ -16,7 +16,7 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, crossing, decor, derive, drive, gt, images, laps, limit, line, objects,
+from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, images, laps, limit, line, objects,
                ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
@@ -134,20 +134,22 @@ def original(stock, j, slots=None):
     """The .GT that track.json j changes: the one on the disc (stock) itself, for a new track (j has "strasse") the
     empty one that base.py builds on it. BuildError with what is wrong with the road. Only "track" and "strasse" of j
     count. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
-    which only the build itself minds."""
+    which only the build itself minds, as it alone minds that there is no road drawn below the obstacles."""
     if "strasse" not in j:
         return stock
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed)
+    rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
+        got[0] for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(map(tuple, rings)))
 
 
 @functools.lru_cache(8)
-def _base(stock, strasse, slots):
+def _base(stock, strasse, slots, rings):
     strasse = json.loads(strasse)
     if slots is None:
         slots = [(n, 8, 8, 0, 0, 0, 0) for n in _road_images(strasse)]
     try:
-        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots})
+        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings)
     except road.RoadError as e:
         raise BuildError(e.messages)
 
@@ -170,6 +172,53 @@ def whole(track, j):
     if "strasse" not in j:
         return j
     return {"racing_line": line.to_json(track.racing_line(0)), "start": start.read(track), **j}
+
+
+def complete(orig, j, hints=None, detour=True):
+    """track.json j as it is built on orig (original): a new track with what it gets by itself (whole), its obstacles
+    as the game tests them (blocks.bodies), and its line, where it has none of its own, round them (detour).
+    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route."""
+    if "strasse" not in j:
+        return j
+    new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
+    if detour and new["blocks"] and "racing_line" not in j:
+        try:
+            new["racing_line"] = line.rerouted(orig, new, hints)[1]
+        except line.LineError as e:
+            if e.ob is None:
+                raise
+            raise line.LineError([TOO_NEAR % (e.ob.names[0], line.MARGIN) if m.startswith("Punkt 0 ") else m + HELPS
+                                  for m in e.messages], e.ob) from None
+    return new
+
+
+def detour(stock, j):
+    """What a new track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
+    [what is in the way]}, places as on the page (curve.to_view). stock: the .GT of the template, None without it."""
+    out = {"linie": [], "teile": [], "fehler": []}
+    if stock is None:
+        return out
+    try:
+        orig = original(stock, j)
+        try:
+            built = complete(orig, j)
+        except line.LineError as e:
+            built, out["fehler"] = complete(orig, j, detour=False), e.messages
+        else:
+            out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in built["racing_line"]]
+        t = gt.read(orig)
+        items = next((c.payload for c in t.entries[0] if c.type == 6), b"")
+        if "teile" not in j["strasse"]:
+            items = _items(j, built["blocks"], items)
+        out["teile"] = [list(curve.to_view(v[:3])) for v in course.ITEM.iter_unpack(items)]
+    except (BuildError, road.RoadError, line.LineError) as e:
+        out["fehler"] = out["fehler"] or e.messages
+    return out
+
+
+def _items(j, entries, stock):
+    """Chunk 6 of a new track that has items by itself, beside its obstacles (complete)."""
+    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries))[0] if stock else b""
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -509,11 +558,12 @@ def _apply_respawn(t, j, original_bytes, hints):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
     after = [respawn.Places(track(t, e), stands) for e in range(len(t.entries))]
     before, payload = respawn.Places(track(old, 0)), t.chunk(0, 11).payload
-    if same:
+    own = "strasse" in j and bool(j["blocks"])          # nobody knows its places yet: they may well move
+    if same and not own:
         if hints is not None:
             hints += respawn.check(payload, before, after)
         return
-    new = respawn.adapt(payload, before, after, hints)
+    new = respawn.adapt(payload, before, after, hints, own)
     for e in range(len(t.entries)):         # the same in every entry, as on all tracks
         t.chunk(e, 11).payload = new
 
@@ -639,6 +689,10 @@ LOST = ("Hinweis: Bei %s kann das Spiel je nach Spur einen Punkt der Fahrlinie a
         "Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen.")
 CIRCLES = ("Hinweis: Bei %s finden die Computerfahrer vielleicht nicht den richtigen Weg. Die Kurve dort weiter ziehen "
            "oder die Straße schmaler machen.")
+BLOCKED = ("Hinweis: Neben einem Hindernis, bei %s, finden die Computerfahrer vielleicht nicht den richtigen Weg. Das "
+           "Hindernis dort verschieben oder kleiner machen und einmal zur Probe fahren.")
+TOO_NEAR = "Hindernis %s steht zu nah an der Startlinie; mindestens %d davon weg rücken."
+HELPS = " Das Hindernis verschieben oder schmaler machen oder die Straße verbreitern."
 CROWDED = ("Hinweis: Um %s liegen die Punkte der Fahrlinie zu dicht. Die Runden zählen, aber die Computerfahrer "
            "steuern dort vielleicht einen zu fernen Punkt an. Punkte weiter auseinander setzen oder welche löschen.")
 FEW, APART = 3, 1500        # so many places in a hint, and what lies closer together is one
@@ -653,6 +707,16 @@ def _places(points):
         if all(spatial.far(p, q) > APART for q in found):
             found.append(p)
     return ", ".join("(%d, %d)" % p for p in found[:FEW]) + (" und weiteren Stellen" if len(found) > FEW else "")
+
+
+def _astray_hints(wrong, entries, by_hand):
+    """Hints about places [(x, y)] where computer drivers may go astray; by_hand: the line is not the automatic one."""
+    if by_hand:
+        return [CROWDED % _places(wrong)] if wrong else []
+    rings = [b["polygon"] for b in entries]
+    near = [p for p in wrong if any(spatial.far(p, q) <= APART for ring in rings for q in ring)]
+    rest = [p for p in wrong if p not in near]
+    return [text % _places(some) for text, some in ((CIRCLES, rest), (BLOCKED, near)) if some]
 
 
 def _lane_hints(way, t, j, manual, missed):
@@ -673,7 +737,7 @@ def _lane_hints(way, t, j, manual, missed):
     if lost or j.get("befahrbar"):
         out += missed
     if wrong and (not lost or "racing_line" not in manual):
-        out.append((CROWDED if "racing_line" in manual else CIRCLES) % _places(wrong))
+        out += _astray_hints(wrong, j.get("blocks") or [], "racing_line" in manual)
     return out
 
 
@@ -739,6 +803,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     if errors:
         raise BuildError(errors)
     slots, tiles = _prepare_images(t, j, track_dir, errors)
+    round_, no_way = [], []                     # about the way of the automatic line round the obstacles
     if "strasse" in j:
         errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
     if errors:
@@ -747,7 +812,14 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         original_bytes = original(original_bytes, j, slots)
         t = gt.read(original_bytes)
         manual = [k for k in ("racing_line", "start") if k in j]
-        j = whole(t, j)
+        try:
+            j = complete(original_bytes, j, round_)
+        except line.LineError as e:             # what is wrong with the obstacles themselves says more
+            j, no_way = complete(original_bytes, j, detour=False), e.messages
+        if j["blocks"] and "teile" not in j["strasse"] and any(c.type == 6 for c in t.entries[0]):
+            got = _items(j, j["blocks"], t.chunk(0, 6).payload)
+            for e in range(len(t.entries)):
+                t.chunk(e, 6).payload = got
     stock = t.geometry(0)
     exported = _textures(stock.polys())
     # a new track has no textures of its own to paint, but its decor may use those of the template
@@ -817,6 +889,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             errors.append("Wände/Boden: %s" % ex)
             break
         t.chunk(e, 0).payload = new
+    if no_way:
+        errors = errors or early + late or start.problems(original_bytes, j)[0] or no_way
     if not errors:
         relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors, walks)
     if not errors and not lost:
@@ -832,7 +906,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             missed = list(dict.fromkeys(m for e, change in enumerate(changes)
                                         for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change)))
             hints += _road_hints(j, manual, t, missed) if "strasse" in j else []
-            hints += through
+            hints += round_ + through
             hints += [] if "strasse" in j else missed
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:

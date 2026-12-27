@@ -180,6 +180,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: im Browser-Test ok; Reaktion mit Vorschau 18 / 27 ms, bei Länge 139 564 23 / 28 ms; ohne Grafikkarte gemessen)
 - [ ] Strecke mit Hügel: Bild der Fahrt neben einem Bild derselben Stelle im Spiel
       (2026-12-27: drei Stellen deckungsgleich; alle 544 Wandecken stehen so in der gebauten `.GT`)
+- [ ] Hindernisse (Teil 21): setzen (Knopf und Taste H), ziehen, drehen, an den Kanten ziehen, Zahlen und Farbe rechts, Strg+D, Entf, Rückgängig; in 3D anklicken
+      (2026-12-27: im Browser-Test ok)
+- [ ] Hindernis über den Rand und mitten auf eine schmale Straße: rot, Text unten, „Bauen“ gesperrt; danach verschieben: geht wieder
+      (2026-12-27: im Browser-Test ok)
+- [ ] Strecke mit Hügel und fünf Hindernissen fahren: Rivalen fahren vorbei, Figur an vorderer Wand und an Hindernissen zu sehen, auch im Zweikampf
+      (2026-12-27: ein Rennen mit 5 Figuren und ein Match ok, unsichtbar gefahren)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
       (nicht geprüft)
 

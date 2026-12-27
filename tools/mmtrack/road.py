@@ -25,6 +25,7 @@ MAX_SPACING, FEWEST = 1024, 8
 WALL = 100                              # thickness
 BEHIND = 60                             # so far behind the line that holds the middle of a figure the walls are drawn,
                                         # as on RATMAZE1: else half of the figure is in them
+FRONT = 120                             # so high at most a wall is drawn that stands across between camera and road
 SEAM = 12                               # so far the drawn road goes on under them, or slits show
 UNIT = 256                              # lengths are whole numbers of 1/UNIT
 STRAIGHT = 64                           # of 4096: a stretch that turns less (about 1 degree) counts as straight
@@ -81,6 +82,7 @@ class Road:
             [self._edge(side, beyond) if side in self.sides else edge
              for side, edge in zip(SIDES, (self.left, self.right))] for beyond in (BEHIND, BEHIND + SEAM))
         self._rings = None              # of floors, for height
+        self._heights = None            # of seen_heights
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
 
@@ -117,6 +119,20 @@ class Road:
     def seen_walls(self):
         """The walls as they are drawn, like walls: they begin BEHIND further out, the road is drawn up to them."""
         return self._walls(self.seen_left, self.seen_right)
+
+    def seen_heights(self):
+        """{"links": [height], "rechts": [height]}: how high over the road the walls are drawn at every cross-section, of
+        the sides that have one. The camera of a race always looks towards +x and -y: a wall that stands between it and
+        the road would hide the figures. The more it stands across, the lower it is drawn; the bodies stay as they are."""
+        if self._heights is None:
+            self._heights = {}
+            for side in self.sides:
+                sign, most = 1 if side == "links" else -1, []
+                for u, v in self._units:                            # (v, -u) looks out to the left
+                    across = sign * -(u + v) / math.sqrt(2)
+                    most.append(min(self.wall_height, FRONT / across) if across > 0 else self.wall_height)
+                self._heights[side] = [round(min(a, b)) for a, b in zip(most[-1:] + most, most)]
+        return self._heights
 
     def _walls(self, left, right):
         out, n = [], len(self.points)

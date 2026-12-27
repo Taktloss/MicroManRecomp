@@ -266,19 +266,54 @@ def _cap_tiles(pts):
     return out
 
 
-def faces(ring, floor_z, height, tmpl, rgb=None, under=None):
+def pieces(p, along, up):
+    """A face with four corners cut into pieces of at most this size, from corner 0 to 2 and from 0 to 1."""
+    v, uv = p.vertices, p.uv if p.uv else None
+    n, m = (max(1, math.ceil(max(math.sqrt(sum((s - t) ** 2 for s, t in zip(v[a], v[b]))) for a, b in edges) / most))
+            for edges, most in ((((0, 2), (1, 3)), along), (((0, 1), (2, 3)), up)))
+
+    def at(c, i, j):
+        """Of the four corners (stored bottom, top, bottom, top) the value i of n along and j of m up."""
+        return tuple(round(Fraction((a * (n - i) + e * i) * (m - j) + (b * (n - i) + f * i) * j, n * m))
+                     for a, b, e, f in zip(*c))
+    return [_face(p, [at(v, i + x, j + y) for x, y in CORNERS], p.normal,
+                  uv and [at(uv, i + x, j + y) for x, y in CORNERS]) for i in range(n) for j in range(m)]
+
+
+CORNERS = (0, 0), (0, 1), (1, 0), (1, 1)
+
+
+def _with_corners(piece, points):
+    """The ring with those of the points that lie on its edges: faces that meet without common corners show slits."""
+    out = []
+    for a, b in zip(piece, piece[1:] + piece[:1]):
+        far = spatial.far(a, b)
+        on = [p for p in points if p not in (a, b) and abs(blocks._cross(a, b, p)) <= far
+              and 0 < (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]) < far * far]
+        out += [a, *sorted(on, key=lambda p: (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2)]
+    return out
+
+
+def faces(ring, floor_z, height, tmpl, rgb=None, under=None, fine=None):
     """gt.Poly faces of an obstacle: walls from floor_z up to floor_z - height in tiles of the
     style, then the cap. ring: footprint corners (x, y), any turning direction. rgb: colour of a
     colour style (tmpl from color_template), walls shaded by direction. under(x, y): z of a slanting
-    floor, where the walls begin instead of at floor_z, its highest point; the cap stays level."""
+    floor, where the walls begin instead of at floor_z, its highest point; the cap stays level. fine: largest pieces of
+    the sides that the camera of a race sees, which always looks towards +x and -y; else the tiles of the style."""
     pts = blocks.clean(ring)
     if blocks._area2(pts) < 0:
         pts = pts[::-1]
     out = []
     for k in range(len(pts)):
-        out += _wall_tiles(tmpl, pts[k], pts[(k + 1) % len(pts)], floor_z, height, under)
+        side = _wall_tiles(tmpl, pts[k], pts[(k + 1) % len(pts)], floor_z, height, under)
+        if fine and side and side[0].normal[0] < side[0].normal[1]:
+            side = [q for p in side for q in pieces(p, *fine)]
+        out += side
     top = floor_z - height
+    ends = sorted({v[:2] for p in out for v in p.vertices if v[2] == top}) if fine else []
     for piece in _cap_tiles(pts):
+        if fine:
+            piece = _with_corners(piece, ends)
         n = len(piece)
         i = 1
         while i < n - 1:

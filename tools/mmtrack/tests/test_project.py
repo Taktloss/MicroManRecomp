@@ -9,7 +9,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import course, curve, project, road  # noqa: E402
+import test_base  # noqa: E402
+from mmtrack import blocks, course, curve, project, road, stand, start, trackdir  # noqa: E402
 
 STOCK = b"".join(course.ITEM.pack(0, 0, 0, art) for art in (3, 7))
 
@@ -359,7 +360,8 @@ class ProjectTest(unittest.TestCase):
             s, r = p.shape(through_json(p.state())), road.read(hills)
             z = [-p[2] / 1000 for p in r.points]
             self.assertEqual(s["hoehen"], [[z[i], z[(i + 1) % len(z)]] for i, _, _, _, _ in r.walls()])
-            self.assertEqual(s["wandhoehe"], r.wall_height / 1000)
+            seen = r.seen_heights()
+            self.assertEqual(s["wandhoehen"], [[seen[side][k] / 1000 for k in (i, (i + 1) % len(z))] for i, side, _, _, _ in r.walls()])
             n, rings = len(s["mitte"]), []
             self.assertEqual(len(s["teilung"]), n)
             for i, cut in enumerate(s["teilung"]):
@@ -382,20 +384,18 @@ class ProjectTest(unittest.TestCase):
         x, y, z = road.read(road.oval()).at(0)
         on = [[x - 50, y - 50], [x + 50, y - 50], [x + 50, y + 50], [x - 50, y + 50]]
         beside = [[1000, 2000], [3000, 2000], [3000, 4000]]
-        p = self.opened(blocks=[{"polygon": on, "height": 200}, {"polygon": beside}, {"polygon": on, "boden": "weg"}, 5,
+        p = self.opened(blocks=[{"polygon": on, "height": 200}, {"polygon": on, "boden": "weg"}, 5,
                                 {"polygon": beside, "boden": "steg", "height": 100}, {"polygon": on, "height": "x"}],
                         decor=[{"name": "a", "faces": [face, {}]}], befahrbar=[{"name": "steg", "faces": [{"v": face["v"][::-1]}]}])
         state = through_json(p.state())
         got = p.follow(state, STOCK)["koerper"]
-        lowest = max(q["z"] for q in road.oval()["punkte"])
-        heights = [(e["unten"], e["oben"]) for e in got[:5]]
-        self.assertEqual(heights, [(-z / 1000, (200 - z) / 1000), (-lowest / 1000, (754 - lowest) / 1000),
-                                   (-z / 1000, (754 - z) / 1000), (.5, .6), (-z / 1000, (754 - z) / 1000)])
+        heights = [(e["unten"], e["oben"]) for e in got[:3]]
+        self.assertEqual(heights, [(-z / 1000, (754 - z) / 1000), (.5, .6), (-z / 1000, (754 - z) / 1000)])
         self.assertEqual(got[1]["ring"], [[1.0, -2.0], [3.0, -2.0], [3.0, -4.0]])
         flat = [[1.0, -2.0, .5], [3.0, -2.0, .5], [3.0, -4.0, .5]]
-        self.assertEqual(got[5:], [{"flaeche": flat}, {"flaeche": flat[::-1]}])
+        self.assertEqual(got[3:], [{"flaeche": flat}, {"flaeche": flat[::-1]}])
         everywhere = dict(state, stuetzen=anchors([(9000, 9000)] * 4))
-        self.assertEqual(len(p.follow(everywhere, STOCK)["koerper"]), 7)
+        self.assertEqual(len(p.follow(everywhere, STOCK)["koerper"]), 5)
 
     def test_bodies_on_slopes_are_as_high_as_built(self):
         """Their height counts from the highest ground below them, and they reach down to the lowest."""
@@ -416,9 +416,9 @@ class ProjectTest(unittest.TestCase):
         x, y, z = (ps[i][k] for k in "xyz")
         ring = [[x - 300, y - 100], [x + 300, y - 100], [x + 300, y + 100], [x - 300, y + 100]]
         p = self.opened(hill, blocks=[{"polygon": ring, "height": 200}])
-        body, r = p.follow(through_json(p.state()), STOCK)["koerper"][0], road.read(hill)
+        body, r = p.shape(through_json(p.state()))["hindernisse"][0], road.read(hill)
         self.assertAlmostEqual(body["oben"], (200 - z) / 1000, delta=.002)
-        self.assertAlmostEqual(body["unten"], -max(r.height(*q) for q in ring) / 1000, delta=.002)
+        self.assertAlmostEqual(body["unten"], -max(r.height(round(1000 * u), round(-1000 * v)) for u, v in body["sperre"]) / 1000, delta=.002)
 
     def test_corners_with_more_numbers(self):
         face = {"v": [[0, 0, -500, 0], [2000, 0, -500, 0], [2000, 1000, -500, 0]]}
@@ -427,10 +427,212 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(len(p.follow(through_json(p.state()), STOCK)["koerper"]), 2)
 
     def test_foreign_outlines(self):
-        block = {"polygon": [[1000, 2000], [3000, 2000], [3000, 4000]]}
+        block = {"polygon": [[1000, 2000], [3000, 2000], [3000, 4000]], "boden": "b"}
         face = {"v": [[1000, 2000, -5], [3000, 2000, -5], [3000, 4000, -5]]}
         p = self.opened(blocks=[block, 5], decor=[{"name": "a", "faces": [face, {}]}], befahrbar=[{"name": "b", "faces": [face]}])
         self.assertEqual(p.foreign(), [[[1.0, -2.0], [3.0, -2.0], [3.0, -4.0]]] * 3)
+
+
+def rect(x, y, a, b, turn=0.0):
+    """A box with the middle (x, y), 2a along turn (degrees, as on the page) and 2b across, as an outline of track.json."""
+    c, n = math.cos(math.radians(turn)), -math.sin(math.radians(turn))
+    return [[round(x + u * c - v * n), round(y + u * n + v * c)] for u, v in ((-a, -b), (a, -b), (a, b), (-a, b))]
+
+
+class ObstacleTest(unittest.TestCase):
+    """The obstacles on the road, which are part of the state."""
+
+    BOX = {"polygon": rect(12000, 24600, 150, 100), "height": 200}
+    TURNED = {"polygon": rect(9000, 24600, 100, 60, 30), "height": 300, "style": "farbe:102030"}
+    L = {"polygon": [[12000, 19300], [12300, 19300], [12300, 19400], [12100, 19400], [12100, 19500], [12000, 19500]]}
+    HIDDEN = {"polygon": rect(10000, 19400, 90, 80), "height": 5000, "visible": False, "material": 7, "fremd": [1, None]}
+    ABOVE = {"polygon": rect(8000, 19400, 100, 100), "boden": "steg", "height": 100}
+    ALL = [BOX, ABOVE, TURNED, L, HIDDEN]
+
+    def opened(self, *blocks_, strasse=None, side=None, **more):
+        return project.Project(track(strasse or road.oval(), blocks=copy.deepcopy(list(blocks_)), **more), side)
+
+    def again(self, p, state):
+        return project.Project(*map(through_json, p.result(state)))
+
+    def test_state(self):
+        box, turned, l_shape, hidden = through_json(self.opened(*self.ALL).state())["hindernisse"]
+        self.assertEqual(box, {"mitte": [12, -24.6], "drehung": 0, "laenge": 300, "breite": 200, "form": None, "hoehe": 200,
+                               "stil": None, "eintrag": self.BOX})
+        self.assertAlmostEqual(turned["drehung"], 30, delta=.6)
+        self.assertAlmostEqual(turned["laenge"], 200, delta=1)
+        self.assertEqual((turned["breite"], turned["stil"]), (120, "farbe:102030"))
+        self.assertEqual((l_shape["mitte"], l_shape["drehung"], l_shape["hoehe"]), ([12.15, -19.4], 0, 754))
+        self.assertEqual(len(l_shape["form"]), 6)
+        self.assertEqual(hidden["hoehe"], 5000)
+
+    def test_obstacles_untouched(self):
+        odd = [*self.ALL, 5, {"height": 5}, {"polygon": self.BOX["polygon"], "height": "x"}]
+        p = self.opened(*odd)
+        state = through_json(p.state())
+        self.assertEqual(p.result(state)[0]["blocks"], odd)
+        self.assertFalse(p.changed(state))
+        self.assertEqual(self.again(p, state).result(state)[0]["blocks"], odd)
+        self.assertNotIn("hindernisse", self.opened().result(self.opened().state())[1])
+
+    def test_outlines_as_the_page_draws_them(self):
+        """The same numbers as in js/hindernisse.test.mjs."""
+        with open(os.path.join(HERE, "umrisse.json"), encoding="utf-8") as fh:
+            cases = json.load(fh)
+        p = self.opened()
+        got = p.shape({**p.state(), "hindernisse": [c["hindernis"] for c in cases]})["hindernisse"]
+        self.assertEqual([e["ring"] for e in got], [c["ring"] for c in cases])
+
+    def test_turning_many_times(self):
+        for block in self.TURNED, self.L:
+            p = self.opened(block)
+            state = through_json(p.state())
+            first = state["hindernisse"][0]
+            for _ in range(360):
+                state["hindernisse"][0]["drehung"] += 1
+                p = self.again(p, state)
+                state = through_json(p.state())
+            last = state["hindernisse"][0]
+            for key in "mitte", "breite", "laenge", "form":
+                self.assertEqual(last[key], first[key])
+            for a, b in zip(sorted(block["polygon"]), sorted(p.result(state)[0]["blocks"][0]["polygon"])):
+                self.assertLessEqual(max(abs(a[0] - b[0]), abs(a[1] - b[1])), 1)
+
+    def test_change_one(self):
+        p = self.opened(*self.ALL)
+        state = through_json(p.state())
+        state["hindernisse"][3].update(mitte=[10.1, -19.4], hoehe=250, stil="farbe:FF0000")
+        self.assertTrue(p.changed(state))
+        got = p.result(state)[0]["blocks"]
+        self.assertEqual(got[:4], self.ALL[:4])
+        self.assertEqual(sorted(got[4].pop("polygon")), sorted(rect(10100, 19400, 90, 80)))
+        self.assertEqual(got[4], {"height": 250, "style": "farbe:ff0000", "visible": False, "material": 7, "fremd": [1, None]})
+        state["hindernisse"][0]["hoehe"] = 100
+        self.assertEqual(p.result(state)[0]["blocks"][0], dict(self.BOX, height=100))
+
+    def test_new_and_gone(self):
+        p = self.opened(*self.ALL)
+        state = through_json(p.state())
+        new = {"mitte": [11, -24.6], "drehung": 0, "breite": 200, "laenge": 200, "form": None, "hoehe": 200,
+               "stil": "farbe:102030", "eintrag": None}
+        state["hindernisse"] = state["hindernisse"][1:] + [new]
+        got = p.result(state)[0]["blocks"]
+        self.assertEqual(got[:-1], [self.TURNED, self.ABOVE, self.L, self.HIDDEN])
+        self.assertEqual(sorted(got[-1].pop("polygon")), sorted(rect(11000, 24600, 100, 100)))
+        self.assertEqual(got[-1], {"height": 200, "style": "farbe:102030"})
+        state["hindernisse"] = []
+        self.assertEqual(p.result(state)[0]["blocks"], [self.ABOVE])
+
+    def test_state_from_before_there_were_obstacles(self):
+        p = self.opened(*self.ALL)
+        state = through_json(p.state())
+        del state["hindernisse"]
+        self.assertFalse(p.changed(state))
+        self.assertEqual(p.result(state)[0]["blocks"], self.ALL)
+
+    def test_start_nobody_can_read(self):
+        for begin in (5, [], {"x": "a"}):
+            p = self.opened(self.BOX, start=begin)
+            self.assertEqual([h["nummer"] for h in p.shape(through_json(p.state()))["hindernisse"]], [1])
+
+    def test_undo_after_saving(self):
+        p = self.opened(self.TURNED)
+        first = through_json(p.state())
+        moved = copy.deepcopy(first)
+        moved["hindernisse"][0]["mitte"][0] += .5
+        p = self.again(p, moved)
+        self.assertFalse(p.changed(moved))
+        self.assertEqual(p.result(first)[0]["blocks"], [self.TURNED])
+
+    def test_beside_the_file_nothing_else_counts(self):
+        p = self.opened(self.BOX)
+        state = through_json(p.state())
+        state["hindernisse"][0]["drehung"] = 10
+        j, side = through_json(p.result(state))
+        for spoil in ([dict(side["hindernisse"][0], breite=999)], [dict(side["hindernisse"][0], polygon=[])], 5, [5], None):
+            got = project.Project(j, dict(side, hindernisse=spoil))
+            self.assertEqual(got.notes, [])
+            self.assertEqual(got.result(got.state())[0]["blocks"], j["blocks"])
+            self.assertEqual(got.state()["hindernisse"][0]["laenge"], 300)
+
+    def said(self, *blocks_, **more):
+        p = self.opened(*blocks_, **more)
+        got = p.shape(through_json(p.state()))
+        return got["gueltig"], got["fehler"], [e["fehler"] for e in got["hindernisse"]]
+
+    def test_beside_the_road(self):
+        ok, faults, red = self.said(self.ABOVE, self.BOX, {"polygon": rect(9000, 24950, 100, 100)})
+        self.assertEqual((ok, red), (False, [False, True]))
+        self.assertEqual(faults, [{"text": "Hindernis 3: liegt nicht ganz auf der Straße; verschieben oder kleiner machen.",
+                                   "orte": [[9.0, -24.95]], "stuetzen": [], "hindernisse": [1]}])
+        self.assertEqual(self.said(self.BOX), (True, [], [False]))
+        self.assertTrue(self.said({"polygon": rect(9000, 24880, 100, 100)})[0])        # only what holds is over the edge
+
+    def test_on_the_grid(self):
+        r = road.read(road.oval())
+        x, y, _ = r.at(0)
+        u, v = (c / 4096 for c in r.way(0))
+        spots = start.slots({"x": x, "y": y, "angle": math.degrees(math.atan2(v, u))})
+        a, b = spots[0]
+        side = 1 if b > 24600 else -1
+        one = {"polygon": rect(a, b - side * 85, 30, 30)}                    # only what holds reaches the figure
+        ok, faults, red = self.said(one)
+        self.assertEqual((ok, red, faults[0]["hindernisse"]), (False, [True], [0]))
+        self.assertIn("Hindernis 1: steht auf Startplatz ", faults[0]["text"])
+        orig = trackdir.original(test_base.stock(), track(road.oval(), blocks=[one]))
+        self.assertTrue(start.problems(orig, trackdir.complete(orig, track(road.oval(), blocks=[one]), detour=False))[0])
+
+    def test_far_outside(self):
+        p = self.opened(self.BOX)
+        state = through_json(p.state())
+        state["hindernisse"][0]["mitte"] = [900, 900]
+        got = p.shape(state)
+        self.assertEqual((got["gueltig"], got["hindernisse"][0]["fehler"]), (False, True))
+        self.assertIn("außerhalb", got["fehler"][0]["text"])
+
+    def test_nonsense(self):
+        p = self.opened(self.BOX)
+        one = through_json(p.state())["hindernisse"][0]
+        for bad in ({"mitte": [float("nan"), 0]}, {"mitte": [1]}, {"mitte": [2000, 0]}, {"hoehe": 0}, {"hoehe": 3001},
+                    {"hoehe": 2.5}, {"breite": 0}, {"laenge": 0}, {"laenge": True}, {"drehung": None}, {"drehung": 1e9},
+                    {"form": []}, {"form": [[0, 0], [1, "a"], [2, 2]]}, {"stil": 5}, {"stil": ""}, {"eintrag": 5},
+                    {"eintrag": {"height": 5}}, {"eintrag": self.ABOVE}):
+            with self.assertRaises(project.ProjectError, msg=bad):
+                p.shape(dict(p.state(), hindernisse=[dict(one, **bad)]))
+        for bad in [one] * 1001, 5, [5], None:
+            with self.assertRaises(project.ProjectError):
+                p.shape(dict(p.state(), hindernisse=bad))
+
+    def test_items_keep_away_and_the_line_comes_later(self):
+        p = self.opened()
+        plain = p.follow(p.state(), STOCK)
+        x, y, _ = plain["teile"][3]
+        p = self.opened(self.ABOVE, {"polygon": rect(round(1000 * x), round(-1000 * y), 40, 40)})
+        got = p.follow(p.state(), STOCK)
+        self.assertEqual((got["linie"], got["umweg"], plain["umweg"]), ([], True, False))
+        self.assertEqual([i for i, (a, b) in enumerate(zip(got["teile"], plain["teile"])) if a != b], [3])
+        self.assertFalse(self.opened(self.ABOVE).follow(self.opened(self.ABOVE).state(), STOCK)["umweg"])
+
+    def test_shape_is_what_is_built(self):
+        hill = road.oval()
+        for q in hill["punkte"]:
+            q["z"] = -4000 - (q["x"] - 5000) // 5
+        for strasse in road.oval(), hill:
+            j = track(strasse, blocks=[self.BOX, self.L])
+            orig = trackdir.original(test_base.stock(), j)
+            got = self.opened(*j["blocks"], strasse=strasse)
+            got = got.shape(through_json(got.state()))["hindernisse"]
+            for b, e, here in zip(j["blocks"], got, stand.read(orig, trackdir.complete(orig, j, detour=False))):
+                self.assertEqual(sorted(e["ring"]), sorted([x / 1000, -y / 1000] for x, y in b["polygon"]))
+                self.assertEqual(sorted(e["sperre"]), sorted([x / 1000, -y / 1000] for x, y in here.ring))
+                self.assertAlmostEqual(e["unten"], -here.low / 1000, delta=.0011)
+                self.assertAlmostEqual(e["oben"], -here.top / 1000, delta=.0011)
+
+    def test_message_of_the_build(self):
+        p = self.opened(self.ABOVE, self.BOX, self.L)
+        state = p.state()
+        self.assertEqual(p.message("Hindernis 3 blockiert die Fahrlinie.", state)["hindernisse"], [1])
+        self.assertNotIn("hindernisse", p.message("Hindernis 1 liegt nicht ganz auf steg.", state))
 
 
 if __name__ == "__main__":
