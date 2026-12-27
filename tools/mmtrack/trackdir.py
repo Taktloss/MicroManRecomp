@@ -134,20 +134,22 @@ def original(stock, j, slots=None):
     """The .GT that track.json j changes: the one on the disc (stock) itself, for a new track (j has "strasse") the
     empty one that base.py builds on it. BuildError with what is wrong with the road. Only "track" and "strasse" of j
     count. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
-    which only the build itself minds."""
+    which only the build itself minds, as it alone minds that there is no road drawn below the obstacles."""
     if "strasse" not in j:
         return stock
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed)
+    rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
+        got[0] for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(map(tuple, rings)))
 
 
 @functools.lru_cache(8)
-def _base(stock, strasse, slots):
+def _base(stock, strasse, slots, rings):
     strasse = json.loads(strasse)
     if slots is None:
         slots = [(n, 8, 8, 0, 0, 0, 0) for n in _road_images(strasse)]
     try:
-        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots})
+        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings)
     except road.RoadError as e:
         raise BuildError(e.messages)
 
@@ -170,6 +172,14 @@ def whole(track, j):
     if "strasse" not in j:
         return j
     return {"racing_line": line.to_json(track.racing_line(0)), "start": start.read(track), **j}
+
+
+def complete(orig, j):
+    """track.json j as it is built on orig (original): a new track with what it gets by itself (whole), its obstacles
+    as the game tests them (blocks.bodies). Only for computing, never for the file."""
+    if "strasse" not in j:
+        return j
+    return dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -747,7 +757,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         original_bytes = original(original_bytes, j, slots)
         t = gt.read(original_bytes)
         manual = [k for k in ("racing_line", "start") if k in j]
-        j = whole(t, j)
+        j = complete(original_bytes, j)
     stock = t.geometry(0)
     exported = _textures(stock.polys())
     # a new track has no textures of its own to paint, but its decor may use those of the template

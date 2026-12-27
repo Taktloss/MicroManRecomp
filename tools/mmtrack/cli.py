@@ -155,7 +155,7 @@ def _hints(folder, orig, floors):
     j = trackdir.read_json(folder)
     if "strasse" in j:
         orig = trackdir.original(orig, j)
-        j = trackdir.whole(gt.read(orig), j)
+        j = trackdir.complete(orig, j)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", []), stand.read(orig, j)):
         print(m)
     for m in start.problems(orig, j)[1]:
@@ -183,8 +183,9 @@ def cmd_line(a):
                 orig = trackdir.original(orig, j)
             except trackdir.BuildError as e:
                 raise line.LineError(e.messages)
-            before = trackdir.whole(gt.read(orig), j)["racing_line"]
-        entries, new = line.rerouted(orig, dict(j, racing_line=before), hints)
+        built = trackdir.complete(orig, j)              # its obstacles as the game tests them
+        before = built.get("racing_line")
+        entries, new = line.rerouted(orig, built, hints)
     except line.LineError as e:
         for m in e.messages:
             print("Fehler: %s" % m, file=sys.stderr)

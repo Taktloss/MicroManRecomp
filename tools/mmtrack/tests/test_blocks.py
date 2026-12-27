@@ -35,6 +35,36 @@ def convex(r):
     return all(x < 0 for x in s) or all(x > 0 for x in s)
 
 
+class BodiesTest(unittest.TestCase):
+    """On new tracks an obstacle holds figures a little before what is drawn."""
+
+    def test_grown_box(self):
+        self.assertEqual(sorted(blocks.grown([(0, 0), (200, 0), (200, 200), (0, 200)], 60)),
+                         [(-60, -60), (-60, 260), (260, -60), (260, 260)])
+
+    def test_grown_does_not_care_about_the_direction(self):
+        self.assertEqual(sorted(blocks.grown(L, 60)), sorted(blocks.grown(L[::-1], 60)))
+        self.assertIn((160, 160), blocks.grown(L, 60))              # the notch gets smaller
+
+    def test_grown_with_sharp_corners(self):
+        for ring in ([(0, 0), (1000, 0), (1000, 100)], STAR, CIRCLE64):
+            out = blocks.grown(ring, 60)
+            self.assertEqual(blocks.problems(out), [])
+            self.assertLessEqual(max(min(math.dist(p, q) for q in ring) for p in out), 121)
+            self.assertGreater(abs(area2(out)), abs(area2(ring)))
+
+    def test_bodies_once_and_not_on_bridges(self):
+        square = [list(p) for p in SQ]
+        one = [{"polygon": square, "height": 5}, {"polygon": square, "boden": "b"}, {"polygon": 3}, None]
+        got = blocks.bodies(one)
+        self.assertEqual((got[0]["gezeichnet"], got[0]["height"]), (square, 5))
+        self.assertEqual(sorted(got[0]["polygon"]), [[-60, -60], [-60, 160], [160, -60], [160, 160]])
+        self.assertEqual(got[1:], one[1:])
+        self.assertEqual(blocks.bodies(got), got)
+        self.assertNotIn("gezeichnet", one[0])
+        self.assertEqual(blocks.bodies("x"), "x")
+
+
 class BlocksTest(unittest.TestCase):
     def test_square_one_piece(self):
         self.assertEqual(len(blocks.decompose(SQ)), 1)

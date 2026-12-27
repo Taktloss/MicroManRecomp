@@ -50,6 +50,9 @@ AROUND = 4000               # so far the grid of the net goes on around the road
 CELL = 2048                 # of that grid
 UNDER = 2100                # the background under the lowest point: under the net
 TILE = 512                  # visible faces of the road, at most
+NEAR = 120                  # so large at most around an obstacle, or a face before it would be painted over it
+LIP = 5                     # so far these reach over each other, or slits show
+TUCK = 3                    # and so far under the obstacle
 WALL_TILE = 1024            # and of the walls
 # The game paints by the middle depth of a face. The side of a wall that stands behind the figures for the camera would
 # hide them: it is cut into short pieces, and in one colour it goes on below the road, which is painted over it.
@@ -71,9 +74,9 @@ TOO_MANY = "Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte lös
 NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird."
 
 
-def build(stock, strasse, images=None):
+def build(stock, strasse, images=None, rings=()):
     """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
-    images.Slot} for the styles bild:<name>. RoadError with everything that is wrong."""
+    images.Slot} for the styles bild:<name>, rings: the outlines of the obstacles that will stand on it. RoadError with everything that is wrong."""
     t = gt.read(stock)
     template = _template(t)
     first = {c.type: c for c in t.entries[0]}
@@ -104,7 +107,7 @@ def build(stock, strasse, images=None):
         raise RoadError([NO_PATTERN])
     parts = _parts(road)
     net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
-    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo)) for k, pieces in enumerate(parts)]
+    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings) for k, pieces in enumerate(parts)]
     for size in CELLS:
         payload = b"".join([_net(road, net)] + [_gridded(s, size, cell) for s in sections])
         payload, fits = cells.label(payload, road, parts, nodes)
@@ -250,9 +253,9 @@ def _gridded(section, size, cell):
     return bytes(out)
 
 
-def _section(road, pieces, looks, material, spares):
+def _section(road, pieces, looks, material, spares, rings=()):
     """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
-    to keep in it."""
+    to keep in it. rings: see build."""
     inside = set(pieces)
     floors = [ring for i, ring in road.floors() if i in inside]
     walls = [(ring, low, high) for i, _, ring, low, high in road.walls() if i in inside]
@@ -278,7 +281,7 @@ def _section(road, pieces, looks, material, spares):
         out = objects.add_box(out, 0, [(at, 4, k) for k in range(4)], (min(xs), min(ys), high, max(xs), max(ys), low))
 
     s, groups = spatial.sections(out)[0], {}
-    for p in _drawn(road, pieces, looks):
+    for p in _drawn(road, pieces, looks, rings):
         groups.setdefault(s.cell_of([sum(v[k] for v in p.vertices) / p.nv for k in range(3)]), []).append(p)
     for k in sorted(groups):
         out = insert.add_to_cell(out, 0, groups[k])[0]
@@ -338,8 +341,8 @@ def _looks(geo, wanted, images, errors):
     return out
 
 
-def _drawn(road, pieces, looks):
-    """The visible polygons of the pieces: road, both sides and top of the walls, start line."""
+def _drawn(road, pieces, looks, rings=()):
+    """The visible polygons of the pieces: road, both sides and top of the walls, start line. rings: see build."""
     out, points, inside, floors = [], road.points, set(pieces), {}
     for i, ring in road.floors():
         floors.setdefault(i, []).append(ring)
@@ -359,6 +362,8 @@ def _drawn(road, pieces, looks):
             for a, b, size in bands:
                 ring = [_between(edge[i], edge[k], t) for edge, t in ((a, lo), (a, hi), (b, hi), (b, lo))]
                 out += _patch(look, ring, (size, TILE), True, floors[i], (lo, hi))
+    holes = [(r, _hole(r)) for r in rings]
+    out = [q for p in out for q in _around(p, [cut for r, cut in holes if p.nv == 4 and _beside(p, r)])]
     for i, side, ring, _, _ in road.seen_walls():
         if i in inside:
             look = looks["wand"][i % len(looks["wand"])]
@@ -373,6 +378,87 @@ def _drawn(road, pieces, looks):
             else:
                 out += _patch(look, inner, (WALL_TILE,) * 2, False) + _patch(look, outer, (WALL_TILE,) * 2, False)
             out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
+    return out
+
+
+def _beside(p, ring):
+    """Whether the polygon comes near the outline."""
+    lo, hi = ([f(v[k] for v in p.vertices) for k in (0, 1)] for f in (min, max))
+    return all(lo[k] < max(q[k] for q in ring) + NEAR and hi[k] > min(q[k] for q in ring) - NEAR for k in (0, 1))
+
+
+def _hole(outline):
+    """[[(a, b, c)]] of the convex parts of an outline, a * x + b * y + c > 0 inside. The road reaches TUCK under the
+    outline, but not in between where two parts meet."""
+    outline = blocks.clean(outline)
+    edges = {frozenset(e) for e in zip(outline, outline[1:] + outline[:1])}
+    out = []
+    for part in blocks.decompose(outline):
+        way, sides = 1 if blocks._area2(part) > 0 else -1, []
+        for (x, y), (u, v) in zip(part, part[1:] + part[:1]):
+            far = math.sqrt((u - x) ** 2 + (v - y) ** 2)
+            a, b = way * (y - v) / far, way * (u - x) / far
+            sides.append((a, b, (-TUCK if frozenset(((x, y), (u, v))) in edges else 1) - a * x - b * y))
+        out.append(sides)
+    return out
+
+
+def _around(p, holes):
+    """The face of the road without the holes under the obstacles (each a _hole), in small pieces."""
+    if not holes:
+        return [p]
+    out = []
+    for q in visual.pieces(p, NEAR, NEAR):
+        points = [(*v, *(q.uv[i] if q.uv else ())) for i, v in enumerate(q.vertices)]
+        parts = [[points[k] for k in (0, 1, 3, 2)]]
+        middle = [sum(v[k] for v in points) / 4 for k in (0, 1)]
+        # a little larger, but not its texture
+        parts[0] = [(*(c + (LIP if c > m else -LIP if c < m else 0) for c, m in zip(v, middle)), *v[2:]) for v in parts[0]]
+        for sides in (s for hole in holes for s in hole):
+            parts = [part for ring in parts for part in _outside(ring, sides)]
+        out += [f for ring in parts for f in _fan(q, ring)]
+    return out
+
+
+def _outside(ring, sides):
+    """What a convex ring [(x, y, ...)] has outside of a convex part (_hole), as convex rings that lie LIP over each
+    other."""
+    out, rest = [], ring
+    for side in sides:
+        if max(side[0] * v[0] + side[1] * v[1] + side[2] for v in rest) <= 0:       # wholly outside: it stays whole
+            return [ring]
+        beyond = _half(rest, [-c for c in side])
+        out += [beyond] if len(beyond) > 2 else []
+        rest = _half(rest, (*side[:2], side[2] + LIP))
+    return out
+
+
+def _half(ring, side):
+    """The part of a convex ring where a * x + b * y + c >= 0."""
+    a, b, c = side
+    at, out = [a * v[0] + b * v[1] + c for v in ring], []
+    for (v, f), (w, g) in zip(zip(ring, at), zip(ring[1:] + ring[:1], at[1:] + at[:1])):
+        if f >= 0:
+            out.append(v)
+        if f * g < 0:
+            out.append(tuple(m + (n - m) * f / (f - g) for m, n in zip(v, w)))
+    return out
+
+
+def _fan(like, ring):
+    """A convex ring as faces with four corners that look like another one."""
+    ring = [tuple(map(round, v)) for v in ring]
+    ring = [v for v, w in zip(ring, ring[1:] + ring[:1]) if v[:2] != w[:2]]
+    out = []
+    for i in range(1, len(ring) - 1, 2):
+        a, b, c, d = ring[0], ring[i], ring[i + 1], ring[min(i + 2, len(ring) - 1)]
+        if blocks._area2([a, b, c, d]) == 0:
+            continue
+        p = gt.Poly(like.kind, bytes(like.raw))
+        p.vertices = [v[:3] for v in (a, b, d, c)]
+        if like.uv:
+            p.uv = [v[3:] for v in (a, b, d, c)]
+        out.append(p)
     return out
 
 

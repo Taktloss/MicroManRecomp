@@ -143,22 +143,29 @@ class BuildTest(FolderTest):
         return [o for o in objects.read(gt.read(built).chunk(0, 0).payload) if (o.section, o.index) not in old]
 
     def test_obstacle(self):
-        for s, low, high in ((FLAT, Z, Z), (HILL, -5117, -5237)):
-            j = self.track(s, blocks=[rect(SEAM - 300, 19350, SEAM + 300, 19450)])
-            box, = self.boxes(self.build(j))
-            self.assertEqual((box.bbox[2], box.bbox[5]), (high - 300, low))
-            here, = stand.read(trackdir.original(STOCK, j), j)
+        """It holds figures HOLD before what is drawn; its height counts from the road under what is drawn."""
+        for s, low, high in ((FLAT, Z, Z), (HILL, -5105, -5237)):
+            j = self.track(s, blocks=[rect(SEAM - 300, 19350, SEAM + 300, 19450, style="farbe:2f6fd1")])
+            new = self.build(j)
+            box, = self.boxes(new)
+            self.assertEqual(box.bbox, (SEAM - 360, 19290, high - 300, SEAM + 360, 19510, low))
+            top = {v for p in gt.Geometry(gt.read(new).chunk(0, 0).payload).polys() for v in p.vertices
+                   if v[2] == high - 300 and p.kind == 20}
+            self.assertEqual({(x, y) for x, y, _ in top if x in (SEAM - 300, SEAM + 300) and y in (19350, 19450)},
+                             {(x, y) for x in (SEAM - 300, SEAM + 300) for y in (19350, 19450)})
+            self.assertEqual([v for v in top if not (SEAM - 300 <= v[0] <= SEAM + 300 and 19350 <= v[1] <= 19450)], [])
+            here, = stand.read(trackdir.original(STOCK, j), trackdir.complete(trackdir.original(STOCK, j), j))
             self.assertEqual((here.low, here.top, here.on.boxes[0][0]), (low, high - 300, box.section))
-            self.assertEqual(here.on.at(SEAM - 300, 19400), low)
             self.assertEqual(here.on.at(SEAM + 300, 19400), high)
 
     def test_obstacle_over_a_bend(self):
         """Its faces go down to the road on both sides of a crest, its height counts from there."""
         s = bent(z=lambda x, y: -8000 + abs(x - 10086) // 8 if y == 19400 else -7600)
         j = self.track(s, blocks=[rect(9786, 19350, 10486, 19450)])
-        here, = stand.read(trackdir.original(STOCK, j), j)
+        orig = trackdir.original(STOCK, j)
+        here, = stand.read(orig, trackdir.complete(orig, j))
         self.assertEqual((here.on.at(9786, 19400), here.on.at(10486, 19400)), (-7963, -7950))
-        self.assertEqual((here.low, here.top), (-7950, -8300))
+        self.assertEqual((here.low, here.top), (-7943, -8300))
         self.build(j)
 
     def test_obstacle_over_two_sections(self):
@@ -167,8 +174,14 @@ class BuildTest(FolderTest):
             j = self.track(s, blocks=[rect(SEAM - 1500, 19350, SEAM + 1500, 19450)])
             a, b = self.boxes(self.build(j))
             self.assertEqual([(o.section, o.bbox[0], o.bbox[3]) for o in (a, b)],
-                             [(1, SEAM, SEAM + 1500), (2, SEAM - 1500, SEAM)])
+                             [(1, SEAM, SEAM + 1560), (2, SEAM - 1560, SEAM)])
             self.assertEqual((a.bbox[2], a.bbox[5]), (b.bbox[2], b.bbox[5]))
+
+    def test_obstacle_at_the_edge_of_the_road(self):
+        """What is drawn has to lie on the road, what holds may go on under the wall."""
+        box, = self.boxes(self.build(self.track(blocks=[rect(9000, 18800, 9200, 18950)])))
+        self.assertEqual(box.bbox[1], 18740)
+        self.assertIn("nicht ganz auf der Straße", self.messages(self.track(blocks=[rect(9000, 18797, 9200, 18950)])))
 
     def test_obstacle_beside_the_road(self):
         self.assertIn("nicht ganz auf der Straße", self.messages(self.track(blocks=[rect(9000, 18700, 9200, 18900)])))

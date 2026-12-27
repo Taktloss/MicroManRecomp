@@ -1,4 +1,5 @@
 import functools
+import itertools
 import json
 import math
 import os
@@ -234,9 +235,9 @@ class RoadTest(unittest.TestCase):
 
 
 class LookTest(unittest.TestCase):
-    def drawn(self, j, images=None):
+    def drawn(self, j, images=None, rings=()):
         """Polygons that a cell names, but for those without an area."""
-        payload = gt.read(base.build(stock(), j, images)).chunk(0, 0).payload
+        payload = gt.read(base.build(stock(), j, images, rings)).chunk(0, 0).payload
         starts = {q for s in spatial.sections(payload) for q in s.list_starts()}
         return [p for pl in gt.Geometry(payload).lists() if pl.start in starts
                 for _, g in pl.groups for p in g if len(set(p.vertices)) > 1]
@@ -346,6 +347,39 @@ class LookTest(unittest.TestCase):
                     found = [any(test_course.line._in_ring(ring[:2] + ring[:1:-1], at) for ring in rings)
                              for rings in ([[v[:2] for v in p.vertices] for p in white], level)]
                     self.assertEqual(found, [line, not line], (s, beside))
+
+    def test_road_around_obstacles(self):
+        """None below them, where nobody sees it: the game would paint it over their sides. Around them small pieces
+        that lie a little over each other."""
+        x0, x1, y0, y1 = 9000, 9300, 19300, 19500
+        slot = {"holz": images.Slot("holz", 64, 64, 0, 0, 0, 0)}
+
+        def inside(quad, p):
+            return any(blocks._inside_or_on(p, *t) or blocks._inside_or_on(p, *t[::-1]) for t in (quad[:3], quad[1:])
+                       if len(set(t)) == 3)
+        for look, ring in itertools.product((["farbe:102030"], ["bild:holz"]), (
+                [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x0, y0), (x1, y0), (x1, y0 + 80), (x0 + 80, y0 + 80), (x0 + 80, y1), (x0, y1)])):
+            j = dict(OVAL, aussehen=dict(OVAL["aussehen"], boden=look))
+            level = [[v[:2] for v in p.vertices] for p in self.drawn(j, slot, (ring,)) if p.normal == (0, 0, -4096)]
+            near = [q for q in level if min(x for x, _ in q) < x1 + 100 and max(x for x, _ in q) > x0 - 100
+                    and min(y for _, y in q) < y1 + 100 and max(y for _, y in q) > y0 - 100]
+            self.assertLessEqual(max(max(p) - min(p) for q in near for p in zip(*q)), base.NEAR + 2 * base.LIP + 2)
+            for x in range(x0 - 95, x1 + 100, 10):
+                for y in range(y0 - 95, y1 + 100, 10):
+                    hidden = test_course.line._in_ring(ring, (x, y))
+                    self.assertEqual(any(inside(q, (x, y)) for q in near), not hidden, (x, y))
+
+    def test_road_beside_a_hole_overlaps(self):
+        """The parts around a hole lie a little over each other: with edges that only meet, slits show."""
+        ring = [(0, 0), (400, 0), (400, 400), (0, 400)]
+        hole = base._hole([(100, 100), (300, 100), (300, 300), (100, 300)])
+        parts = base._outside(ring, hole[0])
+        self.assertEqual(len(parts), 4)
+        side = 200 - 2 * base.TUCK                                 # of the hole
+        area = sum(abs(blocks._area2([p[:2] for p in part])) / 2 for part in parts)
+        self.assertAlmostEqual(area, 400 ** 2 - side ** 2 + 4 * base.LIP * (400 - side) / 2, delta=1)
+        for x, y in ((200, 200), (100 + base.TUCK + 1, 200), (200, 300 - base.TUCK - 1)):
+            self.assertFalse(any(test_course.line._in_ring([p[:2] for p in part], (x, y)) for part in parts), (x, y))
 
     def test_texture_and_picture(self):
         slot = images.Slot("a", 64, 32, page=0x19, clut=0x4036, u0=8, v0=32)
