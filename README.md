@@ -102,7 +102,7 @@ framework tools and OpenBIOS.
 ### Your own tracks
 
 `python3 -m tools.mmtrack edit` opens a track editor in the browser: draw a new track, build it from your own disc and
-drive it. The track selection of the game shows your own name and picture for it. A 3D preview follows while you draw and can
+drive it. Put obstacles on the road and the computer drivers go round them. The track selection of the game shows your own name and picture for it. A 3D preview follows while you draw and can
 drive around the lap with the camera of the game. The guide is in German: [docs/strecken-editor.md](docs/strecken-editor.md).
 
 <!-- retcomm-readme-launcher -->

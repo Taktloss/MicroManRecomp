@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 21: Hindernisse im eigenen Editor, niedrige vordere Wand – Entwurf
 
-Stand 2026-12-27, wartet auf Freigabe durch den Nutzer.
+Stand 2026-12-27, vom Nutzer freigegeben.
 
 ## Absicht
 
