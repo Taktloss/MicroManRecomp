@@ -93,6 +93,50 @@ export function koerper(liste) {
 /** The mat lies under everything. */
 export const matte = (form) => ({ z: Math.min(...form.mitte.map((o) => o[2])) - TIEFER });
 
+/** A place [x, y] of the page with the height of the cross-section nearest to it. */
+export function hoeheBei(form, [x, y]) {
+  const weit = form.mitte.map((o) => Math.hypot(o[0] - x, o[1] - y));
+  return [x, y, form.mitte[weit.indexOf(Math.min(...weit))][2]];
+}
+
+/** The white line across the road and an arrow the way it goes, just above it. */
+export function startlinie(form) {
+  const aus = [], { mitte, breiten } = form, weiss = [1, 1, 1];
+  if (!form.start) return new Float32Array(aus);
+  const { ort, richtung: [u, v] } = form.start, n = mitte.length;
+  let stueck = 0, naechst = Infinity;
+  for (let i = 0; i < n; i++) {                       // the piece it lies on
+    const a = mitte[i], b = mitte[(i + 1) % n], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;
+    const t = lang ? zwischen(((ort[0] - a[0]) * w[0] + (ort[1] - a[1]) * w[1]) / lang, [0, 1]) : 0;
+    const weit = Math.hypot(a[0] + w[0] * t - ort[0], a[1] + w[1] * t - ort[1]);
+    if (weit < naechst) [stueck, naechst] = [i, weit];
+  }
+  const a = mitte[stueck], b = mitte[(stueck + 1) % n], lang = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const steil = lang ? (b[2] - a[2]) / lang * Math.sign(u * (b[0] - a[0]) + v * (b[1] - a[1]) || 1) : 0, halb = breiten[stueck] / 2000;
+  const p = (vor, quer) => [ort[0] + u * vor - v * quer, ort[1] + v * vor + u * quer, ort[2] + steil * vor + 0.02];
+  const viereck = (vorn, hinten, breit) => {
+    dreieck(aus, p(hinten, -breit), p(vorn, -breit), p(vorn, breit), [0, 0, 1], weiss);
+    dreieck(aus, p(hinten, -breit), p(vorn, breit), p(hinten, breit), [0, 0, 1], weiss);
+  };
+  viereck(0.12, -0.12, halb);
+  viereck(0.75, 0.35, 0.06);
+  dreieck(aus, p(0.75, -0.2), p(1.15, 0), p(0.75, 0.2), [0, 0, 1], weiss);
+  return new Float32Array(aus);
+}
+
+/** Items: small blue diamonds over the road. */
+export function teile(orte) {
+  const aus = [], blau = zahlen("#7fd0ff"), g = 0.16;
+  for (const [x, y, z] of orte) {
+    const m = z + 0.25, rund = [[g, 0], [0, g], [-g, 0], [0, -g]].map(([u, v]) => [x + u, y + v, m]);
+    rund.forEach((a, i) => {
+      const b = rund[(i + 1) % 4], aussen = [a[0] + b[0] - 2 * x, a[1] + b[1] - 2 * y, 0];
+      for (const spitze of [m + 1.4 * g, m - 1.4 * g]) dreieck(aus, a, b, [x, y, spitze], aussen, blau);
+    });
+  }
+  return new Float32Array(aus);
+}
+
 // ---- cameras
 
 /** What puts places onto the screen, column by column. */

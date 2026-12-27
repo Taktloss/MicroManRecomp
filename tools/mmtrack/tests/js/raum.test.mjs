@@ -134,3 +134,21 @@ test("Kamera: ort unter dem Zeiger, treffer", () => {
   assert.equal(r.treffer(m(), [hinten], 420, 300, b, h, 9), null);
   assert.equal(r.treffer(m(), [], 420, 300, b, h, 9), null);
 });
+
+test("startlinie liegt quer auf der Straße, der Pfeil zeigt voraus; teile", () => {
+  const f = form();
+  f.mitte[1][2] = 5;                                 // uphill to the east
+  const e = ecken(r.startlinie(f)), xs = e.slice(0, 6).map((q) => q.ort[0]), ys = e.slice(0, 6).map((q) => q.ort[1]);
+  nah([(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys), Math.max(...ys)], [12, -9, -8], 1e-5);
+  assert.ok(Math.max(...e.slice(0, 6).map((q) => q.ort[2])) > Math.min(...e.slice(0, 6).map((q) => q.ort[2])) + 0.01);
+  assert.ok(Math.max(...e.slice(6).map((q) => q.ort[0])) > 12.5 && Math.min(...e.slice(6).map((q) => q.ort[0])) > 12);
+  assert.equal(r.startlinie({ ...f, start: null }).length, 0);
+  assert.ok(r.startlinie({ ...f, mitte: Array(4).fill([9, -9, 4]) }).every(Number.isFinite));
+  assert.equal(ecken(r.teile([[1, -1, 4], [2, -2, 4]])).length, 2 * 8 * 3);
+});
+
+test("hoeheBei nimmt den nächsten Querschnitt", () => {
+  const f = form();
+  f.mitte[2][2] = 7;
+  assert.deepEqual(r.hoeheBei(f, [15, -15]), [15, -15, 7]);
+});
