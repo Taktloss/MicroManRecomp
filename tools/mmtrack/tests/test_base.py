@@ -1,5 +1,6 @@
 import functools
 import json
+import math
 import os
 import random
 import struct
@@ -251,14 +252,59 @@ class LookTest(unittest.TestCase):
             n = road._normal(*v[:3])
             self.assertLess(sum(a * b for a, b in zip(n, p.normal)), 0)
 
+    def test_a_figure_at_a_wall_is_in_front_of_it(self):
+        """The middle of a figure comes up to the wall. The game paints by the middle depth of a face, so that of all
+        that lies behind the figure for the camera must be greater than hers."""
+        def depth(x, y, z):
+            return .3911 * x - .3911 * y + .8331 * z
+
+        def seen(x, y, z):                      # across the way the camera looks
+            return (x + y) * .7071, .5891 * (x - y) - .5531 * z
+        def behind(quad, at):                   # on the ray from the camera through the place
+            n = road._normal(*quad[:3])
+            slope = n[0] * .3911 - n[1] * .3911 + n[2] * .8331
+            return abs(slope) > 1 and sum(a * (b - c) for a, b, c in zip(n, quad[0], at)) / slope > 1
+        for strasse in (OVAL, dict(OVAL, wand=dict(OVAL["wand"], hoehe=200)), dict(OVAL, wand=dict(OVAL["wand"], hoehe=900))):
+            r, count = road.read(strasse), 0
+            faces = [([seen(*v) for v in quad], sum(depth(*v) for v in quad) / len(quad), quad) for quad in (
+                [p.vertices[k] for k in ((0, 1, 3, 2) if p.nv == 4 else (0, 1, 2))] for p in self.drawn(strasse))]
+            for i, side, _, _, _ in r.walls():
+                k = (i + 1) % len(r.points)
+                edge, other = (r.left, r.right) if side == "links" else (r.right, r.left)
+                (ax, ay, az), (bx, by, bz) = edge[i], edge[k]
+                far = math.dist(edge[i], other[i])
+                u, v = ((other[i][n] - edge[i][n]) / far for n in (0, 1))
+                if u - v > -.3:                 # the camera sees the other side of this one
+                    continue
+                for t in (.1, .5, .9):
+                    x, y, z = ax + (bx - ax) * t + 10 * u, ay + (by - ay) * t + 10 * v, az + (bz - az) * t
+                    for high in (60, 120, 240):
+                        place = x, y, z - high
+                        at, own = seen(*place), depth(*place)
+                        for flat, middle, quad in faces:
+                            if test_course.line._in_ring(flat, at) and behind(quad, place):
+                                self.assertGreater(middle, own, (i, side, t, high, quad))
+                                count += 1
+            self.assertGreater(count, 100)
+
+    def test_walls_are_drawn_behind_the_line_that_holds(self):
+        r = road.read(OVAL)
+        for (i, side, body, *_), (k, _, shown, *_) in zip(r.walls(), r.seen_walls()):
+            inner, outer = ((0, 1), (2, 3)) if side == "links" else ((2, 3), (0, 1))
+            self.assertEqual(([body[n] for n in outer], i), ([shown[n] for n in outer], k))
+            for n in inner:
+                self.assertAlmostEqual(math.dist(body[n], shown[n]), road.BEHIND, delta=6)
+        bare = road.read(dict(OVAL, wand={"hoehe": 500, "links": False, "rechts": False}))
+        self.assertEqual((bare.floor_left, bare.floor_right), (bare.left, bare.right))
+
     def test_sides_of_the_walls_show_away_from_them(self):
         r = road.read(OVAL)
         sides = [p for p in self.drawn(OVAL) if p.normal[2] == 0]
-        self.assertEqual(len(sides), 4 * len(r.points))
+        self.assertGreaterEqual(len(sides), 3 * len(r.points))
         for p in sides:
             x, y = (sum(v[k] for v in p.vertices) / 4 for k in (0, 1))
-            near = [(x + s * p.normal[0] / 80, y + s * p.normal[1] / 80) for s in (1, -1)]
-            inside = [any(test_course.line._in_ring([v[:2] for v in ring], at) for _, _, ring, _, _ in r.walls())
+            near = [(x + s * p.normal[0] / 200, y + s * p.normal[1] / 200) for s in (1, -1)]
+            inside = [any(test_course.line._in_ring([v[:2] for v in ring], at) for _, _, ring, _, _ in r.seen_walls())
                       for at in near]
             self.assertEqual(inside, [False, True])
 
@@ -299,8 +345,8 @@ class LookTest(unittest.TestCase):
         self.assertEqual({p.tpage for p in polys if p.textured} - {own[0].tpage}, {0x15, 0x16})
         r = road.read(OVAL)                                                 # left and far is the picture's upper left
         corner = {(p.vertices[k], p.uv[k]) for p in own for k in range(4)}
-        self.assertIn((r.left[1], (8, 32)), corner)
-        self.assertIn((r.right[0], (71, 63)), corner)
+        self.assertIn((r.floor_left[1], (8, 32)), corner)
+        self.assertIn((r.floor_right[0], (71, 63)), corner)
 
     def test_templates_stay_for_obstacles_and_decor(self):
         old = gt.read(stock()).geometry(0)

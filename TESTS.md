@@ -175,6 +175,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: Herausforderung und Zeitfahren ok, unsichtbar angesehen)
 - [ ] Ein Rennen auf so einer Strecke; danach Pakete aus: Originalnamen und -bilder
       (2026-12-27: Blade Runners und Blueprint Sprint, je 5 Figuren, 3 Runden, 0 ausgeschieden)
+- [ ] Neue Strecke fahren und an die hintere Wand laufen (Gerade, Kurve, Hang): Die Figur bleibt ganz zu sehen
 - [ ] 3D-Vorschau (Teil 20): umschalten, ziehen, drehen, Punkt in 3D wählen, Fahrt mit Start, Pause, Regler und 3×; Browser ohne 3D: Hinweis, 2D geht
       (2026-12-27: im Browser-Test ok; Reaktion mit Vorschau 18 / 27 ms, bei Länge 139 564 23 / 28 ms; ohne Grafikkarte gemessen)
 - [ ] Strecke mit Hügel: Bild der Fahrt neben einem Bild derselben Stelle im Spiel

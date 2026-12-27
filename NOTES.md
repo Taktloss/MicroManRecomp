@@ -1407,6 +1407,17 @@ auch Chunk 0.
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
+**Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**
+- Die Mitte einer Figur kommt bis auf 0 bis 28 an die Wandlinie heran (45 Proben). RATMAZE1 zeichnet seine Wände 60 dahinter (210 Flächen),
+  DIY und TOYSWEEP genau darauf. Neue Strecken zeichneten sie genau darauf: Der halbe Körper steckte darin.
+- Dazu malt das Spiel nach der mittleren Tiefe einer Fläche. Eine 800 × 500 große Wandfläche kam so vor die ganze Figur.
+- Jetzt (`base._drawn`): gezeichnete Wand 60 hinter der Linie (`road.BEHIND`), die Straße reicht bis darunter. Die Wand hinter den
+  Figuren (Kamera blickt immer nach +x, −y) ist in kurze Stücke geteilt und reicht in Farbe unter die Straße, damit ihre Mitte
+  tiefer liegt. Mit Textur geht das nicht, dort feiner geteilt. Vor ihr liegt ein schmaler Bodenstreifen für die Füße.
+- Kollision und Fahrlinie sind unverändert (136 Objekte verglichen). Streckendaten: +35 % mit Farben (152 200 lang: 197 → 266 KB),
+  mit Texturwänden bis +88 %.
+- Bleibt: Die Wand vor der Figur verdeckt sie weiterhin, wenn sie hoch ist (500 verdeckt gut 200 der Straße).
+
 **Strecken-Editor Teil 20: Kamera des Rennens (2026-12-27, offscreen gemessen):**
 - Weltmatrix aus der GTE (`gte_state`), Auge = −R⁻¹·T. H = 512, Bildmitte (256, 128), x mit 1,5 gestreckt: Bild 4:3, senkrecht 28,07°.
 - RATMAZE1, drei Runden: Auge 2381 bis 2516 neben und 3686 über der Figur, Neigung 56,4°, Blickrichtung fest −45° (x+, y−). Sie dreht sich in Kurven nicht mit.
@@ -2214,6 +2225,7 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor, Wände:** Figuren an Hindernissen (`blocks`) sind nicht auf dasselbe geprüft; Vs-Modus und Texturböden auch nicht.
 - **Strecken-Editor Teil 20:** Vorschau nur in Chromium ohne Grafikkarte geprüft, nicht in Firefox, nicht unter Windows.
 - **Strecken-Editor Teil 19:** Netplay mit einem Paket, das Namen und Bild trägt, nicht gefahren (geändert sind nur Menütext, Bild und Umriss,
   das Paket ist wie bisher bei allen gleich). Umgebaute Originalstrecke mit `menue` nur gebaut, nicht im Spiel angesehen.

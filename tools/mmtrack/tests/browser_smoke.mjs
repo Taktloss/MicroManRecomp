@@ -160,7 +160,23 @@ try {
   const knopf = (text) => s.js(`[...document.querySelectorAll("dialog button")].find((b) => b.textContent.startsWith(${JSON.stringify(text)})).click()`);
 
   await titel("Ordner wählen");
+  // the list opens right below its field, says what it is for, and closes again
+  const wo = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)}).getBoundingClientRect().top`);
+  for (const [feld, unter] of [["cue", "spiel"], ["spiel", "strecken"]]) {
+    await s.auf(`#feld-${feld} + button`);
+    await s.bis(`document.querySelector("#feld-${feld} + button").getAttribute("aria-expanded") === "true" && document.querySelector(".auswahl li")`);
+    assert.ok(await wo("#feld-" + feld) < await wo(".auswahl") && await wo(".auswahl") < await wo("#feld-" + unter));
+    assert.ok((await s.js("document.querySelector('.suche').textContent")).includes(feld === "cue" ? ".cue" : "Ordner"));
+    assert.equal(await s.js("document.querySelectorAll('dialog [aria-expanded=true]').length"), 1);
+  }
+  await s.auf("#feld-spiel + button");
+  await s.bis("!document.querySelector('.auswahl').offsetHeight && !document.querySelector('.suche').offsetHeight");
+  await s.tippe("#feld-cue", cue);
+  await s.auf("#feld-cue + button");
+  await s.bis("[...document.querySelectorAll('.auswahl li')].some((e) => e.textContent.includes('Disc wählen'))");
   await s.bild("1-einrichten");
+  await s.js("(() => { document.querySelector('#feld-cue').value = ''; [...document.querySelectorAll('.auswahl button')].find((b) => b.textContent.includes('Disc wählen')).click(); })()");
+  assert.ok((await s.js("document.querySelector('#feld-cue').value")).endsWith(".cue"));
   for (const [feld, wert] of [["cue", cue], ["spiel", spiel], ["strecken", strecken]]) await s.tippe("#feld-" + feld, wert);
   await knopf("Übernehmen");
   await titel("Strecke öffnen");

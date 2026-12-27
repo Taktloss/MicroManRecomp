@@ -152,6 +152,9 @@ test("startlinie liegt quer auf der Straße, der Pfeil zeigt voraus; teile", () 
   nah([(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys), Math.max(...ys)], [12, -9, -8], 1e-5);
   assert.ok(Math.max(...e.slice(0, 6).map((q) => q.ort[2])) > Math.min(...e.slice(0, 6).map((q) => q.ort[2])) + 0.01);
   assert.ok(Math.max(...e.slice(6).map((q) => q.ort[0])) > 12.5 && Math.min(...e.slice(6).map((q) => q.ort[0])) > 12);
+  const w = form();                                  // up to a wall that stands behind the edge
+  [w.links, w.rechts] = [w.rechts.map(([x, y, z]) => [x, y + 0.06, z]), w.links];
+  nah([Math.max(...ecken(r.startlinie(w)).slice(0, 6).map((q) => q.ort[1]))], [Math.max(...ys) + 0.06], 1e-5);
   assert.equal(r.startlinie({ ...f, start: null }).length, 0);
   assert.ok(r.startlinie({ ...f, mitte: Array(4).fill([9, -9, 4]) }).every(Number.isFinite));
   assert.equal(ecken(r.teile([[1, -1, 4], [2, -2, 4]])).length, 2 * 8 * 3);

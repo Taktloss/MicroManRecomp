@@ -38,27 +38,40 @@ export function einrichten(start, abbrechen) {
     ["strecken", "Ordner für deine Strecken (wird bei Bedarf angelegt)"]];
   return zeige((fertig) => {
     const fehler = el("p", { className: "fehler", textContent: (start.fehler ?? []).join("\n") });
-    const felder = {}, liste = el("ul", { className: "auswahl", hidden: true });
+    const felder = {}, knoepfe = {}, liste = el("ul", { className: "auswahl", hidden: true }), suche = el("p", { className: "suche", hidden: true });
+    /** The list belongs to this field; null: closed. */
+    function offen(feld) {
+      liste.hidden = suche.hidden = !feld;
+      for (const [k, b] of Object.entries(knoepfe)) {
+        b.setAttribute("aria-expanded", k === feld);
+        b.textContent = k === feld ? "Schließen" : "Wählen";
+      }
+      if (feld) knoepfe[feld].parentElement.after(suche, liste);
+    }
     async function blaettere(feld, pfad) {
       let o;
       try { o = await ruf("ordner", { pfad }); } catch {
         try { o = await ruf("ordner", { pfad: "" }); } catch (e) { fehler.textContent = e.message; return; }
       }
       const unter = (n) => (o.pfad.endsWith("/") || o.pfad.endsWith("\\") ? o.pfad : o.pfad + (o.pfad.includes("\\") ? "\\" : "/")) + n;
-      const nimm = (p) => { felder[feld].value = p; liste.hidden = true; };
-      liste.hidden = false;
+      const nimm = (p) => { felder[feld].value = p; offen(null); knoepfe[feld].focus(); };
+      offen(feld);
+      suche.replaceChildren(feld === "cue" ? "Öffne den Ordner deiner Disc und klicke die .cue-Datei an. Du bist hier: "
+        : "Öffne den Ordner und nimm ihn mit der ersten Zeile.", ...(feld === "cue" ? [el("b", { textContent: o.pfad })] : []));
       liste.replaceChildren(
         ...(feld === "cue" ? o.cue.map((n) => eintrag(n, "Disc wählen", () => nimm(unter(n))))
           : [eintrag(o.pfad, "Diesen Ordner nehmen", () => nimm(o.pfad))]),
         ...(o.eltern ? [eintrag("Eine Ebene höher", "", () => blaettere(feld, o.eltern))] : []),
         ...o.ordner.map((n) => eintrag(n, "Ordner", () => blaettere(feld, unter(n)))));
-      liste.querySelector("button")?.focus();
+      liste.scrollTop = 0;
+      liste.scrollIntoView({ block: "nearest" });
+      liste.querySelector("button")?.focus({ preventScroll: true });
     }
     const teile = zeilen.flatMap(([feld, text]) => {
       felder[feld] = el("input", { type: "text", id: "feld-" + feld, value: werte[feld] ?? "", spellcheck: false });
-      return [el("label", { htmlFor: "feld-" + feld, textContent: text }), el("div", { className: "pfad" }, felder[feld],
-        el("button", { type: "button", textContent: "Wählen", onclick: () => blaettere(feld, feld === "cue"
-          ? felder.cue.value.replace(/[/\\][^/\\]*$/, "") : felder[feld].value) }))];
+      knoepfe[feld] = el("button", { type: "button", textContent: "Wählen", onclick: () => (!liste.hidden && knoepfe[feld].getAttribute("aria-expanded") === "true"
+        ? offen(null) : blaettere(feld, feld === "cue" ? felder.cue.value.replace(/[/\\][^/\\]*$/, "") : felder[feld].value)) });
+      return [el("label", { htmlFor: "feld-" + feld, textContent: text }), el("div", { className: "pfad" }, felder[feld], knoepfe[feld])];
     });
     const formular = el("form", {
       onsubmit: async (e) => {
@@ -69,7 +82,7 @@ export function einrichten(start, abbrechen) {
           fertig(true);
         } catch (err) { fehler.textContent = err.message; }
       },
-    }, ...teile, liste, fehler, el("div", { className: "fuss" },
+    }, ...teile, suche, liste, fehler, el("div", { className: "fuss" },
       abbrechen ? el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }) : null,
       el("button", { className: "haupt", textContent: "Übernehmen" })));
     return [el("h2", { textContent: "Ordner wählen" }), el("p", { textContent: "Der Editor liest nur von der Disc. Diese Angaben bleiben auf deinem Rechner." }), formular];

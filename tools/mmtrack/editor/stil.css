@@ -99,6 +99,8 @@ dialog .pfad { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 dialog .fuss { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 dialog .fehler { color: var(--fehler); white-space: pre-line; }
 .auswahl { max-height: 46vh; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--linie); border-radius: 4px; background: var(--feld); }
+dialog .suche { margin: 8px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .auswahl li + li { border-top: 1px solid var(--linie); }
 .auswahl button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; }
 .auswahl button:hover:not(:disabled) { background: var(--flaeche); }
