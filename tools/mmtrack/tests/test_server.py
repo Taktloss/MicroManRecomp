@@ -12,7 +12,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import job, road, server, store, trackdir  # noqa: E402
+from mmtrack import job, play, road, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
 
@@ -204,6 +204,23 @@ class ServerTest(ServerCase):
         self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
         self.assertIn("bauen", self.refused("installieren", ordner=self.folder, ersetzen=True)[0].lower())
         self.refused("auftrag", auftrag="99")
+
+    def test_drive(self):
+        self.refused("fahren", ordner=self.folder)
+        with fake(BUILD):
+            self.built()
+        run = os.path.join(self.tmp, "config", "testspiel")
+        with mock.patch.object(play, "start") as start:
+            start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
+            got = self.api("fahren", ordner=self.folder)
+            self.assertEqual(got, {"laeuft": True, "strecke": play.WAYS["RATMAZE1"]})
+            start.assert_called_once_with(self.game, self.paths["cue"], os.path.join(
+                self.folder, "paket", "mmtrack.oval", job.VERSION), run)
+            start.return_value.wait.side_effect = None
+            start.return_value.wait.return_value = 1
+            self.assertIn("spiel.log", self.refused("fahren", ordner=self.folder)[0])
+            start.side_effect = play.PlayError("läuft noch")
+            self.assertEqual(self.refused("fahren", ordner=self.folder), ["läuft noch"])
 
     def test_one_build_at_a_time(self):
         with fake("import time; time.sleep(60)"):

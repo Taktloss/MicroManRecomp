@@ -17,7 +17,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, disc, gt, job, pack, road, store, trackdir
+from . import base, disc, gt, job, pack, play, road, store, trackdir
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
@@ -46,6 +46,8 @@ def _text(args, key):
 
 class Editor:
     """What the page can ask for: the methods named do_...; one at a time."""
+
+    first = 1                       # second of a game that is watched
 
     def __init__(self):
         self._open = {}             # folder: (Project, stamp)
@@ -249,6 +251,22 @@ class Editor:
             return job.install(package, self._setting("spiel"), args.get("ersetzen") is True)
         except job.Exists:
             return {"vorhanden": True}
+
+    def do_fahren(self, args):
+        folder = self._folder(args)
+        package, run = self._package(folder), os.path.join(store.config_dir(), "testspiel")
+        try:
+            game = play.start(self._setting("spiel"), self._setting("cue"), package, run)
+        except play.PlayError as e:
+            raise Refused(str(e))
+        try:
+            code = game.wait(self.first)            # one that cannot start ends at once
+        except subprocess.TimeoutExpired:
+            code = 0
+        if code:
+            raise Refused("Das Spiel ist gleich wieder ausgegangen (%d). Was es gesagt hat, steht in %s." % (
+                code, os.path.join(run, play.LOG)))
+        return {"laeuft": True, "strecke": play.WAYS[self._open[folder][0].j["track"]]}
 
 
 class Handler(BaseHTTPRequestHandler):
