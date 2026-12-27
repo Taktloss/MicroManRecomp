@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 20: 3D-Vorschau – Entwurf
 
-Stand 2026-12-27, Entwurf zur Freigabe. Das ist Stufe 2 aus dem Entwurf zu Teil 18 (eigener Editor), hier genauer gefasst.
+Stand 2026-12-27, vom Nutzer freigegeben. Das ist Stufe 2 aus dem Entwurf zu Teil 18 (eigener Editor), hier genauer gefasst.
 
 ## Absicht
 
@@ -85,7 +85,7 @@ Von allein fährt nichts los.
 
 | Teil | Aufgabe |
 |---|---|
-| `project.py` | `shape` liefert zusätzlich je Wand Unter- und Oberkante und je Straßenstück, wie es in Dreiecke geteilt ist, beides aus `road.Road`. Dazu einmal beim Öffnen die Körper aus Blender mit Höhe. |
+| `project.py` | `shape` liefert zusätzlich je Wand Unter- und Oberkante und je Straßenstück, wie es in Dreiecke geteilt ist, beides aus `road.Road`. `follow` liefert nach dem Loslassen die Körper aus Blender mit Höhe, weil Hindernisse auf der Straße stehen und mit ihr steigen. |
 | `server.py` | reicht das durch, liefert Durchschnittsfarben eigener Bilder (`portrait.mean`) und die neuen Dateien aus, merkt sich die gewählte Ansicht in den Einstellungen des Editors. |
 | `editor/raum.js` | rechnet ohne Bildschirm: Dreiecke aus der Antwort, Kamera, Fahrt, was unter dem Zeiger liegt. |
 | `editor/ansicht3d.js` | WebGL und Maus. |
