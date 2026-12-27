@@ -1,0 +1,181 @@
+"""Folders, settings and backups of the editor on the disk."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
+
+from mmtrack import pack, project, road, store  # noqa: E402
+from test_project import track  # noqa: E402
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, 'Meine "Strecken" für ü')
+        self.folder = os.path.join(self.root, "oval")
+        os.makedirs(self.folder)
+        self.path = os.path.join(self.folder, "track.json")
+        self.write(track(road.oval()))
+        env = mock.patch.dict(os.environ, {"MMTRACK_CONFIG": os.path.join(tmp.name, "config")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def write(self, j):
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump(j, fh, indent=3)                          # as somebody formatted it by hand
+
+    def read(self):
+        with open(self.path, "rb") as fh:
+            return fh.read()
+
+    def moved(self, p):
+        state = p.state()
+        state["stuetzen"][2]["ort"][0] += 1.5
+        state["stuetzen"] = p.shape(state)["stuetzen"]
+        return state
+
+    def test_nothing_changed_nothing_written(self):
+        before = self.read(), os.stat(self.path).st_mtime_ns
+        p, stamp = store.load(self.folder)
+        self.assertEqual(store.save(self.folder, p, p.state(), stamp), stamp)
+        self.assertEqual((self.read(), os.stat(self.path).st_mtime_ns), before)
+        self.assertEqual(os.listdir(self.folder), ["track.json"])
+
+    def test_save_and_load(self):
+        p, stamp = store.load(self.folder)
+        state = self.moved(p)
+        new = store.save(self.folder, p, state, stamp)
+        self.assertNotEqual(new, stamp)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["editor.json", "track.json"])
+        again, stamp = store.load(self.folder)
+        self.assertEqual((again.state(), stamp, again.notes), (state, new, []))
+        before = self.read()
+        self.assertEqual(store.save(self.folder, again, again.state(), stamp), stamp)
+        self.assertEqual(self.read(), before)
+
+    def test_name_alone_is_kept(self):
+        p, stamp = store.load(self.folder)
+        p.name, p.mod_id = "Mein Oval", "mmtrack.meinoval"
+        self.assertEqual(store.save(self.folder, p, p.state(), stamp), stamp)
+        p, _ = store.load(self.folder)
+        self.assertEqual((p.name, p.mod_id), ("Mein Oval", "mmtrack.meinoval"))
+
+    def test_changed_on_the_disk(self):
+        p, stamp = store.load(self.folder)
+        state = self.moved(p)
+        block = {"polygon": [[1000, 2000], [3000, 2000], [3000, 4000]], "height": 300}
+        self.write(track(dict(road.oval(), zielzeit=2000), blocks=[block]))
+        before = self.read()
+        with self.assertRaises(store.Conflict):
+            store.save(self.folder, p, state, stamp)
+        self.assertEqual(self.read(), before)
+        stamp = store.save(self.folder, p, state, stamp, force=True)
+        p, now = store.load(self.folder)
+        self.assertEqual((p.state(), now), (state, stamp))
+        self.assertEqual(json.loads(self.read())["blocks"], [block])        # what Blender built meanwhile stays
+
+    def test_deleted_or_broken_on_the_disk(self):
+        p, stamp = store.load(self.folder)
+        for text in (None, b"{"):
+            os.remove(self.path)
+            if text:
+                with open(self.path, "wb") as fh:
+                    fh.write(text)
+            with self.assertRaises(store.Conflict):
+                store.save(self.folder, p, self.moved(p), stamp)
+            store.save(self.folder, p, self.moved(p), stamp, force=True)
+            self.assertEqual(store.load(self.folder)[0].state(), self.moved(p))
+
+    def test_files_that_cannot_be_read(self):
+        for text in (b"{", b"\xff\xfe", b"[]"):
+            with open(self.path, "wb") as fh:
+                fh.write(text)
+            with self.assertRaises(project.ProjectError):
+                store.load(self.folder)
+        os.remove(self.path)
+        with self.assertRaises(project.ProjectError):
+            store.load(self.folder)
+
+    def test_broken_side_file(self):
+        with open(os.path.join(self.folder, "editor.json"), "wb") as fh:
+            fh.write(b"\xff{")
+        self.assertEqual(len(store.load(self.folder)[0].notes), 1)
+
+    def test_tracks(self):
+        os.makedirs(os.path.join(self.root, "umbau"))
+        with open(os.path.join(self.root, "umbau", "track.json"), "w") as fh:
+            json.dump({"track": "DIY", "lists": []}, fh)
+        os.makedirs(os.path.join(self.root, "kaputt"))
+        with open(os.path.join(self.root, "kaputt", "track.json"), "w") as fh:
+            fh.write("{")
+        os.makedirs(os.path.join(self.root, "leer"))
+        p, stamp = store.load(self.folder)
+        p.name = "Mein Oval"
+        store.save(self.folder, p, p.state(), stamp)
+        self.assertEqual(store.tracks(self.root), [
+            {"ordner": self.folder, "name": "Mein Oval", "vorlage": "RATMAZE1", "neu": True},
+            {"ordner": os.path.join(self.root, "umbau"), "name": "umbau", "vorlage": "DIY", "neu": False}])
+        self.assertEqual(store.tracks(os.path.join(self.root, "gibt es nicht")), [])
+
+    def test_names(self):
+        self.assertEqual(store.mod_id("Über Stock & Stein"), "mmtrack.ueberstockstein")
+        self.assertEqual(store.mod_id("Straße 2"), "mmtrack.strasse2")
+        for bad in ("", "!!", "日本"):
+            with self.assertRaises(project.ProjectError):
+                store.mod_id(bad)
+        self.assertEqual(store.folder_name(" Über Stock & Stein "), "Über Stock & Stein")
+        for name in ("../x", "a/b", "C:\\x", "..x", "a\nb", "x" * 99, "a. "):
+            got = store.folder_name(name)
+            self.assertEqual(os.path.basename(got), got)
+            self.assertNotRegex(got, r'[/\\:*?"<>|\x00-\x1f]|^\.|[. ]$')
+            self.assertLessEqual(len(got), 60)
+        for bad in ("", "..", "/", " . "):
+            with self.assertRaises(project.ProjectError):
+                store.folder_name(bad)
+
+    def test_backup(self):
+        p, stamp = store.load(self.folder)
+        self.assertIsNone(store.backup_of(self.folder))
+        store.backup(self.folder, self.moved(p), stamp)
+        self.assertEqual(store.backup_of(self.folder), {"zustand": self.moved(p), "stand": stamp})
+        self.assertEqual(os.listdir(self.folder), ["track.json"])
+        store.drop_backup(self.folder)
+        store.drop_backup(self.folder)
+        self.assertIsNone(store.backup_of(self.folder))
+
+    def test_settings(self):
+        self.assertEqual(store.settings(), {})
+        store.save_settings({"cue": "a", "spiel": "b", "strecken": "ü"})
+        self.assertEqual(store.settings(), {"cue": "a", "spiel": "b", "strecken": "ü"})
+        with open(os.path.join(store.config_dir(), "editor.json"), "w") as fh:
+            fh.write("[")
+        self.assertEqual(store.settings(), {})
+
+    def test_check_settings(self):
+        game, cue = os.path.join(self.root, "spiel"), os.path.join(self.root, "a.cue")
+        got = store.check_settings(cue, game, self.root)
+        self.assertEqual(len(got), 2)
+        os.makedirs(os.path.join(game, "mods"))
+        self.assertEqual(len(store.check_settings(cue, game, self.root)), 2)            # no program
+        for name in (store.PROGRAM, "game.toml"):
+            open(os.path.join(game, name), "w").close()
+        open(cue, "w").close()
+        with mock.patch.object(store.disc, "image_sha256", return_value="00"):
+            got = store.check_settings(cue, game, self.root)
+            self.assertEqual(len(got), 1)
+            self.assertIn("Disc", got[0])
+        with mock.patch.object(store.disc, "image_sha256", return_value=pack.PAL_DISC_SHA256):
+            self.assertEqual(store.check_settings(cue, game, self.root), [])
+            self.assertEqual(store.check_settings(cue, game, os.path.join(self.root, "neu")), [])
+            self.assertEqual(len(store.check_settings(cue, game, "strecken")), 1)       # no full path
+            self.assertEqual(len(store.check_settings(cue, game, self.path)), 1)        # a file
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,218 @@
+"""Folders, settings and backups of the editor on the disk.
+
+Everything is written to a file beside the real one, which then takes its place: whatever goes wrong meanwhile, there is
+always a whole file. A track is only written where it really changed, so that one formatted by hand stays as it is."""
+import hashlib
+import json
+import os
+import re
+import sys
+import unicodedata
+
+from . import disc, pack, trackdir
+from .project import Project, ProjectError
+
+PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
+TRACK, SIDE = "track.json", "editor.json"
+LONGEST_NAME = 60
+UNREADABLE = object()       # of editor.json: something that Project takes for broken
+
+
+class Conflict(Exception):
+    """track.json is not the one that was opened any more."""
+
+
+# ---- files
+
+def _read(path):
+    """The JSON of a file, None where it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _write(path, j, write=None):
+    """write: like trackdir.write_json."""
+    path = os.path.realpath(path)
+    beside = path + ".neu"
+    try:
+        if write:
+            write(beside, j)
+        else:
+            with open(beside, "w", encoding="utf-8", newline="\n") as fh:
+                json.dump(j, fh, sort_keys=True, ensure_ascii=False)
+                fh.write("\n")
+        os.replace(beside, path)
+    finally:
+        if os.path.exists(beside):
+            os.remove(beside)
+
+
+def _opened(folder):
+    """(track.json, its stamp); ProjectError."""
+    path = os.path.join(folder, TRACK)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        return json.loads(data.decode("utf-8")), hashlib.sha256(data).hexdigest()
+    except (OSError, ValueError) as e:
+        raise ProjectError(["%s lässt sich nicht lesen: %s" % (path, e)])
+
+
+# ---- settings
+
+def config_dir():
+    own = os.environ.get("MMTRACK_CONFIG")
+    if own:
+        return own
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "mmtrack")
+
+
+def settings():
+    """{"cue", "spiel", "strecken"} as far as they were set."""
+    got = _read(os.path.join(config_dir(), SIDE))
+    return got if isinstance(got, dict) else {}
+
+
+def save_settings(s):
+    os.makedirs(config_dir(), exist_ok=True)
+    _write(os.path.join(config_dir(), SIDE), s)
+
+
+def check_settings(cue, spiel, strecken):
+    """Messages about what is wrong with the three paths."""
+    out = []
+    if not os.path.isfile(cue):
+        out.append("Die Disc-Datei (.cue) gibt es nicht: %s" % cue)
+    else:
+        try:
+            if disc.image_sha256(cue) != pack.PAL_DISC_SHA256:
+                out.append("Das ist nicht die richtige Disc. Gebraucht wird Micro Maniacs PAL (%s)." % pack.GAME_ID)
+        except (disc.DiscError, OSError, ValueError) as e:
+            out.append("Die Disc lässt sich nicht lesen: %s" % e)
+    if not os.path.isdir(spiel):
+        out.append("Den Spielordner gibt es nicht: %s" % spiel)
+    else:
+        missing = [name for name, there in ((PROGRAM, os.path.isfile), ("game.toml", os.path.isfile),
+                                            ("mods", os.path.isdir)) if not there(os.path.join(spiel, name))]
+        if missing:
+            out.append("Im Spielordner %s fehlt: %s." % (spiel, ", ".join(missing)))
+    if not os.path.isabs(strecken):
+        out.append("Für die Strecken wird ein vollständiger Ordnerpfad gebraucht.")
+    elif os.path.exists(strecken) and not os.path.isdir(strecken):
+        out.append("Das ist kein Ordner: %s" % strecken)
+    return out
+
+
+# ---- names
+
+def folder_name(name):
+    """A name of a track as the name of its folder, on Linux and Windows."""
+    name = re.sub(r'[/\\:*?"<>|\x00-\x1f\x7f]', "", name).lstrip(" .")[:LONGEST_NAME].rstrip(" .")
+    if not name:
+        raise ProjectError(["Der Name taugt nicht als Ordnername; er braucht Buchstaben oder Ziffern."])
+    return name
+
+
+def mod_id(name):
+    short = unicodedata.normalize("NFC", name).lower()
+    for a, b in ("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"):
+        short = short.replace(a, b)
+    short = re.sub("[^a-z0-9]", "", short)
+    if not short:
+        raise ProjectError(["Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer."])
+    return "mmtrack." + short
+
+
+# ---- tracks
+
+def tracks(root):
+    """The track folders right below root; "neu": whether the editor can open it."""
+    try:
+        folders = sorted(e.path for e in os.scandir(root) if e.is_dir())
+    except OSError:
+        return []
+    out = []
+    for folder in folders:
+        j, side = _read(os.path.join(folder, TRACK)), _read(os.path.join(folder, SIDE))
+        if isinstance(j, dict):
+            name = side.get("name") if isinstance(side, dict) else None
+            out.append({"ordner": folder, "name": name if isinstance(name, str) and name else os.path.basename(folder),
+                        "vorlage": j.get("track"), "neu": "strasse" in j})
+    return out
+
+
+def load(folder):
+    """(Project, stamp of track.json); ProjectError."""
+    j, stamp = _opened(folder)
+    side = os.path.join(folder, SIDE)
+    got = _read(side)
+    if got is None and os.path.exists(side):
+        got = UNREADABLE
+    project = Project(j, got)
+    problems = trackdir.list_problems(j)
+    if problems:
+        raise ProjectError(problems)
+    return project, stamp
+
+
+def save(folder, project, state, stamp, force=False):
+    """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state
+    goes into the file that is there now, and what else changed in it stays. After it the track has to be loaded again:
+    project still holds the file as it was opened."""
+    j, side = project.result(state)
+    try:
+        there, now = _opened(folder)
+    except ProjectError:
+        there, now = None, None
+    if now != stamp:
+        if not force:
+            raise Conflict("Die Strecke wurde inzwischen außerhalb des Editors geändert.")
+        if isinstance(there, dict) and "strasse" in there and there.get("track") == j["track"] and \
+                not trackdir.list_problems(there):
+            own = {k: j[k] for k in ("racing_line", "start") if k in j}
+            automatic = state["einstellungen"]["linie"] == "auto"
+            j = {**own, **{k: v for k, v in there.items() if not (automatic and k in ("racing_line", "start"))},
+                 "strasse": j["strasse"]}
+    if j != there:
+        try:
+            _write(os.path.join(folder, TRACK), j, trackdir.write_json)
+        except (KeyError, TypeError) as e:
+            raise ProjectError(["track.json enthält Felder, die sich nicht speichern lassen (%r)." % e])
+        now = _opened(folder)[1]
+    path = os.path.join(folder, SIDE)
+    if side != _read(path) and (os.path.exists(path) or project.name or project.mod_id or project.changed(state)):
+        _write(path, side)
+    return now
+
+
+# ---- backups of what is not saved yet
+
+def _backup(folder):
+    return os.path.join(config_dir(), "sicherungen",
+                        hashlib.sha256(os.path.realpath(folder).encode("utf-8", "surrogateescape")).hexdigest() + ".json")
+
+
+def backup(folder, state, stamp):
+    path = _backup(folder)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _write(path, {"zustand": state, "stand": stamp})
+
+
+def backup_of(folder):
+    """{"zustand": state, "stand": stamp of the track.json it belongs to}, or None."""
+    got = _read(_backup(folder))
+    return got if isinstance(got, dict) and {"zustand", "stand"} <= set(got) else None
+
+
+def drop_backup(folder):
+    try:
+        os.remove(_backup(folder))
+    except FileNotFoundError:
+        pass

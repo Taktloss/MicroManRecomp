@@ -187,12 +187,17 @@ def _untouched(a, b, known):
     return [(tuple(c + m for c, m in zip(co, move)), radius) for co, radius in _cross_sections(points, known["breite"])]
 
 
+def sample_pieces(points, closed, known=None):
+    """[[(co, radius)]] along a Bezier line of [(co, left handle, right handle, radius)], for every piece from its first
+    point to before the next. known (curve_marks): its pieces that nobody changed keep the points of the file, so that a
+    road does not wander from import to import."""
+    return [closed and _untouched(a, b, known) or _sampled(a, b)
+            for a, b in zip(points, points[1:] + points[:1] if closed else points[1:])]
+
+
 def sample_line(points, closed, known=None):
-    """[(co, radius)] along a Bezier line of [(co, left handle, right handle, radius)]. known (curve_marks): its pieces
-    that nobody changed keep the points of the file, so that a road does not wander from import to import."""
-    out = []
-    for a, b in zip(points, points[1:] + points[:1] if closed else points[1:]):
-        out += closed and _untouched(a, b, known) or _sampled(a, b)
+    """[(co, radius)] of the whole line; see sample_pieces."""
+    out = [spot for piece in sample_pieces(points, closed, known) for spot in piece]
     if not closed:
         out.append((points[-1][0], points[-1][3]))
     return out

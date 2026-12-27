@@ -1,0 +1,340 @@
+"""A new track that is open in the editor, as data: no files, no server, no clock, so that it could run in a browser too.
+
+The state is what the page edits: the points of the curve (curve.py) and the settings of the road. Everything the page
+shows of the road is computed here from it. All places in it are to_view: 1 = 1000 units, y and height upwards.
+
+Beside track.json lies editor.json: the points with their handles, name and mod ID, and the hash of the "punkte" they
+belong to. track.json always counts: where the two do not fit together, the points are made anew from it.
+"herkunft" (curve.curve_marks) is from the first time the points were made and stays the same for ever, so that the
+same points give the same cross-sections after every opening.
+"""
+import copy
+import hashlib
+import json
+import math
+import re
+
+from . import base, course, curve, road, trackdir
+
+FORMAT = 1
+KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
+FARTHEST = 1000             # of a place in the state; more is no slip of the mouse
+MOST_POINTS = 1000
+MOST_WIDTH = 32767
+REBUILT = {True: "Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden.",
+           False: "editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden."}
+ONLY_BLENDER = "Das ist eine umgebaute Strecke des Spiels, sie geht nur in Blender."
+BROKEN_STATE = "Die Angaben zur Straße sind unvollständig oder ungültig (%s)."
+BROKEN_LINE = "Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu."
+OUTSIDE = "Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen."
+
+
+class ProjectError(Exception):
+    def __init__(self, messages):
+        self.messages = list(messages)
+        super().__init__("\n".join(self.messages))
+
+
+def _view(p):
+    return list(curve.to_view(p))
+
+
+def _hash(punkte):
+    return hashlib.sha256(json.dumps(punkte, sort_keys=True).encode()).hexdigest()
+
+
+def _need(ok, what):
+    if not ok:
+        raise ProjectError([BROKEN_STATE % what])
+
+
+def _place(p):
+    """[x, y, z] as floats, never -0.0: a page gives them back like that."""
+    _need(curve._numbers(p, 3) and max(map(abs, p)) <= FARTHEST, "Ort %r" % (p,))
+    return [float(c) + 0.0 for c in p]
+
+
+def _anchor(e):
+    _need(isinstance(e, dict), "Punkt %r" % (e,))
+    kinds, radius = e.get("art"), e.get("radius")
+    _need(isinstance(kinds, list) and len(kinds) == 2 and all(k in KINDS for k in kinds), "Art %r" % (kinds,))
+    _need(curve._numbers([radius], 1) and 0 < radius <= FARTHEST, "Breite %r" % (radius,))
+    return _place(e.get("ort")), _place(e.get("links")), _place(e.get("rechts")), float(radius), tuple(kinds)
+
+
+def _anchors(entries):
+    _need(isinstance(entries, list) and 3 <= len(entries) <= MOST_POINTS, "stuetzen")
+    return [_anchor(e) for e in entries]
+
+
+def _entries(anchors):
+    return [{"ort": list(co), "links": list(left), "rechts": list(right), "radius": radius, "art": list(kinds)}
+            for co, left, right, radius, kinds in anchors]
+
+
+def _whole(v, low, high):
+    return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+
+
+def _settings(s):
+    _need(isinstance(s, dict), "einstellungen")
+    s = {k: s.get(k) for k in ("breite", "hoehe", "links", "rechts", "hintergrund", "boden", "wand", "zielzeit", "teile",
+                               "linie")}
+    for key, ok in (("breite", _whole(s["breite"], 1, MOST_WIDTH)), ("hoehe", _whole(s["hoehe"], -32768, 32767)),
+                    ("zielzeit", s["zielzeit"] is None or _whole(s["zielzeit"], 1, curve.LONGEST)),
+                    ("teile", s["teile"] in ("auto", "aus", "eigen")), ("linie", s["linie"] in ("auto", "eigen"))):
+        _need(ok, key)
+    for key in ("links", "rechts", "hintergrund"):
+        _need(isinstance(s[key], bool), key)
+    for key in curve.ROAD_PARTS:
+        _need(isinstance(s[key], list) and 1 <= len(s[key]) <= 2 and all(isinstance(v, str) and v for v in s[key]), key)
+        s[key] = [v.lower() if curve._color(v) else v for v in s[key]]
+    return s
+
+
+def _marks(known):
+    """herkunft from a file as curve_marks gives it."""
+    _need(isinstance(known, dict) and _whole(known.get("breite"), 1, MOST_WIDTH), "herkunft")
+    points, marks = known.get("punkte"), known.get("stuetzen")
+    _need(isinstance(points, list) and points and all(
+        isinstance(p, dict) and all(_whole(p.get(k), -32768, 32767) for k in ("x", "y", "z", "breite")) for p in points),
+        "herkunft")
+    _need(isinstance(marks, list) and marks and all(isinstance(m, list) and len(m) == 5 and _whole(
+        m[0], 0, len(points) - 1) and curve._numbers(m[4:], 1) for m in marks), "herkunft")
+    return {"punkte": points, "breite": known["breite"],
+            "stuetzen": [[i, *map(_place, places), float(radius)] for i, *places, radius in marks]}
+
+
+class _Drawn:
+    """The road of a state as far as it can be computed."""
+
+    def __init__(self, project, state):
+        _need(isinstance(state, dict), "zustand")
+        self.anchors = curve.settle(_anchors(state.get("stuetzen")))
+        self.anchors = [(list(co), [c + 0.0 for c in left], [c + 0.0 for c in right], radius, kinds)
+                        for co, left, right, radius, kinds in self.anchors]
+        self.settings = _settings(state.get("einstellungen"))
+        self.strasse = project._strasse(self.anchors, self.settings)
+        self.road, self.problems = road.survey(self.strasse)
+        self.places = self.strasse["punkte"]
+        self._assign(project)
+
+    def _assign(self, project):
+        """begins[i]: the anchor before cross-section i; nearest[i]: the one nearest to it along the road."""
+        if self.places == project.j["strasse"]["punkte"]:       # those of the file, which need not be the curve's
+            pieces = curve.sample_pieces([a[:4] for a in self.anchors], True)
+        else:
+            pieces = curve.sample_pieces([a[:4] for a in self.anchors], True, project._known)
+        spots, n = [(co, k) for k, piece in enumerate(pieces) for co, _ in piece], len(self.anchors)
+        along = [0.0]
+        for (a, _), (b, _) in zip(spots, spots[1:] + spots[:1]):
+            along.append(along[-1] + math.dist(a, b))
+        first = {}
+        for i, (_, k) in enumerate(spots):
+            first.setdefault(k, along[i])
+        first[n] = along[-1]
+        self.begins, self.nearest, at = [], [], 0
+        for p in self.places:                   # they follow each other like the spots, some of which were left out
+            co = curve.to_view((p["x"], p["y"], p["z"]))
+            best = at
+            for i in range(at, len(spots)):
+                far = math.dist(spots[i][0], co)
+                if far < math.dist(spots[best][0], co):
+                    best = i
+                if far < 0.002:
+                    break
+            at, k = best, spots[best][1]
+            self.begins.append(k)
+            self.nearest.append(k if along[best] - first[k] <= first[k + 1] - along[best] else (k + 1) % n)
+
+    def problem(self, p):
+        """A road.Problem as a message: its cross-sections become the anchors nearest to them."""
+        near, text = [self.nearest[i] for i in p.places], p.text
+        for i, k in zip(p.places, near):
+            text = re.sub(r"\bPunkt %d bei \(-?\d+, -?\d+\)" % (i + 1), "Punkt\0%d" % (k + 1), text)
+        text = text.replace("\0", " ")
+        if "{" in text and near:
+            text = OUTSIDE % (near[0] + 1)
+        text = re.sub(r"\bZwischen (Punkt \d+) und \1\b", r"Bei \1", text)
+        text = re.sub(r"\b(Punkt \d+) und \1\b", r"\1", text)
+        return {"text": text, "orte": [_view((q["x"], q["y"]) + (0,))[:2] for q in (self.places[i] for i in p.places)],
+                "stuetzen": list(dict.fromkeys(near))}
+
+
+class Project:
+    def __init__(self, j, side):
+        """j: track.json, side: editor.json or None; ProjectError for a track that cannot be edited here."""
+        if not isinstance(j, dict):
+            raise ProjectError(["track.json muss ein Objekt sein."])
+        if "strasse" not in j:
+            raise ProjectError([ONLY_BLENDER])
+        if j.get("track") not in base.TEMPLATES:
+            raise ProjectError(["Vorlage %s gibt es nicht; als Vorlage gehen %s." % (
+                j.get("track"), ", ".join(base.TEMPLATES))])
+        self.j, self.notes, self._drawn = j, [], None
+        strasse = j["strasse"]
+        points, _, problems = road._parse(strasse)
+        if isinstance(strasse, dict) and isinstance(strasse.get("punkte"), list):       # places beyond the map are
+            problems = [p for p in problems if not (p.places and self._whole_point(p.places[0]))]       # still places
+        if problems:
+            raise ProjectError([p.text for p in problems])
+        if not points:
+            raise ProjectError(["strasse: punkte ist leer."])
+        side_there, side = side is not None, side if isinstance(side, dict) else {}
+        self.name, self.mod_id = (v if isinstance(v, str) and v else None for v in (side.get("name"), side.get("mod_id")))
+        width = None
+        if side_there:
+            try:
+                _need(side.get("format") == FORMAT, "format")
+                fits = side.get("punkte_sha256") == _hash(strasse["punkte"])
+                anchors, known, width = _anchors(side.get("stuetzen")), _marks(side.get("herkunft")), side.get("breite")
+                _need(_whole(width, 1, MOST_WIDTH), "breite")
+                if not fits:
+                    width = None
+                    self.notes.append(REBUILT[True])
+            except ProjectError:
+                width = None
+                self.notes.append(REBUILT[False])
+        if width is None:
+            if len(points) < 3:
+                raise ProjectError(["Die Straße hat %d Punkte, das ist zu wenig zum Bearbeiten." % len(points)])
+            fit = curve.fit_curve(strasse)
+            anchors = _anchors(_entries([(*p, kinds) for _, p, kinds in fit]))
+            known = curve.curve_marks(strasse, [i for i, _, _ in fit], [a[:4] for a in anchors])
+        self._anchors, self._known = anchors, known
+        try:
+            props = curve.road_props(strasse)
+        except curve.CurveError as e:
+            raise ProjectError(e.messages)
+        self._material = props.pop("material")
+        if width is not None:
+            props["breite"] = width
+        items = strasse.get("teile")
+        props["teile"] = "auto" if items is None else "eigen" if items else "aus"
+        props["linie"] = "eigen" if "racing_line" in j or "start" in j else "auto"
+        self._props = props
+
+    def _whole_point(self, i):
+        p = self.j["strasse"]["punkte"][i]
+        return isinstance(p, dict) and all(isinstance(p.get(k), int) and not isinstance(p[k], bool)
+                                           for k in ("x", "y", "z", "breite"))
+
+    def state(self):
+        return copy.deepcopy({"stuetzen": _entries(self._anchors), "einstellungen": self._props})
+
+    def changed(self, state):
+        d = self._draw(state)
+        return d.anchors != self._anchors or d.settings != self._props
+
+    def _strasse(self, anchors, settings):
+        old = self.j["strasse"]
+        line = curve.sample_line([a[:4] for a in anchors], True, self._known)
+        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old)
+        if anchors == self._anchors and settings["breite"] == self._props["breite"]:
+            out["punkte"] = old["punkte"]
+        if settings["teile"] == "aus":
+            out["teile"] = []
+        elif settings["teile"] == "eigen" and old.get("teile"):
+            out["teile"] = old["teile"]
+        return out
+
+    def _draw(self, state):
+        """The state drawn; the last one is kept, for a page asks several things about the same."""
+        try:
+            key = json.dumps(state, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ProjectError([BROKEN_STATE % "zustand"])
+        if self._drawn is None or self._drawn[0] != key:
+            self._drawn = key, _Drawn(self, state)
+        return self._drawn[1]
+
+    def _start(self, d):
+        """Where the race begins: {"ort", "richtung"}, or None."""
+        own = self.j.get("start") if d.settings["linie"] == "eigen" else None
+        if own is not None:
+            if not (isinstance(own, dict) and curve._numbers([own.get(k) for k in ("x", "y", "z", "angle")], 4)):
+                return None
+            turn = math.radians(own["angle"])
+            return {"ort": _view((own["x"], own["y"], own["z"])), "richtung": [math.cos(turn), -math.sin(turn) + 0.0]}
+        if d.road is None:
+            return None
+        u, v = d.road.way(0)
+        size = math.hypot(u, v) or 1.0
+        return {"ort": _view(d.road.at(0)), "richtung": [u / size, -v / size + 0.0]}
+
+    def shape(self, state):
+        """What the page draws while the user drags: the road, its walls and what is wrong with it."""
+        d = self._draw(state)
+        r = d.road
+        return {"stuetzen": _entries(d.anchors), "gueltig": r is not None and not d.problems,
+                "laenge": None if r is None else int(r.length),
+                "mitte": [_view((p["x"], p["y"], p["z"])) for p in d.places], "breiten": [p["breite"] for p in d.places],
+                "links": [] if r is None else [_view(p) for p in r.left],
+                "rechts": [] if r is None else [_view(p) for p in r.right], "stuetze": list(d.begins),
+                "waende": [] if r is None else [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in r.walls()],
+                "start": self._start(d), "fehler": [d.problem(p) for p in d.problems]}
+
+    def follow(self, state, items):
+        """What takes longer or needs the disc, for when the user lets go: racing line, items and warnings about them.
+        items: the payload of chunk 6 of the template, None without the disc."""
+        d = self._draw(state)
+        out = {"linie": [], "teile": [], "start": self._start(d), "hinweise": []}
+        if d.road is None or d.problems:
+            return out
+        j, manual = self.result(state)[0], []
+        try:
+            if d.settings["linie"] == "eigen":
+                manual = [k for k in ("racing_line", "start") if k in j]
+            if "racing_line" in manual:
+                out["linie"] = [_view((e["x"], e["y"], e["z"])) for e in j["racing_line"]]
+            else:
+                out["linie"] = [_view((n.x, n.y, n.z)) for n in course.line(d.road)]
+            teile = j["strasse"]["teile"] if "teile" in j["strasse"] else course.default_items(d.road, items or b"")
+            out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
+            out["hinweise"] = [self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
+        except road.RoadError as e:
+            out["hinweise"] = [self.message(m, state) for m in e.messages]
+        except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
+            out.update(linie=[], hinweise=[{"text": BROKEN_LINE, "orte": [], "stuetzen": []}])
+        return out
+
+    def foreign(self):
+        """Outlines [[x, y]] of what was built in Blender, so that nobody pulls the road away from under it."""
+        out = []
+
+        def add(ring):
+            if isinstance(ring, list) and len(ring) > 2 and all(
+                    isinstance(p, list) and curve._numbers(p[:2], 2) for p in ring):
+                out.append([_view((*p[:2], 0))[:2] for p in ring])
+        for b in self._list(self.j, "blocks"):
+            add(b.get("polygon"))
+        for key in ("decor", "befahrbar"):
+            for part in self._list(self.j, key):
+                for face in self._list(part, "faces"):
+                    add(face.get("v"))
+        return out
+
+    @staticmethod
+    def _list(e, key):
+        return [v for v in e.get(key) or [] if isinstance(v, dict)] if isinstance(e.get(key), list) else []
+
+    def result(self, state):
+        """(track.json, editor.json) of the state. Also a road with faults can be saved."""
+        d = self._draw(state)
+        j = dict(copy.deepcopy(self.j), strasse=copy.deepcopy(d.strasse))
+        if d.settings["linie"] == "auto":
+            j.pop("racing_line", None)
+            j.pop("start", None)
+        side = {"format": FORMAT, "name": self.name, "mod_id": self.mod_id, "breite": d.settings["breite"],
+                "stuetzen": _entries(d.anchors), "herkunft": copy.deepcopy(self._known),
+                "punkte_sha256": _hash(j["strasse"]["punkte"])}
+        return j, side
+
+    def message(self, text, state):
+        """A line that the build prints: its places are the "(x, y)" in it, named by the anchors nearest to them."""
+        d, near = self._draw(state), []
+        places = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+), (-?\d+)\)", text)]
+        for x, y in places:
+            i = min(range(len(d.places)), key=lambda i: math.hypot(d.places[i]["x"] - x, d.places[i]["y"] - y))
+            near.append(d.nearest[i])
+        return {"text": text, "orte": [_view((*p, 0))[:2] for p in places], "stuetzen": list(dict.fromkeys(near))}
