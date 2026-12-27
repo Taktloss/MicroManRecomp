@@ -74,7 +74,7 @@ Vorlage: `.superpowers/research/teil19/bs.py` und `spike.py` (Tabellen, Bitfolge
 
 - [ ] **Step 1: Tests:** `test_draw_oval` (Straßenfarbe kommt vor, Rand ist Menüblau, zweimal gleich), `test_draw_long_and_high` (Länge 139 564 mit Höhen: alles im Bild), `test_far_side_behind_near` (vordere Wand verdeckt), `test_template_texture_is_grey`,
   `test_own_crops_to_two_to_one`, `test_own_with_transparency` (auf Menüblau gelegt), `test_own_tiny`, `test_own_huge_or_broken` (`PortraitError` mit Dateiname), `test_soften` (Mitte unverändert, Ecke blau)
-- [ ] **Step 2:** Lauf scheitert. Umsetzen: Schrägblick von 40° über dem Boden, von hinten nach vorn, gerechnet in 512 × 256, danach verkleinert. Lauf OK, unter 2 s bei der langen Strecke.
+- [ ] **Step 2:** Lauf scheitert. Umsetzen: Schrägblick von 58° über dem Boden, Wände halb so hoch, dunkler Grund, von hinten nach vorn, gerechnet in 512 × 256, danach verkleinert. Lauf OK, unter 2 s bei der langen Strecke.
 - [ ] **Step 3:** Bilder von Oval, `bergtal` und `diyberg` ansehen und nachbessern.
 - [ ] **Step 4:** Commit `mmtrack: a picture of a new track`
 

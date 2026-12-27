@@ -50,7 +50,7 @@ Dazu gilt eine Breite von höchstens 183 Punkten, so breit wie der breiteste Ori
 - Ein zu langes oder unzulässiges `menue.name` ist ein Baufehler mit Angabe der Grenze.
 - Ein Name, der nur aus `--name` oder dem Ordner stammt, wird gekürzt, dazu kommt ein Hinweis.
 
-**Gezeichnetes Bild:** schräge Ansicht der ganzen Strecke mit Höhen, Straße und Wänden in ihren Farben, Startlinie, weicher Rand ins Menüblau wie im Original. Flächen mit eigenem Bild nehmen dessen mittlere Farbe, Flächen mit Textur der Vorlage ein neutrales Grau.
+**Gezeichnetes Bild:** schräge Ansicht der ganzen Strecke von oben (58°) auf dunklem Grund, mit Höhen, Straße und halb hohen Wänden in ihren Farben, Startlinie, weicher Rand ins Menüblau wie im Original. Flächen mit eigenem Bild nehmen dessen mittlere Farbe, Flächen mit Textur der Vorlage ein neutrales Grau.
 
 **Eigenes PNG:** Jede Größe; es wird mittig auf 2 : 1 zugeschnitten und auf 128 × 64 verkleinert. Der weiche Rand kommt dazu. Ein fehlendes oder unlesbares PNG ist ein Baufehler.
 
