@@ -57,7 +57,7 @@ RATMAZE1 14, SLICDICE 18, SK8BOARD 18, TOYSWEEP und DIY 19 (mehr als 19 hat auch
 
 **Im Editor:** Rechts ein Abschnitt „Streckenauswahl“ mit Name, Zeichenzähler und Bild, so wie es im Spiel ankommt, also gepackt und wieder entpackt. Knöpfe „Eigenes Bild …“ und „Gezeichnetes Bild“. Das gewählte PNG wird in den Streckenordner kopiert (`menue.png`). Der Name der Strecke bleibt frei; für das Menü zeigt der Editor die umgewandelte Fassung.
 
-**In Blender:** Das Feld `menue` bleibt beim Export erhalten. Eigene Knöpfe gibt es nicht, die Anleitung zeigt das Feld.
+**Ohne Blender:** Der Editor soll ganz ohne Blender auskommen (Nutzer, 2026-12-27). Name und Bild gibt es darum nur hier. Das Blender-Add-on bekommt nichts Neues; ein Test sichert nur, dass sein Export das Feld `menue` nicht löscht.
 
 ## Grenzen und Netplay
 
