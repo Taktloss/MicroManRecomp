@@ -175,12 +175,18 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: Herausforderung und Zeitfahren ok, unsichtbar angesehen)
 - [ ] Ein Rennen auf so einer Strecke; danach Pakete aus: Originalnamen und -bilder
       (2026-12-27: Blade Runners und Blueprint Sprint, je 5 Figuren, 3 Runden, 0 ausgeschieden)
+- [ ] 3D-Vorschau (Teil 20): umschalten, ziehen, drehen, Punkt in 3D wählen, Fahrt mit Start, Pause, Regler und 3×; Browser ohne 3D: Hinweis, 2D geht
+      (2026-12-27: im Browser-Test ok; Reaktion mit Vorschau 18 / 27 ms, bei Länge 139 564 23 / 28 ms; ohne Grafikkarte gemessen)
+- [ ] Strecke mit Hügel: Bild der Fahrt neben einem Bild derselben Stelle im Spiel
+      (2026-12-27: drei Stellen deckungsgleich; alle 544 Wandecken stehen so in der gebauten `.GT`)
+- [ ] Vorschau mit echter Grafikkarte im eigenen Browser
+      (nicht geprüft)
 
 ## K – HD-Texturen
 - [ ] Launcher: Karte „Quick Mods“ zeigt HD Textures (schmales Fenster: scrollen), unter Mods stehen Off/2x/4x; Wahl bleibt nach Neustart
       (2026-12-27: ok bei 1100, 1400 und 1700 Breite, unsichtbar bedient)
 - [ ] Vorspann unverändert, Menüs und Rennen glatter, keine Säume
-      (2026-12-27: Mice N Easy 45 s, eigene Strecke 24 s, auf Standbildern ok; Bewegung nicht von Menschen beurteilt)
+      (2026-12-27: Mice N Easy 45 s, eigene Strecke 24 s, auf Standbildern ok; Bewegung im Rennen vom Nutzer am 2026-12-27 für gut befunden; Figuren in der Auswahl wirken hell: gleich in PCSX-Redux, also Original)
 - [ ] Ein und aus im gleichen Rennen: keine zusätzlichen Aussetzer
       (2026-12-27: 6 Läufe mit 4x: ein Aussetzer von 83 ms im ersten Lauf nach dem Einschalten; 6 Läufe ohne: keiner)
 - [ ] Zehnmal umschalten im laufenden Spiel (`hd_textures`, `enlarge`): kein Hänger

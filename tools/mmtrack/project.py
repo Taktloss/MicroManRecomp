@@ -14,7 +14,7 @@ import json
 import math
 import re
 
-from . import base, course, curve, menu, road, trackdir
+from . import base, blocks, course, curve, drive, menu, road, stand, trackdir
 
 FORMAT = 1
 KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
@@ -290,19 +290,35 @@ class Project:
         """What the page draws while the user drags: the road, its walls and what is wrong with it."""
         d = self._draw(state)
         r = d.road
+        walls = [] if r is None else r.walls()
         return {"stuetzen": _entries(d.anchors), "gueltig": r is not None and not d.problems,
                 "laenge": None if r is None else int(r.length),
                 "mitte": [_view((p["x"], p["y"], p["z"])) for p in d.places], "breiten": [p["breite"] for p in d.places],
                 "links": [] if r is None else [_view(p) for p in r.left],
                 "rechts": [] if r is None else [_view(p) for p in r.right], "stuetze": list(d.begins),
-                "waende": [] if r is None else [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in r.walls()],
+                "waende": [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in walls],
+                # as they are drawn: along the road. low and high are those of the bodies one runs into
+                "hoehen": [[-r.points[k % len(r.points)][2] / 1000 for k in (i, i + 1)] for i, _, _, _, _ in walls],
+                "wandhoehe": 0 if r is None else r.wall_height / 1000,
+                "teilung": [] if r is None else self._cuts(r),
                 "start": self._start(d), "fehler": [d.problem(p) for p in d.problems]}
+
+    @staticmethod
+    def _cuts(r):
+        """For every piece of the road how its floor is cut: 0 whole, 1 from left[i] to right[i + 1], 2 the other way."""
+        out, n = [0] * len(r.points), len(r.points)
+        seen = set()
+        for i, ring in r.floors():
+            if len(ring) == 3 and i not in seen:
+                out[i] = 1 if ring[2] == r.right[(i + 1) % n] else 2
+            seen.add(i)
+        return out
 
     def follow(self, state, items):
         """What takes longer or needs the disc, for when the user lets go: racing line, items and warnings about them.
         items: the payload of chunk 6 of the template, None without the disc."""
         d = self._draw(state)
-        out = {"linie": [], "teile": [], "start": self._start(d), "hinweise": []}
+        out = {"linie": [], "teile": [], "start": self._start(d), "hinweise": [], "koerper": self._bodies(d)}
         if d.road is None or d.problems:
             return out
         j, manual = self.result(state)[0], []
@@ -332,8 +348,7 @@ class Project:
         out = []
 
         def add(ring):
-            if isinstance(ring, list) and len(ring) > 2 and all(
-                    isinstance(p, list) and curve._numbers(p[:2], 2) for p in ring):
+            if self._ring(ring, 2):
                 out.append([_view((*p[:2], 0))[:2] for p in ring])
         for b in self._list(self.j, "blocks"):
             add(b.get("polygon"))
@@ -342,6 +357,46 @@ class Project:
                 for face in self._list(part, "faces"):
                     add(face.get("v"))
         return out
+
+    def _bodies(self, d):
+        """What was built in Blender with its heights: {"ring", "unten", "oben"} of obstacles, {"flaeche"} of the rest."""
+        out, lowest = [], max(p["z"] for p in d.places)
+        for b in self._list(self.j, "blocks"):
+            ring, high = b.get("polygon"), b.get("height")
+            if not self._ring(ring, 2):
+                continue
+            low, top = self._ground(d.road, b) or (lowest, lowest)
+            high = high if _whole(high, 1, 32767) else blocks.DEFAULT_HEIGHT
+            out.append({"ring": [_view((*p[:2], 0))[:2] for p in ring], "unten": -low / 1000, "oben": (high - top) / 1000})
+        for key in ("decor", "befahrbar"):
+            for part in self._list(self.j, key):
+                out += [{"flaeche": [_view(p[:3]) for p in f["v"]]} for f in self._list(part, "faces")
+                        if self._ring(f.get("v"), 3)]
+        return out
+
+    def _ground(self, road, b):
+        """(lowest, highest) z of the ground below an obstacle, as the build takes it (blocks.apply), None beside all."""
+        if blocks._read(b, "", []) is not None:
+            if b.get("boden") is not None:
+                on, _ = stand.on_floor(b, self.j.get("befahrbar"))
+                if on is not None:
+                    return on.low, on.high
+                own = [e for e in self._list(self.j, "befahrbar") if e.get("name") == b["boden"]]
+                got = stand.under(b, [f.ring for f in drive.faces(own)])        # reaches over its edge
+                if got:
+                    return tuple(map(float, got))
+            x, y = ([p[k] for p in b["polygon"]] for k in (0, 1))
+            near = [] if road is None else [
+                r for _, r in road.floors() if min(p[0] for p in r) <= max(x) and max(p[0] for p in r) >= min(x)
+                and min(p[1] for p in r) <= max(y) and max(p[1] for p in r) >= min(y) and blocks._area2([p[:2] for p in r])]
+            got = stand.under(b, near) if near else None
+            return got and tuple(map(float, got))
+        found = [z for p in b["polygon"] for z in [road and road.height(*p[:2])] if z is not None]
+        return (max(found), min(found)) if found else None
+
+    @staticmethod
+    def _ring(ring, n):
+        return isinstance(ring, list) and len(ring) > 2 and all(isinstance(p, list) and curve._numbers(p[:n], n) for p in ring)
 
     @staticmethod
     def _list(e, key):

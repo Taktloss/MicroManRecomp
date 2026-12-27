@@ -151,7 +151,7 @@ const server = spawn("python3", ["-m", "tools.mmtrack", "edit", "--kein-browser"
 let chrom;
 try {
   const url = await erste(server, /(http:\/\/127\S+)/);
-  chrom = spawn(programm, ["--headless", "--remote-debugging-port=0", "--no-first-run", "--window-size=1440,900", "--user-data-dir=" + join(tmp, "profil"), url]);
+  chrom = spawn(programm, ["--headless", "--remote-debugging-port=0", "--no-first-run", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--user-data-dir=" + join(tmp, "profil"), url]);
   const port = (await erste(chrom, /ws:\/\/127\.0\.0\.1:(\d+)/));
   let ziel;
   for (let i = 0; i < 100 && !ziel; i++) { ziel = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); await pause(50); }
@@ -174,9 +174,108 @@ try {
   await s.bild("3-oval");
   const anfang = await z();
 
+  // the preview: both views, the mouse moves the camera and never the track
+  const raum = () => s.js("editor.raum()"), mitte3d = () => s.js(`(() => { const r = document.querySelector("#raum canvas").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.85]; })()`);
+  await s.bis("editor.raum().dreiecke > 200");
+  assert.deepEqual([(await raum()).ansicht, (await raum()).fehlt], ["beides", false]);
+  await s.klick(...await s.js("editor.aufBild3d(editor.zustand().stuetzen[3].ort)"));
+  assert.deepEqual(await s.js("editor.wahl()"), [3]);
+  const leer3d = await mitte3d();
+  let kamera = (await raum()).kamera;
+  await s.ziehe(leer3d, [leer3d[0] + 60, leer3d[1] - 20]);
+  let danach = (await raum()).kamera;
+  assert.ok(danach.drehung !== kamera.drehung && danach.neigung !== kamera.neigung && danach.ziel[0] === kamera.ziel[0]);
+  assert.deepEqual(await s.js("editor.wahl()"), [3]);
+  for (const mehr of [{ modifiers: 8 }, { button: "right", buttons: 2 }]) {
+    kamera = danach;
+    await s.maus("mousePressed", ...leer3d, mehr);
+    await s.maus("mouseMoved", leer3d[0] + 30, leer3d[1] - 9, mehr);
+    await s.maus("mouseReleased", leer3d[0] + 30, leer3d[1] - 9, { ...mehr, buttons: 0 });
+    danach = (await raum()).kamera;
+    assert.ok(danach.drehung === kamera.drehung && danach.ziel[0] !== kamera.ziel[0]);
+  }
+  await s.maus("mouseWheel", ...leer3d, { button: "none", buttons: 0, deltaX: 0, deltaY: -300 });
+  await s.bis(`editor.raum().kamera.abstand < ${danach.abstand}`);
+  await s.taste("f", 0, 70);
+  await s.bis(`editor.raum().kamera.abstand > ${danach.abstand} * 0.9`);
+  await s.klick(...await mitte3d());
+  assert.deepEqual(await s.js("editor.wahl()"), []);
+  assert.deepEqual(await z(), anfang);
+
+  // switch
+  await s.auf("#ansicht-3d");
+  await s.bis("!document.querySelector('#matte').offsetWidth && document.querySelector('#raum').offsetWidth > 800");
+  assert.equal(await s.js("document.querySelector('#ansicht-3d').getAttribute('aria-pressed')"), "true");
+  await s.bild("3b-nur-3d");
+  await s.tippe("#wandhoehe", "500");
+  await s.taste("3", 0, 51);
+  assert.equal((await raum()).ansicht, "3d");
+  await s.js("document.activeElement.blur()");
+  await s.ruhig();
+  for (const art of ["beides", "2d", "3d", "beides"]) { await s.taste("3", 0, 51); assert.equal((await raum()).ansicht, art); }
+  await s.ruhig();
+  assert.deepEqual(await z(), anfang);
+
+  // the drive: nothing runs by itself; speed, pause, slider, the free camera comes back
+  await pause(100);
+  const vorRad = (await raum()).kamera.abstand;
+  await s.maus("mouseWheel", ...await mitte3d(), { button: "none", buttons: 0, deltaX: 0, deltaY: -200 });
+  await s.bis(`editor.raum().kamera.abstand < ${vorRad}`);
+  const frei = (await raum()).kamera, fahrt = async () => (await raum()).fahrt;
+  assert.deepEqual(await fahrt(), { an: false, laeuft: false, anteil: 0, tempo: 1 });
+  await s.auf("#fahrt-an");
+  const steht = (await raum()).gemalt;
+  await pause(300);
+  assert.deepEqual([(await fahrt()).an, (await fahrt()).anteil], [true, 0]);
+  assert.ok((await raum()).gemalt <= steht + 2);
+  await s.bild("3c-fahrt-start");
+  const laenge = await s.js("editor.form().mitte.reduce((w, p, i, m) => { const q = m[(i + 1) % m.length]; return w + Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); }, 0)");
+  for (const mal of [1, 3]) {
+    if (mal === 3) await s.auf("#fahrt-tempo");
+    await s.auf("#fahrt-los");
+    const lies = "[performance.now(), editor.raum().fahrt.anteil]", [t0, a0] = await s.js(lies);
+    await pause(1000);
+    const [t1, a1] = await s.js(lies), soll = 1.7 * mal * (t1 - t0) / 1000 / laenge;
+    assert.ok(Math.abs((a1 - a0) / soll - 1) < 0.25, `${mal}x: ${a1 - a0} statt ${soll}`);
+    if (mal === 3) {                                 // edited while it runs, also through a shape without a road
+      const p = await s.punkt(2), q = await s.punkt(5);
+      await s.maus("mousePressed", ...p);
+      for (const w of [0.5, 1, 1, 0.5, 0]) { await s.maus("mouseMoved", p[0] + (q[0] - p[0]) * w, p[1] + (q[1] + 100 * w - p[1]) * w); await pause(60); }
+      await s.maus("mouseReleased", ...p);
+      await s.ruhig();
+      assert.ok((await fahrt()).laeuft && (await fahrt()).anteil > a1 && (await raum()).kamera.ziel.every(Number.isFinite));
+      await s.taste("z", 2, 90);
+      await s.ruhig();
+    }
+    await s.auf("#fahrt-los");
+    const halt = (await fahrt()).anteil;
+    await pause(200);
+    assert.equal((await fahrt()).anteil, halt);
+  }
+  await s.js("(() => { const f = document.querySelector('#fahrt-stelle'); f.value = 500; f.dispatchEvent(new Event('input')); })()");
+  assert.equal((await fahrt()).anteil, 0.5);
+  await s.bild("3d-fahrt-mitte");
+  await s.auf("#fahrt-los");
+  await s.auf("#fahrt-frei");
+  assert.deepEqual([(await fahrt()).an, (await fahrt()).laeuft], [false, false]);
+  assert.deepEqual((await raum()).kamera, frei);
+  await s.js("document.activeElement.blur()");
+  assert.deepEqual(await z(), anfang);
+
+  // the graphics are taken away and come back
+  await s.js("window.verlust = document.querySelector('#raum canvas').getContext('webgl').getExtension('WEBGL_lose_context'); verlust.loseContext()");
+  await s.bis("editor.raum().fehlt && document.querySelector('#raum-hinweis').textContent.includes('kein 3D')");
+  await s.js("verlust.restoreContext()");
+  await s.bis("!editor.raum().fehlt && editor.raum().dreiecke > 200 && !document.querySelector('#raum-hinweis').textContent.includes('kein 3D')");
+
   // drag, insert, delete, undo
   const [x, y] = await s.punkt(2);
-  await s.ziehe([x, y], [x + 40, y + 30]);
+  const gemalt = (await raum()).gemalt;
+  await s.maus("mousePressed", x, y);
+  for (let i = 1; i <= 8; i++) await s.maus("mouseMoved", x + 5 * i, y + 30 * i / 8);
+  await s.bis(`editor.raum().gemalt > ${gemalt} + 1`, "3D beim Ziehen");
+  await s.maus("mouseReleased", x + 40, y + 30);
+  await s.ruhig();
   const gezogen = await z();
   assert.ok(gezogen.stuetzen[2].ort[0] > anfang.stuetzen[2].ort[0] + 0.3 && gezogen.stuetzen[2].ort[1] < anfang.stuetzen[2].ort[1] - 0.3);
   const mitten = await s.js(`(() => { const f = editor.form(), i = f.stuetze.indexOf(3); return editor.aufBild(f.mitte[i + 2]); })()`);
@@ -273,10 +372,15 @@ try {
   jetzt = await z();
   const ordner = join(strecken, "Küchentisch");
   assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "track.json"]);
+  await s.auf("#ansicht-3d");
   await s.ruf("Page.reload");
   await titel("Strecke öffnen");
   await knopf("Küchentisch");
   await s.bis("editor.form() && !document.querySelector('dialog').open");
+  assert.equal((await raum()).ansicht, "3d");
+  await s.auf("#ansicht-beides");
+  await s.bis("document.querySelector('#matte').offsetWidth");
+  await pause(100);
   await s.ruhig();
   assert.deepEqual(await z(), jetzt);
 
@@ -317,8 +421,46 @@ try {
   await s.ruhig();
   assert.deepEqual(await z(), verloren);
 
+  // undecided: what was kept stays, also when another track was edited before
+  const kopie = join(strecken, "Zwei"), gesichert = () => readdirSync(join(tmp, "config/sicherungen")).length;
+  mkdirSync(kopie);
+  writeFileSync(join(kopie, "track.json"), readFileSync(join(ordner, "track.json")));
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  const oeffneAndere = async (name) => { await s.auf("#oeffnen"); await titel("Strecke öffnen"); await knopf(name); };
+  await oeffneAndere("Zwei");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Zwei')");
+  await s.ruhig();
+  const p2 = await s.punkt(1);
+  await s.ziehe(p2, [p2[0], p2[1] - 25]);
+  await pause(2300);
+  assert.equal(gesichert(), 1);
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await s.bis("editor.form() && !document.querySelector('dialog').open");
+  await s.ruhig();
+  const p3 = await s.punkt(1);
+  await s.ziehe(p3, [p3[0], p3[1] - 5]);
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  await oeffneAndere("Zwei");
+  await titel("Nicht gespeicherte Änderungen");
+  await s.taste("Escape", 0, 27);
+  await s.bis("!document.querySelector('dialog').open");
+  await s.auf("#oeffnen");
+  await titel("Strecke öffnen");
+  assert.equal(gesichert(), 1);
+  await knopf("Küchentisch");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Küchentisch')");
+  await s.ruhig();
+
   // how fast
   const kurz = await reaktion(s);
+  await s.auf("#ansicht-2d");
+  await pause(100);
+  const kurz2 = await reaktion(s);
+  await s.auf("#ansicht-beides");
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
   // closing the page with a name still being typed asks first
@@ -335,14 +477,42 @@ try {
   j.strasse.punkte = lang();
   mkdirSync(join(strecken, "lang"));
   writeFileSync(join(strecken, "lang/track.json"), JSON.stringify(j));
+  await s.auf("#fahrt-an");
+  await s.auf("#fahrt-los");
+  await s.bis("editor.raum().fahrt.anteil > 0.01");
+  const vorLang = (await raum()).kamera;
   await s.auf("#oeffnen");
   await titel("Strecke öffnen");
   await knopf("lang");
   await s.bis("editor.form().mitte.length > 100");
+  await s.bis(`editor.raum().kamera.abstand !== ${vorLang.abstand}`, "neu eingepasst");
+  assert.deepEqual([(await raum()).fahrt.laeuft, (await raum()).fahrt.anteil], [false, 0]);
+  await s.auf("#fahrt-frei");
   await s.ruhig();
   await s.bild("8-lang");
   const weit = await reaktion(s);
-  console.log(`Reaktion: Oval ${kurz[0]} / ${kurz[1]} ms, ${await s.js("editor.form().laenge")} lang ${weit[0]} / ${weit[1]} ms (Median / 95 %)`);
+  await s.auf("#ansicht-2d");
+  await pause(100);
+  const weit2 = await reaktion(s), t = ([a, b]) => `${a} / ${b} ms`;
+  console.log(`Reaktion mit Vorschau (Median / 95 %): Oval ${t(kurz)}, ${await s.js("editor.form().laenge")} lang ${t(weit)}; nur 2D: ${t(kurz2)}, ${t(weit2)}`);
+  await s.auf("#ansicht-beides");
+
+  // a browser without WebGL
+  const { identifier } = await s.ruf("Page.addScriptToEvaluateOnNewDocument", { source: `const echt = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (art, ...mehr) { return art.startsWith("webgl") ? null : echt.call(this, art, ...mehr); };` });
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await s.bis("editor.form() && !document.querySelector('dialog').open");
+  await s.ruhig();
+  assert.ok(await s.js("editor.raum().fehlt && document.querySelector('#raum-hinweis').textContent.includes('kein 3D')"));
+  const vorOhne = await z(), ohne = await s.punkt(2);
+  await s.ziehe(ohne, [ohne[0] + 20, ohne[1]]);
+  assert.notDeepEqual(await z(), vorOhne);
+  await s.bild("8b-ohne-3d");
+  await s.taste("z", 2, 90);
+  await s.ruhig();
+  await s.ruf("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // the server goes away
   assert.deepEqual(s.fehler, []);

@@ -1,0 +1,205 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as r from "../../editor/raum.js";
+
+const nah = (a, b, wie = 1e-6) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= wie, `${a} / ${b}`));
+const ecken = (f) => Array.from({ length: f.length / 9 }, (_, i) => ({ ort: [...f.slice(i * 9, i * 9 + 3)], normale: [...f.slice(i * 9 + 3, i * 9 + 6)], farbe: [...f.slice(i * 9 + 6, i * 9 + 9)] }));
+const schau = { boden: ["farbe:ff0000"], wand: ["bild:holz"], links: true, rechts: false };
+
+/** A lap of four pieces with a wall inside, as the server gives it. */
+function form(teilung = [0, 0, 0, 0]) {
+  const ring = (d) => [[8 + d, -8 - d], [16 - d, -8 - d], [16 - d, -16 + d], [8 + d, -16 + d]];
+  const hoch = ([x, y]) => [x, y, 4], [a, m, i, w] = [ring(0), ring(0.5), ring(1), ring(1.1)];
+  return {
+    links: i.map(hoch), rechts: a.map(hoch), mitte: m.map(hoch), breiten: [1000, 1000, 1000, 1000], teilung,
+    waende: i.map((p, k) => [p, i[(k + 1) % 4], w[(k + 1) % 4], w[k]]), hoehen: i.map(() => [4, 4]), wandhoehe: 0.5,
+    start: { ort: [12, -8.5, 4], richtung: [1, 0] },
+  };
+}
+
+test("strasse: Zahl, Farben, Normalen", () => {
+  const e = ecken(r.strasse(form(), schau, { "bild:holz": "#00ff00" }));
+  const boden = e.filter((q) => q.farbe[0] === 1), wand = e.filter((q) => q.farbe[1] === 1);
+  assert.deepEqual([boden.length, wand.length, e.length], [8 * 3, 4 * 10 * 3, 48 * 3]);
+  boden.forEach((q) => nah(q.normale, [0, 0, 1]));
+  assert.deepEqual([...new Set(wand.map((q) => q.ort[2]))].sort(), [4, 4.5]);
+  assert.equal(wand.filter((q) => q.normale[2] > 0.99).length, 4 * 2 * 3);
+  // sides look away from the middle of their wall
+  const f = form();
+  for (let k = 0; k < 4; k++) {
+    const mitte = [0, 1].map((a) => f.waende[k].reduce((s, p) => s + p[a], 0) / 4);
+    for (const q of wand.slice(k * 30, k * 30 + 30)) {
+      if (q.normale[2] < 0.5) assert.ok((q.ort[0] - mitte[0]) * q.normale[0] + (q.ort[1] - mitte[1]) * q.normale[1] > 0);
+    }
+  }
+});
+
+test("strasse: die Teilung legt die Diagonale", () => {
+  const orte = (t) => { const e = ecken(r.strasse(form([t, 0, 0, 0]), schau, {})).slice(0, 6).map((q) => q.ort.join()); return e.filter((o, i) => e.indexOf(o) !== i).sort(); };
+  const f = form(), [a, b, c, d] = [f.links[0], f.links[1], f.rechts[1], f.rechts[0]].map((o) => o.join());
+  assert.deepEqual(orte(1), [a, c].sort());
+  assert.deepEqual(orte(2), [b, d].sort());
+});
+
+test("strasse: die Wände steigen mit der Straße, ohne Stufen", () => {
+  const f = form();
+  f.hoehen[1] = [4, 5]; f.hoehen[2] = [5, 4];
+  const wand = ecken(r.strasse(f, schau, {})).filter((q) => q.farbe[0] !== 1).map((q) => q.ort);
+  for (const [k, z] of [[1, 4], [2, 5], [3, 4]]) {    // both walls that meet at a cross-section are as high there
+    const da = wand.filter((o) => Math.abs(o[0] - f.waende[k][0][0]) + Math.abs(o[1] - f.waende[k][0][1]) < 1e-5).map((o) => o[2]);
+    assert.deepEqual([...new Set(da)].sort(), [z, z + 0.5]);
+  }
+});
+
+test("strasse: ohne Farbe grau im Wechsel, ohne Rand ein Band, gleiche Orte ohne NaN", () => {
+  const grau = ecken(r.strasse(form(), { boden: ["textur"], wand: ["farbe:112233"] }, {}));
+  nah(grau[0].farbe, [0x8a / 255, 0x8a / 255, 0x8a / 255]);
+  nah(grau[6].farbe, [0x9b / 255, 0x9b / 255, 0x9b / 255]);
+  const leer = { ...form(), links: [], rechts: [], waende: [], hoehen: [], teilung: [] };
+  const band = ecken(r.strasse(leer, schau, {}));
+  assert.equal(band.length, 24);
+  nah([Math.max(...band.slice(0, 6).map((q) => q.ort[1])) - Math.min(...band.slice(0, 6).map((q) => q.ort[1]))], [1]);
+  for (const mitte of [[], [[9, -9, 4]], Array(4).fill([9, -9, 4])]) {
+    assert.ok(r.strasse({ ...leer, mitte }, schau, {}).every(Number.isFinite));
+  }
+  const platt = { ...form(), links: form().rechts };
+  assert.ok(r.strasse(platt, schau, {}).every(Number.isFinite));
+});
+
+test("koerper und matte", () => {
+  const k = ecken(r.koerper([{ ring: [[1, -1], [2, -1], [2, -2], [1, -2]], unten: 0, oben: 1 }, { flaeche: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] }]));
+  assert.equal(k.length, (2 + 8 + 2) * 3);
+  assert.equal(r.koerper([]).length, 0);
+  // an L: its top does not cover the notch
+  const l = ecken(r.koerper([{ ring: [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]], unten: 0, oben: 1 }])).filter((q) => q.normale[2] > 0.5);
+  let flaeche = 0;
+  for (let i = 0; i < l.length; i += 3) { const [a, b, c] = l.slice(i, i + 3).map((q) => q.ort); flaeche += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2; }
+  nah([flaeche], [3]);
+  const f = form();
+  f.mitte[2][2] = 1;
+  nah([r.matte(f).z], [0.8]);
+});
+
+test("Kamera: einpassen", () => {
+  const orte = [[1, -1, 0], [31, -1, 0], [31, -31, 8], [1, -31, 0], [16, -16, 12]];
+  for (const [b, h] of [[400, 800], [1600, 800]]) {
+    for (const neigung of [0.1, 0.9, 1.5]) {
+      const k = new r.Kamera();
+      k.neigung = neigung;
+      k.einpassen(orte, b / h);
+      const bild = orte.map((o) => r.aufBild(k.matrix(b / h), o, b, h));
+      bild.forEach(([x, y]) => assert.ok(x >= 0 && x <= b && y >= 0 && y <= h, `${x} ${y}`));
+      const breit = Math.max(...bild.map((p) => p[0])) - Math.min(...bild.map((p) => p[0])), hoch = Math.max(...bild.map((p) => p[1])) - Math.min(...bild.map((p) => p[1]));
+      assert.ok(breit > b / 3 || hoch > h / 3);
+    }
+  }
+  const k = new r.Kamera();
+  k.einpassen([], 1);
+  k.einpassen([[3, -3, 1]], 1);
+  assert.ok(k.matrix(1).every(Number.isFinite));
+});
+
+test("Kamera: drehen, schieben, zoomen", () => {
+  const k = new r.Kamera(), b = 800, h = 600, s = b / h;
+  k.einpassen([[1, -1, 0], [31, -31, 4]], s);
+  const wo = (o) => r.aufBild(k.matrix(s), o, b, h), ort = [20, -9, 2], vor = wo(ort);
+  k.zoome(0.5, ort);
+  nah(wo(ort), vor, 1);
+  k.zoome(1e-9, ort);
+  assert.ok(k.abstand >= 0.5);
+  k.zoome(1e9, ort);
+  assert.ok(k.abstand <= 120);
+  k.drehe(0, 1e6);
+  assert.ok(k.neigung <= 89 * Math.PI / 180 + 1e-9);
+  k.drehe(0, -1e6);
+  assert.ok(k.neigung >= 5 * Math.PI / 180 - 1e-9 && k.auge()[2] > k.ziel[2]);
+  k.neigung = 1;
+  k.abstand = 20;
+  const m = wo(k.ziel), alt = [...k.ziel];
+  nah(m, [400, 300]);
+  k.schiebe(30, 12, h);
+  nah(wo(alt), [430, 312], 3);
+});
+
+test("Kamera: von Norden gesehen liegt Osten links", () => {
+  const k = new r.Kamera();
+  Object.assign(k, { ziel: [0, 0, 0], drehung: Math.PI / 2, neigung: 1, abstand: 10 });      // looks to the north
+  const wo = (o) => r.aufBild(k.matrix(1), o, 100, 100);
+  assert.ok(wo([1, 0, 0])[0] > 50 && wo([0, 1, 0])[1] < 50 && wo([0, 0, 1])[1] < 50);
+  k.drehung = -Math.PI / 2;
+  assert.ok(wo([1, 0, 0])[0] < 50);
+  assert.equal(wo([0, 100, 0]), null);
+});
+
+test("Kamera: ort unter dem Zeiger, treffer", () => {
+  const k = new r.Kamera(), b = 800, h = 600, m = () => k.matrix(b / h);
+  Object.assign(k, { ziel: [10, -10, 2], drehung: 1, neigung: 0.8, abstand: 15 });
+  const [x, y] = r.aufBild(m(), [12, -9, 2], b, h);
+  nah(k.ort(x, y, b, h), [12, -9, 2], 1e-4);
+  k.neigung = 0.1;
+  assert.ok(k.ort(400, 0, b, h).every(Number.isFinite));            // over the horizon
+  k.neigung = 0.8;
+  const auge = k.auge(), hinten = k.ziel, vorn = hinten.map((v, i) => (v + auge[i]) / 2);
+  assert.equal(r.treffer(m(), [hinten, vorn, [30, -30, 0]], 400, 300, b, h, 9), 1);
+  assert.equal(r.treffer(m(), [hinten], 420, 300, b, h, 9), null);
+  assert.equal(r.treffer(m(), [], 420, 300, b, h, 9), null);
+});
+
+test("startlinie liegt quer auf der Straße, der Pfeil zeigt voraus; teile", () => {
+  const f = form();
+  f.mitte[1][2] = 5;                                 // uphill to the east
+  const e = ecken(r.startlinie(f)), xs = e.slice(0, 6).map((q) => q.ort[0]), ys = e.slice(0, 6).map((q) => q.ort[1]);
+  nah([(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys), Math.max(...ys)], [12, -9, -8], 1e-5);
+  assert.ok(Math.max(...e.slice(0, 6).map((q) => q.ort[2])) > Math.min(...e.slice(0, 6).map((q) => q.ort[2])) + 0.01);
+  assert.ok(Math.max(...e.slice(6).map((q) => q.ort[0])) > 12.5 && Math.min(...e.slice(6).map((q) => q.ort[0])) > 12);
+  assert.equal(r.startlinie({ ...f, start: null }).length, 0);
+  assert.ok(r.startlinie({ ...f, mitte: Array(4).fill([9, -9, 4]) }).every(Number.isFinite));
+  assert.equal(ecken(r.teile([[1, -1, 4], [2, -2, 4]])).length, 2 * 8 * 3);
+});
+
+test("hoeheBei nimmt den nächsten Querschnitt", () => {
+  const f = form();
+  f.mitte[2][2] = 7;
+  assert.deepEqual(r.hoeheBei(f, [15, -15]), [15, -15, 7]);
+});
+
+test("band: ein Streifen entlang einer geschlossenen Linie", () => {
+  const e = ecken(r.band([[0, 0, 1], [4, 0, 1], [4, 3, 2], [4, 3, 2]], 0.2, "#ffffff"));
+  assert.equal(e.length, 3 * 6);                     // the piece without a length is left out
+  nah([Math.min(...e.slice(0, 6).map((q) => q.ort[1])), Math.max(...e.slice(0, 6).map((q) => q.ort[1]))], [-0.1, 0.1]);
+  assert.equal(r.band([], 0.2, "#ffffff").length, 0);
+});
+
+const SPIEL = [2.457, 3.686, 45];
+
+test("fahrt: ab der Startlinie, mit festem Versatz, ohne Sprung", () => {
+  const f = form();
+  f.mitte[2][2] = 6;                                 // a hill
+  const bei = (a) => r.fahrt(f, a, SPIEL);
+  nah(bei(0).ziel, [12, -8.5, 4]);
+  assert.ok(bei(0.01).ziel[0] > 12);
+  nah(bei(1).ziel, bei(0).ziel);
+  const lang = r.runde(f.mitte), hoehen = [];
+  for (let i = 0; i < 1000; i++) {
+    const { auge, ziel } = bei(i / 1000), n = bei((i + 1) / 1000).ziel;
+    nah(auge.map((v, k) => v - ziel[k]), [-1.7373614, -1.7373614, 3.686], 1e-5);
+    assert.ok(Math.hypot(...n.map((v, k) => v - ziel[k])) < lang / 1000 + 1e-9);
+    hoehen.push(ziel[2]);
+  }
+  assert.ok(Math.max(...hoehen) > 5.9 && Math.min(...hoehen) === 4);
+  f.start.richtung = [-1, 0];                        // the other way round
+  assert.ok(r.fahrt(f, 0.01, SPIEL).ziel[0] < 12);
+});
+
+test("fahrt: ohne Start, ohne Länge, ohne Straße", () => {
+  nah(r.fahrt({ ...form(), start: null }, 0, SPIEL).ziel, form().mitte[0]);
+  const platt = { ...form(), mitte: Array(4).fill([9, -9, 4]) };
+  for (const a of [0, 0.5, 1]) assert.ok(Object.values(r.fahrt(platt, a, SPIEL)).flat().every(Number.isFinite));
+  assert.equal(r.fahrt({ ...form(), mitte: [] }, 0.5, SPIEL), null);
+});
+
+test("winkel: nie weniger als das Bild des Spiels", () => {
+  const breit = (s) => Math.tan(r.winkel(s) / 2) * s, grad = Math.PI / 180;
+  nah([r.winkel(4 / 3), r.winkel(2)], [28.07 * grad, 28.07 * grad], 1e-9);
+  nah([breit(0.8)], [breit(4 / 3)], 1e-9);
+});
