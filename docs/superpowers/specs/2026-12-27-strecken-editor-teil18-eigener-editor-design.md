@@ -187,6 +187,16 @@ Der Nutzer möchte den Editor später vielleicht als Webseite veröffentlichen. 
    Er muss wie bisher eine klare Meldung geben.
 3. **Reaktionszeit** des ganzen Wegs von der Maus bis zum Bild.
 
+## Name und Bild im Menü (Wunsch des Nutzers vom 2026-12-27)
+
+Eine eigene Strecke soll in der Streckenwahl ihren eigenen Namen und ihr eigenes Bild zeigen, nicht die der Vorlage. Das kommt nach Stufe 1 mit eigenem Entwurf, vor der 3D-Vorschau. Den Namen kennt der Editor
+schon, ein Bild von oben kann er aus der Strecke zeichnen. Bekannt ist bisher: Die Namen stehen in der EXE (`MICE N EASY` bei Datei-Offset 0x541f8). Zu klären sind Länge und Zeichenvorrat des Namens, wo Foto und Umriss
+liegen (vermutlich `TRACKSEL.MNG`), wo der Name sonst noch erscheint, und ob ein Paket beides über das Mod-System ersetzen kann.
+
+## Nachträge aus dem Bau
+
+- Im Zeitfahren sind alle fünf Vorlagen mit leerer Karte wählbar. Der Testordner braucht darum keinen Freigabe-Mod. Im VS-Modus steht mit leerer Karte nur Mice N Easy.
+
 ## Danach
 
 Als Webseite veröffentlichen, Freihand zeichnen, Hindernisse und Brücken im eigenen Editor, eigene Bilder, direkt auf die Strecke springen, ein fertiges Programm für Windows und Linux zum Herunterladen.
