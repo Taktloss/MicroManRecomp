@@ -1,7 +1,7 @@
 # Strecken-Editor: eine Strecke in Blender abwandeln oder neu bauen
 
 Mit dem Strecken-Editor änderst du eine vorhandene Strecke von Micro Maniacs (PAL,
-SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 18:
+SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 19:
 
 - Geometrie verschieben: Wände, Boden und Bild bei gleicher Struktur,
 - Texturen in den vorhandenen Paletten neu malen,
@@ -19,7 +19,8 @@ SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 18:
 - Kreuzungen: Brücken über einen anderen Teil der Strecke (Teil 15),
 - Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16),
 - ganz neue Strecken aus einer Linie bauen (Teil 17),
-- neue Strecken ohne Blender zeichnen, im eigenen Editor (Teil 18).
+- neue Strecken ohne Blender zeichnen, im eigenen Editor (Teil 18),
+- eigener Name, eigenes Bild und eigener Umriss in der Streckenauswahl des Spiels (Teil 19).
 
 Willst du gleich eine neue Strecke bauen, nimm den eigenen Editor im nächsten Abschnitt. Blender brauchst du erst für
 Hindernisse, Brücken, Bilder und umgebaute Originalstrecken.
@@ -59,6 +60,36 @@ Blueprint Sprint oder Half Pipe Dream.
 Das grüne Feld ist der erlaubte Bereich. Blaue Rauten sind Sammelteile, die gestrichelte Linie ist die Fahrlinie der
 Computerfahrer; beide rechnet der Editor selbst. Fehler sind rot eingekreist und stehen unten, ein Klick springt hin.
 Speichern geht auch mit Fehlern, bauen nicht.
+
+### Name und Bild in der Streckenauswahl (Teil 19)
+
+Rechts unter „Streckenauswahl im Spiel“ siehst du, was das Spiel später zeigt. Du musst nichts einstellen: Ohne Angabe nimmt der
+Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen drehenden Umriss daneben rechnet er immer selbst.
+
+- **Name:** Das Spiel kennt nur Großbuchstaben, Ziffern, Leerzeichen und `! " - . / : ?`. Umlaute werden zu AE, OE, UE und SS, alles
+  andere fällt weg. Wie viele Zeichen passen, hängt vom Platz ab, den die Strecke ersetzt:
+
+  | Ersetzte Strecke | Zeichen |
+  |---|---|
+  | Mice N Easy | 14 |
+  | Blade Runners, Half Pipe Dream | 18 |
+  | All Over The Shop, Blueprint Sprint | 19 |
+
+  Viele breite Buchstaben (M, W) können auch einen kürzeren Namen zu breit machen. Der Editor sagt es unter dem Feld. Ein selbst eingetragener
+  Name, der nicht passt, hält das Bauen an; ein vom Streckennamen übernommener wird gekürzt.
+- **Eigenes Bild wählen:** Jedes Bild, das der Browser öffnen kann. Im Spiel ist es 128 × 64 Punkte groß, die Mitte im Verhältnis 2:1
+  bleibt stehen, der Rand läuft in das Blau des Menüs aus. Der Editor legt eine verkleinerte Fassung als `menue.png` in den
+  Streckenordner und überschreibt dabei nichts. Mit „Gezeichnetes Bild nehmen“ gilt wieder das gezeichnete.
+
+Im Streckenordner steht das in `track.json`, beide Angaben sind freiwillig:
+
+```json
+"menue": {"name": "BERGTAL", "bild": "menue.png"}
+```
+
+Das geht auch bei umgebauten Originalstrecken, dann von Hand eingetragen. Ohne `menue` behalten sie Namen und Bild des Originals.
+Ein PNG von Hand darf höchstens so viele Bildpunkte haben wie 2048 × 2048. Pakete, die vor Teil 19 gebaut wurden, zeigen weiter den alten Namen;
+einmal neu bauen genügt.
 
 ### Bauen, fahren, installieren
 

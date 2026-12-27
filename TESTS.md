@@ -169,6 +169,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: im Blender-Kurztest ok; Fenster unsichtbar geöffnet und als Bild angesehen)
 - [ ] Unter Windows starten, bauen, fahren
       (nicht geprüft)
+- [ ] Streckenauswahl (Teil 19): Name eintippen, eigenes Bild wählen, zurück zum gezeichneten, Rückgängig; zu langer Name: Meldung
+      (2026-12-27: im Browser-Test ok; Dateiauswahl des Browsers nicht von Hand bedient)
+- [ ] Fünf Pakete zugleich, je Vorlage eins: Jede zeigt eigenen Namen, Bild und Umriss, die übrigen 36 Einträge sind original
+      (2026-12-27: Herausforderung und Zeitfahren ok, unsichtbar angesehen)
+- [ ] Ein Rennen auf so einer Strecke; danach Pakete aus: Originalnamen und -bilder
+      (2026-12-27: Blade Runners und Blueprint Sprint, je 5 Figuren, 3 Runden, 0 ausgeschieden)
 
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)

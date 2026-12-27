@@ -20,6 +20,7 @@ import bpy  # noqa: E402
 
 import synth  # noqa: E402
 import test_base  # noqa: E402
+import test_menu  # noqa: E402
 import test_ghost  # noqa: E402
 import test_trackdir  # noqa: E402
 from mmtrack import disc, trackdir, gt  # noqa: E402
@@ -946,6 +947,7 @@ def road_smoke(tmp):
     os.makedirs(d)
     check([t[0] for t in ops.TEMPLATES] == list(base.TEMPLATES), "the same templates as mmtrack")
     cue = synth.make_disc(d, {"MANIACS/TRACK/RATMAZE1.GT": test_base.stock(),
+                              "SLES_019.21": test_menu.exe(), "MANIACS/DATA/TRACKSEL.MNG": test_menu.mng(room=1800),
                               "MANIACS/TRACK/RATMAZE1.TT": test_ghost.stock()})
     p = bpy.context.preferences.addons["mmtrack_blender"].preferences
     p.cue, p.out, p.mod_id = cue, os.path.join(d, "mods"), "smoke.neu"
