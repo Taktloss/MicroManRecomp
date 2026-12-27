@@ -13,6 +13,7 @@ a stock track.
 """
 import math
 import struct
+from fractions import Fraction
 from typing import NamedTuple
 
 from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
@@ -336,9 +337,10 @@ def _drawn(road, pieces, looks):
     for i, ring in road.floors():
         floors.setdefault(i, []).append(ring)
     for i in pieces:
-        k = (i + 1) % len(points)
-        ring = [road.left[i], road.left[k], road.right[k], road.right[i]]
-        out += _patch(looks["boden"][i % len(looks["boden"])], ring, TILE, True, floors[i])
+        for look, lo, hi in _lengthwise(road, i, looks):
+            ring = [_between(edge[i], edge[(i + 1) % len(points)], t)
+                    for edge, t in ((road.left, lo), (road.left, hi), (road.right, hi), (road.right, lo))]
+            out += _patch(look, ring, TILE, True, floors[i], (lo, hi))
     for i, _, ring, _, _ in road.walls():
         if i in inside:
             look = looks["wand"][i % len(looks["wand"])]
@@ -347,18 +349,30 @@ def _drawn(road, pieces, looks):
             e, f, g, h = [(x, y, z - road.wall_height) for x, y, z in foot]
             out += _patch(look, [b, a, e, f], WALL_TILE, False) + _patch(look, [d, c, g, h], WALL_TILE, False)
             out += _patch(look, [h, g, f, e], WALL_TILE, True)
-    if looks["start"] and road._locate(0)[0] in inside:
-        near, far = ([(x + side * v * half // 4096, y - side * u * half // 4096, z - 6) for side in (1, -1)]
-                     for s in (0, STRIPE)
-                     for (x, y, z), (u, v), half in [(road.at(s), road.way(s), road.width(s) // 2 - 20)])
-        out += _patch(looks["start"][0], [near[0], far[0], far[1], near[1]], TILE, True)
     return out
 
 
-def _patch(look, ring, tile, level, floors=None):
+def _lengthwise(road, i, looks):
+    """[(look, begin, end)] of a piece of the road, as parts of its length. The start line is cut into the road: the
+    game paints by depth, and on top of the road it vanished under it when the road ran towards -x."""
+    look, size, total = looks["boden"][i % len(looks["boden"])], road._sums[i + 1] - road._sums[i], road._sums[-1]
+    parts = [(look, 0, size)]
+    for begin in (road._start - road._sums[i] + lap for lap in (-total, 0, total)):
+        lo, hi = max(0, begin), min(size, begin + STRIPE * roads.UNIT)
+        if looks["start"] and lo < hi:
+            parts = [(look, 0, lo), (looks["start"][0], lo, hi), (look, hi, size)]
+    return [(l, Fraction(lo, size), Fraction(hi, size)) for l, lo, hi in parts if lo < hi]
+
+
+def _between(p, q, t):
+    return tuple(_round(a * t.denominator + (b - a) * t.numerator, t.denominator) for a, b in zip(p, q))
+
+
+def _patch(look, ring, tile, level, floors=None, part=(0, 1)):
     """gt.Poly faces of a quad with the look, on the side its ring shows (decor.normal), in tiles of at most this
     size. ring: of a level one near left, far left, far right, near right as seen in driving direction; of a wall
-    right, left, top left, top right as seen from outside. floors: the rings whose planes give the heights."""
+    right, left, top left, top right as seen from outside. floors: the rings whose planes give the heights. part: from
+    where to where along the road the quad has the own picture."""
     a, b, c, d = ring
     n, m = (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // tile))
             for edges in (((a, b), (d, c)), ((a, d), (b, c))))
@@ -373,7 +387,9 @@ def _patch(look, ring, tile, level, floors=None):
 
     def texel(i, j):
         columns, rows = (n, m) if look.slot else (1, 1)
-        across, up = ((j, rows), (i, columns)) if level else ((columns - i, columns), (j, rows))
+        lo, hi = part if look.slot else (0, 1)
+        along = lo + (hi - lo) * Fraction(i, columns)
+        across, up = ((j, rows), (along.numerator, along.denominator)) if level else ((columns - i, columns), (j, rows))
         u, v, w, h = look.rect
         return u + _round((w - 1) * across[0], across[1]), v + _round((h - 1) * (up[1] - up[0]), up[1])
 

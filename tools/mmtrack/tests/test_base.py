@@ -272,6 +272,24 @@ class LookTest(unittest.TestCase):
                     if near and min(near) - z < 400:                        # not the top of a wall
                         self.assertLessEqual(abs(min(near) - z), 2)
 
+    def test_start_line_is_cut_into_the_road(self):
+        """The game paints by depth: a line on top of the floor vanishes under it, depending on the direction."""
+        back = [dict(p) for p in reversed(OVAL["punkte"])]
+        for points in OVAL["punkte"], back, back[3:] + back[:3]:
+            j = dict(OVAL, punkte=points)
+            r = road.read(j)
+            level = [[v[:2] for v in p.vertices] for p in self.drawn(j) if p.normal == (0, 0, -4096)
+                     and p.vertices[0][2] == OVAL["punkte"][0]["z"] and p.colors[0] != (255,) * 3]
+            white = [p for p in self.drawn(j) if p.colors[0] == (255,) * 3]
+            self.assertEqual({v[2] for p in white for v in p.vertices}, {OVAL["punkte"][0]["z"]})
+            for s, line in (-20, False), (20, True), (100, True), (140, False):
+                (x, y, _), (u, v) = r.at(s), r.way(s)
+                for beside in range(-384, 390, 31):          # never on the seam of two tiles
+                    at = x + v * beside / 4096, y - u * beside / 4096
+                    found = [any(test_course.line._in_ring(ring[:2] + ring[:1:-1], at) for ring in rings)
+                             for rings in ([[v[:2] for v in p.vertices] for p in white], level)]
+                    self.assertEqual(found, [line, not line], (s, beside))
+
     def test_texture_and_picture(self):
         slot = images.Slot("a", 64, 32, page=0x19, clut=0x4036, u0=8, v0=32)
         polys = self.drawn(dict(OVAL, aussehen={"boden": ["bild:a"], "wand": ["0015_7fc0", "0016_7fc0"]}), {"a": slot})
