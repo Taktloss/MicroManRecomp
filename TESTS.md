@@ -165,6 +165,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: ok)
 - [ ] In Blender öffnen und ohne Änderung exportieren: beide Dateien bytegleich; Straße in Blender ändern: Der Editor sagt es
       (2026-12-27: ok)
+- [ ] Straße im Editor ändern, dann aus der noch offenen Blender-Datei schreiben: Blender fragt, Abbrechen lässt die Datei stehen
+      (2026-12-27: im Blender-Kurztest ok; Fenster unsichtbar geöffnet und als Bild angesehen)
 - [ ] Unter Windows starten, bauen, fahren
       (nicht geprüft)
 

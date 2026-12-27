@@ -76,8 +76,10 @@ lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor se
 Ändert sich die Datei, während sie im Editor offen ist, fragt er beim Speichern. „Meine behalten“ nimmt den Verlauf der Straße
 aus dem Editor und alles, was du dort geändert hast. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
 
-**Vorsicht in der anderen Richtung:** Blender fragt nicht nach. Hast du die Strecke im Editor geändert, importiere sie in Blender
-neu, bevor du dort weiterarbeitest. Sonst überschreibt der Export aus Blender die neue Straße mit der alten.
+**In der anderen Richtung** fragt Blender, bevor es eine neuere Straße, Fahrlinie oder einen neueren Start überschreibt. Das gilt für
+„In Streckenordner schreiben“, „Mod bauen“ und „Fahrlinie um Hindernisse legen“. „Überschreiben“ nimmt die Straße aus Blender. Willst
+du die aus dem Editor behalten, brich ab und importiere den Ordner in einer neuen Blender-Datei. Eine `.blend` aus der Zeit vor
+dieser Prüfung fragt beim ersten Schreiben immer.
 
 ### Wo was liegt
 

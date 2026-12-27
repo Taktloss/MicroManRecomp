@@ -1,6 +1,7 @@
 """Blender side: operators, panel, preferences. All format work is in convert.py and the core
 library tools/mmtrack (found through the add-on preference "Repo-Ordner")."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -328,6 +329,7 @@ def load_folder(op, context, folder):
         with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
             j = json.load(fh)
         convert.check_shape(j)
+        stamp = _stamp(j)
         if j.get("befahrbar", []) is None:
             del j["befahrbar"]
         # all that can be wrong with the values, before the scene changes
@@ -355,6 +357,7 @@ def load_folder(op, context, folder):
         bpy.data.collections.remove(coll)
         op.report({"ERROR"}, "%s: %s" % (type(e).__name__, str(e).strip()))
         return {"CANCELLED"}
+    coll["mm_stand"] = stamp
     for m in load.warnings:
         op.report({"WARNING"}, m)
     op.report({"INFO"}, "%s: %d Polygonlisten geladen." % (j["track"], len(j["lists"])))
@@ -581,19 +584,78 @@ def _pose(ob):
     return tuple(ob.matrix_world.translation), ob.matrix_world.to_euler().z
 
 
-def write_folder(context, folder, new, dirty):
+ROAD_FIELDS = ("strasse", "racing_line", "start")       # what the editor without Blender changes in track.json
+_WRITTEN = {}                                            # folder: road_stamp of the last export in this session
+
+
+def _stamp(j):
+    """Road, racing line and start of track.json as a short text; "" for a track of the game."""
+    if not isinstance(j, dict) or "strasse" not in j:
+        return ""
+    return hashlib.sha256(json.dumps({k: j.get(k) for k in ROAD_FIELDS}, sort_keys=True).encode()).hexdigest()
+
+
+def road_stamp(folder):
+    """_stamp of the file that is there now."""
+    with open(os.path.join(folder, "track.json"), encoding="utf-8") as fh:
+        return _stamp(json.load(fh))
+
+
+def newer_road(coll):
+    """The road_stamp of the folder where its road is neither the one that was loaded nor the one that was written last,
+    else "". An undo in Blender also takes mm_stand back, hence _WRITTEN."""
+    folder = coll["mm_folder"]
+    now = road_stamp(folder)
+    return "" if now in ("", coll.get("mm_stand"), _WRITTEN.get(folder)) else now
+
+
+class AsksBeforeOverwriting:
+    """For the operators that write the folder: a question where the road there is a newer one. gesehen: the road_stamp
+    that the user agreed to overwrite."""
+    gesehen: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        self.gesehen = ""
+        coll = bpy.data.collections.get(COLLECTION)
+        try:
+            newer = newer_road(coll) if coll is not None and "mm_folder" in coll else ""
+        except (OSError, ValueError):                   # execute reports it
+            newer = ""
+        if not newer:
+            return self.execute(context)
+        self.gesehen = newer
+        return context.window_manager.invoke_props_dialog(self, width=460, title="Neuere Straße überschreiben?",
+                                                          confirm_text="Überschreiben")
+
+    def draw(self, context):
+        col = self.layout.column()
+        for text in ("Die Straße im Streckenordner wurde außerhalb von Blender geändert,",
+                     "zum Beispiel im Strecken-Editor. „Überschreiben“ ersetzt sie durch die",
+                     "Straße aus Blender. Um die neuere zu behalten: Abbrechen und den",
+                     "Ordner in einer neuen Blender-Datei importieren."):
+            col.label(text=text)
+
+
+def write_folder(context, folder, new, dirty, seen):
+    """seen: gesehen of the operator."""
     _, _, _, trackdir = core(context)
+    coll = bpy.data.collections[COLLECTION]
+    if newer_road(coll) not in ("", seen):
+        raise convert.ConvertError(["Die Straße im Streckenordner wurde außerhalb von Blender geändert, zum Beispiel im "
+                                    "Strecken-Editor. Nichts geschrieben. Den Ordner in einer neuen Blender-Datei "
+                                    "importieren oder den Knopf noch einmal drücken und das Überschreiben bestätigen."])
     for im in dirty:
         im.save()
     have = scene_images()
     for n, e in sorted((new.get("images") or {}).items()):
         write_image_png(context, have[n], os.path.join(folder, e["file"]))
     trackdir.write_json(os.path.join(folder, "track.json"), new)
+    coll["mm_stand"] = _WRITTEN[folder] = road_stamp(folder)
     if "strasse" in new:
         update_road(context, new_road(context, new))
 
 
-class MMTRACK_OT_export(bpy.types.Operator):
+class MMTRACK_OT_export(AsksBeforeOverwriting, bpy.types.Operator):
     """Änderungen in den Streckenordner zurückschreiben (track.json und geänderte Texturen)"""
     bl_idname = "mmtrack.export_folder"
     bl_label = "In Streckenordner schreiben"
@@ -601,7 +663,7 @@ class MMTRACK_OT_export(bpy.types.Operator):
     def execute(self, context):
         try:
             folder, _, new, dirty, stands = collect(context)
-            write_folder(context, folder, new, dirty)
+            write_folder(context, folder, new, dirty, self.gesehen)
         except convert.ConvertError as e:
             for m in e.messages:
                 self.report({"ERROR"}, m)
@@ -653,7 +715,7 @@ def start_messages(context, new):
     return ["%s (der Build lehnt das ab)" % m for m in errors] + hints
 
 
-class MMTRACK_OT_route_line(bpy.types.Operator):
+class MMTRACK_OT_route_line(AsksBeforeOverwriting, bpy.types.Operator):
     """Szene in den Streckenordner schreiben und die Fahrlinie der Computerfahrer mit Abstand um
     alle Hindernisse legen (Kurve wird neu aufgebaut)"""
     bl_idname = "mmtrack.route_line"
@@ -670,7 +732,7 @@ class MMTRACK_OT_route_line(bpy.types.Operator):
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             if "racing_line" in new or routed != entries:       # else the automatic line of a new track stays so
                 new["racing_line"] = routed
-            write_folder(context, folder, new, dirty)
+            write_folder(context, folder, new, dirty, self.gesehen)
             racing_curve(bpy.data.collections[COLLECTION], dict(new, racing_line=routed))
         except convert.ConvertError as e:
             for m in e.messages:
@@ -698,7 +760,7 @@ def build_reports(text, folder):
     return [("INFO", m) for m in lines[n:] or ["Mod gebaut."]] + [("WARNING", m) for m in lines[:n]]
 
 
-class MMTRACK_OT_build(bpy.types.Operator):
+class MMTRACK_OT_build(AsksBeforeOverwriting, bpy.types.Operator):
     """Streckenordner schreiben, prüfen und als Mod-Paket bauen"""
     bl_idname = "mmtrack.build_mod"
     bl_label = "Mod bauen"
@@ -710,7 +772,7 @@ class MMTRACK_OT_build(bpy.types.Operator):
             mmtrack, _, _, _ = core(context)
             if not p.out or not p.mod_id:
                 raise convert.ConvertError(["Mod-Ausgabe und Mod-ID in den Add-on-Einstellungen setzen."])
-            write_folder(context, folder, new, dirty)
+            write_folder(context, folder, new, dirty, self.gesehen)
         except convert.ConvertError as e:
             for m in e.messages:
                 self.report({"ERROR"}, m)

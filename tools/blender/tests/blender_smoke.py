@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import traceback
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -203,7 +204,7 @@ def route_smoke(tmp):
     said, falling = [], line._falling
     line._falling = lambda entries, obs: [line.FALLS % ("1", 20, 30)]
     try:
-        ops.MMTRACK_OT_route_line.execute(SimpleNamespace(report=lambda kind, m: said.append((kind, m))), bpy.context)
+        ops.MMTRACK_OT_route_line.execute(SimpleNamespace(gesehen="", report=lambda kind, m: said.append((kind, m))), bpy.context)
     finally:
         line._falling = falling
     check(({"WARNING"}, line.FALLS % ("1", 20, 30)) in said, "hint of the route button: %s" % said)
@@ -212,7 +213,7 @@ def route_smoke(tmp):
         ob.location.z = z
         bpy.context.view_layer.update()
         said.clear()
-        ops.MMTRACK_OT_export.execute(SimpleNamespace(report=lambda kind, m: said.append(m)), bpy.context)
+        ops.MMTRACK_OT_export.execute(SimpleNamespace(gesehen="", report=lambda kind, m: said.append(m)), bpy.context)
         check(sum("Die Unterkante liegt 512 über dem Boden" in m for m in said) == n
               and sum("Die Unterkante" in m for m in said) == n, "lower edge at %s: %s" % (z, said))
 
@@ -618,7 +619,7 @@ def _told(op, **fields):
     """[(kind, message)] of the reports of an operator that finishes."""
     from types import SimpleNamespace
     got = []
-    r = op.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m)), **fields), bpy.context)
+    r = op.execute(SimpleNamespace(gesehen="", report=lambda kind, m: got.append((kind, m)), **fields), bpy.context)
     check(r == {"FINISHED"}, "%s: %s" % (op.bl_idname, got))
     return got
 
@@ -775,7 +776,7 @@ def build_reports_smoke(tmp):
     got = []
     kept, pack.PAL_DISC_SHA256 = pack.PAL_DISC_SHA256, disc.image_sha256(cue)
     try:
-        r = ops.MMTRACK_OT_build.execute(SimpleNamespace(report=lambda kind, m: got.append((kind, m))), bpy.context)
+        r = ops.MMTRACK_OT_build.execute(SimpleNamespace(gesehen="", report=lambda kind, m: got.append((kind, m))), bpy.context)
     finally:
         pack.PAL_DISC_SHA256 = kept
     check(r == {"FINISHED"}, "build mod: %s" % got)
@@ -1060,6 +1061,34 @@ def road_smoke(tmp):
           "one hint about records, none about the obstacle: %s" % got)
     obs.remove(obs["mm_block_000"])
     check(bpy.ops.mmtrack.auto_line() == {"FINISHED"} and export() == bent, "line automatic again")
+
+    # the road changed outside of Blender since it was loaded: nothing is written without a question
+    ours = _text(folder)
+    j = _json(folder)
+    for q in j["strasse"]["punkte"]:
+        q["breite"] = 1000
+    trackdir.write_json(os.path.join(folder, "track.json"), j)
+    theirs = _text(folder)
+    for op in (bpy.ops.mmtrack.export_folder, bpy.ops.mmtrack.build_mod, bpy.ops.mmtrack.route_line):
+        r, msg = run(op)
+        check(r == {"CANCELLED"} and "außerhalb von Blender" in msg and _text(folder) == theirs, "newer road kept: %s" % msg)
+    for cls in (ops.MMTRACK_OT_export, ops.MMTRACK_OT_build, ops.MMTRACK_OT_route_line):
+        asked = []
+        manager = SimpleNamespace(invoke_props_dialog=lambda op, **kw: asked.append(kw) or {"RUNNING_MODAL"})
+        op = SimpleNamespace(gesehen="", execute=lambda context: {"FINISHED"}, bl_label=cls.bl_label)
+        r = cls.invoke(op, SimpleNamespace(window_manager=manager), None)
+        check(r == {"RUNNING_MODAL"} and len(asked) == 1 and op.gesehen == ops.road_stamp(folder), "the button asks")
+    seen = ops.road_stamp(folder)
+    j["strasse"]["punkte"][0]["breite"] = 1010
+    trackdir.write_json(os.path.join(folder, "track.json"), j)
+    r, msg = run(lambda: bpy.ops.mmtrack.export_folder(gesehen=seen))
+    check(r == {"CANCELLED"} and _json(folder) == j, "changed again after the question: %s" % msg)
+    check(bpy.ops.mmtrack.export_folder(gesehen=ops.road_stamp(folder)) == {"FINISHED"} and _text(folder) == ours,
+          "overwritten after a yes")
+    op = SimpleNamespace(gesehen="x", execute=lambda context: {"FINISHED"})
+    check(ops.MMTRACK_OT_export.invoke(op, None, None) == {"FINISHED"} and op.gesehen == "", "own road: no question")
+    bpy.data.collections["mmtrack"]["mm_stand"] = "as an undo leaves it"
+    check(export() == ours, "after an undo the own export is still known")
 
     # line, start and items changed by hand, then the road moves away from them
     obs["mm_racing_line"].data.splines[0].points[3].co.y += 0.1
