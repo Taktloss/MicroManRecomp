@@ -551,7 +551,8 @@ def collect(context):
                 except ValueError:
                     known = None
     if racing is None:
-        raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt." % CURVE])
+        raise convert.ConvertError(["Die Ideallinie '%s' fehlt oder wurde umbenannt.%s" % (
+            CURVE, " Der Knopf „%s“ legt sie neu an." % convert.AUTO_BUTTON if road else "")])
     if road:
         known = None                                            # the numbers of the automatic line: it moves with the road
     new = convert.from_meshes(road.j if road else j, meshes, info["textures"], floors=floors, racing=racing, blocks=blocks,

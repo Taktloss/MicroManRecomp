@@ -15,7 +15,7 @@ import math
 import struct
 from typing import NamedTuple
 
-from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, laps, objects, \
+from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
     ownsection, road as roads, spatial, visual, vram
 from .line import NO_NODE, _int
 from .road import RoadError
@@ -41,9 +41,8 @@ FLIGHT = 13                 # object type in chunk 1
 
 LENGTH = 16000              # of the road in a section, at most
 CROWD = 400                 # objects in a section, at most: leaves room for obstacles, and the build stays fast
-CELLS = ownsection.CELL, 256    # of the grids of the road: small ones only where a wide road bends so sharply that the
-                            # others are too coarse for its nodes. The stock tracks have all sizes from 5 on
-RIM = 100                   # beside the line, and from the edge: up to there a figure gets every node
+CELLS = ownsection.CELL, 256, 128   # of the grids of the road: small ones only where a wide road bends so sharply that
+                            # the others are too coarse for its nodes. The stock tracks have all sizes from 5 on
 DEADLY = 44                 # surface type that eliminates in the air too
 DEPTH = 1500                # of the net under the lowest point of the road
 AROUND = 4000               # so far the grid of the net goes on around the road
@@ -98,12 +97,10 @@ def build(stock, strasse, images=None):
     parts = _parts(road)
     net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
     sections = [_section(road, pieces, looks, material, [] if k else _spares(geo)) for k, pieces in enumerate(parts)]
-    far = min(p[3] for p in road.points) // 2 - RIM
-    besides = dict.fromkeys((0, -RIM, RIM, -far // 2, far // 2, -far, far))
     for size in CELLS:
         payload = b"".join([_net(road, net)] + [_gridded(s, size, cell) for s in sections])
-        payload, complete = laps.fill(cells.label(payload, nodes), nodes, list(besides))
-        if complete:
+        payload, fits = cells.label(payload, road, parts, nodes)
+        if fits:
             break
 
     def stocked(kind):

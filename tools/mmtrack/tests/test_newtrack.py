@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
@@ -14,7 +15,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 import synth  # noqa: E402
 import test_base  # noqa: E402
 import test_ghost  # noqa: E402
-from mmtrack import base, cli, ghost, gt, laps, line, objects, png, road, stand, start, trackdir  # noqa: E402
+from mmtrack import base, cells, cli, ghost, gt, laps, line, objects, png, road, stand, start, trackdir  # noqa: E402
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -227,6 +228,40 @@ class BuildTest(FolderTest):
         found = [m for m in hints if "neben der Straße" in m]
         self.assertEqual(len(found), 2, hints)
         self.assertIn("Fahrlinie und Start automatisch", found[0])
+
+    def test_line_against_the_road(self):
+        """Nothing would count. The road that was turned round after the line was changed by hand."""
+        own = trackdir.whole(gt.read(trackdir.original(STOCK, {"strasse": FLAT})), {"strasse": FLAT})["racing_line"]
+        back = dict(FLAT, punkte=FLAT["punkte"][::-1])
+        j = self.track(back, racing_line=own)
+        found = self.messages(j)
+        self.assertIn("gegen die Fahrtrichtung", found)
+        self.assertIn("„Fahrlinie und Start automatisch“", found)
+        self.assertIn(found, trackdir.off_road(road.read(back), j, ["racing_line"]))
+        self.assertEqual(trackdir.off_road(road.read(FLAT), dict(j, strasse=FLAT), ["racing_line"]), [])
+        hints = []
+        self.build(self.track(racing_line=own[:4]), hints)              # and one that does not go round
+        self.assertTrue([m for m in hints if "nicht genau einmal" in m], hints)
+
+    def test_lane_without_a_node(self):
+        """What the build cannot mend is said, with the place."""
+        hints = []
+        with mock.patch.object(cells.Cells, "faults", lambda *_: [(9000, 19400), (9100, 19400), (15000, 23000)]):
+            self.build(self.track(), hints)
+        found, = [m for m in hints if "zählt die Runde nicht" in m]
+        self.assertIn("Bei (9000, 19400), (15000, 23000) kann", found)
+        with mock.patch.object(cells.Cells, "astray", lambda *_: [(9000, 19400)]):
+            self.build(self.track(), hints)
+        self.assertTrue([m for m in hints if "Computerfahrer" in m and "(9000, 19400)" in m])
+
+    def test_steep(self):
+        def hints(slope):
+            out = []
+            self.build(self.track(bent(z=lambda x, y: -4000 - (min(max(y, 20500), 23000) - 20500) * slope // 100)), out)
+            return [m for m in out if "nicht erprobt" in m]
+        self.assertEqual(hints(40), [])
+        steep, = hints(70)
+        self.assertIn("Steiler als 30°", steep)
 
     def test_crest(self):
         def hints(slope):

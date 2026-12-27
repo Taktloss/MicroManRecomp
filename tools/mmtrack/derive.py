@@ -7,6 +7,8 @@ and recomputes only what an edit really changed.
 """
 import math
 
+from .spatial import far
+
 ONE = 4096
 _SAME_DIRECTION = math.cos(math.radians(0.05))
 
@@ -75,4 +77,4 @@ def racing_distances(nodes):
 
 
 def _length(nodes, a, b):
-    return math.dist(*((nodes[i].x, nodes[i].y, nodes[i].z) for i in (a, b)))
+    return far(*((nodes[i].x, nodes[i].y, nodes[i].z) for i in (a, b)))

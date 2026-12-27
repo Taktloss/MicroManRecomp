@@ -166,7 +166,7 @@ def _check_face(where, f, errors):
     ring = f["v"]
     for i in range(len(ring)):
         a, b = ring[i], ring[(i + 1) % len(ring)]
-        d = math.dist(a, b)
+        d = spatial.far(a, b)
         if d > MAX_EDGE:
             errors.append("%s: Kante %d Einheiten lang (Grenze %d); die Fläche in Blender unterteilen."
                           % (where, round(d), MAX_EDGE))

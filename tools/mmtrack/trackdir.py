@@ -16,8 +16,8 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, crossing, decor, derive, drive, gt, images, laps, limit, line, objects, ownsection,
-               png, respawn, road, sections, spatial, stand, start, visual, vram)
+from . import (base, blocks, bridge, cells, crossing, decor, derive, drive, gt, images, laps, limit, line, objects,
+               ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
@@ -176,6 +176,18 @@ NEAR_ROAD = 100             # so far over or under the road the line and the sta
 OFF_ROAD = "Entweder die Straße zurückformen oder den Knopf „Fahrlinie und Start automatisch“ drücken."
 
 
+AGAINST = ("Die Fahrlinie läuft gegen die Fahrtrichtung der Straße, so zählt keine Runde. Die Richtung der Straße "
+           "wieder umdrehen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
+NOT_ROUND = ("Die Fahrlinie führt nicht genau einmal um die Straße herum, so zählen die Runden nicht. Ihre Punkte der "
+             "Reihe nach auf die Straße legen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
+
+
+def _against(way, points):
+    """What is wrong with the direction of a line of one's own [(x, y)] on a new road, or None."""
+    turns = cells.laps_of(way, points)
+    return None if turns == 1 else AGAINST if turns == -1 else NOT_ROUND
+
+
 def off_road(way, j, manual):
     """Warnings about the racing line and the start of a new track, as far as the user made them (manual: the names of
     these fields), that do not lie on the road any more, and about items placed by hand. way: road.Road. Own floors
@@ -189,7 +201,10 @@ def off_road(way, j, manual):
             if isinstance(d, dict) for got in [stand.reached(spot, d)] if got for low, high in [got])
     out = []
     if "racing_line" in manual:
+        wrong = _against(way, [(e["x"], e["y"]) for e in j["racing_line"]])
         off = [e for e in j["racing_line"] if not lies(e)]
+        if wrong and (wrong == AGAINST or not off):
+            out.append(wrong)
         if off:
             out.append("Die Fahrlinie liegt mit %s neben der Straße, zuerst bei (%d, %d). %s" % (
                 "1 Punkt" if len(off) == 1 else "%d Punkten" % len(off), off[0]["x"], off[0]["y"], OFF_ROAD))
@@ -347,6 +362,10 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
     if got is None:
         return lambda e, payload: payload, []
     nodes, ids = got
+    way = road.read(j["strasse"]) if "strasse" in j else None
+    if way and _against(way, [(nodes[i].x, nodes[i].y) for i in line.walk(nodes)]) == AGAINST:
+        errors.append(AGAINST)
+        return None, []
     disc, changes, names, done = gt.read(original_bytes), [], [], {}
     obstacles = [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or []]
 
@@ -361,9 +380,17 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
         key = laps.shape(c.payload, True), laps.shape(changes[e].payload, True), own
         if key not in done:                             # the entries of many tracks are alike, and it takes its time
             done[key] = laps.mend(c.payload, nodes, changes[e], own)
+            if way:                                     # and then every lane, not only those beside the line
+                there = cells.Cells(laps.rename(c.payload, done[key]), way, base._parts(way), _on_road(j))
+                done[key] = {**done[key], **there.mended(nodes)}
         names.append(done[key])
         c.payload = laps.rename(c.payload, names[e])
     return relabel, changes
+
+
+def _on_road(j):
+    """Outlines of the obstacles on a new road where nobody drives; not of those on own floors, under which one may."""
+    return [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or [] if b.get("boden") is None]
 
 
 class _Floors(NamedTuple):
@@ -605,13 +632,61 @@ CREST = 15                  # degrees: over a sharper one figures fly more than 
 TAN_CREST = 0.2679491924
 CRESTS = ("Hinweis: Die Straße hat %s mit einem Knick von mehr als %d°: %s. Figuren heben dort ab und lassen sich kurz "
           "nicht lenken. Die Kuppe runder ziehen (mehr Punkte) oder flacher machen.")
+STEEP = 30                  # degrees
+STEEPS = ("Hinweis: Steiler als %d° ist die Straße %s. So steil ist nicht erprobt; flacher ziehen oder dort zur Probe "
+          "fahren.")
+LOST = ("Hinweis: Bei %s kann das Spiel je nach Spur einen Punkt der Fahrlinie auslassen, dann zählt die Runde nicht. "
+        "Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen.")
+CIRCLES = ("Hinweis: Bei %s finden die Computerfahrer vielleicht nicht den richtigen Weg. Die Kurve dort weiter ziehen "
+           "oder die Straße schmaler machen.")
+CROWDED = ("Hinweis: Um %s liegen die Punkte der Fahrlinie zu dicht. Die Runden zählen, aber die Computerfahrer "
+           "steuern dort vielleicht einen zu fernen Punkt an. Punkte weiter auseinander setzen oder welche löschen.")
+FEW, APART = 3, 1500        # so many places in a hint, and what lies closer together is one
 RECORDS = ("Hinweis: Rekorde und Turnier dieser Strecke zählt das Spiel für %s, deren Platz sie hat. Für neue Strecken "
            "am besten eine eigene Speicherkarte benutzen.")
 
 
-def _road_hints(j, manual):
-    """Hints about a new track that was built. manual: see off_road."""
-    out = ["Hinweis: " + m for m in off_road(road.read(j["strasse"]), j, manual)]
+def _places(points):
+    """The first of the places [(x, y)], in words."""
+    found = []
+    for p in points:
+        if all(spatial.far(p, q) > APART for q in found):
+            found.append(p)
+    return ", ".join("(%d, %d)" % p for p in found[:FEW]) + (" und weiteren Stellen" if len(found) > FEW else "")
+
+
+def _lane_hints(way, t, j, manual, missed):
+    """Hints about lanes on which a lap may not count, and about the way of the computer drivers. t: the built track,
+    missed: laps.hints. Those hold where cells do not fit; where all fit no lap is lost, but nodes set too close
+    together are named far from where they lie. About own floors only laps.hints knows."""
+    lost, wrong, seen = [], [], set()
+    for e in range(len(t.entries)):
+        payload, nodes = t.chunk(e, 0).payload, t.racing_line(e)
+        if payload in seen:
+            continue
+        seen.add(payload)
+        there = cells.Cells(payload, way, base._parts(way), _on_road(j))
+        lost += there.faults(nodes)
+        if missed or "racing_line" not in manual:
+            wrong += there.astray(nodes)
+    out = [LOST % _places(lost)] if lost else []
+    if lost or j.get("befahrbar"):
+        out += missed
+    if wrong and (not lost or "racing_line" not in manual):
+        out.append((CROWDED if "racing_line" in manual else CIRCLES) % _places(wrong))
+    return out
+
+
+def _road_hints(j, manual, t, missed):
+    """Hints about a new track that was built (t). manual: see off_road, missed: laps.hints."""
+    way = road.read(j["strasse"])
+    out = ["Hinweis: " + m for m in off_road(way, j, manual)] + _lane_hints(way, t, j, manual, missed)
+    steep = sorted({i for i, ring in way.floors() for x, y, z in [sections._normal(*ring[:3])]
+                    if 3 * (x * x + y * y) > z * z})                # tan 30 degrees, squared, is 1/3
+    if steep:
+        runs = [(way.points[r[0]][:2], way.points[(r[-1] + 1) % len(way.points)][:2]) for r in road._runs(way, steep)]
+        out.append(STEEPS % (STEEP, ", ".join("von (%d, %d) bis (%d, %d)" % (*a, *b) for a, b in runs[:FEW]) + (
+            " und an weiteren Stellen" if len(runs) > FEW else "")))
     points = [tuple(p[k] for k in ("x", "y", "z")) for p in j["strasse"]["punkte"]]
     steps = [(math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), a[2] - b[2])          # length, up
              for a, b in zip(points, points[1:] + points[:1])]
@@ -754,10 +829,11 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         errors += late
     if not errors and not lost and not early:
         if hints is not None:
-            hints += _road_hints(j, manual) if "strasse" in j else []
+            missed = list(dict.fromkeys(m for e, change in enumerate(changes)
+                                        for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change)))
+            hints += _road_hints(j, manual, t, missed) if "strasse" in j else []
             hints += through
-            hints += dict.fromkeys(m for e, change in enumerate(changes)
-                                   for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change))
+            hints += [] if "strasse" in j else missed
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:
         crossings = _more(t, j, floors, relabel, crossings, lost, errors)

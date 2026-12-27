@@ -147,7 +147,7 @@ def _line(road):
     n = round(road.length / STEP)
     along = [BEHIND + road.length * k / n for k in range(n + 1)]
     spots = [road.at(s) for s in along]
-    room = [(road.width(s) / 2 - MARGIN) ** 2 for s in along]
+    room = [half * half for s in along for half in [road.width(s) / 2 - MARGIN]]
     apart = max(APART, float(road.length) / (MOST - 10))
     for _ in range(6):
         way = _route(road, along, spots, room, apart, CUTS * apart / APART)
@@ -180,7 +180,7 @@ def _route(road, along, spots, room, apart, cuts):
             if size < NEAREST ** 2:
                 continue
             worst = _worst(spots, room, a, b, size)
-            cost = best[a] + size / apart ** 2 + 1 + worst / cuts ** 2
+            cost = best[a] + size / (apart * apart) + 1 + worst / (cuts * cuts)
             if cost < best[b]:
                 best[b], back[b] = cost, a
     if best[n] == math.inf:
@@ -319,7 +319,7 @@ def _free(road, keys):
         for k in range(17):
             t = k / 16
             x, y, z = (a + b * t + c * t * t * t + d * t * t for a, b, c, d in zip(p, *factors))
-            if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < 3000 ** 2 and z > q[2] - road.wall_height - FREE
+            if any((x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]) < 3000 ** 2 and z > q[2] - road.wall_height - FREE
                    for q in road.points):
                 return False
     return True

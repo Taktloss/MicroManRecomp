@@ -231,7 +231,8 @@ def _segment_d2(c, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     ln = dx * dx + dy * dy
     u = 0.0 if not ln else max(0.0, min(1.0, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / ln))
-    return (a[0] + u * dx - c[0]) ** 2 + (a[1] + u * dy - c[1]) ** 2
+    x, y = a[0] + u * dx - c[0], a[1] + u * dy - c[1]
+    return x * x + y * y
 
 
 def retag(payload, old, new, ids):

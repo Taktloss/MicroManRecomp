@@ -22,6 +22,7 @@ from typing import NamedTuple
 from . import spatial
 from .line import NO_NODE
 from .sections import ABYSS, SHORTCUT, _grids, _Track, _spot
+from .spatial import far
 
 STEP = 10                   # between the places looked at along the line
 STRIDE = 80 + STEP          # the fastest figures drive just under 80 per picture: a shorter stretch may be missed. Its
@@ -48,6 +49,10 @@ MANY = ("Hinweis: Fahrlinie, %d Punkte: %sPunkte dort weiter auseinander setzen 
         "Punkte %s.")
 
 
+def _square(v):
+    return v * v
+
+
 def way(nodes):
     """Node numbers from node 0 along next until it comes back to node 0; over a fork the first way."""
     out = [0]
@@ -61,7 +66,7 @@ def way(nodes):
 def _side(a, b, c, beside):
     """(dx, dy) from the corner b of the way a-b-c to the way so far beside it, at most twice as far away."""
     ways = [(q[0] - p[0], q[1] - p[1]) for p, q in ((a, b), (b, c)) if p[:2] != q[:2]]
-    turned = [(y / math.hypot(x, y), -x / math.hypot(x, y)) for x, y in ways]
+    turned = [(y / size, -x / size) for x, y in ways for size in [math.sqrt(x * x + y * y)]]
     x, y = (sum(t[k] for t in turned) for k in (0, 1))
     size = max(x * x + y * y, len(ways) / 2)            # 2 / size: 1 / cos of half the turn, squared, up to 60 degrees
     return (len(ways) * beside * x / size, len(ways) * beside * y / size) if ways else (0, 0)
@@ -72,7 +77,7 @@ def _beside(p, a, b):
     d = [b[k] - a[k] for k in range(3)]
     size = sum(v * v for v in d)
     u = max(0, min(1, sum((p[k] - a[k]) * d[k] for k in range(3)) / size)) if size else 0
-    return math.dist(p, [a[k] + u * d[k] for k in range(3)])
+    return far(p, [a[k] + u * d[k] for k in range(3)])
 
 
 class _Visit:
@@ -106,7 +111,7 @@ class _Lap:
         self.strays = {}                                # what astray gave
         self.ends = [0.0]                               # distance of every node in driving order, then of node 0
         for i in range(len(self.order)):
-            self.ends.append(self.ends[-1] + math.dist(self.at(i), self.at(i + 1)))
+            self.ends.append(self.ends[-1] + far(self.at(i), self.at(i + 1)))
 
     def at(self, place):
         """The point of the node at the place in driving order, counted on over node 0."""
@@ -272,7 +277,7 @@ class _Lap:
                     if (not first <= p <= last or p > node and length < STRIDE or p != names.get(v.cell, p)
                             or p < node and v.cell not in names or v.cell in fixed and p != now):
                         continue
-                    got = cost + (0 if p == now else self.astray(v, p) ** 2), {**names, v.cell: p}
+                    got = cost + (0 if p == now else _square(self.astray(v, p))), {**names, v.cell: p}
                     run = STRIDE if p < node else min(STRIDE, (length if p == node else 0) + int(v.length))
                     key = p, run, tuple((c, q) for c, q in got[1].items() if final[c] > k)
                     if key not in new or got[0] < new[key][0]:
@@ -401,7 +406,7 @@ class _Mend:
                 return best
             for v in visits:
                 if v.cell in lap.names and lap.names[v.cell] != lap.track.grids[v.cell[0]].cells[v.cell[1] + 2]:
-                    cost[v.cell] = max(cost.get(v.cell, 0), lap.astray(v, lap.named(v)) ** 2)
+                    cost[v.cell] = max(cost.get(v.cell, 0), _square(lap.astray(v, lap.named(v))))
         return (*lacks, sum(cost.values()))
 
     def tries(self, parts, fixed):
@@ -742,17 +747,6 @@ def mend(payload, nodes, change, own=()):
         if (aside, pairs + work.circled()) >= left:
             lap.names = passed
     return {(i, k): node for (i, k), node in lap.names.items() if lap.track.grids[i].cells[k + 2] != node}
-
-
-def fill(payload, nodes, besides):
-    """(chunk-0 payload of an all new track (base.py), in which cells are handed out anew where a figure so far beside
-    the line would not get every node, whether it gets all of them now). besides: the distances, 0 for the line."""
-    change = Change(payload, nodes, nodes, [None] * len(nodes))
-    lap = _Lap(payload, nodes, (), change.walks)
-    ways = _ways(lap, change, besides)
-    if any(_lacking(lap, change, ways, (0,)).values()):
-        _hand_out(_Mend(lap, change, ways), lap, change, ways)
-    return rename(payload, lap.names), not any(_lacking(lap, change, ways, (0,)).values())
 
 
 def rename(payload, names):

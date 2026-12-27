@@ -603,6 +603,17 @@ def _obstacle(name, x0, y0, x1, y1, z, height=None):
     return ob
 
 
+def _turn_round(ob):
+    """The road the other way, as Blender's Switch Direction does it."""
+    points = ob.data.splines[0].bezier_points
+    now = [(p.co.copy(), p.handle_right.copy(), p.handle_left.copy(), p.handle_right_type, p.handle_left_type, p.radius)
+           for p in points]
+    for p, (co, left, right, left_type, right_type, radius) in zip(points, now[::-1]):
+        p.handle_left_type = p.handle_right_type = "FREE"
+        p.co, p.handle_left, p.handle_right, p.radius = co, left, right, radius
+        p.handle_left_type, p.handle_right_type = left_type, right_type
+
+
 def _told(op, **fields):
     """[(kind, message)] of the reports of an operator that finishes."""
     from types import SimpleNamespace
@@ -1064,6 +1075,19 @@ def road_smoke(tmp):
     _reset_scene()
     coll, ob = load()
     check(export() == by_hand, "changed by hand: there and back")
+    _turn_round(ob)                                             # against the line: no lap would count
+    for op in (ops.MMTRACK_OT_update_road, ops.MMTRACK_OT_export):
+        warned = [m for kind, m in _told(op) if kind == {"WARNING"} and "gegen die Fahrtrichtung" in m]
+        check(len(warned) == 1 and "Fahrlinie und Start automatisch" in warned[0], "road turned round: %s" % warned)
+    with mock.patch.object(pack, "PAL_DISC_SHA256", disc.image_sha256(cue)):
+        r, msg = run(bpy.ops.mmtrack.build_mod)
+    check(r == {"CANCELLED"} and "gegen die Fahrtrichtung" in msg, "turned round: not built: %s" % msg)
+    _turn_round(ob)
+    check(export() == by_hand, "and turned back")
+    obs["mm_racing_line"].name = "weg"
+    r, msg = run(bpy.ops.mmtrack.export_folder)
+    check(r == {"CANCELLED"} and "Fahrlinie und Start automatisch" in msg, "line gone, the button is named: %s" % msg)
+    obs["weg"].name = "mm_racing_line"
     ob.location.y += 3
     old = line()
     for op in (ops.MMTRACK_OT_update_road, ops.MMTRACK_OT_export):

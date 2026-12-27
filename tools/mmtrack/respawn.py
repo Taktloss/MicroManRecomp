@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from . import gt, headroom, line, objects
 from .sections import ABYSS, CLEAR, DEADLY, STEP_WARN, _cell, _inside, _plane
+from .spatial import far
 
 ENTRY = struct.Struct("<6hIhH")
 FAR = 0xFFFFFF              # the bits of the distance
@@ -85,17 +86,17 @@ class _Line:
         point of every piece."""
         out = []
         for a, b, end, node in self.pieces:
-            d, size = [b[k] - a[k] for k in range(3)], math.dist(a, b)
-            t = max(0.0, min(1.0, sum((p[k] - a[k]) * d[k] for k in range(3)) / size ** 2))
+            d, size = [b[k] - a[k] for k in range(3)], far(a, b)
+            t = max(0.0, min(1.0, sum((p[k] - a[k]) * d[k] for k in range(3)) / (size * size)))
             turn = abs((math.degrees(math.atan2(d[1], d[0]) - math.atan2(way[1], way[0])) + 180) % 360 - 180)
-            out.append((math.dist(p, [a[k] + t * d[k] for k in range(3)]), end - (1 - t) * size, turn, node))
+            out.append((far(p, [a[k] + t * d[k] for k in range(3)]), end - (1 - t) * size, turn, node))
         return out
 
     def at(self, s):
         """(point, direction (dx, dy, 0) of length 4096 or None on an upright piece)."""
         a, b, end, _ = next((p for p in self.pieces if s <= p[2]), self.pieces[-1])
-        flat = math.hypot(b[0] - a[0], b[1] - a[1])
-        t = max(0.0, min(1.0, 1 - (end - s) / math.dist(a, b)))
+        flat = far(a[:2], b[:2])
+        t = max(0.0, min(1.0, 1 - (end - s) / far(a, b)))
         way = (*(round(4096 * (b[k] - a[k]) / flat) for k in (0, 1)), 0) if flat else None
         return tuple(a[k] + t * (b[k] - a[k]) for k in range(3)), way
 
@@ -191,7 +192,7 @@ class _Change:
         may stay. What it had more or less than the distance of its place stays."""
         off, at, turn, _ = self.was(e)
         more, foot = self.old.behind(at, e.distance), self.old.at(at)[0]
-        found = [(round(s + more), math.dist(foot, self.new.at(s)[0])) for d, s, t, _ in
+        found = [(round(s + more), far(foot, self.new.at(s)[0])) for d, s, t, _ in
                  self.new.near((e.x, e.y, e.z), (e.dx, e.dy)) if d <= off + NEAR and t <= turn + TURN]
         return found if found and not self.spoilt((e.x, e.y, e.z), (e.dx, e.dy)) else []
 

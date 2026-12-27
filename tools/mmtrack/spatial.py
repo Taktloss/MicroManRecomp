@@ -10,11 +10,21 @@ one polygon list from the table start, 0 = empty. A list sits in the cell that h
 all its vertices, transformed to section-local, divided by 2048 (floored) and clamped to the grid.
 That rule rebuilds all 5784 cells of the 41 PAL tracks exactly.
 """
+import math
 import struct
 from dataclasses import dataclass, field
 
 CELL = 2048
 HEADER = 0xCC
+
+
+def far(p, q):
+    """Distance of two points. Not math.dist or hypot, nor sum: these may round differently on another computer or in
+    another Python."""
+    total = 0
+    for a, b in zip(p, q):
+        total += (b - a) * (b - a)
+    return math.sqrt(total)
 
 
 def _error(msg):

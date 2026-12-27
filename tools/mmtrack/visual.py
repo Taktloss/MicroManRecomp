@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 
-from . import blocks, gt, vram
+from . import blocks, gt, spatial, vram
 
 LIT = "beleuchtet"
 STYLE_KINDS = (4, 12, 28)
@@ -64,7 +64,7 @@ def _semi(p):
 def _template(name, p, roles):
     v = p.vertices
     a, b = v[roles[(0, 0)]], v[roles[(1, 0)]]
-    size = (round(math.hypot(b[0] - a[0], b[1] - a[1])), v[roles[(0, 0)]][2] - v[roles[(0, 1)]][2])
+    size = (round(spatial.far(a[:2], b[:2])), v[roles[(0, 0)]][2] - v[roles[(0, 1)]][2])
     uv = None if p.uv is None else {r: p.uv[i] for r, i in roles.items()}
     return Template(name, p.kind, bytes(p.raw), size, uv)
 
@@ -175,7 +175,7 @@ def _wall_tiles(t, a, b, floor_z, height, under):
     """The wall over the edge a-b in tiles of the style. On a slanting floor (under) every tile is as high at
     each of its ends as the wall is there: the rows follow the floor and the level top cuts them."""
     dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.hypot(dx, dy)
+    length = spatial.far(a[:2], b[:2])
     normal = (round(dy / length * 4096), round(-dx / length * 4096), 0)    # outward for area > 0
     out = []
     nu = max(1, math.ceil(length / t.size[0]))

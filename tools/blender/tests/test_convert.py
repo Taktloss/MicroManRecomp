@@ -1424,7 +1424,8 @@ class RoadTest(unittest.TestCase):
 class AutomaticTest(unittest.TestCase):
     """Racing line, start and items of a new track: in track.json only when they differ from the automatic ones."""
     LINE = [{"id": 0, "x": 9901, "y": 24600, "z": -4194}, {"id": 1, "x": 11000, "y": 24600, "z": -4194},
-            {"id": 2, "x": 12000, "y": 24601, "z": -4194}]
+            {"id": 2, "x": 12000, "y": 24601, "z": -4194}, {"id": 3, "x": 15759, "y": 22000, "z": -4194},
+            {"id": 4, "x": 10086, "y": 19400, "z": -4194}, {"id": 5, "x": 5213, "y": 22000, "z": -4194}]
     START = {"x": 10086, "y": 24600, "z": -4194, "angle": 359.9}
     ITEMS = [{"x": 11000, "y": 24500, "z": -4194, "art": 3}, {"x": 9000, "y": 24500, "z": -4194, "art": 0}]
 
@@ -1447,7 +1448,7 @@ class AutomaticTest(unittest.TestCase):
 
     def test_changed(self):
         x, y, z = self.points[1]
-        self.assertEqual(self.result(points=[self.points[0], (x, y + 0.001, z), self.points[2]]),
+        self.assertEqual(self.result(points=[self.points[0], (x, y + 0.001, z), *self.points[2:]]),
                          (["racing_line"], ["racing_line"]))
         self.assertEqual(self.result(points=self.points[:2])[0], ["racing_line"])
         self.assertEqual(self.result(start=(self.start[0], self.start[1] + 0.01)), (["start"], ["start"]))
@@ -1478,6 +1479,8 @@ class AutomaticTest(unittest.TestCase):
         new = {"racing_line": copy.deepcopy(self.LINE), "start": dict(self.START)}
         both = ["racing_line", "start"]
         self.assertEqual(convert.off_road(self.road, new, both), [])
+        back = dict(new, racing_line=new["racing_line"][::-1])
+        self.assertIn("gegen die Fahrtrichtung", convert.off_road(self.road, back, both)[0])
         new["racing_line"][1]["y"] = 22000
         new["racing_line"][2]["y"] = 22000
         new["start"]["y"] = 23000
