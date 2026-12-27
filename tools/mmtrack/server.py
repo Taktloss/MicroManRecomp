@@ -17,7 +17,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, disc, gt, job, pack, play, road, store, trackdir
+from . import base, curve, disc, gt, job, pack, play, project, road, store, trackdir
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
@@ -78,6 +78,8 @@ class Editor:
 
     def _load(self, folder):
         p, stamp = store.load(folder)
+        if folder in self._open:                    # undo reaches back behind a saving
+            p.remember(self._open[folder][0].by_hand)
         if not p.name:
             p.name = os.path.basename(folder)
         if not p.mod_id:
@@ -126,7 +128,7 @@ class Editor:
                               "strecken": os.path.join(os.path.expanduser("~"), "strecken")},
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
-                            "breite": [road.MIN_WIDTH, road.MAX_WIDTH]}}
+                            "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST]}}
 
     def do_einrichten(self, args):
         s = {k: _text(args, k) for k in ("cue", "spiel", "strecken")}
@@ -158,7 +160,7 @@ class Editor:
         folder = os.path.join(self._setting("strecken"), store.folder_name(name))
         if args.get("mod_id"):
             mod_id = _text(args, "mod_id")
-            if not re.fullmatch(r"[a-z0-9]+([._-][a-z0-9]+)*", mod_id):
+            if not project.MOD_ID.fullmatch(mod_id):
                 raise Refused("Die Mod-ID darf nur a–z, 0–9 und dazwischen Punkt, Strich und Unterstrich haben.")
             if mod_id in self._ids():
                 raise Refused("Die Mod-ID %s hat schon eine andere Strecke." % mod_id)
@@ -179,6 +181,7 @@ class Editor:
         p, stamp = self._load(folder)
         state, kept = p.state(), store.backup_of(folder)
         if kept:
+            p.remember(kept.pop("vonhand"))
             try:
                 kept = kept if p.changed(kept["zustand"]) else None
             except ProjectError:
@@ -205,7 +208,7 @@ class Editor:
     def do_sichern(self, args):
         folder, p, stamp = self._project(args)
         if p.changed(args.get("zustand")):
-            store.backup(folder, args["zustand"], stamp)
+            store.backup(folder, args["zustand"], stamp, p.by_hand)
         else:
             store.drop_backup(folder)
         return {}
@@ -226,8 +229,11 @@ class Editor:
             raise Refused(*(m["text"] for m in shape["fehler"]))
         self._jobs = {n: e for n, e in self._jobs.items() if e[0] != folder}
         n = secrets.token_hex(8)
-        self._jobs[n] = folder, job.Job(self._setting("cue"), folder, p.j["track"], p.mod_id, job.VERSION, p.name), p, \
-            stamp
+        try:
+            built = job.Job(self._setting("cue"), folder, p.j["track"], p.mod_id, job.VERSION, p.name)
+        except ValueError as e:
+            raise Refused(str(e))
+        self._jobs[n] = folder, built, p, stamp
         return {"auftrag": n}
 
     def do_auftrag(self, args):
@@ -252,6 +258,8 @@ class Editor:
             return job.install(package, self._setting("spiel"), args.get("ersetzen") is True)
         except job.Exists:
             return {"vorhanden": True}
+        except ValueError as e:
+            raise Refused(str(e))
 
     def do_fahren(self, args):
         folder = self._folder(args)

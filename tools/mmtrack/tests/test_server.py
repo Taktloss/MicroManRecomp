@@ -113,7 +113,7 @@ class ServerTest(ServerCase):
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000]})
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600]})
 
     def test_set_up(self):
         store.save_settings({})
@@ -170,6 +170,7 @@ class ServerTest(ServerCase):
         self.write(track(dict(road.oval(), zielzeit=2000), blocks=[{"height": 5}]))
         self.assertEqual(self.api("speichern", ordner=self.folder, zustand=state, stand=new), {"konflikt": True})
         self.api("speichern", ordner=self.folder, zustand=state, stand=new, trotzdem=True)
+        state["einstellungen"]["zielzeit"] = 2000
         self.assertEqual(self.api("oeffnen", ordner=self.folder)["zustand"], state)
         # what came from outside stays at the next saving too
         state = self.moved(-1)
@@ -189,6 +190,40 @@ class ServerTest(ServerCase):
         self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
         store.backup(self.folder, {"stuetzen": 5}, "x")
         self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
+
+    def test_undo_after_saving(self):
+        line = [{"id": i, "x": x, "y": y, "z": -4194} for i, (x, y) in enumerate(((11000, 24600), (15700, 23000), (11000, 19400)))]
+        self.write(track(road.oval(), racing_line=line))
+        got = self.api("oeffnen", ordner=self.folder)
+        before, state = got["zustand"], json.loads(json.dumps(got["zustand"]))
+        state["einstellungen"]["linie"] = "auto"
+        stand = self.api("speichern", ordner=self.folder, zustand=state, stand=got["stand"])["stand"]
+        with fake(BUILD):
+            self.built()
+        self.api("sichern", ordner=self.folder, zustand=before)
+        self.server.editor._open.clear()                    # as after a new start: the backup has it too
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["sicherung"]["zustand"], before)
+        self.api("speichern", ordner=self.folder, zustand=before, stand=stand)
+        with open(os.path.join(self.folder, "track.json")) as fh:
+            self.assertEqual(json.load(fh)["racing_line"], line)
+
+    def test_folder_from_a_stranger(self):
+        victim = os.path.join(self.tmp, "opfer", job.VERSION)
+        os.makedirs(victim)
+        for bad in (os.path.dirname(victim), "../../../opfer"):
+            with open(os.path.join(self.folder, "editor.json"), "w") as fh:
+                json.dump({"format": 1, "mod_id": bad}, fh)
+            self.assertEqual(self.api("oeffnen", ordner=self.folder)["mod_id"], "mmtrack.oval")
+            with fake(BUILD):
+                self.assertTrue(self.built()["ok"])
+            self.assertTrue(os.path.isdir(victim))
+
+    def test_limits(self):
+        most = self.api("start")["grenzen"]["zielzeit"][1]
+        state = self.api("oeffnen", ordner=self.folder)["zustand"]
+        for time_, ask in ((most, self.api), (most + 1, self.refused)):
+            state["einstellungen"]["zielzeit"] = time_
+            ask("form", ordner=self.folder, zustand=state, nr=1)
 
     def test_build_and_install(self):
         self.refused("installieren", ordner=self.folder)

@@ -21,11 +21,13 @@ KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
 FARTHEST = 1000             # of a place in the state; more is no slip of the mouse
 MOST_POINTS = 1000
 MOST_WIDTH = 32767
+MOD_ID = re.compile(r"[a-z0-9]+([._-][a-z0-9]+)*")          # it becomes the name of a folder
 REBUILT = {True: "Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden.",
            False: "editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden."}
 ONLY_BLENDER = "Das ist eine umgebaute Strecke des Spiels, sie geht nur in Blender."
 BROKEN_STATE = "Die Angaben zur Straße sind unvollständig oder ungültig (%s)."
 BROKEN_LINE = "Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu."
+GONE = "Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisch“ wählen."
 OUTSIDE = "Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen."
 
 
@@ -182,6 +184,8 @@ class Project:
             raise ProjectError(["strasse: punkte ist leer."])
         side_there, side = side is not None, side if isinstance(side, dict) else {}
         self.name, self.mod_id = (v if isinstance(v, str) and v else None for v in (side.get("name"), side.get("mod_id")))
+        if self.mod_id and not MOD_ID.fullmatch(self.mod_id):
+            self.mod_id = None
         width = None
         if side_there:
             try:
@@ -213,6 +217,12 @@ class Project:
         props["teile"] = "auto" if items is None else "eigen" if items else "aus"
         props["linie"] = "eigen" if "racing_line" in j or "start" in j else "auto"
         self._props = props
+        self.by_hand = {"linie": {k: copy.deepcopy(j[k]) for k in ("racing_line", "start") if k in j},
+                        "teile": copy.deepcopy(items or [])}
+
+    def remember(self, by_hand):
+        """by_hand of this track as it was open before: for a state from before the saving that dropped it."""
+        self.by_hand, self._drawn = {k: v or by_hand.get(k) or v for k, v in self.by_hand.items()}, None
 
     def _whole_point(self, i):
         p = self.j["strasse"]["punkte"][i]
@@ -228,14 +238,17 @@ class Project:
 
     def _strasse(self, anchors, settings):
         old = self.j["strasse"]
+        for key, what in ("linie", "Fahrlinie oder Start"), ("teile", "Sammelteile"):
+            if settings[key] == "eigen" and not self.by_hand[key]:
+                raise ProjectError([GONE % what])
         line = curve.sample_line([a[:4] for a in anchors], True, self._known)
         out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old)
         if anchors == self._anchors and settings["breite"] == self._props["breite"]:
             out["punkte"] = old["punkte"]
         if settings["teile"] == "aus":
             out["teile"] = []
-        elif settings["teile"] == "eigen" and old.get("teile"):
-            out["teile"] = old["teile"]
+        elif settings["teile"] == "eigen":
+            out["teile"] = self.by_hand["teile"]
         return out
 
     def _draw(self, state):
@@ -250,7 +263,7 @@ class Project:
 
     def _start(self, d):
         """Where the race begins: {"ort", "richtung"}, or None."""
-        own = self.j.get("start") if d.settings["linie"] == "eigen" else None
+        own = self.by_hand["linie"].get("start") if d.settings["linie"] == "eigen" else None
         if own is not None:
             if not (isinstance(own, dict) and curve._numbers([own.get(k) for k in ("x", "y", "z", "angle")], 4)):
                 return None
@@ -322,9 +335,10 @@ class Project:
         """(track.json, editor.json) of the state. Also a road with faults can be saved."""
         d = self._draw(state)
         j = dict(copy.deepcopy(self.j), strasse=copy.deepcopy(d.strasse))
-        if d.settings["linie"] == "auto":
-            j.pop("racing_line", None)
-            j.pop("start", None)
+        for key in ("racing_line", "start"):
+            j.pop(key, None)
+        if d.settings["linie"] == "eigen":
+            j.update(copy.deepcopy(self.by_hand["linie"]))
         side = {"format": FORMAT, "name": self.name, "mod_id": self.mod_id, "breite": d.settings["breite"],
                 "stuetzen": _entries(d.anchors), "herkunft": copy.deepcopy(self._known),
                 "punkte_sha256": _hash(j["strasse"]["punkte"])}

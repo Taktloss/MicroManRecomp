@@ -175,6 +175,31 @@ class ProjectTest(unittest.TestCase):
         state["einstellungen"]["teile"] = "auto"
         self.assertNotIn("teile", p.result(state)[0]["strasse"])
 
+    def test_undo_after_saving_brings_back_what_was_made_by_hand(self):
+        own = [{"x": 11000, "y": 24500, "z": -4194, "art": 3}]
+        begin = {"x": 10086, "y": 24600, "z": -4194, "angle": 0}
+        old = self.opened(dict(road.oval(), teile=own), racing_line=self.LINE, start=begin)
+        before = old.state()
+        state = through_json(before)
+        state["einstellungen"].update(linie="auto", teile="aus")
+        saved = project.Project(*through_json(old.result(state)))
+        with self.assertRaises(project.ProjectError):           # never automatic without a word
+            saved.result(before)
+        saved.remember(old.by_hand)
+        self.assertEqual(saved.state()["einstellungen"]["linie"], "auto")
+        self.assertEqual(saved.shape(before)["start"], old.shape(before)["start"])
+        j = saved.result(before)[0]
+        self.assertEqual((j["racing_line"], j["start"], j["strasse"]["teile"]), (self.LINE, begin, own))
+        other = self.opened(racing_line=self.LINE[1:])          # what the file has counts
+        other.remember(old.by_hand)
+        j = other.result(other.state())[0]
+        self.assertEqual((j["racing_line"], "start" in j), (self.LINE[1:], False))
+
+    def test_foreign_mod_id(self):
+        for bad in ("../../x", "/tmp/x", "a/b", "a\\b", "..", "", "A", 5):
+            self.assertIsNone(self.opened(side={"format": 1, "mod_id": bad}).mod_id, bad)
+        self.assertEqual(self.opened(side={"format": 1, "mod_id": "von.mir-2"}).mod_id, "von.mir-2")
+
     # ---- the shape
 
     def test_shape(self):

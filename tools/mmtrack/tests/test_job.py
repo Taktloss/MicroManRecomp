@@ -58,6 +58,17 @@ class JobTest(unittest.TestCase):
                                "--out=" + os.path.join("/s/ü \"x\"", "paket"), "--id=mmtrack.x", "--version=1.0.0",
                                "--name=--version"])
 
+    def test_only_below_the_track_folder(self):
+        victim = os.path.join(self.root, "opfer")
+        os.makedirs(os.path.join(victim, "1.0.0"))
+        os.makedirs(os.path.join(self.root, "oval", "paket"))
+        os.symlink(victim, os.path.join(self.root, "oval", "paket", "mmtrack.oval"))
+        with fake("pass"):
+            for mod_id in (victim, "../../opfer", "mmtrack.oval"):
+                with self.assertRaises(ValueError):
+                    job.Job("a.cue", os.path.join(self.root, "oval"), "RATMAZE1", mod_id, "1.0.0", "x")
+        self.assertTrue(os.path.isdir(os.path.join(victim, "1.0.0")))
+
     def test_success(self):
         text = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f)\n"
                 "open(os.path.join(f,'manifest.toml'),'w').close()\nprint('Grüße');print(sys.argv[6])")

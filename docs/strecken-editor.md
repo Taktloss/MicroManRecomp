@@ -71,8 +71,13 @@ Speichern geht auch mit Fehlern, bauen nicht.
 ### Editor und Blender
 
 Beide arbeiten mit demselben Streckenordner. Hindernisse, Deko und Brücken aus Blender zeigt der Editor als graue Umrisse und
-lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das. Ändert sich die Datei,
-während sie im Editor offen ist, fragt er beim Speichern, welche Fassung gilt.
+lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das.
+
+Ändert sich die Datei, während sie im Editor offen ist, fragt er beim Speichern. „Meine behalten“ nimmt den Verlauf der Straße
+aus dem Editor und alles, was du dort geändert hast. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
+
+**Vorsicht in der anderen Richtung:** Blender fragt nicht nach. Hast du die Strecke im Editor geändert, importiere sie in Blender
+neu, bevor du dort weiterarbeitest. Sonst überschreibt der Export aus Blender die neue Straße mit der alten.
 
 ### Wo was liegt
 

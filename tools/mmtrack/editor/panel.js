@@ -143,7 +143,7 @@ export class Panel {
       this.#haken("hintergrund", "Umgebung der Vorlage zeigen", e.hintergrund, (v) => this.#stelle({ hintergrund: v })),
       this.#haken("zielzeit-auto", "Zielzeit automatisch", e.zielzeit === null, (v) => this.#stelle({ zielzeit: v ? null : 6000 })));
     if (e.zielzeit !== null) {
-      kasten.append(this.#zahl("zielzeit", "Zielzeit in Sekunden", e.zielzeit / 100, [0.01, 5999], (v) => this.#stelle({ zielzeit: Math.max(1, Math.round(v * 100)) }), 1));
+      kasten.append(this.#zahl("zielzeit", "Zielzeit in Sekunden", e.zielzeit / 100, this.grenzen.zielzeit.map((v) => v / 100), (v) => this.#stelle({ zielzeit: Math.max(1, Math.round(v * 100)) }), 1));
     }
     kasten.append(el("button", { id: "umdrehen", textContent: "Richtung umkehren", onclick: () => {
       this.h.waehle([]);

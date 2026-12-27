@@ -198,7 +198,10 @@ liegen (vermutlich `TRACKSEL.MNG`), wo der Name sonst noch erscheint, und ob ein
 - Im Zeitfahren sind alle fünf Vorlagen mit leerer Karte wählbar. Der Testordner braucht darum keinen Freigabe-Mod. Im VS-Modus steht mit leerer Karte nur Mice N Easy.
 
 - „Fahren“ und „Im Spiel installieren“ nehmen nur ein Paket, das in dieser Sitzung aus dem gespeicherten Stand gebaut wurde. Sonst baut der Editor vorher.
-- „Meine behalten“ nach einer Änderung von außen ersetzt nur die Straße; Hindernisse und anderes aus der Datei bleiben.
+- „Meine behalten“ nach einer Änderung von außen nimmt den Verlauf der Straße aus dem Editor und jede Angabe, die dort geändert wurde. Alles andere kommt aus der Datei.
+- Fahrlinie, Start und Sammelteile von Hand merkt sich der Editor, solange er läuft, und in der Sicherung. So geht Rückgängig auch nach dem Speichern.
+- Eine Mod-ID aus einer fremden `editor.json` gilt nur, wenn sie als Ordnername taugt. Gebaut und ersetzt wird nur unterhalb des vorgesehenen Ordners.
+- Blender überschreibt eine neuere Straße aus dem Editor ohne Rückfrage. Die Anleitung warnt davor; eine Prüfung im Add-on ist offen.
 - Das Testspiel ergänzt den gemeinsamen `cache` um übersetzten Spielcode. Alles andere im Spielordner bleibt unverändert.
 - Ohne Verweise (Windows) wird der Testordner kopiert. Nicht ausprobiert.
 

@@ -212,6 +212,27 @@ try {
   assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
   await s.bild("4-geformt");
 
+  // a time beyond the limit becomes the longest one; a refused answer brings back the last state that was good
+  await s.auf("#zielzeit-auto");
+  await s.ruhig();
+  await s.tippe("#zielzeit", "120");
+  await s.taste("Enter", 0, 13);
+  await s.ruhig();
+  assert.equal((await z()).einstellungen.zielzeit, 9600);
+  const gut = await z();
+  await s.js(`(() => { const echt = window.fetch; window.fetch = (weg, was) => {
+    if (!weg.endsWith("/form")) return echt(weg, was);
+    window.fetch = echt;
+    return Promise.resolve(new Response('{"fehler": ["Abgelehnt."]}', { status: 400 }));
+  }; })()`);
+  await s.tippe("#wandhoehe", "700");
+  await s.taste("Enter", 0, 13);
+  await s.ruhig();
+  assert.deepEqual(await z(), gut);
+  assert.ok(await s.js("document.querySelector('#liste').textContent.includes('Abgelehnt.') && document.querySelector('#wandhoehe').value === '500'"));
+  await s.auf("#zielzeit-auto");
+  await s.ruhig();
+
   // save, load again
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");

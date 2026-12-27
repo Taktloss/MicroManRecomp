@@ -77,8 +77,40 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.read(), before)
         stamp = store.save(self.folder, p, state, stamp, force=True)
         p, now = store.load(self.folder)
+        state["einstellungen"]["zielzeit"] = 2000               # only what was changed here replaces what is there
         self.assertEqual((p.state(), now), (state, stamp))
         self.assertEqual(json.loads(self.read())["blocks"], [block])        # what Blender built meanwhile stays
+
+    def test_what_blender_made_meanwhile(self):
+        line = [{"id": i, "x": x, "y": y, "z": -4194} for i, (x, y) in enumerate(((11000, 24600), (15700, 23000), (11000, 19400)))]
+        begin, items = {"x": 10086, "y": 24600, "z": -4194, "angle": 0}, [{"x": 11000, "y": 24500, "z": -4194, "art": 3}]
+        theirs = track(dict(road.oval(), teile=items, aussehen={"boden": ["bild:holz"], "wand": ["farbe:111111"]}, neues=1),
+                       racing_line=line, start=begin)
+        for own in ({}, {"wand": ["farbe:222222"], "teile": "aus"}):
+            self.write(track(road.oval()))
+            p, stamp = store.load(self.folder)
+            state = self.moved(p)
+            state["einstellungen"].update(own)
+            points = p.result(state)[0]["strasse"]["punkte"]
+            self.write(theirs)
+            store.save(self.folder, p, state, stamp, force=True)
+            j = json.loads(self.read())
+            self.assertEqual((j["racing_line"], j["start"], j["strasse"]["neues"]), (line, begin, 1))
+            self.assertEqual(j["strasse"]["punkte"], points)
+            self.assertEqual(j["strasse"]["aussehen"]["boden"], ["bild:holz"])
+            self.assertEqual(j["strasse"]["aussehen"]["wand"], own.get("wand", ["farbe:111111"]))
+            self.assertEqual(j["strasse"]["teile"], [] if own else items)
+
+    def test_changed_here_and_there(self):
+        line = [{"id": i, "x": x, "y": y, "z": -4194} for i, (x, y) in enumerate(((11000, 24600), (15700, 23000), (11000, 19400)))]
+        self.write(track(road.oval(), racing_line=line))
+        p, stamp = store.load(self.folder)
+        state = p.state()
+        state["einstellungen"]["linie"] = "auto"
+        self.write(track(road.oval(), racing_line=line[::-1], blocks=[{"height": 5}]))
+        store.save(self.folder, p, state, stamp, force=True)
+        self.assertNotIn("racing_line", json.loads(self.read()))
+        self.assertEqual(json.loads(self.read())["blocks"], [{"height": 5}])
 
     def test_deleted_or_broken_on_the_disk(self):
         p, stamp = store.load(self.folder)
@@ -143,7 +175,7 @@ class StoreTest(unittest.TestCase):
         p, stamp = store.load(self.folder)
         self.assertIsNone(store.backup_of(self.folder))
         store.backup(self.folder, self.moved(p), stamp)
-        self.assertEqual(store.backup_of(self.folder), {"zustand": self.moved(p), "stand": stamp})
+        self.assertEqual(store.backup_of(self.folder), {"zustand": self.moved(p), "stand": stamp, "vonhand": {}})
         self.assertEqual(os.listdir(self.folder), ["track.json"])
         store.drop_backup(self.folder)
         store.drop_backup(self.folder)

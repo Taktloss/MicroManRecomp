@@ -28,8 +28,18 @@ const formen = new Neueste((d) => ruf("form", d), (form) => {
     if (merken) halteFest();
   }
   zeige();
-}, melde);
+}, abgelehnt);
 const folgen = new Neueste((d) => ruf("folgen", d), (folge) => { offen.folge = folge; zeige(); }, melde);
+
+/** A state the server does not take: back to the last one that was good, or nothing would be kept from here on. */
+function abgelehnt(e) {
+  melde(e);
+  if (tot || formen.wartet || !verlauf || offen.zustand === verlauf.jetzt) return;
+  merken = false;
+  offen.wahl = new Set([...offen.wahl].filter((n) => n < verlauf.jetzt.stuetzen.length));
+  setze(verlauf.jetzt, false);
+  panel.zeige(true);
+}
 
 /** A new state. fertig: a step that can be undone, not one in the middle of a drag. */
 function setze(zustand, fertig) {
@@ -210,7 +220,7 @@ async function speichere(trotzdem = false) {
   const { ordner, stand } = offen.strecke, zustand = offen.zustand;
   const a = await ruf("speichern", { ordner, zustand, stand, trotzdem });
   if (a.konflikt) {
-    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. Welche Straße soll gelten? Hindernisse und anderes aus der Datei bleiben in beiden Fällen.",
+    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei, auch Hindernisse.",
       [["Abbrechen", null], ["Fassung von der Platte laden", "platte"], ["Meine behalten", "meine"]]);
     if (was === "meine") return speichere(true);
     if (was === "platte") {
@@ -222,7 +232,7 @@ async function speichere(trotzdem = false) {
   clearTimeout(sicherer);
   offen.strecke.stand = a.stand;
   verlauf.gesichert(zustand);
-  if (trotzdem) offen.fremd = (await ruf("oeffnen", { ordner })).fremd;
+  if (trotzdem) uebernimm(await ruf("oeffnen", { ordner }));         // with what came from the file
   if (verlauf.geaendert()) nachher();
   zeige();
   return true;

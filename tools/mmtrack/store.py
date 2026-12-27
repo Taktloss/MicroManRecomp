@@ -10,7 +10,7 @@ import sys
 import unicodedata
 
 from . import disc, pack, trackdir
-from .project import Project, ProjectError
+from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
 TRACK, SIDE = "track.json", "editor.json"
@@ -152,7 +152,7 @@ def stored_id(folder):
     """The mod ID that a track folder has, or None."""
     side = _read(os.path.join(folder, SIDE))
     got = side.get("mod_id") if isinstance(side, dict) else None
-    return got if isinstance(got, str) else None
+    return got if isinstance(got, str) and MOD_ID.fullmatch(got) else None
 
 
 def load(folder):
@@ -169,9 +169,23 @@ def load(folder):
     return project, stamp
 
 
+def _merge(opened, mine, there, deep=("wand", "aussehen")):
+    """What was changed since it was opened, in what is there now."""
+    out = dict(there)
+    for k in {**opened, **mine}:
+        a, b, c = opened.get(k), mine.get(k), there.get(k)
+        if k in deep and isinstance(b, dict) and isinstance(c, dict):
+            out[k] = _merge(a if isinstance(a, dict) else {}, b, c)
+        elif b != a or (k in mine) != (k in opened):
+            out.pop(k, None)
+            if k in mine:
+                out[k] = b
+    return out
+
+
 def save(folder, project, state, stamp, force=False):
     """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state
-    goes into the file that is there now, and what else changed in it stays. After it the track has to be loaded again:
+    goes into the file that is there now, with everything that the state changes; what else changed in it stays. After it the track has to be loaded again:
     project still holds the file as it was opened."""
     j, side = project.result(state)
     try:
@@ -183,10 +197,17 @@ def save(folder, project, state, stamp, force=False):
             raise Conflict("Die Strecke wurde inzwischen außerhalb des Editors geändert.")
         if isinstance(there, dict) and "strasse" in there and there.get("track") == j["track"] and \
                 not trackdir.list_problems(there):
-            own = {k: j[k] for k in ("racing_line", "start") if k in j}
-            automatic = state["einstellungen"]["linie"] == "auto"
-            j = {**own, **{k: v for k, v in there.items() if not (automatic and k in ("racing_line", "start"))},
-                 "strasse": j["strasse"]}
+            line, opened = ("racing_line", "start"), project.j
+            j, mine = dict(there), j
+            if any(opened.get(k) != mine.get(k) for k in line):         # the two belong together
+                j = {**{k: v for k, v in there.items() if k not in line}, **{k: mine[k] for k in line if k in mine}}
+            strasse = mine["strasse"]
+            if isinstance(there["strasse"], dict):
+                j["strasse"] = dict(_merge(opened["strasse"], strasse, there["strasse"]), punkte=strasse["punkte"])
+            try:
+                Project(j, side)
+            except ProjectError:                    # a road there that nobody can read
+                j["strasse"] = strasse
     if j != there:
         try:
             _write(os.path.join(folder, TRACK), j, trackdir.write_json)
@@ -206,16 +227,18 @@ def _backup(folder):
                         hashlib.sha256(os.path.realpath(folder).encode("utf-8", "surrogateescape")).hexdigest() + ".json")
 
 
-def backup(folder, state, stamp):
+def backup(folder, state, stamp, by_hand=None):
     path = _backup(folder)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    _write(path, {"zustand": state, "stand": stamp})
+    _write(path, {"zustand": state, "stand": stamp, "vonhand": by_hand or {}})
 
 
 def backup_of(folder):
-    """{"zustand": state, "stand": stamp of the track.json it belongs to}, or None."""
+    """{"zustand": state, "stand": stamp of the track.json it belongs to, "vonhand": Project.by_hand}, or None."""
     got = _read(_backup(folder))
-    return got if isinstance(got, dict) and {"zustand", "stand"} <= set(got) else None
+    if not isinstance(got, dict) or not {"zustand", "stand"} <= set(got):
+        return None
+    return dict(got, vonhand=got["vonhand"] if isinstance(got.get("vonhand"), dict) else {})
 
 
 def drop_backup(folder):

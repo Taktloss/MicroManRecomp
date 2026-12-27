@@ -7,6 +7,8 @@ import tempfile
 import threading
 import tomllib
 
+from .project import MOD_ID
+
 VERSION = "1.0.0"
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = "paket"               # in the track folder
@@ -14,6 +16,14 @@ OUT = "paket"               # in the track folder
 
 class Exists(Exception):
     """A package with this ID is installed already."""
+
+
+def _below(root, mod_id, version):
+    """The folder of a package, which gets deleted and replaced: ValueError where it would be somewhere else."""
+    goal = os.path.join(root, mod_id, version)
+    if not MOD_ID.fullmatch(mod_id) or os.path.realpath(goal) != os.path.join(os.path.realpath(root), mod_id, version):
+        raise ValueError("Der Paketordner %s liegt nicht in %s; dort wird nichts gebaut oder ersetzt." % (goal, root))
+    return goal
 
 
 def command(cue, folder, vorlage, mod_id, version, name):
@@ -25,7 +35,7 @@ class Job:
     """mmtrack pack for a folder. The package that was there before goes first: after a failure there is none."""
 
     def __init__(self, cue, folder, vorlage, mod_id, version, name):
-        self._package = os.path.join(folder, OUT, mod_id, version)
+        self._package = _below(os.path.join(folder, OUT), mod_id, version)
         if os.path.isdir(self._package):
             shutil.rmtree(self._package)
         self._lines, self._done = [], None
@@ -72,7 +82,7 @@ def install(package, game_dir, replace=False):
     mod_id, version = package.split(os.sep)[-2:]
     mods = os.path.join(game_dir, "mods")
     installed = os.path.join(mods, "installed")
-    goal = os.path.join(installed, mod_id, version)
+    goal = _below(installed, mod_id, version)
     if os.path.lexists(os.path.join(installed, mod_id)) and not replace:
         raise Exists(mod_id)
     os.makedirs(os.path.dirname(goal), exist_ok=True)
