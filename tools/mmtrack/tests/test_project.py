@@ -357,7 +357,9 @@ class ProjectTest(unittest.TestCase):
             hills["wand"].update(wall)
             p = self.opened(hills)
             s, r = p.shape(through_json(p.state())), road.read(hills)
-            self.assertEqual(s["hoehen"], [[-low / 1000, -high / 1000] for _, _, _, low, high in r.walls()])
+            z = [-p[2] / 1000 for p in r.points]
+            self.assertEqual(s["hoehen"], [[z[i], z[(i + 1) % len(z)]] for i, _, _, _, _ in r.walls()])
+            self.assertEqual(s["wandhoehe"], r.wall_height / 1000)
             n, rings = len(s["mitte"]), []
             self.assertEqual(len(s["teilung"]), n)
             for i, cut in enumerate(s["teilung"]):

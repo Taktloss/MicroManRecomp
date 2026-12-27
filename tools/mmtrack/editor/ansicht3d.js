@@ -8,7 +8,7 @@ const HINTERGRUND = "Der Hintergrund der Vorlage ist hier nicht zu sehen.";
 const FLAECHEN = [`attribute vec3 ort, normale, farbe; uniform mat4 blick; uniform vec3 auge; uniform float vor; varying vec3 ton;
 void main() {
   gl_Position = blick * vec4(ort + normalize(auge - ort) * vor, 1.0);
-  ton = farbe * mix(0.78 + 0.12 * normale.x + 0.07 * normale.y, 1.0, max(normale.z, 0.0));
+  ton = farbe * (normale.z > 0.1 ? 1.0 : 0.723 + 0.176 * (0.6 * normale.x - 0.8 * normale.y));   // visual.shade
 }`, `precision mediump float; varying vec3 ton; void main() { gl_FragColor = vec4(ton, 1.0); }`];
 const EINFACH = [`attribute vec3 ort; uniform mat4 blick; uniform float groesse;
 void main() { gl_Position = blick * vec4(ort, 1.0); gl_PointSize = groesse; }`, `precision mediump float; uniform vec4 ton; uniform float rund;
@@ -140,7 +140,7 @@ export class Raumansicht {
 
   #orte() {
     const f = this.h.form;
-    return f ? [...(f.links.length ? [...f.links, ...f.rechts] : f.mitte), ...f.waende.flatMap((ring, i) => ring.map((p) => [...p, f.hoehen[i][1]]))] : [];
+    return f ? [...(f.links.length ? [...f.links, ...f.rechts] : f.mitte), ...f.waende.flatMap((ring, i) => ring.map((p) => [...p, Math.max(...f.hoehen[i]) + f.wandhoehe]))] : [];
   }
 
   /** The whole track in the picture, with the next one that is drawn, and again when the size changes until one moves. */

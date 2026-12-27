@@ -47,13 +47,14 @@ function zerlege(ring) {
   return [...aus, rest];
 }
 
-/** A body over a ring: its top and its sides. */
-function koerperAuf(aus, ring, unten, oben, farbe) {
+/** A body over a ring, so high, from the heights of its corners on: its top and its sides. */
+function koerperAuf(aus, ring, unten, hoehe, farbe) {
   const n = ring.length, flaeche = ring.reduce((s, p, i) => s + p[0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * p[1], 0);
-  for (const ecken of zerlege(ring)) dreieck(aus, ...ecken.map((i) => [...ring[i], oben]), [0, 0, 1], farbe);
+  for (const ecken of zerlege(ring)) dreieck(aus, ...ecken.map((i) => [...ring[i], unten[i] + hoehe]), [0, 0, 1], farbe);
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % n], lang = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, um = flaeche < 0 ? -1 : 1;
-    const aussen = [um * (q[1] - p[1]) / lang, um * (p[0] - q[0]) / lang, 0], [a, b, c, d] = [[...p, unten], [...q, unten], [...q, oben], [...p, oben]];
+    const aussen = [um * (q[1] - p[1]) / lang, um * (p[0] - q[0]) / lang, 0], z = [unten[i], unten[(i + 1) % n]];
+    const [a, b, c, d] = [[...p, z[0]], [...q, z[1]], [...q, z[1] + hoehe], [...p, z[0] + hoehe]];
     dreieck(aus, a, b, c, aussen, farbe);
     dreieck(aus, a, c, d, aussen, farbe);
   });
@@ -77,7 +78,7 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
     for (const t of form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]]) dreieck(aus, ...t, oben, farbe);
   }
   const seiten = links + rechts || 1;
-  form.waende.forEach((ring, j) => koerperAuf(aus, ring, ...form.hoehen[j], von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
+  form.waende.forEach((ring, j) => koerperAuf(aus, ring, [0, 1, 1, 0].map((k) => form.hoehen[j][k]), form.wandhoehe, von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
   return new Float32Array(aus);
 }
 
@@ -85,7 +86,7 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
 export function koerper(liste) {
   const aus = [], grau = [GRAU, GRAU, GRAU];
   for (const { ring, unten, oben, flaeche } of liste) {
-    if (ring) koerperAuf(aus, ring, unten, oben, grau);
+    if (ring) koerperAuf(aus, ring, ring.map(() => unten), oben - unten, grau);
     else for (let i = 2; i < flaeche.length; i++) dreieck(aus, flaeche[0], flaeche[i - 1], flaeche[i], [0, 0, 1], grau);
   }
   return new Float32Array(aus);

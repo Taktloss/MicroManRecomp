@@ -311,7 +311,9 @@ class Project:
                 "links": [] if r is None else [_view(p) for p in r.left],
                 "rechts": [] if r is None else [_view(p) for p in r.right], "stuetze": list(d.begins),
                 "waende": [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in walls],
-                "hoehen": [[-low / 1000, -high / 1000] for _, _, _, low, high in walls],
+                # as they are drawn: along the road. low and high are those of the bodies one runs into
+                "hoehen": [[-r.points[k % len(r.points)][2] / 1000 for k in (i, i + 1)] for i, _, _, _, _ in walls],
+                "wandhoehe": 0 if r is None else r.wall_height / 1000,
                 "teilung": [] if r is None else self._cuts(r),
                 "start": self._start(d), "fehler": [d.problem(p) for p in d.problems]}
 

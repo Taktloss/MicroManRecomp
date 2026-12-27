@@ -12,7 +12,7 @@ function form(teilung = [0, 0, 0, 0]) {
   const hoch = ([x, y]) => [x, y, 4], [a, m, i, w] = [ring(0), ring(0.5), ring(1), ring(1.1)];
   return {
     links: i.map(hoch), rechts: a.map(hoch), mitte: m.map(hoch), breiten: [1000, 1000, 1000, 1000], teilung,
-    waende: i.map((p, k) => [p, i[(k + 1) % 4], w[(k + 1) % 4], w[k]]), hoehen: i.map(() => [4, 4.5]),
+    waende: i.map((p, k) => [p, i[(k + 1) % 4], w[(k + 1) % 4], w[k]]), hoehen: i.map(() => [4, 4]), wandhoehe: 0.5,
     start: { ort: [12, -8.5, 4], richtung: [1, 0] },
   };
 }
@@ -39,6 +39,16 @@ test("strasse: die Teilung legt die Diagonale", () => {
   const f = form(), [a, b, c, d] = [f.links[0], f.links[1], f.rechts[1], f.rechts[0]].map((o) => o.join());
   assert.deepEqual(orte(1), [a, c].sort());
   assert.deepEqual(orte(2), [b, d].sort());
+});
+
+test("strasse: die Wände steigen mit der Straße, ohne Stufen", () => {
+  const f = form();
+  f.hoehen[1] = [4, 5]; f.hoehen[2] = [5, 4];
+  const wand = ecken(r.strasse(f, schau, {})).filter((q) => q.farbe[0] !== 1).map((q) => q.ort);
+  for (const [k, z] of [[1, 4], [2, 5], [3, 4]]) {    // both walls that meet at a cross-section are as high there
+    const da = wand.filter((o) => Math.abs(o[0] - f.waende[k][0][0]) + Math.abs(o[1] - f.waende[k][0][1]) < 1e-5).map((o) => o[2]);
+    assert.deepEqual([...new Set(da)].sort(), [z, z + 0.5]);
+  }
 });
 
 test("strasse: ohne Farbe grau im Wechsel, ohne Rand ein Band, gleiche Orte ohne NaN", () => {
