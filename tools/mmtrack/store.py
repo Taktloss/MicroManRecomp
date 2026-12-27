@@ -148,6 +148,13 @@ def tracks(root):
     return out
 
 
+def stored_id(folder):
+    """The mod ID that a track folder has, or None."""
+    side = _read(os.path.join(folder, SIDE))
+    got = side.get("mod_id") if isinstance(side, dict) else None
+    return got if isinstance(got, str) else None
+
+
 def load(folder):
     """(Project, stamp of track.json); ProjectError."""
     j, stamp = _opened(folder)

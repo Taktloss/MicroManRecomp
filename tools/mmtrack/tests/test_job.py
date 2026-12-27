@@ -1,0 +1,130 @@
+"""Building a package in a process of its own, and installing it."""
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
+
+from mmtrack import job  # noqa: E402
+
+FEATURE = '[[feature]]\nid = "circuit-ratmaze1"\nname = "Oval"\n'
+STATE = """format_version = 2
+[[feature]]
+package_id = "%s"
+id = "circuit-ratmaze1"
+enabled = %s
+"""
+
+
+def package(root, mod_id, text=FEATURE):
+    folder = os.path.join(root, mod_id, job.VERSION)
+    os.makedirs(os.path.join(folder, "assets"))
+    with open(os.path.join(folder, "manifest.toml"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return folder
+
+
+def fake(text):
+    """In the place of job.command: a program that does what text says."""
+    return mock.patch.object(job, "command", lambda *a: [sys.executable, "-c", text, *a])
+
+
+def wait(j):
+    for _ in range(400):
+        if j.status()["fertig"]:
+            return j.status()
+        time.sleep(0.02)
+    raise AssertionError("never ends")
+
+
+class JobTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+
+    def job(self, folder="oval"):
+        folder = os.path.join(self.root, folder)
+        os.makedirs(folder, exist_ok=True)
+        return job.Job("a.cue", folder, "RATMAZE1", "mmtrack.oval", "1.0.0", 'Mein "Oval" ü')
+
+    def test_command(self):
+        got = job.command("/d/a b.cue", "/s/ü \"x\"", "DIY", "mmtrack.x", "1.0.0", "--version")
+        self.assertEqual(got, [sys.executable, "-m", "tools.mmtrack", "pack", "/d/a b.cue", "DIY", "/s/ü \"x\"",
+                               "--out=" + os.path.join("/s/ü \"x\"", "paket"), "--id=mmtrack.x", "--version=1.0.0",
+                               "--name=--version"])
+
+    def test_success(self):
+        text = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f)\n"
+                "open(os.path.join(f,'manifest.toml'),'w').close()\nprint('Grüße');print(sys.argv[6])")
+        with fake(text):
+            j = self.job('ein "Ordner" für ü')
+            got = wait(j)
+        self.assertEqual((got["fertig"], got["ok"], got["zeilen"]), (True, True, ["Grüße", 'Mein "Oval" ü']))
+        self.assertTrue(os.path.isfile(os.path.join(got["paket"], "manifest.toml")))
+
+    def test_failure(self):
+        old = package(os.path.join(self.root, "oval", "paket"), "mmtrack.oval")
+        with fake("import sys; print('Fehler: ü', file=sys.stderr); sys.exit(2)"):
+            got = wait(self.job())
+        self.assertEqual(got, {"fertig": True, "ok": False, "zeilen": ["Fehler: ü"], "paket": None})
+        self.assertFalse(os.path.exists(old))           # nobody drives the package of before by mistake
+
+    def test_success_without_a_package(self):
+        with fake("pass"):
+            self.assertFalse(wait(self.job())["ok"])
+
+    def test_runs_and_is_stopped(self):
+        with fake("import time; print('da', flush=True); time.sleep(60)"):
+            j = self.job()
+            self.assertFalse(j.status()["fertig"])
+            j.stop()
+            self.assertFalse(wait(j)["ok"])
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.game, self.installed = os.path.join(tmp.name, "spiel"), os.path.join(tmp.name, "spiel", "mods", "installed")
+        os.makedirs(os.path.join(self.game, "mods"))
+        self.built = package(os.path.join(tmp.name, "paket"), "mmtrack.oval")
+
+    def text(self, mod_id):
+        with open(os.path.join(self.installed, mod_id, job.VERSION, "manifest.toml"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_new_and_again(self):
+        got = job.install(self.built, self.game)
+        self.assertEqual(got, {"ordner": os.path.join(self.installed, "mmtrack.oval", job.VERSION), "ersetzt_strecke": []})
+        self.assertEqual(self.text("mmtrack.oval"), FEATURE)
+        with open(os.path.join(self.built, "manifest.toml"), "a") as fh:
+            fh.write("# neu\n")
+        open(os.path.join(got["ordner"], "alt"), "w").close()
+        with self.assertRaises(job.Exists):
+            job.install(self.built, self.game)
+        self.assertEqual(self.text("mmtrack.oval"), FEATURE)
+        job.install(self.built, self.game, replace=True)
+        self.assertEqual(self.text("mmtrack.oval"), FEATURE + "# neu\n")
+        self.assertFalse(os.path.exists(os.path.join(got["ordner"], "alt")))
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods")), ["installed"])        # nothing left behind
+
+    def test_same_circuit(self):
+        package(self.installed, "test.anders")
+        path = os.path.join(self.game, "mods", "state.toml")
+        for text, want in ((STATE % ("test.anders", "true"), ["test.anders"]), (STATE % ("test.anders", "false"), []),
+                           (STATE % ("mmtrack.oval", "true"), []), (STATE % ("test.weg", "true"), []),
+                           ("kaputt [", []), ("feature = 5", [])):
+            with open(path, "w") as fh:
+                fh.write(text)
+            self.assertEqual(job.install(self.built, self.game, True)["ersetzt_strecke"], want, text)
+            with open(path) as fh:
+                self.assertEqual(fh.read(), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

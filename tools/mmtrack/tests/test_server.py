@@ -1,0 +1,312 @@
+"""The server of the editor, asked over a real connection."""
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
+
+from mmtrack import job, road, server, store, trackdir  # noqa: E402
+from test_job import fake  # noqa: E402
+from test_project import track  # noqa: E402
+
+TOKEN = "geheim"
+BUILD = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f)\n"
+         "open(os.path.join(f,'manifest.toml'),'w').write('[[feature]]\\nid = \"circuit-ratmaze1\"\\n')\n"
+         "print('Der Start liegt bei (11000, 24600) neben der Straße.')")
+
+
+class ServerCase(unittest.TestCase):
+    TIMES = {}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.root = os.path.join(tmp.name, "Meine Strecken ü")
+        self.folder = os.path.join(self.root, "oval")
+        self.game = os.path.join(tmp.name, "spiel")
+        os.makedirs(self.folder)
+        os.makedirs(os.path.join(self.game, "mods"))
+        for path in (os.path.join(self.game, store.PROGRAM), os.path.join(self.game, "game.toml"),
+                     os.path.join(tmp.name, "a.cue")):
+            open(path, "w").close()
+        self.write(track(road.oval()))
+        for patch in (mock.patch.dict(os.environ, {"MMTRACK_CONFIG": os.path.join(tmp.name, "config")}),
+                      mock.patch.object(server.disc, "image_sha256", return_value=server.pack.PAL_DISC_SHA256),
+                      mock.patch.object(server.disc, "find", return_value=None),
+                      mock.patch.object(server.disc, "read_file", return_value=b""),
+                      mock.patch.object(trackdir, "original", return_value=b"")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.paths = {"cue": os.path.join(tmp.name, "a.cue"), "spiel": self.game, "strecken": self.root}
+        store.save_settings(self.paths)
+        self.server = server.make(TOKEN, **self.TIMES)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.run)
+        self.thread.start()
+        self.addCleanup(self.thread.join)
+        self.addCleanup(self.server.shutdown)
+
+    def write(self, j):
+        with open(os.path.join(self.folder, "track.json"), "w", encoding="utf-8") as fh:
+            json.dump(j, fh)
+
+    def ask(self, method, path, body=None, **headers):
+        """(status, headers, body) as they came."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            c.putrequest(method, path, skip_host=True)
+            sent = {"Host": "127.0.0.1:%d" % self.port, "X-MMTrack": TOKEN}
+            if body is not None:
+                sent["Content-Length"] = len(body)
+            sent.update({k.replace("_", "-"): v for k, v in headers.items()})
+            for k, v in sent.items():
+                if v is not None:
+                    c.putheader(k, v)
+            c.endheaders(body)
+            r = c.getresponse()
+            return r.status, r.headers, r.read()
+        finally:
+            c.close()
+
+    def raw(self, name, args):
+        status, _, body = self.ask("POST", "/api/" + name, json.dumps(args).encode())
+        return status, json.loads(body)
+
+    def api(self, name, /, **args):
+        status, got = self.raw(name, args)
+        self.assertEqual(status, 200, got)
+        return got
+
+    def refused(self, name, /, **args):
+        status, got = self.raw(name, args)
+        self.assertEqual(status, 400, got)
+        self.assertTrue(got["fehler"] and all(isinstance(m, str) for m in got["fehler"]))
+        return got["fehler"]
+
+    def moved(self, by=1.5):
+        state = self.api("oeffnen", ordner=self.folder)["zustand"]
+        state["stuetzen"][2]["ort"][0] += by
+        state["stuetzen"] = self.api("form", ordner=self.folder, zustand=state, nr=1)["stuetzen"]
+        return state
+
+    def built(self, folder=None):
+        n = self.api("bauen", ordner=folder or self.folder)["auftrag"]
+        for _ in range(400):
+            got = self.api("auftrag", auftrag=n)
+            if got["fertig"]:
+                return got
+            time.sleep(0.02)
+        self.fail("never ends")
+
+
+class ServerTest(ServerCase):
+    def test_begin(self):
+        got = self.api("start")
+        self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
+        self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
+        self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000]})
+
+    def test_set_up(self):
+        store.save_settings({})
+        self.assertIsNone(self.api("start")["einstellungen"])
+        self.refused("liste")
+        self.assertEqual(len(self.refused("einrichten", cue="x", spiel="y", strecken="z")), 3)
+        self.assertEqual(store.settings(), {})
+        self.api("einrichten", **dict(self.paths, strecken=os.path.join(self.tmp, "neu")))
+        self.assertEqual(self.api("liste"), {"strecken": []})
+
+    def test_folders(self):
+        os.makedirs(os.path.join(self.tmp, ".versteckt"))
+        got = self.api("ordner", pfad=self.tmp)
+        self.assertEqual(got, {"pfad": self.tmp, "eltern": os.path.dirname(self.tmp),
+                               "ordner": ["config", os.path.basename(self.root), "spiel"], "cue": ["a.cue"]})
+        self.assertEqual(self.api("ordner", pfad="")["pfad"], os.path.expanduser("~"))
+        self.assertIsNone(self.api("ordner", pfad="/")["eltern"])
+        self.refused("ordner", pfad=os.path.join(self.tmp, "nein"))
+
+    def test_new(self):
+        got = self.api("neu", name="Über Stock", vorlage="DIY")
+        self.assertEqual((got["name"], got["mod_id"], got["vorlage"]), ("Über Stock", "mmtrack.ueberstock", "DIY"))
+        self.assertEqual(got["ordner"], os.path.join(self.root, "Über Stock"))
+        self.assertEqual([t["name"] for t in self.api("liste")["strecken"]], ["oval", "Über Stock"])
+        self.refused("neu", name="Über Stock", vorlage="DIY")
+        self.assertEqual(self.api("neu", name="Über-Stock", vorlage="DIY")["mod_id"], "mmtrack.ueberstock2")
+        self.assertEqual(self.api("neu", name="Drei", vorlage="DIY", mod_id="mein.drei")["mod_id"], "mein.drei")
+        self.refused("neu", name="Vier", vorlage="DIY", mod_id="mein.drei")
+        self.refused("neu", name="Vier", vorlage="DIY", mod_id="../x")
+        self.refused("neu", name="Vier", vorlage="HONEY")
+        self.refused("neu", name="..", vorlage="DIY")
+        self.assertEqual(len(os.listdir(self.root)), 4)
+
+    def test_open_and_draw(self):
+        got = self.api("oeffnen", ordner=self.folder)
+        self.assertEqual(set(got), {"ordner", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd",
+                                    "form", "sicherung"})
+        self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
+        self.assertTrue(got["form"]["gueltig"])
+        form = self.api("form", ordner=self.folder, zustand=got["zustand"], nr=7)
+        self.assertEqual(form.pop("nr"), 7)
+        self.assertEqual(form, got["form"])
+        more = self.api("folgen", ordner=self.folder, zustand=got["zustand"], nr=8)
+        self.assertEqual((more["nr"], len(more["linie"]) > 10, more["teile"]), (8, True, []))
+        self.refused("form", ordner=self.folder, zustand={"stuetzen": 5}, nr=1)
+
+    def test_save(self):
+        state = self.moved()
+        stand = self.api("oeffnen", ordner=self.folder)["stand"]
+        new = self.api("speichern", ordner=self.folder, zustand=state, stand=stand)["stand"]
+        self.assertNotEqual(new, stand)
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["zustand"], state)
+        self.assertEqual(self.api("speichern", ordner=self.folder, zustand=state, stand=new), {"stand": new})
+        self.write(track(dict(road.oval(), zielzeit=2000), blocks=[{"height": 5}]))
+        self.assertEqual(self.api("speichern", ordner=self.folder, zustand=state, stand=new), {"konflikt": True})
+        self.api("speichern", ordner=self.folder, zustand=state, stand=new, trotzdem=True)
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["zustand"], state)
+        # what came from outside stays at the next saving too
+        state = self.moved(-1)
+        self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+        with open(os.path.join(self.folder, "track.json")) as fh:
+            self.assertEqual(json.load(fh)["blocks"], [{"height": 5}])
+
+    def test_backup(self):
+        state = self.moved()
+        self.api("sichern", ordner=self.folder, zustand=state)
+        got = self.api("oeffnen", ordner=self.folder)
+        self.assertEqual(got["sicherung"], {"zustand": state, "stand": got["stand"]})
+        self.api("sicherung_weg", ordner=self.folder)
+        self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
+        self.api("sichern", ordner=self.folder, zustand=state)
+        self.api("speichern", ordner=self.folder, zustand=state, stand=got["stand"])
+        self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
+        store.backup(self.folder, {"stuetzen": 5}, "x")
+        self.assertIsNone(self.api("oeffnen", ordner=self.folder)["sicherung"])
+
+    def test_build_and_install(self):
+        self.refused("installieren", ordner=self.folder)
+        with fake(BUILD):
+            got = self.built()
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["zeilen"][0]["orte"], [[11.0, -24.6]])
+        self.assertEqual(self.api("installieren", ordner=self.folder), {
+            "ordner": os.path.join(self.game, "mods", "installed", "mmtrack.oval", job.VERSION), "ersetzt_strecke": []})
+        self.assertEqual(self.api("installieren", ordner=self.folder), {"vorhanden": True})
+        self.api("installieren", ordner=self.folder, ersetzen=True)
+        state = self.moved()
+        self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+        self.assertIn("bauen", self.refused("installieren", ordner=self.folder, ersetzen=True)[0].lower())
+        self.refused("auftrag", auftrag="99")
+
+    def test_one_build_at_a_time(self):
+        with fake("import time; time.sleep(60)"):
+            n = self.api("bauen", ordner=self.folder)["auftrag"]
+            self.assertFalse(self.api("auftrag", auftrag=n)["fertig"])
+            self.refused("bauen", ordner=self.folder)
+
+    def test_no_build_with_faults(self):
+        state = self.moved(60)
+        self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+        with mock.patch.object(job, "command", side_effect=AssertionError):
+            self.refused("bauen", ordner=self.folder)
+
+    # ---- what is refused
+
+    def test_strangers(self):
+        body = json.dumps(dict(name="Fremd", vorlage="DIY")).encode()
+        for headers in ({"X_MMTrack": None}, {"X_MMTrack": "falsch"}, {"X_MMTrack": "ü"}, {"Host": "evil.example"},
+                        {"Host": "evil.example:%d" % self.port}, {"Host": None}, {"Origin": "http://evil.example"},
+                        {"Origin": "null"}, {"Origin": "http://127.0.0.1:1"}):
+            self.assertEqual(self.ask("POST", "/api/neu", body, **headers)[0], 403, headers)
+            if "Origin" not in headers:
+                self.assertEqual(self.ask("GET", "/api/lebt", **headers)[0], 403, headers)
+        self.assertEqual(self.ask("GET", "/", Host="evil.example")[0], 403)
+        self.assertEqual(os.listdir(self.root), ["oval"])
+        self.assertEqual(self.ask("POST", "/api/liste", b"{}", Origin="http://127.0.0.1:%d" % self.port)[0], 200)
+
+    def test_files_of_the_page(self):
+        for path in ("/../road.py", "/editor/../road.py", "/road.py", "/api/liste", "/%2e%2e/road.py", "/x"):
+            self.assertEqual(self.ask("GET", path)[0], 404, path)
+        page = os.path.join(self.tmp, "seite")
+        os.makedirs(page)
+        with open(os.path.join(page, "index.html"), "w") as fh:
+            fh.write("<p>da")
+        with mock.patch.object(server, "PAGE", page):
+            status, headers, body = self.ask("GET", "/", X_MMTrack=None)
+        self.assertEqual((status, body), (200, b"<p>da"))
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["Content-Type"], "text/html; charset=utf-8")
+
+    def test_other_folders(self):
+        outside = os.path.join(self.tmp, "fremd")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "track.json"), "w") as fh:
+            json.dump(track(road.oval()), fh)
+        for name in ("oeffnen", "form", "folgen", "speichern", "sichern", "sicherung_weg", "bauen", "installieren"):
+            for folder in (outside, os.path.join(self.root, "..", "fremd"), self.root, "oval", "", None, 5, ["x"]):
+                self.refused(name, ordner=folder, zustand={}, nr=1, stand="")
+
+    def test_nonsense(self):
+        for body in (b"{", b"\xff", b"[]", b"5", b""):
+            self.assertEqual(self.ask("POST", "/api/liste", body)[0], 400, body)
+        for size in ("-1", "x", None):
+            self.assertEqual(self.ask("POST", "/api/liste", b"{}", Content_Length=size)[0], 400, size)
+        self.assertEqual(self.ask("POST", "/api/liste", b" " * (4 << 20) + b"{}")[0], 413)
+        self.assertEqual(self.raw("gibtesnicht", {})[0], 404)
+        self.assertEqual(self.raw("__init__", {})[0], 404)
+        self.refused("neu")
+        self.refused("oeffnen")
+
+    def test_own_mistake(self):
+        """A fault of the program: a message, and the server goes on."""
+        with mock.patch.object(store, "tracks", side_effect=RuntimeError("bumm")), \
+                mock.patch.object(server.traceback, "print_exc"):
+            status, got = self.raw("liste", {})
+        self.assertEqual(status, 500)
+        self.assertIn("bumm", got["fehler"][0])
+        self.api("liste")
+
+
+class LifeTest(ServerCase):
+    TIMES = {"beat": 0.05, "leave": 0.4, "grace": 0.4}
+
+    def open(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        c.request("GET", "/api/lebt", headers={"X-MMTrack": TOKEN})
+        r = c.getresponse()
+        self.assertEqual((r.status, r.read(1)), (200, b"\n"))
+        return c, r
+
+    def ends(self):
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+
+    def test_nobody_comes(self):
+        self.ends()
+
+    def test_open_page_keeps_it(self):
+        c, r = self.open()
+        time.sleep(1.2)
+        self.assertTrue(self.thread.is_alive())
+        r.close()
+        c.close()
+        self.ends()
+
+    def test_a_build_keeps_it(self):
+        with fake("import time; time.sleep(1.5)"):
+            self.api("bauen", ordner=self.folder)
+            time.sleep(1)
+            self.assertTrue(self.thread.is_alive())
+            self.ends()
+
+
+if __name__ == "__main__":
+    unittest.main()

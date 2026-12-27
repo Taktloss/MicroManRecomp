@@ -1,0 +1,454 @@
+"""The editor for new tracks in the browser: mmtrack edit.
+
+A server for one page on this computer. It listens on 127.0.0.1 only, and answers only to who knows the password that
+is in the address of the page; it writes nowhere but in track folders, its settings and, when asked to install, in the
+mods of the game. It ends by itself some time after the last page was closed: every page keeps GET /api/lebt open."""
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import base, disc, gt, job, pack, road, store, trackdir
+from .project import ProjectError
+
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
+FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "profil.js",
+                                                   "panel.js", "app.js")}}
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+LARGEST = 4 << 20           # body of a request
+BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
+NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
+         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
+
+
+class Refused(Exception):
+    def __init__(self, *messages):
+        self.messages = list(messages)
+        super().__init__("\n".join(self.messages))
+
+
+def _text(args, key):
+    v = args.get(key)
+    if not isinstance(v, str) or "\0" in v:
+        raise Refused("Die Anfrage ist unvollständig: %s fehlt." % key)
+    return v
+
+
+class Editor:
+    """What the page can ask for: the methods named do_...; one at a time."""
+
+    def __init__(self):
+        self._open = {}             # folder: (Project, stamp)
+        self._jobs = {}             # number: (folder, Job, Project, stamp)
+        self._items = {}            # template: payload of chunk 6
+
+    def busy(self):
+        return any(not j.status()["fertig"] for _, j, _, _ in list(self._jobs.values()))
+
+    def close(self):
+        for _, j, _, _ in self._jobs.values():
+            j.stop()
+
+    # ---- helpers
+
+    def _setting(self, key):
+        v = store.settings().get(key)
+        if not isinstance(v, str):
+            raise Refused("Zuerst einrichten: Disc, Spielordner und Ordner für die Strecken wählen.")
+        return v
+
+    def _folder(self, args):
+        folder = _text(args, "ordner")
+        if folder not in self._open and folder not in [t["ordner"] for t in store.tracks(self._setting("strecken"))]:
+            raise Refused("Diese Strecke gibt es im Streckenordner nicht: %s" % folder)
+        return folder
+
+    def _load(self, folder):
+        p, stamp = store.load(folder)
+        if not p.name:
+            p.name = os.path.basename(folder)
+        if not p.mod_id:
+            try:
+                p.mod_id = self._free_id(store.mod_id(p.name), folder)
+            except ProjectError:
+                p.mod_id = self._free_id("mmtrack.strecke", folder)
+        self._open[folder] = p, stamp
+        return p, stamp
+
+    def _project(self, args):
+        """(folder, Project, stamp), opened if it is not yet."""
+        folder = self._folder(args)
+        return (folder, *(self._open.get(folder) or self._load(folder)))
+
+    def _ids(self, but=None):
+        return {i for t in store.tracks(self._setting("strecken")) if t["ordner"] != but
+                for i in [store.stored_id(t["ordner"])] if i}
+
+    def _free_id(self, mod_id, but=None):
+        taken, n, out = self._ids(but), 1, mod_id
+        while out in taken:
+            n += 1
+            out = "%s%d" % (mod_id, n)
+        return out
+
+    def _chunk(self, template):
+        if template not in self._items:
+            try:
+                cue = self._setting("cue")
+                t = gt.read(disc.read_file(cue, disc.find(cue, template + ".GT")))
+                self._items[template] = next((c.payload for c in t.entries[0] if c.type == 6), b"")
+            except (disc.DiscError, gt.FormatError, OSError, Refused):
+                return None
+        return self._items[template]
+
+    # ---- settings
+
+    def do_start(self, args):
+        s = store.settings()
+        whole = all(isinstance(s.get(k), str) for k in ("cue", "spiel", "strecken"))
+        s = {k: s[k] for k in ("cue", "spiel", "strecken")} if whole else None
+        game = os.path.join(job.REPOSITORY, "build-release")
+        return {"einstellungen": s, "fehler": store.check_settings(**s) if s else [],
+                "vorschlag": {"cue": "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
+                              "strecken": os.path.join(os.path.expanduser("~"), "Micro-Maniacs-Strecken")},
+                "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
+                "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
+                            "breite": [road.MIN_WIDTH, road.MAX_WIDTH]}}
+
+    def do_einrichten(self, args):
+        s = {k: _text(args, k) for k in ("cue", "spiel", "strecken")}
+        problems = store.check_settings(**s)
+        if problems:
+            raise Refused(*problems)
+        os.makedirs(s["strecken"], exist_ok=True)
+        store.save_settings(s)
+        self._open.clear()
+        self._items.clear()
+        return {}
+
+    def do_ordner(self, args):
+        path = os.path.abspath(_text(args, "pfad") or os.path.expanduser("~"))
+        with os.scandir(path) as entries:
+            found = sorted(((e.name, e.is_dir()) for e in entries if not e.name.startswith(".")),
+                           key=lambda e: e[0].lower())
+        above = os.path.dirname(path)
+        return {"pfad": path, "eltern": above if above != path else None, "ordner": [n for n, d in found if d],
+                "cue": [n for n, d in found if not d and n.lower().endswith(".cue")]}
+
+    # ---- tracks
+
+    def do_liste(self, args):
+        return {"strecken": store.tracks(self._setting("strecken"))}
+
+    def do_neu(self, args):
+        name, template = _text(args, "name").strip(), _text(args, "vorlage")
+        folder = os.path.join(self._setting("strecken"), store.folder_name(name))
+        if args.get("mod_id"):
+            mod_id = _text(args, "mod_id")
+            if not re.fullmatch(r"[a-z0-9]+([._-][a-z0-9]+)*", mod_id):
+                raise Refused("Die Mod-ID darf nur a–z, 0–9 und dazwischen Punkt, Strich und Unterstrich haben.")
+            if mod_id in self._ids():
+                raise Refused("Die Mod-ID %s hat schon eine andere Strecke." % mod_id)
+        else:
+            mod_id = self._free_id(store.mod_id(name))
+        if os.path.lexists(folder):
+            raise Refused("Eine Strecke oder einen Ordner mit diesem Namen gibt es schon: %s" % folder)
+        cue = self._setting("cue")
+        stock = disc.read_file(cue, disc.find(cue, template + ".GT")) if template in base.TEMPLATES else None
+        trackdir.new(template, stock, disc.image_sha256(cue), folder)
+        p, stamp = store.load(folder)
+        p.name, p.mod_id = name, mod_id
+        store.save(folder, p, p.state(), stamp)
+        return self.do_oeffnen({"ordner": folder})
+
+    def do_oeffnen(self, args):
+        folder = self._folder(args)
+        p, stamp = self._load(folder)
+        state, kept = p.state(), store.backup_of(folder)
+        if kept:
+            try:
+                kept = kept if p.changed(kept["zustand"]) else None
+            except ProjectError:
+                kept = None
+        return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
+                "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "form": p.shape(state), "sicherung": kept}
+
+    def do_form(self, args):
+        return dict(self._project(args)[1].shape(args.get("zustand")), nr=args.get("nr"))
+
+    def do_folgen(self, args):
+        p = self._project(args)[1]
+        return dict(p.follow(args.get("zustand"), self._chunk(p.j["track"])), nr=args.get("nr"))
+
+    def do_speichern(self, args):
+        folder, p, _ = self._project(args)
+        try:
+            store.save(folder, p, args.get("zustand"), _text(args, "stand"), args.get("trotzdem") is True)
+        except store.Conflict:
+            return {"konflikt": True}
+        store.drop_backup(folder)
+        return {"stand": self._load(folder)[1]}
+
+    def do_sichern(self, args):
+        folder, p, stamp = self._project(args)
+        if p.changed(args.get("zustand")):
+            store.backup(folder, args["zustand"], stamp)
+        else:
+            store.drop_backup(folder)
+        return {}
+
+    def do_sicherung_weg(self, args):
+        store.drop_backup(self._folder(args))
+        return {}
+
+    # ---- build, install
+
+    def do_bauen(self, args):
+        folder = self._folder(args)
+        if any(f == folder and not j.status()["fertig"] for f, j, _, _ in self._jobs.values()):
+            raise Refused("Diese Strecke wird gerade schon gebaut.")
+        p, stamp = self._load(folder)               # what is saved counts
+        shape = p.shape(p.state())
+        if not shape["gueltig"]:
+            raise Refused(*(m["text"] for m in shape["fehler"]))
+        self._jobs = {n: e for n, e in self._jobs.items() if e[0] != folder}
+        n = secrets.token_hex(8)
+        self._jobs[n] = folder, job.Job(self._setting("cue"), folder, p.j["track"], p.mod_id, job.VERSION, p.name), p, \
+            stamp
+        return {"auftrag": n}
+
+    def do_auftrag(self, args):
+        entry = self._jobs.get(_text(args, "auftrag"))
+        if not entry:
+            raise Refused("Diesen Bau gibt es nicht mehr.")
+        _, j, p, _ = entry
+        got, state = j.status(), p.state()
+        return dict(got, zeilen=[p.message(m, state) for m in got["zeilen"]])
+
+    def _package(self, folder):
+        """The package that was built from what is saved now."""
+        stamp = store.load(folder)[1]
+        for f, j, _, built in self._jobs.values():
+            if f == folder and built == stamp and j.status()["paket"]:
+                return j.status()["paket"]
+        raise Refused("Zuerst bauen: Von diesem Stand der Strecke gibt es noch kein Paket.")
+
+    def do_installieren(self, args):
+        package = self._package(self._folder(args))
+        try:
+            return job.install(package, self._setting("spiel"), args.get("ersetzen") is True)
+        except job.Exists:
+            return {"vorhanden": True}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True          # else every answer waits 40 ms for the page to confirm its head
+    wbufsize = -1
+    timeout = 60
+    server_version, sys_version = "mmtrack", ""
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status, body, kind="application/json", close=False):
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", POLICY)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+
+    def _json(self, status, j, close=False):
+        self._send(status, json.dumps(j).encode(), close=close)
+
+    def _refuse(self, status, message):
+        """Before the request was read: what is left of it goes away unread, as far as it is not endless."""
+        try:
+            left = min(int(self.headers.get("Content-Length") or 0), 16 * LARGEST)
+            while left > 0:
+                got = self.rfile.read(min(left, 1 << 16))
+                if not got:
+                    break
+                left -= len(got)
+        except (ValueError, OSError):
+            pass
+        self._json(status, {"fehler": [message]}, close=True)
+
+    def _own_host(self):
+        here = "127.0.0.1:%d" % self.server.server_address[1]
+        return self.headers.get("Host") == here and self.headers.get("Origin") in (None, "http://" + here)
+
+    def _allowed(self):
+        given = (self.headers.get("X-MMTrack") or "").encode("utf-8", "replace")
+        return self._own_host() and hmac.compare_digest(given, self.server.token.encode())
+
+    def do_GET(self):
+        if self.path == "/api/lebt":
+            return self._live() if self._allowed() else self._refuse(403, "Nicht erlaubt.")
+        if not self._own_host():
+            return self._refuse(403, "Nicht erlaubt.")
+        name = FILES.get(self.path)
+        try:
+            with open(os.path.join(PAGE, name or ""), "rb") as fh:
+                body = fh.read()
+        except OSError:
+            return self._refuse(404, "Gibt es nicht.")
+        self._send(200, body, KINDS[os.path.splitext(name)[1]])
+
+    def _live(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        with self.server.page():
+            try:
+                while not self.server.ended.is_set():
+                    self.wfile.write(b"\n")
+                    self.wfile.flush()
+                    self.server.ended.wait(self.server.beat)
+            except OSError:
+                pass
+
+    def do_POST(self):
+        if not self._allowed():
+            return self._refuse(403, "Nicht erlaubt.")
+        do = getattr(self.server.editor, "do_" + self.path[5:], None) if re.fullmatch("/api/[a-z_]+", self.path) else None
+        if do is None:
+            return self._refuse(404, "Gibt es nicht.")
+        size = self.headers.get("Content-Length") or ""
+        if not (size.isascii() and size.isdigit()):
+            return self._refuse(400, "Die Länge der Anfrage fehlt.")
+        if int(size) > LARGEST:
+            return self._refuse(413, "Die Anfrage ist zu groß.")
+        try:
+            args = json.loads(self.rfile.read(int(size)).decode("utf-8"))
+        except (ValueError, RecursionError):
+            args = None
+        if not isinstance(args, dict):
+            return self._json(400, {"fehler": ["Die Anfrage ist nicht lesbar."]})
+        status = 200
+        try:
+            with self.server.one:
+                out = do(args)
+        except (Refused, ProjectError, trackdir.BuildError) as e:
+            status, out = 400, {"fehler": e.messages}
+        except (disc.DiscError, OSError) as e:
+            status, out = 400, {"fehler": [str(e)]}
+        except Exception as e:          # a mistake in here: the page says so, and the user can still save
+            traceback.print_exc()
+            status, out = 500, {"fehler": ["Fehler im Editor: %s: %s" % (type(e).__name__, e)]}
+        self._json(status, out)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, token, port, beat, leave, grace):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.token, self.beat, self.leave, self.grace = token, beat, leave, grace
+        self.editor, self.one, self.ended = Editor(), threading.Lock(), threading.Event()
+        self._count, self._pages, self._last = threading.Lock(), 0, time.monotonic()
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], OSError):          # a page that was closed is no error
+            super().handle_error(request, client_address)
+
+    def page(self):
+        return _Page(self)
+
+    def _watch(self):
+        begun = time.monotonic()
+        while not self.ended.wait(min(1, self.leave / 4)):
+            now = time.monotonic()
+            if self.editor.busy() or self._pages:
+                with self._count:
+                    self._last = now
+            elif now - begun > self.grace and now - self._last > self.leave:
+                self.shutdown()
+                return
+
+    def run(self):
+        """Until nobody needs it any more, or shutdown."""
+        threading.Thread(target=self._watch, daemon=True).start()
+        try:
+            self.serve_forever(poll_interval=0.1)
+        finally:
+            self.ended.set()
+            self.editor.close()
+            self.server_close()
+
+
+class _Page:
+    """A page that is open, for as long as the with goes."""
+
+    def __init__(self, server):
+        self._server = server
+
+    def _add(self, n):
+        with self._server._count:
+            self._server._pages += n
+            self._server._last = time.monotonic()
+
+    def __enter__(self):
+        self._add(1)
+
+    def __exit__(self, *_):
+        self._add(-1)
+
+
+def make(token, port=0, beat=5, leave=30, grace=120):
+    """beat: seconds between the signs of life to a page; leave: how long the server waits after the last page was
+    closed; grace: how long for the first."""
+    return Server(token, port, beat, leave, grace)
+
+
+def _browse(url):
+    """In a window of its own where there is a browser that can do it."""
+    for name in BROWSERS:
+        program = shutil.which(name)
+        if program:
+            try:
+                subprocess.Popen([program, "--app=" + url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+                return
+            except OSError:
+                pass
+    webbrowser.open(url)
+
+
+def serve(port=0, open_browser=True):
+    token = secrets.token_urlsafe(32)
+    try:
+        server = make(token, port)
+    except OSError as e:
+        print("Fehler: Der Editor kann nicht starten: %s" % e, file=sys.stderr)
+        return 2
+    url = "http://127.0.0.1:%d/#%s" % (server.server_address[1], token)
+    print("Strecken-Editor: %s\nEr endet von selbst, wenn das Fenster zu ist (oder mit Strg+C)." % url, flush=True)
+    if open_browser:
+        _browse(url)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    return 0

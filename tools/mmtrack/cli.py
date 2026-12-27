@@ -15,6 +15,8 @@
   pack <cue> <TRACK> <file.gt | DIR> --out DIR --id ID [--version V] [--name N]
                 a changed circuit (or track folder) as a mod package DIR/<id>/<version>/
                 (copy it to <game>/mods/installed/ and enable it in the launcher's Mods page)
+  edit [--port N] [--kein-browser]
+                draw a new track in the browser, build it and drive it
 
 Exit codes: 0 ok, 1 mismatch, 2 bad input."""
 import argparse
@@ -262,6 +264,11 @@ def cmd_pack(a):
     return 0
 
 
+def cmd_edit(a):
+    from . import server                            # the web part of Python, which nothing else here needs
+    return server.serve(a.port, not a.kein_browser)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="mmtrack", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -301,6 +308,10 @@ def main(argv=None):
     p.add_argument("--version", default="1.0.0")
     p.add_argument("--name")
     p.set_defaults(fn=cmd_pack)
+    ed = sub.add_parser("edit")
+    ed.add_argument("--port", type=int, default=0)
+    ed.add_argument("--kein-browser", action="store_true")
+    ed.set_defaults(fn=cmd_edit)
     a = ap.parse_args(argv)
     try:
         return a.fn(a)
