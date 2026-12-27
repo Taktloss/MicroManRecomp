@@ -2192,6 +2192,8 @@ auch Chunk 0.
 - 2x spart kaum: Teuer ist der HD-Modus selbst (die CPU zeichnet jede Fläche zusätzlich in das Original-VRAM),
   so im Code gelesen, nicht mit einem Profiler bestätigt.
 - Netplay-Start verlangte für jeden Mod-Ordner eine Prüfsumme und brach mit HD ab. Für `host_only` entfällt sie jetzt.
+- Schlussprüfung fand drei Fehler, alle mit Test behoben: Texturpakete im Beetle-Format luden bei „Off“ nach 8 MiB teils
+  nicht mehr; mit Texturfilter dunkler Rand an Ausschnitten; Rollback und Spielstand luden alle Texturen neu hoch.
 - Bei offenem Rückspulfenster bearbeitet der Debug-Server keine Spielbefehle (die Spiel-Uhr steht). Tests dafür: Xvfb
   und `xdotool`.
 
@@ -2400,6 +2402,7 @@ auch Chunk 0.
 - Menüs/Figurenauswahl mit Widescreen nicht systematisch angesehen
   (Ladebild 3D breit, sah ok aus).
 - HD-Texturen: schwächere Rechner nicht gemessen; Bewegtbild nicht von einem Menschen beurteilt; Windows ungeprüft.
+- HD-Texturen: Rollback mitten im Netplay-Rennen nicht beobachtet (Runtime wartet bei hoher Verzögerung); nur Grafiktest.
 - HD-Texturen: Einzelne lose Bildpunkte (Krümel auf Mice N Easy) verschwinden mit 4x. Ob das irgendwo stört, ist offen.
 
 ## Bekannte Bugs

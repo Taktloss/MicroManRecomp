@@ -192,7 +192,10 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Zusammen mit Smooth motion
       (2026-12-27: ok, simulierte 175 Hz)
 - [ ] Netplay: einer 4x, einer Off: Start klappt, Prüfsummen gleich
-      (2026-12-27: Rollback, Vs auf Mice N Easy, 248 von 248 Prüfzeilen gleich, desync 0)
+      (2026-12-27: Rollback, Vs auf Mice N Easy, 248 von 248 Prüfzeilen gleich, desync 0;
+      mit 60 ms Verzögerung je Richtung 306 von 306; Rollback mitten im Rennen kam nicht vor)
+- [ ] Mit Texturfilter (Image Filtering: Bilinear oder xBR): kein dunkler Rand an Ausschnitten
+      (2026-12-27: Grafiktest ok, Bilinear im Netplay-Rennen auf Standbildern ok)
 - [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
       (2026-12-27: ok, 0 Dateien)
 
