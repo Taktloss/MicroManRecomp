@@ -1401,8 +1401,8 @@ auch Chunk 0.
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
 
 **Strecken-Editor Teil 17: Aufbau einer ganz neuen Strecke (2026-12-26/27; Code gelesen, Daten verglichen, im Spiel gefahren):**
-- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil17-tor.md`, `teil17/` (`oval.md`, `code.md`, `tor/`, `t8/`, `pruefung/`); Berichte in
-  `.superpowers/sdd/2026-12-26-strecken-editor-teil17-neue-strecken/`.
+- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil17-tor.md`, `teil17/` (`oval.md`, `code.md`, `tor/`, `t8/`, `pruefung/`,
+  `spielbericht.md`).
 - **Laden:** `0x8003C570` prüft nach jedem Handler, ob er genau am Chunk-Ende aufhört, sonst `break` (`0x8003C748…75C`). Einen Chunk weglassen ist erlaubt,
   Anzahl 0 nicht überall (Chunk 10: `break`). Darum schreibt der Bau nie einen leeren Chunk.
 - **Welcher Eintrag der `.GT`:** Modus 0 und 1 (Zweikampf, Team) Eintrag 1, sonst Eintrag 0 (`0x80028DD0…DEC`). Beide bekommen dieselben neuen Chunks. Nur
@@ -1509,8 +1509,8 @@ auch Chunk 0.
   Straße. Jetzt ist sie in den Boden eingeschnitten (`base._lengthwise`), von Wand zu Wand. Im Spiel angesehen auf str70 und der großen Strecke: vollständiges Band quer zur Straße.
 
 **Strecken-Editor Teil 16: Regeln des Spiels (2026-12-25; Code gelesen, dazu offscreen gemessen auf RATMAZE1, wenn nichts anderes dabeisteht):**
-- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`; Berichte in
-  `.superpowers/sdd/2026-12-25-strecken-editor-teil16-hindernisse-auf-bruecken/`.
+- Protokolle und Skripte (git-ignoriert): `.superpowers/research/teil16-versuche.md`, `teil16-tor.md`, `teil16/`
+  (ohne die gelöschten Laufdaten aus `spiel/`).
 - **`zmin` eines Quaders** (`+0x04`) liest nur `0x8008A270`: zwei getrennte Vergleiche, `Füße < zmin − 1960` und `Füße > zmax + 245`. `zmin > zmax` schadet nicht;
   im Original gibt es das nicht. `0x80088ED8` liest `zmin` der **Sektion** (`+0x60`). Figuren und übrige Bodenabfragen laufen durch dieselbe Funktion
   `0x8008746C`. Gesucht wurde statisch über alle Wörter von `game.bin` und `exe.bin`; berechnete Adressen und Lesezugriffe zur Laufzeit sind nicht ausgeschlossen.
