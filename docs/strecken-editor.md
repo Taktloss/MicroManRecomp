@@ -83,7 +83,7 @@ Punkt ist die Stelle, an der die Figur wäre. Du kannst dabei weiter zeichnen. B
 Das zeigt die Vorschau nicht:
 
 - Texturen, Figuren und den Hintergrund der Vorlage. Eigene Bilder erscheinen in ihrer Durchschnittsfarbe, Texturen des Spiels grau.
-- Hindernisse, Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße.
+- Hindernisse, Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
 - Auf Hügeln folgt die Kamera im Spiel etwas verzögert, in der Vorschau sofort.
 
 Steht dort „Dieser Browser zeigt hier kein 3D“, geht das Zeichnen in 2D trotzdem. Meist ist dann die Grafikbeschleunigung im Browser aus.

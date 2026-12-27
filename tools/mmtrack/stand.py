@@ -174,8 +174,12 @@ def reached(block, entry):
     """(lowest, highest) z of the faces of an entry of "befahrbar" where the block with a valid outline
     (blocks.problems) covers them, or None where it is only beside them. Unlike on_floor also for an outline that
     reaches over the edge or a bend: Blender's export finds out with it which floor the obstacle is meant for."""
-    pieces = [p[::-1] for p in blocks.decompose(block["polygon"])]
-    rings = {i: f.ring for i, f in enumerate(drive.faces([entry]))}
+    return under(block, [f.ring for f in drive.faces([entry])])
+
+
+def under(block, rings):
+    """As reached, with the rings of the faces themselves."""
+    pieces, rings = [p[::-1] for p in blocks.decompose(block["polygon"])], dict(enumerate(rings))
     covered = _covered(pieces, rings, -EDGE)
     if not covered and _lies_on(pieces, rings.values()):        # a very small one, as in on_floor
         covered = _covered(pieces, rings, 0)

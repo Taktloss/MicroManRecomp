@@ -79,12 +79,18 @@ function halteFest() {
 /** After every step, also undone ones. */
 function nachher() {
   folgen.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand });
-  clearTimeout(sicherer);
+  haltSicherer();
   sicherer = setTimeout(sichere, SICHERN);
 }
 
-async function sichere() {
+/** No backup is due any more. */
+function haltSicherer() {
   clearTimeout(sicherer);
+  sicherer = null;
+}
+
+async function sichere() {
+  haltSicherer();
   if (!offen.strecke || tot) return;
   try {
     await ruf("sichern", { ordner: offen.strecke.ordner, zustand: offen.zustand });
@@ -199,7 +205,7 @@ function uebernimm(o) {
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
   [merken, gebaut, gesichertUm] = [false, null, null];
-  clearTimeout(sicherer);
+  haltSicherer();
   notizen = o.notizen.map((text) => ({ text }));
   ansicht.einpassen();
   raum.neueStrecke();
@@ -276,7 +282,7 @@ async function speichere(trotzdem = false) {
     }
     return false;
   }
-  clearTimeout(sicherer);
+  haltSicherer();
   offen.strecke.stand = a.stand;
   verlauf.gesichert(zustand);
   if (trotzdem) uebernimm(await ruf("oeffnen", { ordner }));         // with what came from the file

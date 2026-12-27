@@ -381,7 +381,7 @@ class ProjectTest(unittest.TestCase):
         beside = [[1000, 2000], [3000, 2000], [3000, 4000]]
         p = self.opened(blocks=[{"polygon": on, "height": 200}, {"polygon": beside}, {"polygon": on, "boden": "weg"}, 5,
                                 {"polygon": beside, "boden": "steg", "height": 100}, {"polygon": on, "height": "x"}],
-                        decor=[{"name": "a", "faces": [face, {}]}], befahrbar=[{"name": "steg", "faces": [face]}])
+                        decor=[{"name": "a", "faces": [face, {}]}], befahrbar=[{"name": "steg", "faces": [{"v": face["v"][::-1]}]}])
         state = through_json(p.state())
         got = p.follow(state, STOCK)["koerper"]
         lowest = max(q["z"] for q in road.oval()["punkte"])
@@ -389,9 +389,39 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(heights, [(-z / 1000, (200 - z) / 1000), (-lowest / 1000, (754 - lowest) / 1000),
                                    (-z / 1000, (754 - z) / 1000), (.5, .6), (-z / 1000, (754 - z) / 1000)])
         self.assertEqual(got[1]["ring"], [[1.0, -2.0], [3.0, -2.0], [3.0, -4.0]])
-        self.assertEqual(got[5:], [{"flaeche": [[1.0, -2.0, .5], [3.0, -2.0, .5], [3.0, -4.0, .5]]}] * 2)
+        flat = [[1.0, -2.0, .5], [3.0, -2.0, .5], [3.0, -4.0, .5]]
+        self.assertEqual(got[5:], [{"flaeche": flat}, {"flaeche": flat[::-1]}])
         everywhere = dict(state, stuetzen=anchors([(9000, 9000)] * 4))
         self.assertEqual(len(p.follow(everywhere, STOCK)["koerper"]), 7)
+
+    def test_bodies_on_slopes_are_as_high_as_built(self):
+        """Their height counts from the highest ground below them, and they reach down to the lowest."""
+        slope = {"v": [[0, 1000, -7500], [2000, 1000, -6500], [2000, 0, -6500], [0, 0, -7500]]}
+        block = {"polygon": [[0, 100], [2000, 100], [2000, 600], [0, 600]], "height": 300, "boden": "b"}
+        got = self.opened(blocks=[block], befahrbar=[{"name": "b", "faces": [slope]}])
+        body = got.follow(through_json(got.state()), STOCK)["koerper"][0]
+        self.assertEqual((body["unten"], body["oben"]), (6.5, 7.8))
+        block["polygon"] = [[1000, 100], [2400, 100], [2400, 600], [1000, 600]]         # over the edge
+        got = self.opened(blocks=[block], befahrbar=[{"name": "b", "faces": [slope]}])
+        body = got.follow(through_json(got.state()), STOCK)["koerper"][0]
+        self.assertEqual((body["unten"], body["oben"]), (6.5, 7.3))
+        # a hill top under the middle of the obstacle, higher than all its corners
+        hill = road.oval()
+        ps = hill["punkte"]
+        i = next(i for i, p in enumerate(ps[1:-1], 1) if ps[i - 1]["y"] == p["y"] == ps[i + 1]["y"])
+        ps[i]["z"] -= 400
+        x, y, z = (ps[i][k] for k in "xyz")
+        ring = [[x - 300, y - 100], [x + 300, y - 100], [x + 300, y + 100], [x - 300, y + 100]]
+        p = self.opened(hill, blocks=[{"polygon": ring, "height": 200}])
+        body, r = p.follow(through_json(p.state()), STOCK)["koerper"][0], road.read(hill)
+        self.assertAlmostEqual(body["oben"], (200 - z) / 1000, delta=.002)
+        self.assertAlmostEqual(body["unten"], -max(r.height(*q) for q in ring) / 1000, delta=.002)
+
+    def test_corners_with_more_numbers(self):
+        face = {"v": [[0, 0, -500, 0], [2000, 0, -500, 0], [2000, 1000, -500, 0]]}
+        p = self.opened(blocks=[{"polygon": [[900, 100], [1100, 100], [1100, 200]], "boden": "b"}],
+                        befahrbar=[{"name": "b", "faces": [face]}])
+        self.assertEqual(len(p.follow(through_json(p.state()), STOCK)["koerper"]), 2)
 
     def test_foreign_outlines(self):
         block = {"polygon": [[1000, 2000], [3000, 2000], [3000, 4000]]}

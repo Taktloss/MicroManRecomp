@@ -421,6 +421,40 @@ try {
   await s.ruhig();
   assert.deepEqual(await z(), verloren);
 
+  // undecided: what was kept stays, also when another track was edited before
+  const kopie = join(strecken, "Zwei"), gesichert = () => readdirSync(join(tmp, "config/sicherungen")).length;
+  mkdirSync(kopie);
+  writeFileSync(join(kopie, "track.json"), readFileSync(join(ordner, "track.json")));
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  const oeffneAndere = async (name) => { await s.auf("#oeffnen"); await titel("Strecke öffnen"); await knopf(name); };
+  await oeffneAndere("Zwei");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Zwei')");
+  await s.ruhig();
+  const p2 = await s.punkt(1);
+  await s.ziehe(p2, [p2[0], p2[1] - 25]);
+  await pause(2300);
+  assert.equal(gesichert(), 1);
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await s.bis("editor.form() && !document.querySelector('dialog').open");
+  await s.ruhig();
+  const p3 = await s.punkt(1);
+  await s.ziehe(p3, [p3[0], p3[1] - 5]);
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  await oeffneAndere("Zwei");
+  await titel("Nicht gespeicherte Änderungen");
+  await s.taste("Escape", 0, 27);
+  await s.bis("!document.querySelector('dialog').open");
+  await s.auf("#oeffnen");
+  await titel("Strecke öffnen");
+  assert.equal(gesichert(), 1);
+  await knopf("Küchentisch");
+  await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Küchentisch')");
+  await s.ruhig();
+
   // how fast
   const kurz = await reaktion(s);
   await s.auf("#ansicht-2d");

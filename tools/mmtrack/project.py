@@ -14,7 +14,7 @@ import json
 import math
 import re
 
-from . import base, blocks, course, curve, menu, road, trackdir
+from . import base, blocks, course, curve, drive, menu, road, stand, trackdir
 
 FORMAT = 1
 KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
@@ -40,20 +40,6 @@ class ProjectError(Exception):
 
 def _view(p):
     return list(curve.to_view(p))
-
-
-def _height_in(faces, x, y):
-    """z of the first of the faces [[x, y, z], ...] over the place, None beside all of them."""
-    for ring in faces:
-        (ax, ay, az), *rest = ring
-        for (bx, by, bz), (cx, cy, cz) in zip(rest, rest[1:]):
-            size = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-            if size:
-                b = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / size
-                c = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / size
-                if min(b, c, 1 - b - c) >= 0:
-                    return az + b * (bz - az) + c * (cz - az)
-    return None
 
 
 def _hash(punkte):
@@ -379,19 +365,34 @@ class Project:
             ring, high = b.get("polygon"), b.get("height")
             if not self._ring(ring, 2):
                 continue
-            x, y = (sum(p[k] for p in ring) / len(ring) for k in range(2))
-            low = _height_in([f["v"] for part in self._list(self.j, "befahrbar") if part.get("name") == b.get("boden")
-                              for f in self._list(part, "faces") if self._ring(f.get("v"), 3)], x, y)
-            if low is None and d.road is not None:
-                low = max((z for z in (d.road.height(*p[:2]) for p in ring) if z is not None), default=None)
-            low = lowest if low is None else low
+            low, top = self._ground(d.road, b) or (lowest, lowest)
             high = high if _whole(high, 1, 32767) else blocks.DEFAULT_HEIGHT
-            out.append({"ring": [_view((*p[:2], 0))[:2] for p in ring], "unten": -low / 1000, "oben": (high - low) / 1000})
+            out.append({"ring": [_view((*p[:2], 0))[:2] for p in ring], "unten": -low / 1000, "oben": (high - top) / 1000})
         for key in ("decor", "befahrbar"):
             for part in self._list(self.j, key):
                 out += [{"flaeche": [_view(p[:3]) for p in f["v"]]} for f in self._list(part, "faces")
                         if self._ring(f.get("v"), 3)]
         return out
+
+    def _ground(self, road, b):
+        """(lowest, highest) z of the ground below an obstacle, as the build takes it (blocks.apply), None beside all."""
+        if blocks._read(b, "", []) is not None:
+            if b.get("boden") is not None:
+                on, _ = stand.on_floor(b, self.j.get("befahrbar"))
+                if on is not None:
+                    return on.low, on.high
+                own = [e for e in self._list(self.j, "befahrbar") if e.get("name") == b["boden"]]
+                got = stand.under(b, [f.ring for f in drive.faces(own)])        # reaches over its edge
+                if got:
+                    return tuple(map(float, got))
+            x, y = ([p[k] for p in b["polygon"]] for k in (0, 1))
+            near = [] if road is None else [
+                r for _, r in road.floors() if min(p[0] for p in r) <= max(x) and max(p[0] for p in r) >= min(x)
+                and min(p[1] for p in r) <= max(y) and max(p[1] for p in r) >= min(y) and blocks._area2([p[:2] for p in r])]
+            got = stand.under(b, near) if near else None
+            return got and tuple(map(float, got))
+        found = [z for p in b["polygon"] for z in [road and road.height(*p[:2])] if z is not None]
+        return (max(found), min(found)) if found else None
 
     @staticmethod
     def _ring(ring, n):
