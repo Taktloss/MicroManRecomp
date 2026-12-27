@@ -273,7 +273,7 @@ async function speichere(trotzdem = false) {
   const { ordner, stand } = offen.strecke, zustand = offen.zustand;
   const a = await ruf("speichern", { ordner, zustand, stand, trotzdem });
   if (a.konflikt) {
-    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei, auch Hindernisse.",
+    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei. Hast du hier Hindernisse geändert, bleiben die von hier, außer denen auf Brücken.",
       [["Abbrechen", null], ["Fassung von der Platte laden", "platte"], ["Meine behalten", "meine"]]);
     if (was === "meine") return speichere(true);
     if (was === "platte") {

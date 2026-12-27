@@ -78,8 +78,19 @@ class StoreTest(unittest.TestCase):
         stamp = store.save(self.folder, p, state, stamp, force=True)
         p, now = store.load(self.folder)
         state["einstellungen"]["zielzeit"] = 2000               # only what was changed here replaces what is there
-        self.assertEqual((p.state(), now), (state, stamp))
+        self.assertEqual((dict(p.state(), hindernisse=[]), now), (state, stamp))
         self.assertEqual(json.loads(self.read())["blocks"], [block])        # what Blender built meanwhile stays
+
+    def test_mine_or_theirs(self):
+        def box(x, **more):
+            return dict({"polygon": [[x, 24500], [x + 200, 24500], [x + 200, 24700], [x, 24700]], "height": 200}, **more)
+        self.write(track(road.oval(), blocks=[box(12000), box(8000, boden="alt")]))
+        p, stamp = store.load(self.folder)
+        state = p.state()
+        state["hindernisse"][0]["hoehe"] = 150
+        self.write(track(road.oval(), blocks=[box(12000), box(9000), box(7000, boden="neu")]))
+        store.save(self.folder, p, state, stamp, force=True)
+        self.assertEqual(json.loads(self.read())["blocks"], [dict(box(12000), height=150), box(7000, boden="neu")])
 
     def test_what_blender_made_meanwhile(self):
         line = [{"id": i, "x": x, "y": y, "z": -4194} for i, (x, y) in enumerate(((11000, 24600), (15700, 23000), (11000, 19400)))]

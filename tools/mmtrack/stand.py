@@ -214,6 +214,25 @@ def _sides(ring):
                                  else [p[:2] for p in ring[::-1]], 0)]
 
 
+def lie(ring, seen, rings):
+    """(lowest z under the outline ring, highest under what is drawn of it, seen) on the rings of the road, as on_road
+    takes them, or None where what is drawn does not lie wholly on the road."""
+    pieces, drawn = ([p[::-1] for p in blocks.decompose(r)] for r in (ring, seen))
+    rings = {i: r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1] for i, r in enumerate(rings)}
+    covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
+    if not under_ or not _lies_on(drawn, rings.values()):
+        return None
+    return math.floor(max(_heights(pieces, covered))), math.floor(min(_heights(drawn, under_)))
+
+
+def _heights(parts, faces):
+    """The z of the faces {number: ring} at the corners of what the parts cover of them."""
+    for r in faces.values():
+        a, b, c = _plane(r[0], _normal(r[0], r[1], r[-1]))
+        yield from (a * x + b * y + c for p in parts for part in [_all((p, []), _grown(r, 0))] if part
+                    for x, y in part[0])
+
+
 def on_road(payload, ground, ring, own=(), seen=None):
     """(OnRoad, None) for the outline ring (blocks._read) on the road of a new track, or (None, message). payload,
     ground (Ground): the track, own: the rings of the own floors, which may be built into it already. seen:
@@ -229,12 +248,6 @@ def on_road(payload, ground, ring, own=(), seen=None):
     covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
     if not under_ or not _lies_on(drawn, rings.values()):
         return None, BESIDE % THE_ROAD
-
-    def heights(parts, faces):
-        for r in faces.values():
-            a, b, c = _plane(r[0], _normal(r[0], r[1], r[-1]))
-            yield from (a * x + b * y + c for p in parts for part in [_all((p, []), _grown(r, 0))] if part
-                        for x, y in part[0])
     boxes = _boxes(payload, [p[::-1] for p in pieces], {i: near[i] for i in covered})
     if boxes is None:
         return None, NARROW
@@ -243,8 +256,8 @@ def on_road(payload, ground, ring, own=(), seen=None):
     def far(i):
         r = near[i][0]
         return sum((sum(p[k] for p in r) / Fraction(len(r)) - middle[k]) ** 2 for k in (0, 1)), i
-    return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(heights(pieces, covered))),
-                  math.floor(min(heights(drawn, under_))),
+    return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(_heights(pieces, covered))),
+                  math.floor(min(_heights(drawn, under_))),
                   near[min(covered, key=far)][1], boxes), None
 
 

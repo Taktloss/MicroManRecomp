@@ -584,7 +584,7 @@ def _pose(ob):
     return tuple(ob.matrix_world.translation), ob.matrix_world.to_euler().z
 
 
-ROAD_FIELDS = ("strasse", "racing_line", "start")       # what the editor without Blender changes in track.json
+ROAD_FIELDS = ("strasse", "racing_line", "start", "blocks")       # what the editor without Blender changes in track.json
 _WRITTEN = {}                                            # folder: road_stamp of the last export in this session
 
 
