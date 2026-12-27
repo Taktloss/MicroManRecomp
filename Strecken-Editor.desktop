@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Strecken-Editor
+Comment=Eigene Strecken für Micro Maniacs zeichnen
+Exec=bash -c "exec \\"\\$(dirname \\"\\$1\\")/scripts/strecken-editor.sh\\"" _ %k
+Icon=applications-graphics
+Terminal=false
+Categories=Game;

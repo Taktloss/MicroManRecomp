@@ -1,0 +1,294 @@
+// A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
+//   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
+// Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const [cue, bilder] = process.argv.slice(2);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function browser() {
+  if (process.env.MMTRACK_CHROMIUM) return process.env.MMTRACK_CHROMIUM;
+  const ort = join(homedir(), ".cache/ms-playwright");
+  if (!existsSync(ort)) return null;
+  return readdirSync(ort).filter((n) => n.startsWith("chromium")).sort().reverse()
+    .flatMap((n) => ["chrome-linux/headless_shell", "chrome-linux64/headless_shell", "chrome-headless-shell-linux64/chrome-headless-shell",
+      "chrome-linux/chrome", "chrome-linux64/chrome"].map((p) => join(ort, n, p))).find(existsSync) ?? null;
+}
+
+/** The first match in what a program prints. */
+function erste(prozess, muster) {
+  return new Promise((ja, nein) => {
+    let text = "";
+    const lies = (d) => { text += d; const m = text.match(muster); if (m) ja(m[1]); };
+    prozess.stdout.on("data", lies); prozess.stderr.on("data", lies);
+    prozess.on("exit", () => nein(new Error("beendet: " + text)));
+  });
+}
+
+class Seite {
+  #n = 0; #offen = new Map(); fehler = [];
+
+  static async an(adresse) {
+    const s = new Seite();
+    s.ws = new WebSocket(adresse);
+    await new Promise((ja, nein) => { s.ws.onopen = ja; s.ws.onerror = nein; });
+    s.ws.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.id) { const [ja, nein] = s.#offen.get(m.id); s.#offen.delete(m.id); m.error ? nein(new Error(m.error.message)) : ja(m.result); }
+      if (m.method === "Runtime.exceptionThrown") s.fehler.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") s.fehler.push(JSON.stringify(m.params.args));
+      if (m.method === "Log.entryAdded" && m.params.entry.level === "error") s.fehler.push(m.params.entry.text + " " + (m.params.entry.url ?? ""));
+      if (m.method === "Page.javascriptDialogOpening") s.ruf("Page.handleJavaScriptDialog", { accept: true });
+    };
+    for (const d of ["Runtime", "Log", "Page"]) await s.ruf(d + ".enable");
+    return s;
+  }
+
+  ruf(method, params = {}) {
+    return new Promise((ja, nein) => { this.#offen.set(++this.#n, [ja, nein]); this.ws.send(JSON.stringify({ id: this.#n, method, params })); });
+  }
+
+  async js(text) {
+    const r = await this.ruf("Runtime.evaluate", { expression: text, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(text + ": " + r.exceptionDetails.exception?.description);
+    return r.result.value;
+  }
+
+  async bis(text, was = text) {
+    for (let i = 0; i < 600; i++) {
+      if (await this.js(`(() => { try { return !!(${text}); } catch { return false; } })()`)) return;
+      await pause(25);
+    }
+    throw new Error("kommt nicht: " + was + "\n" + await this.js("document.body.innerText"));
+  }
+
+  maus(type, x, y, mehr = {}) { return this.ruf("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...mehr }); }
+
+  async klick(x, y, mehr) { await this.maus("mousePressed", x, y, mehr); await this.maus("mouseReleased", x, y, mehr); }
+
+  async doppelklick(x, y) { await this.klick(x, y); await this.klick(x, y, { clickCount: 2 }); }
+
+  async ziehe([x, y], [u, v]) {
+    await this.maus("mousePressed", x, y);
+    for (let i = 1; i <= 8; i++) await this.maus("mouseMoved", x + (u - x) * i / 8, y + (v - y) * i / 8);
+    await this.maus("mouseReleased", u, v);
+    await this.ruhig();
+  }
+
+  async auf(wahl) {
+    const [x, y] = await this.js(`(() => { const e = document.querySelector(${JSON.stringify(wahl)}); e.scrollIntoView({block: "nearest"});
+      const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await this.klick(x, y);
+  }
+
+  async taste(key, modifiers = 0, code = 0) {
+    for (const type of ["rawKeyDown", "keyUp"]) await this.ruf("Input.dispatchKeyEvent", { type, key, modifiers, windowsVirtualKeyCode: code });
+  }
+
+  async tippe(wahl, text) {
+    await this.auf(wahl);
+    await this.js(`document.querySelector(${JSON.stringify(wahl)}).select()`);
+    await this.ruf("Input.insertText", { text });
+  }
+
+  ruhig() { return this.bis("editor.stand().ruhig", "Ruhe"); }
+
+  punkt(n) { return this.js(`editor.aufBild(editor.zustand().stuetzen[${n}].ort)`); }
+
+  async bild(name) {
+    if (!bilder) return;
+    await pause(80);
+    writeFileSync(join(bilder, name + ".png"), Buffer.from((await this.ruf("Page.captureScreenshot")).data, "base64"));
+  }
+}
+
+/** From the mouse to the drawn answer, in ms: [median, 95 %]. */
+async function reaktion(s) {
+  await s.taste("f", 0, 70);
+  const [x, y] = await s.punkt(2);
+  await s.maus("mousePressed", x, y);
+  await s.maus("mouseMoved", x + 5, y);
+  await s.ruhig();
+  await s.js(`window.zeiten = []; addEventListener("pointermove", () => {
+    const seit = performance.now(), alt = JSON.stringify(editor.form().mitte);
+    const schau = () => (JSON.stringify(editor.form().mitte) !== alt ? requestAnimationFrame(() => zeiten.push(performance.now() - seit)) : setTimeout(schau));
+    setTimeout(schau);
+  }, true)`);
+  for (let i = 0; i < 50; i++) { await s.maus("mouseMoved", x + 6 + i, y + i % 7); await s.bis(`zeiten.length > ${i}`); }
+  await s.maus("mouseReleased", x + 55, y);
+  await s.ruhig();
+  const zeiten = (await s.js("zeiten")).sort((a, b) => a - b);
+  return [zeiten[25], zeiten[47]].map((v) => Math.round(v));
+}
+
+/** Rows up and down the field, close to the longest lap there may be. */
+function lang() {
+  const ecken = [], aus = [], punkte = [];
+  for (let r = 0; r < 6; r++) { const y = 3000 + r * 3300, x = r % 2 ? [24000, 6000] : [6000, 24000]; ecken.push([x[0], y], [x[1], y]); }
+  ecken.push([2500, 19500], [2500, 3000]);
+  ecken.forEach(([x, y], i) => {
+    for (const [u, v] of [ecken.at(i - 1), ecken[(i + 1) % ecken.length]]) { const d = Math.hypot(u - x, v - y); aus.push([x + (u - x) * 1200 / d, y + (v - y) * 1200 / d]); }
+  });
+  aus.forEach(([x, y], i) => {
+    const [u, v] = aus[(i + 1) % aus.length], n = Math.ceil(Math.hypot(u - x, v - y) / 900);
+    for (let k = 0; k < n; k++) punkte.push({ x: Math.round(x + (u - x) * k / n), y: Math.round(y + (v - y) * k / n), z: -4000, breite: 800 });
+  });
+  return punkte;
+}
+
+const programm = browser();
+if (!programm) { console.log("übersprungen: kein Chromium gefunden"); process.exit(0); }
+if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]"); process.exit(2); }
+if (bilder) mkdirSync(bilder, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
+mkdirSync(join(spiel, "mods"), { recursive: true });
+for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
+const server = spawn("python3", ["-m", "tools.mmtrack", "edit", "--kein-browser"], { env: { ...process.env, MMTRACK_CONFIG: join(tmp, "config") } });
+let chrom;
+try {
+  const url = await erste(server, /(http:\/\/127\S+)/);
+  chrom = spawn(programm, ["--headless", "--remote-debugging-port=0", "--no-first-run", "--window-size=1440,900", "--user-data-dir=" + join(tmp, "profil"), url]);
+  const port = (await erste(chrom, /ws:\/\/127\.0\.0\.1:(\d+)/));
+  let ziel;
+  for (let i = 0; i < 100 && !ziel; i++) { ziel = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); await pause(50); }
+  const s = await Seite.an(ziel.webSocketDebuggerUrl);
+  const z = () => s.js("editor.zustand()"), titel = (t) => s.bis(`document.querySelector("dialog[open] h2")?.textContent === ${JSON.stringify(t)}`, t);
+  const knopf = (text) => s.js(`[...document.querySelectorAll("dialog button")].find((b) => b.textContent.startsWith(${JSON.stringify(text)})).click()`);
+
+  await titel("Ordner wählen");
+  await s.bild("1-einrichten");
+  for (const [feld, wert] of [["cue", cue], ["spiel", spiel], ["strecken", strecken]]) await s.tippe("#feld-" + feld, wert);
+  await knopf("Übernehmen");
+  await titel("Strecke öffnen");
+  await knopf("Neue Strecke");
+  await titel("Neue Strecke");
+  await s.tippe("#neu-name", "Küchentisch");
+  await s.bild("2-neu");
+  await knopf("Anlegen");
+  await s.bis("editor.form() && !document.querySelector('dialog').open");
+  await s.ruhig();
+  await s.bild("3-oval");
+  const anfang = await z();
+
+  // drag, insert, delete, undo
+  const [x, y] = await s.punkt(2);
+  await s.ziehe([x, y], [x + 40, y + 30]);
+  const gezogen = await z();
+  assert.ok(gezogen.stuetzen[2].ort[0] > anfang.stuetzen[2].ort[0] + 0.3 && gezogen.stuetzen[2].ort[1] < anfang.stuetzen[2].ort[1] - 0.3);
+  const mitten = await s.js(`(() => { const f = editor.form(), i = f.stuetze.indexOf(3); return editor.aufBild(f.mitte[i + 2]); })()`);
+  await s.doppelklick(...mitten);
+  await s.ruhig();
+  assert.equal((await z()).stuetzen.length, anfang.stuetzen.length + 1);
+  assert.deepEqual(await s.js("editor.wahl()"), [4]);
+  await s.taste("Delete", 0, 46);
+  await s.ruhig();
+  assert.equal((await z()).stuetzen.length, anfang.stuetzen.length);
+  for (let i = 0; i < 3; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
+  assert.deepEqual(await z(), anfang);
+  await s.taste("Z", 10, 90);
+  await s.ruhig();
+  assert.deepEqual(await z(), gezogen);
+
+  // fields
+  await s.klick(...await s.punkt(5));
+  await s.tippe("#breite", "1000");
+  await s.taste("Enter", 0, 13);
+  await s.ruhig();
+  await s.tippe("#punkt-hoehe", "4900");
+  await s.taste("Enter", 0, 13);
+  await s.ruhig();
+  let jetzt = await z();
+  assert.deepEqual([jetzt.stuetzen[5].radius, jetzt.stuetzen[5].ort[2]], [1000 / jetzt.einstellungen.breite, 4.9]);
+  const hoch = await s.js("editor.imProfil(1)");
+  await s.ziehe(hoch, [hoch[0], hoch[1] - 15]);
+  jetzt = await z();
+  assert.ok(jetzt.stuetzen[1].ort[2] > gezogen.stuetzen[1].ort[2] + 0.1);
+  await s.js(`(() => { const f = document.querySelector("#boden-0"); f.focus(); f.value = "#2f6fb0"; f.dispatchEvent(new Event("input")); f.dispatchEvent(new Event("change")); })()`);
+  await s.ruhig();
+  assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
+  await s.bild("4-geformt");
+
+  // save, load again
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  jetzt = await z();
+  const ordner = join(strecken, "Küchentisch");
+  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "track.json"]);
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await s.bis("editor.form() && !document.querySelector('dialog').open");
+  await s.ruhig();
+  assert.deepEqual(await z(), jetzt);
+
+  // a figure of eight: no build, but it is still there
+  const [a, b] = [await s.punkt(2), await s.punkt(5)];
+  await s.ziehe(a, [b[0] - 60, b[1] + 160]);
+  await s.bis("document.querySelector('#lage').className === 'schlecht'");
+  assert.ok(await s.js("document.querySelector('#bauen').disabled && document.querySelector('#fahren').disabled && editor.form().mitte.length > 10"));
+  await s.auf("#liste button");
+  await s.bild("5-fehler");
+  await s.taste("z", 2, 90);
+  await s.ruhig();
+  assert.deepEqual(await z(), jetzt);
+
+  await s.auf("#bauen");
+  await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.')");
+  assert.ok(existsSync(join(ordner, "paket/mmtrack.kuechentisch/1.0.0/manifest.toml")));
+  await s.auf("#installieren");
+  await s.bis("document.querySelector('#liste').textContent.includes('Installiert.')");
+  await s.taste("f", 0, 70);
+  await s.bild("6-gebaut");
+  await s.ruf("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await s.bild("7-dunkel");
+
+  // crash: what was not saved is offered again
+  await s.taste("Escape", 0, 27);
+  const p1 = await s.punkt(1);
+  await s.ziehe(p1, [p1[0], p1[1] - 25]);
+  const verloren = await z();
+  assert.notDeepEqual(verloren, jetzt);
+  await pause(2300);
+  await s.ruf("Page.reload");
+  await titel("Strecke öffnen");
+  await knopf("Küchentisch");
+  await titel("Nicht gespeicherte Änderungen");
+  await knopf("Änderungen übernehmen");
+  await s.bis("!document.querySelector('dialog').open");
+  await s.ruhig();
+  assert.deepEqual(await z(), verloren);
+
+  // how fast
+  const kurz = await reaktion(s);
+  await s.taste("s", 2, 83);
+  await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  const j = JSON.parse(readFileSync(join(ordner, "track.json")));
+  j.strasse.punkte = lang();
+  mkdirSync(join(strecken, "lang"));
+  writeFileSync(join(strecken, "lang/track.json"), JSON.stringify(j));
+  await s.auf("#oeffnen");
+  await titel("Strecke öffnen");
+  await knopf("lang");
+  await s.bis("editor.form().mitte.length > 100");
+  await s.ruhig();
+  await s.bild("8-lang");
+  const weit = await reaktion(s);
+  console.log(`Reaktion: Oval ${kurz[0]} / ${kurz[1]} ms, ${await s.js("editor.form().laenge")} lang ${weit[0]} / ${weit[1]} ms (Median / 95 %)`);
+
+  // the server goes away
+  assert.deepEqual(s.fehler, []);
+  server.kill("SIGINT");
+  await s.bis("!document.querySelector('#warnung').hidden");
+  await s.bild("9-aus");
+  console.log("BROWSER OK");
+} finally {
+  chrom?.kill();
+  server.kill();
+  await pause(300);
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+}
+process.exit(0);

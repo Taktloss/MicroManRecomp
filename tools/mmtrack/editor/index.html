@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strecken-Editor</title>
+<link rel="icon" href="/zeichen.svg">
+<link rel="stylesheet" href="/stil.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="gruppe">
+    <button id="neu">Neu</button>
+    <button id="oeffnen">Öffnen</button>
+    <button id="speichern" title="Strg+S">Speichern</button>
+    <button id="zurueck" class="nur-zeichen" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
+    <button id="vor" class="nur-zeichen" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">↷</button>
+  </div>
+  <h1 id="titel">Strecken-Editor</h1>
+  <div class="gruppe">
+    <button id="einrichten">Ordner</button>
+    <button id="bauen">Bauen</button>
+    <button id="installieren">Im Spiel installieren</button>
+    <button id="fahren" class="haupt">Fahren</button>
+  </div>
+</header>
+<div id="warnung" role="alert" hidden></div>
+<main>
+  <section id="matte" aria-label="Strecke von oben">
+    <canvas id="ansicht" tabindex="0" aria-label="Strecke von oben. Punkte mit der Maus ziehen, Doppelklick auf die Straße setzt einen Punkt."></canvas>
+    <p id="massstab"></p>
+    <button id="einpassen" title="Taste F">Einpassen</button>
+  </section>
+  <aside id="panel"></aside>
+  <section id="hoehe" aria-label="Höhenprofil">
+    <canvas id="profil" tabindex="0" aria-label="Höhe entlang der Runde. Punkte senkrecht ziehen."></canvas>
+  </section>
+  <section id="meldungen" aria-live="polite">
+    <p id="lage"></p>
+    <ul id="liste"></ul>
+  </section>
+</main>
+<dialog id="dialog"></dialog>
+</body>
+</html>

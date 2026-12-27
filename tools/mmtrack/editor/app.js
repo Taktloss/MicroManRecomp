@@ -1,0 +1,354 @@
+// The page: what is open, and what happens when one presses something.
+import { ruf, lebe, Neueste } from "./api.js";
+import { Verlauf } from "./modell.js";
+import { Ansicht } from "./ansicht.js";
+import { Profil } from "./profil.js";
+import { Panel } from "./panel.js";
+import { el, frage, einrichten, neueStrecke, waehleStrecke } from "./dialoge.js";
+
+const $ = (id) => document.getElementById(id);
+const SICHERN = 2000;               // ms after the last change
+
+/** What is open; Ansicht, Profil and Panel read it and change it with setze and waehle. */
+const offen = {
+  strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), stelle: null, eigeneTeile: false,
+  setze, waehle,
+};
+let start, ansicht, profil, panel, verlauf;
+let merken = false;                 // a step is done, its settled form still has to come
+let gebaut = null;                  // {stand, ok, paket, zeilen} of the last build
+let arbeit = "", tot = false, gesichertUm = null, sicherer = null, notizen = [];
+
+// ---- the form
+
+const formen = new Neueste((d) => ruf("form", d), (form) => {
+  offen.form = form;
+  if (!formen.wartet) {
+    offen.zustand = { ...offen.zustand, stuetzen: form.stuetzen };      // with the handles as the server puts them
+    if (merken) halteFest();
+  }
+  zeige();
+}, melde);
+const folgen = new Neueste((d) => ruf("folgen", d), (folge) => { offen.folge = folge; zeige(); }, melde);
+
+/** A new state. fertig: a step that can be undone, not one in the middle of a drag. */
+function setze(zustand, fertig) {
+  offen.zustand = zustand;
+  offen.stelle = null;
+  merken ||= fertig;
+  formen.stelle({ ordner: offen.strecke.ordner, zustand });
+  zeige();
+}
+
+function halteFest() {
+  merken = false;
+  verlauf.merke(offen.zustand);
+  nachher();
+}
+
+/** After every step, also undone ones. */
+function nachher() {
+  folgen.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand });
+  clearTimeout(sicherer);
+  sicherer = setTimeout(sichere, SICHERN);
+}
+
+async function sichere() {
+  clearTimeout(sicherer);
+  if (!offen.strecke || tot) return;
+  try {
+    await ruf("sichern", { ordner: offen.strecke.ordner, zustand: offen.zustand });
+    gesichertUm = new Date();
+  } catch (e) { melde(e); }
+}
+
+function waehle(nummern) {
+  offen.wahl = new Set(nummern);
+  zeige();
+}
+
+async function schritt(wohin) {
+  if (!verlauf || ansicht.zug || profil.zug) return;
+  await formen.ruhig();
+  const zustand = verlauf[wohin]();
+  if (!zustand) return;
+  offen.wahl = new Set([...offen.wahl].filter((n) => n < zustand.stuetzen.length));
+  setze(zustand, false);
+  panel.zeige(true);
+  nachher();
+}
+
+// ---- shown
+
+function zeige() {
+  if (!start) return;
+  ansicht.bitte();
+  profil.bitte();
+  panel.zeige();
+  const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && !!offen.form?.gueltig;
+  const geaendert = da && verlauf.geaendert();
+  $("titel").replaceChildren(s ? s.name + (geaendert ? " (nicht gespeichert)" : "") : "Strecken-Editor",
+    ...(s ? [el("small", { textContent: `ersetzt ${start.vorlagen.find((v) => v.id === s.vorlage)?.name}` })] : []));
+  document.title = s ? `${geaendert ? "* " : ""}${s.name} – Strecken-Editor` : "Strecken-Editor";
+  for (const id of ["neu", "oeffnen", "einrichten"]) $(id).disabled = tot || !!arbeit;
+  $("speichern").disabled = !da || !!arbeit;
+  $("zurueck").disabled = !da || !verlauf.kannZurueck;
+  $("vor").disabled = !da || !verlauf.kannVor;
+  for (const id of ["bauen", "installieren", "fahren"]) {
+    $(id).disabled = !geht;
+    $(id).title = da && offen.form && !offen.form.gueltig ? "Erst die Fehler unten beheben" : "";
+  }
+  zeigeMeldungen();
+}
+
+let alteListe = "";
+function zeigeMeldungen() {
+  const f = offen.form, fehler = f?.fehler ?? [], bau = gebaut?.zeilen ?? [];
+  let lage = "";
+  if (f && fehler.length) lage = `${fehler.length === 1 ? "Ein Fehler" : fehler.length + " Fehler"}: So lässt sich die Strecke noch nicht bauen.`;
+  else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.`;
+  if (arbeit) lage = arbeit;
+  $("lage").textContent = lage;
+  $("lage").className = !arbeit && fehler.length ? "schlecht" : "";
+  const alle = [...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.folge?.hinweise ?? []), ...notizen, ...bau];
+  const neu = JSON.stringify(alle);
+  if (neu === alteListe) return;
+  alteListe = neu;
+  $("liste").replaceChildren(...alle.map((m) => el("li", { className: m.art ?? "" }, m.orte?.length
+    ? el("button", { textContent: m.text, onclick: () => {
+      offen.stelle = m.orte[0];
+      offen.wahl = new Set((m.stuetzen ?? []).filter((n) => n < offen.zustand.stuetzen.length));
+      ansicht.zeigeOrt(m.orte[0]);
+      zeige();
+    } }) : m.text)));
+}
+
+const sage = (text, art) => { notizen = [{ text, art }]; zeige(); };
+
+function melde(e) {
+  if (e.status === 0) return aus();
+  sage(e.message, "fehler");
+}
+
+/** The server is gone. */
+function aus() {
+  if (tot) return;
+  tot = true;
+  arbeit = "";
+  const uhr = gesichertUm?.toLocaleTimeString("de-DE");
+  $("warnung").hidden = false;
+  $("warnung").textContent = "Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke"
+    + (offen.strecke && verlauf.geaendert() && uhr ? `; deine Änderungen bis ${uhr} bietet er dann wieder an.` : ".");
+  zeige();
+}
+
+// ---- open, save
+
+function uebernimm(o) {
+  Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, wahl: new Set(), stelle: null,
+    eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
+  verlauf = new Verlauf(o.zustand);
+  [merken, gebaut, gesichertUm] = [false, null, null];
+  clearTimeout(sicherer);
+  notizen = o.notizen.map((text) => ({ text }));
+  ansicht.einpassen();
+  zeige();
+  folgen.stelle({ ordner: o.ordner, zustand: o.zustand });
+}
+
+async function oeffne(ordner) {
+  const o = await ruf("oeffnen", { ordner });
+  uebernimm(o);
+  if (!o.sicherung) return;
+  const spaeter = o.sicherung.stand !== o.stand ? " Die Datei wurde danach noch einmal geändert; diese Fassung hier wäre dann überholt." : "";
+  const nimm = await frage("Nicht gespeicherte Änderungen", "Beim letzten Mal wurde diese Strecke nicht gespeichert." + spaeter,
+    [["Verwerfen", false], ["Änderungen übernehmen", true]]);
+  if (nimm) setze(o.sicherung.zustand, true);
+  else if (nimm === false) await ruf("sicherung_weg", { ordner });
+}
+
+/** Whether what is open may go. */
+async function darfWeg() {
+  await formen.ruhig();
+  if (!offen.strecke || !verlauf.geaendert()) return true;
+  const was = await frage("Änderungen speichern?", `„${offen.strecke.name}“ hat Änderungen, die noch nicht gespeichert sind.`,
+    [["Abbrechen", null], ["Verwerfen", "weg"], ["Speichern", "speichern"]]);
+  if (was === "weg") await ruf("sicherung_weg", { ordner: offen.strecke.ordner });
+  return was === "weg" || (was === "speichern" && speichere());
+}
+
+async function neu() {
+  if (!(await darfWeg())) return;
+  const o = await neueStrecke(start.vorlagen);
+  if (o) uebernimm(o);
+}
+
+async function auswahl() {
+  if (!(await darfWeg())) return;
+  const { strecken } = await ruf("liste");
+  const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke);
+  if (was === "neu") {
+    const o = await neueStrecke(start.vorlagen);
+    if (o) uebernimm(o);
+  } else if (was) await oeffne(was);
+}
+
+async function ordnerWaehlen(muss = false) {
+  if (!muss && !(await darfWeg())) return;
+  let gut;
+  do { gut = await einrichten(start, !muss); } while (muss && !gut);
+  if (!gut) return;
+  start = await ruf("start");
+  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set() });
+  zeige();
+  await auswahl();
+}
+
+/** Whether it is saved now. */
+async function speichere(trotzdem = false) {
+  await formen.ruhig();
+  const { ordner, stand } = offen.strecke, zustand = offen.zustand;
+  const a = await ruf("speichern", { ordner, zustand, stand, trotzdem });
+  if (a.konflikt) {
+    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. Welche Straße soll gelten? Hindernisse und anderes aus der Datei bleiben in beiden Fällen.",
+      [["Abbrechen", null], ["Fassung von der Platte laden", "platte"], ["Meine behalten", "meine"]]);
+    if (was === "meine") return speichere(true);
+    if (was === "platte") {
+      await ruf("sicherung_weg", { ordner });
+      await oeffne(ordner);
+    }
+    return false;
+  }
+  clearTimeout(sicherer);
+  offen.strecke.stand = a.stand;
+  verlauf.gesichert(zustand);
+  if (trotzdem) offen.fremd = (await ruf("oeffnen", { ordner })).fremd;
+  if (verlauf.geaendert()) nachher();
+  zeige();
+  return true;
+}
+
+// ---- build, install, drive
+
+/** Saves, and builds where that is not done yet; whether there is a package. */
+async function baue(immer) {
+  if (!(await speichere()) || !offen.form.gueltig) return false;
+  const { ordner, stand } = offen.strecke;
+  if (!immer && gebaut?.ok && gebaut.stand === stand) return true;
+  gebaut = null;
+  const { auftrag } = await ruf("bauen", { ordner });
+  const seit = Date.now();
+  for (;;) {
+    const s = await ruf("auftrag", { auftrag });
+    if (s.fertig) {
+      const zeilen = s.zeilen.filter((m) => !(s.paket && m.text.endsWith(" -> " + s.paket)))
+        .map((m) => (m.text.startsWith("Fehler: ") ? { ...m, text: m.text.slice(8), art: "fehler" } : m));
+      if (s.paket) zeilen.push({ text: "Gebaut. Das Paket liegt in " + s.paket });
+      else zeilen.unshift({ text: "Das Bauen hat nicht geklappt.", art: "fehler" });
+      gebaut = { stand, ok: s.ok, paket: s.paket, zeilen };
+      return s.ok;
+    }
+    arbeit = `Die Strecke wird gebaut, ${Math.round((Date.now() - seit) / 1000)} s`;
+    zeige();
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+async function installiere() {
+  if (!(await baue(false))) return;
+  const { ordner } = offen.strecke;
+  let a = await ruf("installieren", { ordner });
+  if (a.vorhanden) {
+    if (!(await frage("Installierte Fassung ersetzen?", `„${offen.strecke.name}“ ist im Spiel schon installiert.`, [["Abbrechen", false], ["Ersetzen", true]]))) return;
+    a = await ruf("installieren", { ordner, ersetzen: true });
+  }
+  sage("Installiert. Im Launcher unter Mods einschalten" + (a.ersetzt_strecke.length
+    ? ` und dort ausschalten, weil sie dieselbe Strecke ersetzen: ${a.ersetzt_strecke.join(", ")}.` : "."));
+}
+
+async function fahre() {
+  if (!(await baue(false))) return;
+  arbeit = "Das Spiel startet";
+  zeige();
+  sage((await ruf("fahren", { ordner: offen.strecke.ordner })).strecke);
+}
+
+/** One thing at a time, with its errors in the list. */
+async function tu(text, was) {
+  if (arbeit || tot) return;
+  arbeit = text;
+  notizen = [];
+  zeige();
+  try { await was(); } catch (e) { melde(e); }
+  arbeit = "";
+  zeige();
+}
+
+// ---- begin
+
+function verbinde() {
+  const knoepfe = {
+    neu: ["Neue Strecke", neu], oeffnen: ["Strecke öffnen", auswahl], einrichten: ["Ordner wählen", () => ordnerWaehlen()],
+    speichern: ["Speichern", speichereMitText], bauen: ["Die Strecke wird gebaut", () => baue(true)],
+    installieren: ["Die Strecke wird gebaut", installiere], fahren: ["Die Strecke wird gebaut", fahre],
+  };
+  for (const [id, [text, was]] of Object.entries(knoepfe)) $(id).onclick = () => tu(text, was);
+  $("zurueck").onclick = () => schritt("zurueck");
+  $("vor").onclick = () => schritt("vor");
+  $("einpassen").onclick = () => ansicht.einpassen();
+  addEventListener("keydown", (e) => {
+    if ($("dialog").open || !offen.strecke) return;
+    const taste = e.key.toLowerCase(), feld = e.target.matches?.("input[type=number], input[type=text], select");
+    if (e.ctrlKey || e.metaKey) {
+      if (taste === "s") {
+        e.preventDefault();
+        document.activeElement?.blur?.();               // takes a number that is being typed
+        tu("Speichern", speichereMitText);
+      } else if ((taste === "z" || taste === "y") && !feld) {
+        e.preventDefault();
+        schritt(taste === "y" || e.shiftKey ? "vor" : "zurueck");
+      }
+      return;
+    }
+    if (feld || e.altKey) return;
+    if (taste === "f") ansicht.einpassen();
+    else if (taste === "escape") waehle([]);
+    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size && !ansicht.zug && !profil.zug) {
+      e.preventDefault();
+      panel.loesche();
+    }
+  });
+  addEventListener("beforeunload", (e) => {
+    if (!offen.strecke || tot || !verlauf.geaendert()) return;
+    sichere();
+    e.preventDefault();
+  });
+}
+
+async function speichereMitText() {
+  if (await speichere()) sage("Gespeichert.");
+}
+
+async function beginne() {
+  lebe(aus);
+  try { start = await ruf("start"); } catch (e) { return aus(); }
+  ansicht = new Ansicht($("ansicht"), offen, start.grenzen);
+  profil = new Profil($("profil"), offen);
+  panel = new Panel($("panel"), offen, start.grenzen);
+  $("massstab").textContent = "1 Kästchen = 1000 Einheiten, eine Figur braucht dafür gut eine halbe Sekunde";
+  verbinde();
+  zeige();
+  // to look at, for the check of the page
+  window.editor = {
+    zustand: () => structuredClone(offen.zustand), form: () => structuredClone(offen.form), wahl: () => [...offen.wahl],
+    aufBild: (ort) => { const r = $("ansicht").getBoundingClientRect(), [x, y] = ansicht.aufBild(ort); return [x + r.left, y + r.top]; },
+    imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
+    stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
+  };
+  await tu("", async () => {
+    if (!start.einstellungen || start.fehler.length) await ordnerWaehlen(true);
+    else await auswahl();
+  });
+}
+
+beginne();

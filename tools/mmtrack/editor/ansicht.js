@@ -1,0 +1,377 @@
+// The track from above.
+import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin } from "./modell.js";
+
+const FANG = 9, RUCK = 3;           // pixels: how near counts as hit, how far a click may move
+const FELD = { x0: 0.5, y0: -32, x1: 32, y1: -0.5 };        // set from the limits of the server
+const farbe = (stil, sonst) => (/^farbe:[0-9a-f]{6}$/i.test(stil ?? "") ? "#" + stil.slice(6) : sonst);
+
+/** Draws at most once per picture of the screen, sharp at every scaling. */
+export class Flaeche {
+  constructor(canvas, male) {
+    this.canvas = canvas;
+    this.bild = canvas.getContext("2d");
+    this.male = male;
+    this.gemalt = 0;
+    new ResizeObserver(() => this.bitte()).observe(canvas);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { this.ton = null; this.bitte(); });
+  }
+
+  /** The colours of the page. */
+  get farben() {
+    if (!this.ton) {
+      const s = getComputedStyle(document.documentElement);
+      this.ton = Object.fromEntries(["tisch", "matte", "raster", "raster-stark", "druck", "griff", "fehler-bild", "fahrlinie",
+        "fremd", "text", "leise", "linie"].map((n) => [n, s.getPropertyValue("--" + n).trim()]));
+      this.schrift = getComputedStyle(document.body).fontFamily;
+    }
+    return this.ton;
+  }
+
+  bitte() {
+    this.lauf ??= requestAnimationFrame(() => {
+      this.lauf = null;
+      const f = devicePixelRatio || 1, b = this.canvas.clientWidth, h = this.canvas.clientHeight;
+      if (!b || !h) return;
+      const [pb, ph] = [Math.round(b * f), Math.round(h * f)];
+      if (this.canvas.width !== pb || this.canvas.height !== ph) Object.assign(this.canvas, { width: pb, height: ph });
+      this.bild.setTransform(f, 0, 0, f, 0, 0);
+      this.bild.clearRect(0, 0, b, h);
+      this.male(this.bild, b, h, this.farben);
+      this.gemalt++;
+    });
+  }
+
+  ort(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+}
+
+export class Ansicht {
+  /** halter: {zustand, form, folge, fremd, wahl (Set), stelle, setze(state, done), waehle([numbers])} */
+  constructor(canvas, halter, grenzen) {
+    this.h = halter;
+    this.grenzen = grenzen;
+    Object.assign(FELD, { x0: grenzen.xy[0] / 1000, x1: grenzen.xy[1] / 1000, y0: -grenzen.xy[1] / 1000, y1: -grenzen.xy[0] / 1000 });
+    this.blick = null;              // {s: pixels per unit, x, y: place in the middle}
+    this.zug = null;
+    this.flaeche = new Flaeche(canvas, (...a) => this.#male(...a));
+    canvas.addEventListener("pointerdown", (e) => this.#runter(e));
+    canvas.addEventListener("pointermove", (e) => this.#weiter(e));
+    canvas.addEventListener("pointerup", (e) => this.#los(e));
+    canvas.addEventListener("pointercancel", (e) => this.#los(e));
+    canvas.addEventListener("dblclick", (e) => this.#doppelt(e));
+    canvas.addEventListener("wheel", (e) => this.#rad(e), { passive: false });
+    canvas.addEventListener("keydown", (e) => this.#taste(e));
+  }
+
+  bitte() { this.flaeche.bitte(); }
+
+  // ---- places
+
+  aufBild([x, y]) {
+    const c = this.flaeche.canvas, b = this.#sicher();
+    return [c.clientWidth / 2 + (x - b.x) * b.s, c.clientHeight / 2 - (y - b.y) * b.s];
+  }
+
+  #vomBild([px, py]) {
+    const c = this.flaeche.canvas, b = this.#sicher();
+    return [b.x + (px - c.clientWidth / 2) / b.s, b.y - (py - c.clientHeight / 2) / b.s];
+  }
+
+  #sicher() {
+    if (!this.blick) this.einpassen();
+    return this.blick;
+  }
+
+  einpassen() {
+    const c = this.flaeche.canvas, f = this.h.form;
+    const orte = f ? [...f.mitte, ...f.links, ...f.rechts, ...this.h.zustand.stuetzen.map((p) => p.ort)] : [];
+    let [x0, y0, x1, y1] = [FELD.x0, FELD.y0, FELD.x1, FELD.y1];
+    if (orte.length) {
+      const xs = orte.map((o) => o[0]), ys = orte.map((o) => o[1]);
+      [x0, y0, x1, y1] = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
+    }
+    const s = Math.min(c.clientWidth / (x1 - x0), c.clientHeight / (y1 - y0));
+    this.blick = { s: Math.min(400, Math.max(2, s || 20)), x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    this.bitte();
+  }
+
+  zeigeOrt([x, y]) {
+    const b = this.#sicher();
+    this.blick = { s: Math.max(b.s, 45), x, y };
+    this.bitte();
+  }
+
+  // ---- mouse
+
+  #treffer(e) {
+    const { form, zustand, wahl } = this.h;
+    if (!form) return null;
+    const passt = form.stuetzen.length === zustand.stuetzen.length;
+    const jetzt = { ...form, stuetzen: zustand.stuetzen, ...(passt ? {} : { mitte: [], links: [], rechts: [] }) };
+    const [x, y] = this.#vomBild(this.flaeche.ort(e));
+    return trifft(jetzt, x, y, FANG / this.#sicher().s, this.#griffe(zustand, wahl));
+  }
+
+  /** Points whose handles are shown: only one, else they lie all over each other. */
+  #griffe(zustand, wahl) { return wahl.size === 1 ? [...wahl].filter((n) => n < zustand.stuetzen.length) : []; }
+
+  #runter(e) {
+    if (e.button > 1 || !this.h.form) return;
+    this.flaeche.canvas.focus({ preventScroll: true });
+    this.flaeche.canvas.setPointerCapture(e.pointerId);
+    const was = e.button === 1 ? null : this.#treffer(e), { wahl } = this.h;
+    const start = this.flaeche.ort(e);
+    this.zug = { art: "schieben", start, blick: { ...this.#sicher() }, basis: this.h.zustand, von: this.#vomBild(start), gezogen: false, was };
+    if (was?.art === "punkt") {
+      if (e.shiftKey) {
+        const neu = new Set(wahl);
+        if (!neu.delete(was.nummer)) neu.add(was.nummer);
+        this.h.waehle([...neu]);
+      } else if (!wahl.has(was.nummer)) this.h.waehle([was.nummer]);
+      this.zug.art = "punkt";
+    } else if (was?.art === "griff" || was?.art === "rand") {
+      if (was.art === "rand") this.h.waehle([was.nummer]);
+      this.zug.art = was.art;
+    }
+  }
+
+  #weiter(e) {
+    const z = this.zug, c = this.flaeche.canvas;
+    if (!z) {
+      const art = this.#treffer(e)?.art;
+      c.style.cursor = { punkt: "move", griff: "move", rand: "ew-resize", strasse: "copy" }[art] ?? "grab";
+      return;
+    }
+    const hier = this.flaeche.ort(e);
+    if (!z.gezogen && Math.hypot(hier[0] - z.start[0], hier[1] - z.start[1]) < RUCK) return;
+    z.gezogen = true;
+    if (z.art === "schieben") {
+      this.blick = { ...z.blick, x: z.blick.x - (hier[0] - z.start[0]) / z.blick.s, y: z.blick.y + (hier[1] - z.start[1]) / z.blick.s };
+      return this.bitte();
+    }
+    const [x, y] = this.#vomBild(hier).map((v) => Math.max(-100, Math.min(100, v)));
+    if (z.art === "punkt") {
+      this.h.setze(verschiebe(z.basis, [...this.h.wahl], x - z.von[0], y - z.von[1]), false);
+    } else if (z.art === "griff") {
+      this.h.setze(zieheGriff(z.basis, z.was.nummer, z.was.seite, [x, y]), false);
+    } else {
+      const p = z.basis.stuetzen[z.was.nummer], wx = p.rechts[0] - p.links[0], wy = p.rechts[1] - p.links[1];
+      const quer = Math.abs((x - p.ort[0]) * wy - (y - p.ort[1]) * wx) / (Math.hypot(wx, wy) || 1);
+      const [von, bis] = this.grenzen.breite;
+      this.h.setze(setzeBreite(z.basis, [z.was.nummer], Math.max(von, Math.min(bis, Math.round(quer * 200) * 10))), false);
+    }
+  }
+
+  #los(e) {
+    const z = this.zug;
+    this.zug = null;
+    if (!z) return;
+    if (z.gezogen && z.art !== "schieben") this.h.setze(this.h.zustand, true);
+    else if (!z.gezogen && z.art === "punkt" && !e.shiftKey) this.h.waehle([z.was.nummer]);
+    else if (!z.gezogen && z.art === "schieben" && e.type === "pointerup") this.h.waehle([]);
+  }
+
+  #doppelt(e) {
+    const was = this.#treffer(e);
+    let { stueck, t } = was ?? {};
+    if (was?.art === "rand") {                      // the edge belongs to the road as well
+      const [x, y] = this.#vomBild(this.flaeche.ort(e));
+      const { form, zustand } = this.h;
+      ({ stueck, t } = trifft({ ...form, stuetzen: zustand.stuetzen, links: [], rechts: [] }, x, y, 1e-6) ?? {});
+    }
+    if (stueck === undefined) return;
+    this.h.setze(fuegeEin(this.h.zustand, stueck, Math.max(0.02, Math.min(0.98, t))), true);
+    this.h.waehle([stueck + 1]);
+  }
+
+  #rad(e) {
+    e.preventDefault();
+    const hier = this.flaeche.ort(e), [x, y] = this.#vomBild(hier), b = this.blick;
+    const s = Math.min(400, Math.max(2, b.s * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+    this.blick = { s, x: x - (x - b.x) * b.s / s, y: y - (y - b.y) * b.s / s };
+    if (this.zug) Object.assign(this.zug, { start: hier, blick: { ...this.blick } });
+    this.bitte();
+  }
+
+  #taste(e) {
+    const weg = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (weg && this.h.wahl.size) {
+      e.preventDefault();
+      const um = e.shiftKey ? 0.5 : 0.05;
+      this.h.setze(verschiebe(this.h.zustand, [...this.h.wahl], weg[0] * um, weg[1] * um), true);
+    }
+  }
+
+  // ---- picture
+
+  #male(g, b, h, t) {
+    g.fillStyle = t.tisch;
+    g.fillRect(0, 0, b, h);
+    this.#matte(g, t);
+    const { form, zustand, folge, fremd, wahl, stelle } = this.h;
+    if (!form) return;
+    this.#strasse(g, t, form, zustand);
+    this.#ringe(g, fremd, null, t.fremd, 1.5);
+    if (folge && !(this.zug?.gezogen && this.zug.art !== "schieben")) this.#folge(g, t, folge);
+    this.#start(g, t, form);
+    this.#punkte(g, t, zustand, wahl);
+    const stellen = [...form.fehler, ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
+    for (const o of stellen) this.#fehler(g, t, o, 12);
+    if (stelle) this.#fehler(g, t, stelle, 20);
+  }
+
+  #matte(g, t) {
+    const { s } = this.#sicher(), [l, o] = this.aufBild([FELD.x0, FELD.y1]), [r, u] = this.aufBild([FELD.x1, FELD.y0]);
+    g.fillStyle = t.matte;
+    g.beginPath();
+    g.roundRect(l - 14, o - 14, r - l + 28, u - o + 28, 8);
+    g.fill();
+    g.font = `12px ${this.flaeche.schrift}`;
+    g.fillStyle = t.druck;
+    for (const [weite, ton] of [[1, t.raster], [5, t["raster-stark"]]]) {
+      if (s * weite < 7) continue;
+      g.strokeStyle = ton;
+      g.lineWidth = 1;
+      g.beginPath();
+      for (let k = weite; k <= 32; k += weite) {
+        const [x, y] = [this.aufBild([k, 0])[0], this.aufBild([0, -k])[1]].map((v) => Math.round(v) + 0.5);
+        if (k < FELD.x1) g.moveTo(x, o), g.lineTo(x, u), g.moveTo(l, y), g.lineTo(r, y);
+        if (weite === 5 && k < FELD.x1) {
+          g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText(k * 1000, x, o - 1);
+          g.save(); g.translate(l - 1, y); g.rotate(-Math.PI / 2); g.fillText(k * 1000, 0, 0); g.restore();
+        }
+      }
+      g.stroke();
+    }
+    g.strokeStyle = t.druck;
+    g.lineWidth = 1.5;
+    g.strokeRect(l, o, r - l, u - o);
+  }
+
+  #zug(g, orte, zu) {
+    g.beginPath();
+    orte.forEach((p, i) => g[i ? "lineTo" : "moveTo"](...this.aufBild(p)));
+    if (zu) g.closePath();
+  }
+
+  #ringe(g, ringe, fuellung, strich, dicke) {
+    for (const r of ringe) {
+      this.#zug(g, r, true);
+      if (fuellung) g.fillStyle = fuellung, g.fill();
+      if (strich) g.strokeStyle = strich, g.lineWidth = dicke, g.stroke();
+    }
+  }
+
+  #strasse(g, t, form, zustand) {
+    const { boden, wand, links, rechts } = zustand.einstellungen, n = form.mitte.length, { s } = this.blick;
+    const von = (stile, i, sonst) => farbe(stile[i % stile.length], sonst[i % 2]);
+    if (!form.links.length) {                       // no road can be made of it: the middle in its width
+      g.lineCap = "round";
+      for (let i = 0; i < n; i++) {
+        this.#zug(g, [form.mitte[i], form.mitte[(i + 1) % n]]);
+        g.strokeStyle = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
+        g.lineWidth = Math.max(2, form.breiten[i] / 1000 * s);
+        g.stroke();
+      }
+      g.lineCap = "butt";
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n, ton = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
+      this.#ringe(g, [[form.links[i], form.links[k], form.rechts[k], form.rechts[i]]], ton, ton, 0.7);
+    }
+    const seiten = links + rechts || 1;
+    form.waende.forEach((ring, j) => this.#ringe(g, [ring], von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"]), null));
+    // which way it goes
+    if (s * 0.35 < 4) return;
+    g.strokeStyle = "#ffffffa0";
+    g.lineWidth = 2;
+    let weg = 0;
+    for (let i = 0; i < n; i++) {
+      const a = form.mitte[i], b = form.mitte[(i + 1) % n], lang = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      weg += lang;
+      if (weg < 2.5 || !lang) continue;
+      weg = 0;
+      const [x, y] = this.aufBild(a), [u, v] = [(b[0] - a[0]) / lang, (a[1] - b[1]) / lang], w = 0.16 * s;
+      g.beginPath();
+      g.moveTo(x - u * w - v * w, y - v * w + u * w);
+      g.lineTo(x, y);
+      g.lineTo(x - u * w + v * w, y - v * w - u * w);
+      g.stroke();
+    }
+  }
+
+  #folge(g, t, folge) {
+    if (folge.linie.length) {
+      this.#zug(g, folge.linie, true);
+      g.strokeStyle = t.fahrlinie;
+      g.lineWidth = 1.5;
+      g.setLineDash([7, 6]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    for (const o of folge.teile) {
+      const [x, y] = this.aufBild(o);
+      g.beginPath();
+      g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath();
+      g.fillStyle = "#7fd0ff"; g.fill();
+      g.strokeStyle = "#0b2a3a"; g.lineWidth = 1; g.stroke();
+    }
+  }
+
+  #start(g, t, form) {
+    if (!form.start) return;
+    const { ort, richtung: [u, v] } = form.start, { s } = this.blick, [x, y] = this.aufBild(ort);
+    let nah = 0;
+    form.mitte.forEach((p, i) => { if (Math.hypot(p[0] - ort[0], p[1] - ort[1]) < Math.hypot(form.mitte[nah][0] - ort[0], form.mitte[nah][1] - ort[1])) nah = i; });
+    const halb = form.breiten[nah] / 2000 * s, feld = Math.max(3, 0.08 * s);
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.atan2(-v, u));
+    for (let k = 0, q = -halb; q < halb; q += feld, k++) {
+      for (const r of [0, 1]) {
+        g.fillStyle = (k + r) % 2 ? "#111" : "#fff";
+        g.fillRect((r - 1) * feld, q, feld, Math.min(feld, halb - q));
+      }
+    }
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.moveTo(feld + 22, 0); g.lineTo(feld + 8, -8); g.lineTo(feld + 8, 8);
+    g.fill();
+    g.restore();
+  }
+
+  #punkte(g, t, zustand, wahl) {
+    g.strokeStyle = "#12201c";
+    for (const n of this.#griffe(zustand, wahl)) {
+      const p = zustand.stuetzen[n], [x, y] = this.aufBild(p.ort);
+      for (const seite of ["links", "rechts"]) {
+        const [u, v] = this.aufBild(p[seite]);
+        g.strokeStyle = t.griff; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(u, v); g.stroke();
+        g.fillStyle = t.griff; g.strokeStyle = "#12201c";
+        g.fillRect(u - 5, v - 5, 10, 10); g.strokeRect(u - 5, v - 5, 10, 10);
+      }
+    }
+    g.font = `600 12px ${this.flaeche.schrift}`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    zustand.stuetzen.forEach((p, i) => {
+      const [x, y] = this.aufBild(p.ort);
+      g.beginPath();
+      g.arc(x, y, wahl.has(i) ? 11 : 9, 0, 7);
+      g.fillStyle = wahl.has(i) ? t.griff : "#fff"; g.fill();
+      g.strokeStyle = "#12201c"; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = "#12201c"; g.fillText(i + 1, x, y + 0.5);
+    });
+  }
+
+  #fehler(g, t, ort, r) {
+    const [x, y] = this.aufBild(ort);
+    for (const [ton, dicke] of [["#fff", 6], [t["fehler-bild"], 3]]) {
+      g.strokeStyle = ton; g.lineWidth = dicke;
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+    }
+  }
+}

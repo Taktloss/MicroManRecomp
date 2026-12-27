@@ -161,6 +161,10 @@ export class Verlauf {
 
   get jetzt() { return this.#alle[this.#hier]; }
 
+  get kannZurueck() { return this.#hier > 0; }
+
+  get kannVor() { return this.#hier + 1 < this.#alle.length; }
+
   /** One step, for example a whole drag. */
   merke(zustand) {
     if (JSON.stringify(zustand) === JSON.stringify(this.jetzt)) return;

@@ -45,6 +45,11 @@ export class Neueste {
     this.#fehler = fehler;
   }
 
+  get laeuft() { return !!this.#lauf; }
+
+  /** Whether something newer is asked than what runs. */
+  get wartet() { return !!this.#wartet; }
+
   stelle(daten) {
     this.#wartet = { ...daten, nr: ++this.#nr };
     this.#lauf ??= this.#frage();

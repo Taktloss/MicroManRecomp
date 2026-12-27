@@ -22,8 +22,9 @@ from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "ansicht.js", "profil.js",
-                                                   "panel.js", "app.js")}}
-KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+                                                   "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+         ".svg": "image/svg+xml"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 LARGEST = 4 << 20           # body of a request
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
@@ -122,7 +123,7 @@ class Editor:
         game = os.path.join(job.REPOSITORY, "build-release")
         return {"einstellungen": s, "fehler": store.check_settings(**s) if s else [],
                 "vorschlag": {"cue": "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
-                              "strecken": os.path.join(os.path.expanduser("~"), "Micro-Maniacs-Strecken")},
+                              "strecken": os.path.join(os.path.expanduser("~"), "strecken")},
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH]}}
