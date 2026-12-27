@@ -219,7 +219,6 @@ try {
   await s.bis("document.querySelector('#menue-meldung').className === 'schlecht'");
   assert.equal(await s.js("document.activeElement.id"), "menuname");
   await s.tippe("#menuname", "Übung 1");
-  await s.taste("Enter", 0, 13);
   await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'");
   await s.ruhig();
   await s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () {
@@ -322,6 +321,16 @@ try {
   const kurz = await reaktion(s);
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+  // closing the page with a name still being typed asks first
+  const vorName = await z(), zu = () => s.js("!dispatchEvent(new Event('beforeunload', { cancelable: true }))");
+  assert.equal(await zu(), false);
+  await s.tippe("#menuname", "Getippt");
+  assert.equal(await zu(), true);
+  await s.ruhig();
+  assert.equal((await z()).einstellungen.menuname, "Getippt");
+  await s.taste("z", 2, 90);
+  await s.ruhig();
+  assert.deepEqual(await z(), vorName);
   const j = JSON.parse(readFileSync(join(ordner, "track.json")));
   j.strasse.punkte = lang();
   mkdirSync(join(strecken, "lang"));

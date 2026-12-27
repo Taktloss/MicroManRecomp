@@ -364,7 +364,9 @@ function verbinde() {
     }
   });
   addEventListener("beforeunload", (e) => {
-    if (!offen.strecke || tot || !verlauf.geaendert()) return;
+    if (!offen.strecke || tot) return;
+    document.activeElement?.blur?.();                 // takes what is being typed
+    if (!merken && !verlauf.geaendert()) return;
     sichere();
     e.preventDefault();
   });

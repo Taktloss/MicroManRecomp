@@ -8,13 +8,25 @@ const gleich = (werte) => (werte.every((w) => w === werte[0]) ? werte[0] : null)
 export class Panel {
   /** halter as for Ansicht, with eigenesBild() that lets the user choose a picture */
   constructor(ort, halter, grenzen) {
-    Object.assign(this, { ort, h: halter, grenzen, bild: "", menue: null });
+    Object.assign(this, { ort, h: halter, grenzen, bild: "", menue: null, gedrueckt: false, spaeter: false });
+    // A button must not be replaced between press and release, or its click never comes.
+    ort.addEventListener("pointerdown", (e) => { this.gedrueckt = !!e.target.closest("button, input[type=checkbox]"); });
+    const los = () => setTimeout(() => {
+      this.gedrueckt = false;
+      if (this.spaeter) this.zeige(true);
+    });
+    for (const art of ["pointerup", "pointercancel", "blur"]) addEventListener(art, los);
   }
 
   /** Makes the fields anew where something they show has changed. While one types nothing is taken away. */
   zeige(erzwingen = false) {
     const { zustand, wahl } = this.h;
     if (!zustand) return this.ort.replaceChildren();
+    if (this.gedrueckt) {
+      this.spaeter = true;
+      return;
+    }
+    this.spaeter = false;
     const nummern = [...wahl], punkte = nummern.map((n) => zustand.stuetzen[n]);
     const bild = JSON.stringify([nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
