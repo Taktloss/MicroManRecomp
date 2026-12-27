@@ -171,15 +171,17 @@ class Places:
 class _Change:
     """The change from the track before (Places) to those in after, one for every entry of the file."""
 
-    def __init__(self, before, after):
+    def __init__(self, before, after, every=False):
+        self.every = every                      # whether every figure of a formation counts, not only the first two
         self.before, self.after, self.old, self.new = before, after, before.line, after[0].line
 
-    def spoilt(self, p, way):
-        """True when the place or one of the first two figures there has a fault that it did not have before. What the
+    def spoilt(self, p, way, e):
+        """True when the place p of the entry e or one of the first two figures there (every: all of them) has a fault that it did not have before. What the
         original track does not keep to itself is no reason to move an entry."""
-        before = [fault for _, fault in self.before.points(p, way, PAIR)]
+        slots = dict(FORMATIONS).get(e.word >> 24, PAIR) if self.every else PAIR
+        before = [fault for _, fault in self.before.points(p, way, slots)]
         return any(fault not in (None, old) for t in self.after for old, (_, fault) in
-                   zip(before, t.points(p, way, PAIR)))
+                   zip(before, t.points(p, way, slots)))
 
     def was(self, e):
         """_Line.near of an entry on the old line; where that passes twice, the pass that fits its distance."""
@@ -194,7 +196,7 @@ class _Change:
         more, foot = self.old.behind(at, e.distance), self.old.at(at)[0]
         found = [(round(s + more), far(foot, self.new.at(s)[0])) for d, s, t, _ in
                  self.new.near((e.x, e.y, e.z), (e.dx, e.dy)) if d <= off + NEAR and t <= turn + TURN]
-        return found if found and not self.spoilt((e.x, e.y, e.z), (e.dx, e.dy)) else []
+        return found if found and not self.spoilt((e.x, e.y, e.z), (e.dx, e.dy), e) else []
 
     def keep(self, entries):
         """{number: new distance} of the entries [(number, entry)] that stay: as many as lie at the new line in
@@ -235,18 +237,19 @@ class _Change:
         while s < end:
             s = min(s + PACE, end)
             p = e.ahead(s)
-            if min(self.new.near(p))[0] > min(self.old.near(p))[0] + NEAR or self.spoilt(p, (e.dx, e.dy)):
+            if min(self.new.near(p))[0] > min(self.old.near(p))[0] + NEAR or self.spoilt(p, (e.dx, e.dy), e):
                 return max(0, s - PACE)
         return most
 
 
-def adapt(payload, before, after, hints=None):
+def adapt(payload, before, after, hints=None, every=False):
     """Chunk 11 for the changed line. before: the Places of the original track; after: those of the track that was
-    built, one for every entry of the file. hints: a list that gets the hints."""
+    built, one for every entry of the file. hints: a list that gets the hints. every: see
+    _Change."""
     entries = [_Entry(*v) for v in ENTRY.iter_unpack(payload)]
     if len(entries) < 2:
         return payload
-    change, said = _Change(before, after), []
+    change, said = _Change(before, after, every), []
     lap, olds = change.new.lap, [e.distance for e in entries]
     # an entry further than the lap switches off those behind it
     live = [i for i in range(1, len(entries) - 1) if max(olds[1:i + 1]) < change.old.lap]
@@ -289,8 +292,8 @@ def check(payload, before, after):
             continue                                            # switched off, see adapt
         end = olds[i + 1] if i + 2 < len(entries) else change.old.lap
         way = 0 if last else max(0, min(e.reach, end - olds[i]))
-        if change.spoilt((e.x, e.y, e.z), (e.dx, e.dy)) or any(
-                change.spoilt(e.ahead(s), (e.dx, e.dy)) for s in [*range(PACE, way, PACE), way]):
+        if change.spoilt((e.x, e.y, e.z), (e.dx, e.dy), e) or any(
+                change.spoilt(e.ahead(s), (e.dx, e.dy), e) for s in [*range(PACE, way, PACE), way]):
             out.append(COVERED % (i, e.x, e.y))
     return out
 

@@ -18,7 +18,8 @@ import synth  # noqa: E402
 import test_base  # noqa: E402
 import test_ghost  # noqa: E402
 import test_menu  # noqa: E402
-from mmtrack import base, cells, cli, ghost, gt, laps, line, objects, png, road, stand, start, trackdir  # noqa: E402
+from mmtrack import (  # noqa: E402
+    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, stand, start, trackdir)
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -292,6 +293,79 @@ class BuildTest(FolderTest):
         self.assertIn("eine Kuppe", sharp)                                  # and not the foot on either side
 
 
+def box(x, y, a=100, b=100):
+    return rect(x - a, y - b, x + a, y + b)
+
+
+class WayRoundTest(FolderTest):
+    """What a new track gets by itself keeps away from its obstacles."""
+
+    WIDE = bent(1500)
+    THREE = [box(12486, 24600), box(8486, 24600), box(10886, 19400)]
+
+    def bodies(self, j):
+        return [b["polygon"] for b in blocks.bodies(j["blocks"])]
+
+    def through(self, built, j):
+        return line.crossings(line.to_json(gt.read(built).racing_line(0)), blocks.bodies(j["blocks"]))
+
+    def test_automatic_line_goes_round(self):
+        j, hints = self.track(self.WIDE, blocks=self.THREE), []
+        built = self.build(j, hints)
+        self.assertEqual(self.through(built, j), [])
+        self.assertEqual(trackdir.read_json(self.dir), j)
+        self.assertEqual([m for m in hints if "Fahrlinie" in m], [])
+
+    def test_overlapping_bodies(self):
+        j = self.track(self.WIDE, blocks=[box(12486, 24600), box(12766, 24600)])
+        self.assertEqual(self.through(self.build(j), j), [])
+
+    def test_no_room(self):
+        got = self.messages(self.track(bent(800), blocks=[box(12486, 24600)]))
+        self.assertTrue(got.startswith("Hindernis 1"), got)
+
+    def test_what_is_wrong_with_an_obstacle_comes_first(self):
+        got = self.messages(self.track(bent(800), blocks=[box(12486, 24600), rect(9000, 17000, 9200, 17200)]))
+        self.assertIn("nicht ganz auf der Straße", got)
+        self.assertNotIn("Ausweichen", got)
+
+    def test_line_by_hand_stays(self):
+        plain = line.to_json(gt.read(trackdir.original(STOCK, self.track(self.WIDE))).racing_line(0))
+        j = self.track(self.WIDE, blocks=self.THREE, racing_line=plain)
+        self.assertEqual(line.to_json(gt.read(self.build(j)).racing_line(0)), plain)
+
+    def test_nobody_comes_back_in_an_obstacle(self):
+        first = respawn._Entry(*list(respawn.ENTRY.iter_unpack(
+            gt.read(trackdir.original(STOCK, self.track(self.WIDE))).chunk(0, 11).payload))[2])
+        # in the middle of the place, and under one of its outer figures only, where the line stays as it is
+        for x, y, own in ((first.x, first.y, None), (first.x - 240, first.y - 240, "line")):
+            j = self.track(self.WIDE, blocks=[box(x, y, 60, 60)])
+            if own:
+                j["racing_line"] = line.to_json(gt.read(trackdir.original(STOCK, j)).racing_line(0))
+            rows = list(respawn.ENTRY.iter_unpack(gt.read(self.build(j)).chunk(0, 11).payload))
+            ring, = self.bodies(j)
+            for e in [respawn._Entry(*v) for v in rows[1:-1]]:
+                u, v = e.dx / 4096, e.dy / 4096
+                for beside, ahead in ((0, 0), *dict(respawn.FORMATIONS)[e.word >> 24]):
+                    p = e.x + ahead * u + beside * v, e.y + ahead * v - beside * u
+                    self.assertFalse(line._in_ring(ring, p), (x, y, p))
+
+    def test_items_beside_obstacles(self):
+        plain = course.default_items(road.read(self.WIDE), gt.read(STOCK).chunk(0, 6).payload)
+        j = self.track(self.WIDE, blocks=[box(e["x"], e["y"]) for e in plain[2:4]])
+        got = [v[:2] for v in course.ITEM.iter_unpack(gt.read(self.build(j)).chunk(0, 6).payload)]
+        self.assertEqual(len(got), len(plain))
+        for p in got:
+            for ring in self.bodies(j):
+                self.assertFalse(line._in_ring(ring, p))
+                self.assertGreaterEqual(min(line._segment_d2(p, a, b) for a, b in zip(ring, ring[1:] + ring[:1])), 100 ** 2)
+        self.assertEqual([p for i, p in enumerate(got) if i not in (2, 3)],
+                         [(e["x"], e["y"]) for i, e in enumerate(plain) if i not in (2, 3)])
+        j["strasse"] = dict(self.WIDE, teile=plain)
+        got = [v[:2] for v in course.ITEM.iter_unpack(gt.read(self.build(j)).chunk(0, 6).payload)]
+        self.assertEqual(got, [(e["x"], e["y"]) for e in plain])
+
+
 class CommandTest(FolderTest):
     def setUp(self):
         super().setUp()
@@ -375,8 +449,9 @@ class CommandTest(FolderTest):
             self.assertEqual(fh.read(), before)                             # it stays automatic
         self.change(strasse=FLAT, blocks=[rect(SEAM - 300, 19350, SEAM + 300, 19450)])
         _, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
-        self.assertIn("läuft durch Hindernis 1", out)
+        self.assertNotIn("läuft durch Hindernis", out)                      # it goes round by itself, and stays so
         self.assertEqual(self.run_cli("line", self.cue, self.folder)[0], 0)
+        self.assertNotIn("racing_line", trackdir.read_json(self.folder))
         _, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
         self.assertNotIn("läuft durch Hindernis 1", out)
         self.change(strasse=bent(100))

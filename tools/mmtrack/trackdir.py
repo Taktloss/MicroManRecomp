@@ -16,7 +16,7 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, crossing, decor, derive, drive, gt, images, laps, limit, line, objects,
+from . import (base, blocks, bridge, cells, course, crossing, decor, derive, drive, gt, images, laps, limit, line, objects,
                ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 FORMAT = 1
@@ -174,12 +174,16 @@ def whole(track, j):
     return {"racing_line": line.to_json(track.racing_line(0)), "start": start.read(track), **j}
 
 
-def complete(orig, j):
+def complete(orig, j, hints=None, detour=True):
     """track.json j as it is built on orig (original): a new track with what it gets by itself (whole), its obstacles
-    as the game tests them (blocks.bodies). Only for computing, never for the file."""
+    as the game tests them (blocks.bodies), and its line, where it has none of its own, round them (detour).
+    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route."""
     if "strasse" not in j:
         return j
-    return dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
+    new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
+    if detour and new["blocks"] and "racing_line" not in j:
+        new["racing_line"] = line.rerouted(orig, new, hints)[1]
+    return new
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -519,11 +523,12 @@ def _apply_respawn(t, j, original_bytes, hints):
         return sections._Track(t.chunk(e, 0).payload, t.chunk(e, 20).payload, t.racing_line(e))
     after = [respawn.Places(track(t, e), stands) for e in range(len(t.entries))]
     before, payload = respawn.Places(track(old, 0)), t.chunk(0, 11).payload
-    if same:
+    own = "strasse" in j and bool(j["blocks"])          # nobody knows its places yet: they may well move
+    if same and not own:
         if hints is not None:
             hints += respawn.check(payload, before, after)
         return
-    new = respawn.adapt(payload, before, after, hints)
+    new = respawn.adapt(payload, before, after, hints, own)
     for e in range(len(t.entries)):         # the same in every entry, as on all tracks
         t.chunk(e, 11).payload = new
 
@@ -749,6 +754,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     if errors:
         raise BuildError(errors)
     slots, tiles = _prepare_images(t, j, track_dir, errors)
+    round_, no_way = [], []                     # about the way of the automatic line round the obstacles
     if "strasse" in j:
         errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
     if errors:
@@ -757,7 +763,15 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         original_bytes = original(original_bytes, j, slots)
         t = gt.read(original_bytes)
         manual = [k for k in ("racing_line", "start") if k in j]
-        j = complete(original_bytes, j)
+        try:
+            j = complete(original_bytes, j, round_)
+        except line.LineError as e:             # what is wrong with the obstacles themselves says more
+            j, no_way = complete(original_bytes, j, detour=False), e.messages
+        if j["blocks"] and "teile" not in j["strasse"] and any(c.type == 6 for c in t.entries[0]):
+            rings = [b["polygon"] for b in j["blocks"] if isinstance(b, dict) and "gezeichnet" in b]
+            got = course.items(road.read(j["strasse"]), j["strasse"], t.chunk(0, 6).payload, rings)[0]
+            for e in range(len(t.entries)):
+                t.chunk(e, 6).payload = got
     stock = t.geometry(0)
     exported = _textures(stock.polys())
     # a new track has no textures of its own to paint, but its decor may use those of the template
@@ -827,6 +841,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             errors.append("Wände/Boden: %s" % ex)
             break
         t.chunk(e, 0).payload = new
+    if no_way:
+        errors = errors or early + late or start.problems(original_bytes, j)[0] or no_way
     if not errors:
         relabel, changes = _apply_racing_line(t, j, original_bytes, errors, floors, walks)
     if not errors and not lost:
@@ -842,7 +858,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             missed = list(dict.fromkeys(m for e, change in enumerate(changes)
                                         for m in laps.hints(t.chunk(e, 0).payload, t.racing_line(e), change)))
             hints += _road_hints(j, manual, t, missed) if "strasse" in j else []
-            hints += through
+            hints += round_ + through
             hints += [] if "strasse" in j else missed
         _apply_respawn(t, j, original_bytes, hints)
     if not errors and lost:

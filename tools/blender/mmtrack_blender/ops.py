@@ -697,10 +697,18 @@ def _report_crossings(op, context, new):
         op.report({"WARNING"}, m)
 
 
-def _whole_track(context, new):
-    """track.json with the racing line and the start that a new track gets by itself where it has none."""
-    _, _, gt, trackdir = core(context)
-    return trackdir.whole(gt.read(_original_bytes(context, new)), new) if "strasse" in new else new
+def _whole_track(context, new, detour=True):
+    """track.json as it is built: a new track with the racing line and the start that it gets by itself where it has
+    none, and with its obstacles as the game tests them. detour: that line round them."""
+    _, _, _, trackdir = core(context)
+    if "strasse" not in new:
+        return new
+    from mmtrack import line
+    orig = _original_bytes(context, new)
+    try:
+        return trackdir.complete(orig, new, detour=detour)
+    except line.LineError:                      # no way round: the line shows where, and the build says so
+        return trackdir.complete(orig, new, detour=False)
 
 
 def start_messages(context, new):
@@ -727,7 +735,7 @@ class MMTRACK_OT_route_line(AsksBeforeOverwriting, bpy.types.Operator):
             core(context)
             from mmtrack import line
             hints = []
-            whole = _whole_track(context, new)
+            whole = _whole_track(context, new, detour=False)
             entries, routed = line.rerouted(_original_bytes(context, new), whole, hints)
             added = sum("id" not in e for e in routed) - sum("id" not in e for e in entries)
             if "racing_line" in new or routed != entries:       # else the automatic line of a new track stays so
