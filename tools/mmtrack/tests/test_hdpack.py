@@ -98,6 +98,24 @@ class HdpackTest(unittest.TestCase):
             self.assertEqual([[p if p[3] else 0 for p in row] for row in there],
                              [[p if p[3] else 0 for p in row[4 * x:4 * (x + w)]] for row in rows[4 * y:4 * (y + h)]])
 
+    def test_small_in_the_memory_large_in_hd(self):
+        """"seite": 128 takes a quarter of the room and loses nothing in HD."""
+        rows = picture(1024, 1024, lambda x, y: (x // 4, y // 4, (x ^ y) & 255, 255))
+        png.write(os.path.join(self.dir, "a.png"), 1024, 1024, rows)
+        errors = []
+        for entry, want in (({"size": [128, 128], "seite": 128}, 8), ({"size": [256, 256]}, 4)):
+            j = {"images": {"a": dict(entry, file="a.png")}}
+            slots, tiles = images.layout(images.prepare(self.dir, j["images"], errors), sorted(images.ORIGINAL_TILES), errors)
+            self.assertEqual((errors, slots["a"].w), ([], entry["size"][0]))
+            self.assertEqual(hdpack.factor(1024, 1024, entry.get("seite", 256)), want)
+            out = self.out + str(want)
+            hdpack.write(self.dir, j, tiles, slots, out)
+            self.assertEqual({png.size(os.path.join(out, n)) for n in os.listdir(out)}, {(512 // (1 if want == 4 else .5), 32 * want)})
+        for bad in (100, True, "128"):
+            errors = []
+            images.prepare(self.dir, {"a": {"file": "a.png", "size": [128, 128], "seite": bad}}, errors)
+            self.assertIn("seite", errors[0])
+
     def test_factor(self):
         for size, factor in ((500, 0), (512, 2), (1023, 2), (1024, 4), (2047, 4)):
             with self.subTest(size=size):

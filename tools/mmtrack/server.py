@@ -185,12 +185,13 @@ class Editor:
         path = os.path.join(folder, file)
         try:
             about = os.stat(path)
-            key = path, about.st_mtime_ns, about.st_size
+            side = entry.get("seite") if entry.get("seite") in images.SIDES else images.MAX_SIDE
+            key = path, about.st_mtime_ns, about.st_size, side
             if key not in self._pixels:
                 try:
-                    w, h, rows = images.shrink(*png.read(path))
+                    w, h, rows = images.shrink(*png.read(path), side)
                     self._pixels[key] = {"b": w, "h": h, "punkte": pixels(rows), "farbe": mean(rows),
-                                         "hd": bool(hdpack.factor(*png.size(path)))}
+                                         "hd": bool(hdpack.factor(*png.size(path), side))}
                 except (ValueError, png.PngError):
                     self._pixels[key] = None
             return self._pixels[key]

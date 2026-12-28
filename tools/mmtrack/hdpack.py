@@ -14,9 +14,9 @@ FACTORS = 8, 4, 2                       # how much larger than in the game
 KEPT = 64                               # pictures in the folder of large()
 
 
-def factor(w, h):
+def factor(w, h, side=images.MAX_SIDE):
     """The largest that the picture has enough pixels for; 0 for one that is hardly larger than in the game."""
-    w2, h2 = images.target_size(w, h)
+    w2, h2 = images.target_size(w, h, side)
     return next((f for f in FACTORS if w >= f * w2 and h >= f * h2), 0)
 
 
@@ -141,8 +141,9 @@ def write(folder, j, tiles, slots, out):
     """The pictures of the track in folder that are large enough, as files in out; how many files."""
     done = set()
     for name, slot in sorted(slots.items()):
-        path = os.path.join(folder, j["images"][name]["file"])
-        f = factor(*png.size(path))
+        entry = j["images"][name]
+        path = os.path.join(folder, entry["file"])
+        f = factor(*png.size(path), entry.get("seite", images.MAX_SIDE))
         if not f:
             continue
         w, h = slot.w * f, slot.h * f
