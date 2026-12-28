@@ -292,6 +292,14 @@ def _read(b, name, errors):
     if b.get("ebene", BELOW) != BELOW:
         errors.append('%s: ebene kann nur "unten" sein (%r).' % (name, b["ebene"]))
         return None
+    if "bodenhoehe" in b:
+        z = b["bodenhoehe"]
+        if isinstance(z, bool) or not isinstance(z, int) or not -32768 <= z <= 32767:
+            errors.append("%s: bodenhoehe muss eine ganze Zahl von -32768 bis 32767 sein (%r)." % (name, z))
+            return None
+        if any(b.get(k) is not None for k in ("boden", "section", "ebene")):
+            errors.append("%s: bodenhoehe geht nicht zusammen mit boden, section oder ebene." % name)
+            return None
     vis = b.get("visible", True)
     if not isinstance(vis, bool):
         errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
@@ -359,7 +367,8 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         errors.append("blocks muss eine Liste sein.")
         return payload
     planes = floors_xy(payload) if floors is None else []
-    road = Ground(payload) if floors is None and stand.new_track(payload) else None
+    new = stand.new_track(payload)
+    every = Ground(payload) if floors is None and (new or any(isinstance(b, dict) and "bodenhoehe" in b for b in blocks)) else None
     touched = {}
     styles = orig = colour = None                   # from the original walls, read on first use
     for n, b in enumerate(blocks, 1):
@@ -370,11 +379,13 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         if got is None:
             continue
         pts, h, want, vis, style = got
+        road = every if new or "bodenhoehe" in b else None
         seen = clean(b["gezeichnet"]) if road is not None and "gezeichnet" in b else pts
         # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
         on, boxes = None, None
         if road is not None:
-            on, problem = stand.on_road(payload, road, pts, seen=seen, below=below(b))
+            on, problem = stand.on_road(payload, road, pts, seen=seen, below=below(b),
+                                        near=None if new else b["bodenhoehe"])
             if on is not None and on.most is not None and h > on.most:
                 errors.append(stand.ROOF % (n, max(on.most, 0)))
                 continue

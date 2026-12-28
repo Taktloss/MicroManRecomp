@@ -12,6 +12,8 @@ Where the road of a new track leads over itself, "ebene": "unten" puts it on the
 upper one; where only one carries it, on that.
 On the road of a new track it may also lie over bends and seams: nobody there chooses where the pieces end. Its lower
 edge is level, at the lowest point of the road under it, its height counts from the highest.
+The same holds on every ground of a circuit of the game with "bodenhoehe": z, that of the floor below its middle when
+it was put there; it stands on the floor nearest to that height. Without the field only level floors carry it there.
 Messages are German, without the obstacle's name.
 """
 import math
@@ -303,34 +305,55 @@ def _heights(parts, faces):
                     for x, y in part[0])
 
 
-def on_road(payload, ground, ring, own=(), seen=None, below=False):
+def _nearest(seen, rings, near):
+    """The one of storeys whose height under the outline is nearest to near."""
+    drawn = [p[::-1] for p in blocks.decompose(seen)]
+
+    def far(numbers):
+        zs = list(_heights(drawn, _covered(drawn, {i: rings[i] for i in numbers}, 0)))
+        return max(min(zs) - near, near - max(zs), 0), abs(min(zs) + max(zs) - 2 * near)
+    return min(storeys(seen, rings), key=far, default=None)
+
+
+def ground_at(ground, x, y, near):
+    """z of the ground (Ground) at the point that is nearest to the height near, or None."""
+    return min((z for z, _, _ in ground.column(x, y)), key=lambda z: (abs(z - near), z), default=None)
+
+
+def on_road(payload, ground, ring, own=(), seen=None, below=False, near=None):
     """(OnRoad, None) for the outline ring (blocks._read) on the road of a new track, or (None, message). payload,
     ground (Ground): the track, own: the rings of the own floors, which may be built into it already. seen:
     what is drawn of it (blocks.bodies), which has to lie on the road and from which its height counts; the ring may
-    reach beyond. below: where the road leads over itself, on its lower way."""
+    reach beyond. below: where the road leads over itself, on its lower way. near: on a circuit of the game, on the
+    ground nearest to this height; there level planes count as well, each for itself, and what
+    lies above limits nothing: steps and tables of a circuit often reach over a corner of the outline."""
     seen = seen or ring
     lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
     corners = [set(r) for r in own]
-    near = [(r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1], sec) for r, sec in ground.road(lo, hi)
+    faces = [(r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1], sec) for r, sec in ground.road(lo, hi)
             if not any(c.issuperset(r) for c in corners)]
+    if near is not None:
+        faces += [([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], sec) for z, sec, x0, y0, x1, y1 in ground.planes
+                  if x0 <= lo[0] and y0 <= lo[1] and x1 >= hi[0] and y1 >= hi[1]]
     pieces, drawn = ([p[::-1] for p in blocks.decompose(r)] for r in (ring, seen))
-    every = [r for r, _ in near]
-    chosen = storey(seen, every, below)
+    every = [r for r, _ in faces]
+    chosen = storey(seen, every, below) if near is None else _nearest(seen, every, near)
     if chosen is None:
         return None, BESIDE % THE_ROAD
     rings = {i: every[i] for i in chosen}
     covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
-    boxes = _boxes(payload, [p[::-1] for p in pieces], {i: near[i] for i in covered})
+    boxes = _boxes(payload, [p[::-1] for p in pieces], {i: faces[i] for i in covered})
     if boxes is None:
         return None, NARROW
     middle = [Fraction(a + b, 2) for a, b in zip(lo, hi)]
 
     def far(i):
-        r = near[i][0]
+        r = faces[i][0]
         return sum((sum(p[k] for p in r) / Fraction(len(r)) - middle[k]) ** 2 for k in (0, 1)), i
     high = math.floor(min(_heights(drawn, under_)))
     return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(_heights(pieces, covered))), high,
-                  near[min(covered, key=far)][1], boxes, _most(pieces, every, chosen, high)), None
+                  faces[min(covered, key=far)][1], boxes,
+                  _most(pieces, every, chosen, high) if near is None else None), None
 
 
 def _boxes(payload, pieces, faces):
@@ -397,8 +420,8 @@ def on_track(payload, obstacles, drive_entries, aside=None):
             own, new = [f.ring for f in faces], new_track(payload)
         ring, height, want = got[:3]
         on = section = low = None
-        if b.get("boden") is None and new:
-            on, _ = on_road(payload, ground, ring, own, b.get("gezeichnet"), blocks.below(b))
+        if b.get("boden") is None and (new or "bodenhoehe" in b):
+            on, _ = on_road(payload, ground, ring, own, b.get("gezeichnet"), blocks.below(b), None if new else b["bodenhoehe"])
             if on is not None:
                 section, low, high = on.section, on.low, on.high
         elif b.get("boden") is None:

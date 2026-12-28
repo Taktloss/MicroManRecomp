@@ -6,7 +6,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from mmtrack import drive, gt, insert, objects, spatial, stand, trackdir  # noqa: E402
+from mmtrack import blocks, drive, gt, limit, insert, objects, spatial, stand, trackdir  # noqa: E402
+import synth  # noqa: E402
 import test_trackdir  # noqa: E402
 
 
@@ -280,6 +281,92 @@ class ReachedTest(unittest.TestCase):
         self.assertEqual(stand.reached(block(999, 0, 1001, 2), self.DECK), (-400, -400))          # on_floor takes it
         self.assertIsNone(stand.reached(block(0, 0, 100, 100), {"name": "deck", "faces": [WALL]}))
         self.assertIsNone(stand.reached(block(0, 0, 100, 100), {"name": "deck"}))
+
+
+def floor_poly(ring):
+    """A floor polygon of a circuit (kind 4) over the ring [(x, y, z)] of four corners, going round."""
+    a, b, c, d = ring
+    return b"".join(struct.pack("<hhhH", *v, 0) for v in (a, b, d, c)) + struct.pack("<hhhH", 0, 0, -4096, 0)
+
+
+def ground(polys=(), planes=(), endless=None):
+    """One section over 0..6000 with floor polygons, horizontal planes and an endless one, as circuits have them."""
+    objs = [synth.plane(z, (0, 0, 6000, 6000)) for z in planes]
+    for k in range(len(polys)):
+        xs, ys, zs = ([v[i] for v in polys[k]] for i in range(3))
+        objs.append(synth.box((min(xs), min(ys), min(zs), max(xs), max(ys), max(zs) + 100), {0x3C: synth.quad_tree(1 + 10 * k)}))
+    if endless is not None:
+        o = bytearray(12)
+        struct.pack_into("<hhhHi", o, 0, 0, 0, -4096, 2, -endless)
+        objs.append(bytes(o))
+    first = floor_poly([(0, 0, 9000), (0, 9, 9000), (9, 9, 9000), (9, 0, 9000)])
+    out = bytearray(synth.section((1, 1, 1), {0: [floor_poly(r) for r in polys] or [first]}, objects=objs, grid2=bytes(8)))
+    struct.pack_into("<hhh", out, 0x5C, 0, 0, -8000)
+    struct.pack_into("<hhh", out, 0x94, 6000, 6000, 0)
+    return bytes(out)
+
+
+def flat(z, x0=0, x1=6000, z1=None):
+    z1 = z if z1 is None else z1
+    return [(x0, 0, z), (x0, 6000, z), (x1, 6000, z1), (x1, 0, z1)]
+
+
+class CircuitGroundTest(unittest.TestCase):
+    """Obstacles with "bodenhoehe" on the ground of a circuit of the game."""
+
+    @staticmethod
+    def block(z, x=3000, **kw):
+        return dict({"polygon": [[x, 3000], [x + 300, 3000], [x + 300, 3300], [x, 3300]], "height": 300, "visible": False,
+                     "bodenhoehe": z}, **kw)
+
+    def build(self, payload, b):
+        errors = []
+        out = blocks.apply(payload, [b], errors)
+        return out, errors
+
+    def test_every_kind_of_ground_carries_an_obstacle(self):
+        for name, payload, z, low in (("polygon", ground([flat(-300)]), -300, -300), ("plane", ground(planes=[-300]), -300, -300),
+                                      ("endless", ground(endless=-300), -300, -300),
+                                      ("slope", ground([flat(-300, z1=-1500)]), -915, -900)):
+            out, errors = self.build(payload, self.block(z))
+            self.assertEqual(errors, [], name)
+            self.assertEqual(objects.read(out)[-1].bbox[5], low, name)
+            (s, _), = stand.on_track(payload, [self.block(z)], None)
+            self.assertEqual(s.low, low, name)
+            self.assertEqual(s.top, objects.read(out)[-1].bbox[2], name)
+            limit.apply(out, [self.block(z)], None, [0])
+
+    def test_the_nearer_of_two_floors(self):
+        for payload in (ground([flat(-300), flat(-2000)]), ground([flat(-2000)], planes=[-300]), ground(planes=[-300, -2000])):
+            for z in (-300, -2000, -420, -1800):
+                out, errors = self.build(payload, self.block(z))
+                self.assertEqual((errors, objects.read(out)[-1].bbox[5]), ([], -300 if z > -1000 else -2000))
+                self.assertEqual(stand.on_track(payload, [self.block(z)], None)[0][0].low, -300 if z > -1000 else -2000)
+
+    def test_a_floor_above_does_not_limit_it(self):
+        self.assertEqual(self.build(ground([flat(-300)], planes=[-500]), self.block(-300))[1], [])
+
+    def test_without_the_field_as_ever(self):
+        old = self.block(0)
+        del old["bodenhoehe"]
+        self.assertIn("auf keiner waagrechten Bodenebene", self.build(ground([flat(-300)]), old)[1][0])
+        self.assertIn("auf mehreren Bodenebenen", self.build(ground(planes=[-300, -2000]), old)[1][0])
+        out, errors = self.build(ground([flat(-2000)], planes=[-300]), old)
+        self.assertEqual((errors, objects.read(out)[-1].bbox[5]), ([], -300))
+
+    def test_beside_the_ground(self):
+        self.assertIn("nicht ganz auf der Straße", self.build(ground([flat(-300, x1=3100)]), self.block(-300))[1][0])
+
+    def test_what_does_not_go_together(self):
+        for more in ({"boden": "deck"}, {"section": 0}, {"ebene": "unten"}, {"bodenhoehe": 1.5}, {"bodenhoehe": True}, {"bodenhoehe": 40000}):
+            errors = []
+            self.assertIsNone(blocks._read(self.block(-300, **more), "Hindernis 1", errors), more)
+            self.assertIn("bodenhoehe", errors[0])
+
+    def test_ground_at(self):
+        g = stand.Ground(ground([flat(-300, z1=-1500)], planes=[-2500]))
+        self.assertEqual([stand.ground_at(g, 3000, 3000, z) for z in (0, -1000, -2400)], [-900, -900, -2500])
+        self.assertIsNone(stand.ground_at(g, 9000, 9000, 0))
 
 
 if __name__ == "__main__":
