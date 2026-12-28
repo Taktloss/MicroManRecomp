@@ -2307,7 +2307,15 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Geprüft: Strecken 32, 12 und 5, danach Quit Game → Hauptmenü; Deutsch und Italienisch; alles aus: Filme laufen wie bisher;
   zwei Netplay-Spieler mit beiden Schaltern: Plugin tut nichts, desync 0.
 
+### HD-Bilder, Beläge und Muster für eigene Strecken (Teil 25, 2026-12-28)
+- Das Spiel sucht HD-Bilder nach der Prüfsumme (XXH3-64) der Kachel im Bildspeicher und der Palette. Der Bau kennt beide und schreibt die Dateinamen
+  selbst (`hdpack.py`). Gleiche Kacheln teilen sich eine Datei; zwei Dateien mit gleichem Namen irgendwo im Ordner gelten dem Spiel als mehrdeutig, dann nimmt es keine.
+- Verweise auf Ordner folgt die Suche nicht: „Fahren“ kopiert oder verlinkt darum die einzelnen Dateien.
+- Der Editor verkleinerte Bilder beim Laden auf 256, HD wäre nie angekommen; der Browsertest fand es. Jetzt 1024, Laden etwa 1 s.
+- `Road.height` suchte jedes Mal alle Straßenstücke ab. Mit einem Raster (1024) braucht die Burg (124 Teile Deko) statt 190 s noch 22 s für alles.
+
 ## Offene Fragen / unsichere Annahmen
+- **Strecken-Editor Teil 25:** Die 28 neuen Muster sind bis auf Rennstrecke und Landstraße nur auf Musterblättern angesehen. Dünne Linien (Neon, Platine, Tastatur) könnten im Spiel flimmern.
 - Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->

@@ -213,6 +213,13 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] „Fahren“ (Teil 25): das Spiel startet ohne Tastendruck auf der Strecke, danach Quit Game → Hauptmenü und ein zweites Rennen von Hand
       (nicht geprüft)
 
+- [ ] Eigene Bilder in HD (Teil 25): „Fahren“ und ein installiertes Paket zeigen sie scharf, ohne HD Textures in Originalgröße
+      (2026-12-28: Burg mit „Fahren“-Testordner: 114 von 114 Bildern geladen und gezeichnet, keins doppelt)
+- [ ] Belag wechselt am gewählten Punkt, Vorschau und Spiel gleich; Rennstrecke und Landstraße sitzen an den Rändern
+      (2026-12-28: Burg mit Pflaster, Holz und Weg; Probestrecke mit Kreuzung)
+- [ ] Rennen auf der Burg mit fünf Figuren
+      (2026-12-28: 60 s, niemand ausgeschieden)
+
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
 - [ ] „Ask in the game“: die Flaggen kommen wie bisher

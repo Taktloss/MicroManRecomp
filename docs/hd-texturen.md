@@ -31,4 +31,10 @@ Unter **Mods → HD Textures** öffnet **Open folder** den Ordner `mods/texture-
 - Mit **Dump textures** sammelt das Spiel die Originale in `dumps`. Diese Bilder stammen aus dem Spiel: **nicht weitergeben**.
 - Ein bearbeitetes Bild mit gleichem Dateinamen gehört nach `replacements`. Es hat immer Vorrang vor der Vergrößerung.
 
+## Eigene Strecken
+
+Große Bilder von Strecken aus dem [Strecken-Editor](strecken-editor.md) kommen beim Installieren von selbst nach `replacements/mmtrack`. Der Editor
+führt dort eine Liste (`mmtrack.json`) und löscht nur, was keine seiner Strecken mehr braucht. Dafür muss **HD Textures** an sein, **Enlarge while playing**
+darf auf **Off** stehen. Ohne HD Textures siehst du dieselben Bilder in der Größe des Originals.
+
 Einzelheiten zum Dateiformat (englisch): `psxrecomp/docs/HD_TEXTURE_PACKS.md`.

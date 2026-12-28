@@ -173,13 +173,22 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 | Reiter | Was es ist |
 |---|---|
 | Farbe | eine Farbe; die Strecke ändert sich schon beim Aussuchen |
-| Muster | zehn fertige Bilder: Ziegel, Holz, Stein, Pflaster, Gras, Sand, Blech, Karo, Laub, Busch |
-| Eigenes Bild | „Bild laden“ nimmt, was der Browser öffnen kann, und macht es passend. Durchsichtige Stellen bleiben es |
+| Muster | 38 fertige Bilder, von Ziegel und Holz über Rennstrecke und Landstraße bis Lava, Schokolade und Neon-Gitter |
+| Eigenes Bild | „Bild laden“ nimmt, was der Browser öffnen kann, und rechnet es von selbst um. Durchsichtige Stellen bleiben es. „Ränder angleichen“ macht es so, dass es sich ohne Naht wiederholt |
 | Aus dem Spiel | die Texturen der Vorlage. Sie liegen nur auf deiner Disc; in den Streckenordner kommt nur ihr Name |
 
+![Die Muster des Editors](bilder/strecken-editor-muster.png)
+
+- **Rennstrecke und Landstraße** sind für den Boden gedacht: Ein Bild liegt immer genau einmal über der Breite der Straße, so sitzen Randsteine
+  und Linien an ihrem Platz. Dafür Boden 1 und 2 gleich machen. Wer selbst eine Straße malt: Oben im Bild ist vorn in Fahrtrichtung.
+- **Ab hier ein anderer Belag (Teil 25):** Punkt anklicken, rechts unter „Ab hier“ Boden oder Wand wählen. Das gilt, bis ein anderer Punkt etwas
+  anderes sagt, auch über den Start hinweg. „Wie davor“ nimmt den Wechsel weg, „Wie ganze Strecke“ beendet den Belag an diesem Punkt.
+- **HD (Teil 25):** Bilder, die groß genug sind, tragen das Zeichen „HD“. Am schönsten sind quadratische Bilder ab 512 × 512; der Editor behält bis
+  1024 × 1024. Mit eingeschalteten [HD-Texturen](hd-texturen.md) zeigt das Spiel sie in voller Größe. „Fahren“ und „Im Spiel installieren“ bringen
+  sie von selbst mit. Die Muster selbst gibt es nur in der normalen Größe.
 - **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
-- **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit allen zehn Mustern
-  bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
+- **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit den ersten zehn Mustern
+  (bis Busch) bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
 - **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
   Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
 - Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden
@@ -271,7 +280,10 @@ einmal neu bauen genügt.
   Mit einer älteren Fassung des Spiels sagt der Editor, wo sie im Menü steht. Deine Mods, Einstellungen und
   Speicherkarten bleiben dabei, wie sie sind; andere eigene Strecken sind für diesen Start aus. Übersetzten Spielcode
   legt das Spiel wie immer in seinem `cache` ab.
-- **Im Spiel installieren** kopiert das Paket nach `mods/installed`. Einschalten musst du es im Launcher unter Mods.
+- **Im Spiel installieren** kopiert das Paket nach `mods/installed`. Einschalten musst du es im Launcher unter Mods. Große eigene Bilder kommen
+  in den Ordner der HD-Texturen, nach `replacements/mmtrack`; deine anderen Bilder dort bleiben unberührt.
+- **Strecke weitergeben:** `python3 -m tools.mmtrack pack` legt neben das Paket einen Ordner `<id>-hd` mit den großen Bildern und einer `LIESMICH.txt`,
+  die sagt, wohin sie gehören. Gib nur Bilder weiter, die du weitergeben darfst.
 
 ### Editor und Blender
 
@@ -622,6 +634,8 @@ Was der Build daraus macht:
 
 - **Größe:** höchstens 256 × 256 Bildpunkte. Größere Bilder werden verkleinert (die längere Seite
   wird 256, Seitenverhältnis bleibt), kleinere bleiben, wie sie sind.
+- **Kleiner im Spiel, groß in HD (Teil 25):** `"seite": 128` (oder 64) am Eintrag in `images` nimmt nur ein Viertel (ein Sechzehntel) des Platzes. In HD
+  bleibt das Bild so groß, wie es im Ordner liegt, höchstens achtmal so groß wie im Spiel. So passen viele gemalte Bilder auf eine Strecke. Einen Knopf dafür gibt es noch nicht.
 - **Farben:** je nach Stufe (siehe „Farbstufen“) 15 oder 255 Farben plus durchsichtig je Bild.
   Durchsichtig ist, was Alpha unter 128 hat; alles andere wird auf die häufigsten Farbgruppen
   gebracht.
