@@ -635,9 +635,12 @@ try {
     assert.deepEqual([ohne(wieder.deko), wieder.einstellungen, wieder.hindernisse.map((x) => x.stil)], [ohne(fertig.deko), fertig.einstellungen, ["bild:muster_karo"]]);
     await umwegDa();
     await s.auf("#bauen");
+    await s.bis("!document.querySelector('#balken').hidden && document.querySelector('#lage').textContent.startsWith('Die Strecke wird gebaut')");
+    await s.bild("12f-balken");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
     assert.ok(!(await text("#liste")).includes("nicht geklappt"), await text("#liste"));
+    assert.ok(await s.js("document.querySelector('#balken').hidden && !editor.stand().holt"));
     // a picture is gone: the button is empty; loaded again it is back at once
     const knopffarbe = () => s.js(`(() => { const c = document.querySelector("#boden-0 canvas"); return [...c.getContext("2d").getImageData(c.width * 3 / 4, c.height / 2, 1, 1).data].join(); })()`);
     const vorher = await knopffarbe(), weg = join(ordner, datenSatz.images[teppich.slice(5)].file);
