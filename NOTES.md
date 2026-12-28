@@ -2319,7 +2319,25 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Der Editor verkleinerte Bilder beim Laden auf 256, HD wäre nie angekommen; der Browsertest fand es. Jetzt 1024, Laden etwa 1 s.
 - `Road.height` suchte jedes Mal alle Straßenstücke ab. Mit einem Raster (1024) braucht die Burg (124 Teile Deko) statt 190 s noch 22 s für alles.
 
+### Schärfere Anzeigen, F4 und Freischalt-Cheats (Teil 26, 2026-12-28)
+- `OSD.MNG` hält alle Anzeigen des Rennens. Das Spiel legt dazu im Rennen eine Tabelle an: 0x801D53C0, 199 Einträge zu 28 Bytes
+  (x, y, Breite als u16, Höhe, Palette x/y …). Einträge 81–188 sind die 108 Porträts (12 Figuren × 9 Farben).
+- Alle Paletten der Schriften sind Graustufen. Helle, durchscheinende Felder haben Deckkraft 143, Namen sind deckend.
+- `tools/anzeigen` zeichnet 103 eigene Bilder (Buchstabenformen aus Noto Sans, OFL) nach `mods/preloaded/textures/SLES-01921`. Der Bau kopiert sie nach
+  `mods/bundled-textures`; gab es den Ordner beim ersten `cmake` noch nicht, einmal `cmake <Bauordner>` wiederholen.
+- `CHARSEL.MNG` enthält dieselben Porträts viermal so groß (160 × 104, 256 Farben, 108 Paletten in Zeile 0–107 ab Halbwort 512, gleiche Reihenfolge).
+  Vortex und Twister sind im Rennen gespiegelt, bei Waldo fehlt unten eine Zeile. `tools.anzeigen.eigene` macht daraus 198 Bilder beim Spieler.
+- Die Schriften der Menüs liegen in anderen Dateien (FE, CHARSEL, TRACKSEL, TOURNSEL, RESULTS, PRERACE), keine Kachel ist gleich. Sie werden nur vergrößert.
+- F4 (`HdTextures` in `config.ini`) im echten Fenster geprüft. Achtung bei Xvfb: `xdotool key F4` schickt Alt+F4, `xdotool key 70` schickt F4.
+- Rechenzeit auf der Burg: HD kostet 0,3 bis 0,6 ms je Bild, davon die neuen Bilder etwa 0,1 ms.
+- Geheimoptionen: 0x80065DA0 = gefunden, **0x80065DA4 = eingeschaltet**, je ein Bit in der Reihenfolge der Liste (0 = alle Figuren, 1 = alle Strecken,
+  2 = Infinite power-ups …). Das Spiel verlangt beide Bits, eines allein bewirkt nichts. `mmr.cheats` hat dafür die Schalter Unlock All Characters und
+  Unlock All Tracks. Versteckt sind Dynamo, Roach, Toxin und Project-X.
+
 ## Offene Fragen / unsichere Annahmen
+- Teil 26: „WINNER!“, „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
+  und Fähigkeitssymbole werden weiter nur vergrößert.
+- Freischalt-Cheats: Ob eine Speicherkarte sie behält, ist ungeprüft. Roach ist nur in der Auswahl gesehen, nicht gefahren.
 - **Strecken-Editor Teil 25:** Die 28 neuen Muster sind bis auf Rennstrecke und Landstraße nur auf Musterblättern angesehen. Dünne Linien (Neon, Platine, Tastatur) könnten im Spiel flimmern.
 - Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"

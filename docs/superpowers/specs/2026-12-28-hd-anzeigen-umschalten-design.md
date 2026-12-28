@@ -78,3 +78,13 @@ Beim Fahren wechselt eine Taste sofort zwischen HD und Original.
 - Wie viele Farbtabellen es über alle Figuren und Spielarten gibt. Sind es zu viele, bekommt `psxrecomp` Bilder, die ihre Farben erst beim Zeichnen annehmen.
 - Ob die Schrift der Menüs dieselben Bilder nutzt wie die im Rennen (geprüft ist nur das Rennen).
 - Ob F4 frei bleibt, falls der Launcher später weitere Tasten bekommt. Heute ist sie nicht belegt.
+
+## Ergebnis (2026-12-28)
+
+- **Schrift und Zeichen:** 103 Bilder, 303 KB. Die Buchstabenformen kommen aus der freien Schrift Noto Sans (OFL) statt aus eigenen Umrissen.
+- **Porträts:** weder hochgerechnet noch mit Nano Banana. Die Figurenauswahl der Disc enthält dieselben Zeichnungen viermal so groß, daraus macht jeder Spieler
+  sie sich selbst. Hochgerechnete Bilder verloren die Gesichter.
+- **Farbtabellen:** überschaubar, `psxrecomp` braucht keine Bilder mit nachträglicher Farbe.
+- **Menüs:** nutzen andere Bilder, ihre Schriften werden weiter nur vergrößert.
+- **F4:** im echten Fenster und im Netplay geprüft. Die neuen Bilder kosten etwa 0,1 ms je Bild.
+- **Offen:** Energieanzeige und Fähigkeitssymbole sind nur vergrößert, einige Ausrufe im Spiel noch nicht gesehen.

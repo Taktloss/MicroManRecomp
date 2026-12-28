@@ -64,7 +64,9 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
       eingestellten Wert (Option "Lives")
 - [ ] Secret Options an: alle 12 Einträge unter Optionen > Geheimoptionen
 - [ ] Unlock All Characters an: in der Figurenwahl keine Fragezeichen, Dynamo, Roach, Toxin und Project-X wählbar und fahrbar
+      (2026-12-28: ok; Dynamo allein, Project-X gegen Toxin im Netplay gefahren, desync 0; Roach nur ausgewählt)
 - [ ] Unlock All Tracks an: alle Strecken wählbar
+      (2026-12-28: Streckenliste im Zeitfahren voll; Netplay ungeprüft)
 - [ ] Alle aus: Spiel verhält sich wie das Original (Leben sinken, vier Fragezeichen)
 - [ ] (ab Phase 4) Netplay: Cheat-Auswahl des Hosts gilt für alle, kein Desync
       (2026-11-06 Direktverbindung ok: gleicher Plan → Leben 5 und Maske ffff
@@ -249,6 +251,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       mit 60 ms Verzögerung je Richtung 306 von 306; Rollback mitten im Rennen kam nicht vor)
 - [ ] Mit Texturfilter (Image Filtering: Bilinear oder xBR): kein dunkler Rand an Ausschnitten
       (2026-12-27: Grafiktest ok, Bilinear im Netplay-Rennen auf Standbildern ok)
+- [ ] F4 im Rennen: wechselt sofort zwischen HD und Original, Einblendung oben links, auch beim Gedrückthalten nur einmal
+      (2026-12-28: fünfmal im echten Fenster ok; Gedrückthalten noch offen)
+- [ ] Anzeigen im Rennen scharf (Namen, Uhr, Plätze, Energie, GO!), Porträts nach `tools.anzeigen.eigene`
+      (2026-12-28: Einzelrennen und Vs auf Standbildern ok)
+- [ ] Netplay: einer schaltet im Rennen dauernd um
+      (2026-12-28: 31-mal, desync 0, core_desync 0)
 - [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
       (2026-12-27: ok, 0 Dateien)
 
