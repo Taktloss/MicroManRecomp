@@ -11,6 +11,7 @@ SUMS = {"ziegel": "02a9722a90fb1b3c", "holz": "84238265c3457243", "stein": "1421
         "pflaster": "79cb24efc26a65ad", "gras": "1824b51dcd91cc29", "sand": "ea224926f87d89d2",
         "blech": "082f38d7b0ed81b0", "karo": "ddfc3a07e290be5a", "laub": "0a2120fc3bdabfc8",
         "busch": "e8b4b8b88adc1c16",
+        "rennstrecke": "a84fcf299ab7e4cf", "landstrasse": "71fa2a7029bb8fa7",
         "asphalt": "40b6d069b436cff6", "fliesen": "6ab082e1377f908d", "parkett": "53ed0b266d6f2982",
         "dachziegel": "16bcd4b8eb70eaee", "kies": "07486f60dacf1043", "schnee": "e2e31611bffdd131",
         "erde": "7f733924ab84ee9d", "lava": "94baf6e799f7d6a0", "wasser": "a5a77be3efbf2491",

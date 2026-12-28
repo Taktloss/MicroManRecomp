@@ -60,6 +60,7 @@ OPEN = "%s: Die Brücke hat keine Wand. Wer hinunterfällt, wird zurückgesetzt.
 RIM = "Der Rand der Straße reicht hier bis (%d, %d), das Spiel kennt nur Orte bis 32767; Punkt nach innen verschieben."
 SHORT = "Die Runde ist %d lang, nötig sind mindestens %d; die Straße größer ziehen."
 LONG = "Die Runde ist %d lang, erlaubt sind höchstens %d; die Straße kleiner ziehen."
+SQUARE = 1024               # of the map, for height
 
 
 class RoadError(Exception):
@@ -131,9 +132,15 @@ class Road:
     def height(self, x, y, z=None):
         """z of the road at the place, None beside it. Where it leads over itself that of the upper way, or that
         nearest to z."""
-        self._rings = self._rings or [ring for _, ring in self.floors()]
+        if self._rings is None:
+            self._rings = {}                                # by squares, for decor asks thousands of times
+            for _, ring in self.floors():
+                (x0, x1), (y0, y1) = ((min(v) // SQUARE, max(v) // SQUARE) for v in list(zip(*ring))[:2])
+                for i in range(int(x0), int(x1) + 1):
+                    for k in range(int(y0), int(y1) + 1):
+                        self._rings.setdefault((i, k), []).append(ring)
         found = []
-        for ring in self._rings:
+        for ring in self._rings.get((x // SQUARE, y // SQUARE), ()):
             if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and self._in(ring, x, y):
                 found.append(self._ring_z(ring, x, y))
                 if not self.crossings:

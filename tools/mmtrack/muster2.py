@@ -76,6 +76,32 @@ def _asphalt():
     return rows
 
 
+def _road(curbs):
+    """A road seen in driving direction: an own picture lies once over its whole width, so that the rims fit."""
+    tar, chalk = _shades((58, 60, 66), (92, 94, 100), 5), _shades((206, 206, 202), (240, 240, 236), 2)
+    red, white = _shades((168, 30, 28), (208, 48, 42), 2), _shades((214, 212, 208), (244, 244, 240), 2)
+
+    def at(x, y):
+        side, worn = min(x, SIDE - 1 - x), _dice(x, y, 64)
+        if side < curbs:
+            if side == curbs - 1 or y % 16 == 0:
+                return tar[0]
+            return _pick(red if y // 16 % 2 else white, worn // 3 + (128 if 2 < y % 16 < 9 else 40))
+        if curbs + 3 <= side < curbs + 6 or not curbs and side > 61 and 16 <= y % 64 < 48:
+            return _pick(chalk, worn)
+        track = 14 * (24 <= side <= 42)             # darker where the tyres run
+        return _pick(tar, 60 + _cloud(x, y, 32, 60) // 3 + _dice(x // 2, y // 2, 61) // 5 - track)
+    return _sheet(at)
+
+
+def _rennstrecke():
+    return _road(11)
+
+
+def _landstrasse():
+    return _road(0)
+
+
 def _fliesen():
     def at(x, y):
         u, v = x % 32, y % 32
@@ -498,7 +524,7 @@ def _tastatur():
     return rows
 
 
-DRAW = {"asphalt": _asphalt, "fliesen": _fliesen, "parkett": _parkett, "dachziegel": _dachziegel, "kies": _kies,
+DRAW = {"rennstrecke": _rennstrecke, "landstrasse": _landstrasse, "asphalt": _asphalt, "fliesen": _fliesen, "parkett": _parkett, "dachziegel": _dachziegel, "kies": _kies,
         "schnee": _schnee, "erde": _erde, "lava": _lava, "wasser": _wasser, "eis": _eis, "schokolade": _schokolade,
         "kaese": _kaese, "waffel": _waffel, "regenbogen": _regenbogen, "sterne": _sterne, "platine": _platine,
         "noppen": _noppen, "teppich": _teppich, "zeitung": _zeitung, "bonbons": _bonbons, "leopard": _leopard,

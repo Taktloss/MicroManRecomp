@@ -530,7 +530,7 @@ try {
     await s.bis("document.querySelector('#reiter-farbe')");
     await s.js("document.querySelector('#reiter-farbe').focus()");
     await s.taste("ArrowRight", 0, 39);
-    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 36");
+    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 38");
     await s.bild("12b-muster");
     await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Ziegel').click()");
     await zu();
@@ -558,7 +558,7 @@ try {
     await s.auf("#reiter-spiel");
     await s.bis("document.querySelector('#auswahl-flaeche').textContent.startsWith('Die Texturen dieser Vorlage passen nicht auf Hindernisse.')");
     await s.auf("#reiter-muster");
-    await s.bis("document.querySelectorAll('.kachel').length === 36");
+    await s.bis("document.querySelectorAll('.kachel').length === 38");
     await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Karo').click()");
     await zu();
     assert.equal((await stehen())[0].stil, "bild:muster_karo");
@@ -750,7 +750,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.bis(`document.querySelector('#textur-ersetzen') && document.querySelector('.texturen [data-stil="${boden}"]').ariaPressed === "true"`);
     await s.auf("#textur-ersetzen");
     await titel("Textur ersetzen");
-    await s.bis("document.querySelectorAll('dialog .kachel').length === 36");
+    await s.bis("document.querySelectorAll('dialog .kachel').length === 38");
     assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Eigenes Bild"]);
     await s.js("[...document.querySelectorAll('dialog .kachel')].find((e) => e.textContent === 'Gras').click()");
     await zu();
@@ -991,7 +991,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.auf("#belag-boden");
   await s.bis("document.querySelector('#reiter-muster')");
   await s.auf("#reiter-muster");
-  await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 36");
+  await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 38");
   await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Holz').click()");
   await s.bis("!document.querySelector('dialog').open");
   await s.ruhig();

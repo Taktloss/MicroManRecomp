@@ -2,6 +2,7 @@
 same. They lie seamless beside each other, but for the two plants (their rims are transparent) and the chequers."""
 NAMES = {"ziegel": "Ziegel", "holz": "Holz", "stein": "Stein", "pflaster": "Pflaster", "gras": "Gras", "sand": "Sand",
          "blech": "Blech", "karo": "Karo", "laub": "Laub", "busch": "Busch",
+         "rennstrecke": "Rennstrecke", "landstrasse": "Landstraße",
          "asphalt": "Asphalt", "fliesen": "Fliesen", "parkett": "Parkett", "dachziegel": "Dachziegel", "kies": "Kies",
          "schnee": "Schnee", "erde": "Erde", "lava": "Lava", "wasser": "Wasser", "eis": "Eis", "schokolade": "Schokolade",
          "kaese": "Käse", "waffel": "Waffel", "regenbogen": "Regenbogen", "sterne": "Sternenhimmel", "platine": "Platine",
