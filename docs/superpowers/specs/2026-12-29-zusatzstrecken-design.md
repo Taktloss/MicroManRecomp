@@ -15,10 +15,13 @@ Eigene Strecken ersetzen keine Originalstrecke mehr. Alle 41 bleiben fahrbar, di
 | A | Echte Nummern ab 42 | eigener Punkt im Raster | Raster, Bilder, Bestzeiten, Speicherkarte und viele Stellen, die nach der Nummer entscheiden, kennen nur 41; jede müsste umgebaut werden |
 | **B (Vorschlag)** | Der Platz der Vorlage bekommt weitere Strecken, eine Taste schaltet um | im Versuch gelaufen; alles, was an der Nummer hängt (Klang, Kamera, Figuren), passt, weil es die Vorlage ist | kein eigener Punkt im Raster |
 
-## So sieht es für den Spieler aus (Weg B)
-- In der Streckenwahl auf einem Platz mit eigenen Strecken: Taste drücken, Name, Bild und Umriss wechseln zur nächsten, am Ende wieder zum Original.
-  Ein kleiner Hinweis zeigt, dass es hier mehr gibt. △ ist schon „Beenden“; Vorschlag L1/R1, vorher prüfen, ob das Spiel sie dort nutzt.
-- Beliebig viele eigene Strecken je Platz, im Mod-Menü einzeln an- und abschaltbar.
+## So sieht es für den Spieler aus (Weg B mit zweiter Seite, Wunsch vom 2026-12-29)
+- Die Streckenwahl bekommt eine zweite Seite. Ein Knopf wechselt zwischen „Originalstrecken“ und „Eigene Strecken“, das Raster bleibt dasselbe.
+- Auf der zweiten Seite gehört jeder Punkt zu einer eigenen Strecke, der Reihe nach, mit Name, Bild und Umriss. Punkte ohne Strecke sind nicht wählbar.
+  Mehrere Strecken aus derselben Vorlage liegen einfach nebeneinander.
+- Ein Hinweis mit Knopf und Namen der anderen Seite steht immer sichtbar im Bild, solange es eigene Strecken gibt. Ohne eigene Strecken sieht alles aus wie im Original.
+- Knopf: △ ist schon „Beenden“, daher L1/R1; vorher prüfen, ob das Spiel sie dort nutzt.
+- Im Mod-Menü lässt sich jede eigene Strecke einzeln an- und abschalten.
 - Es geht im Zeitfahren und im Zweikampf. Herausforderung und Turnier bleiben bei den Originalen, damit Freischaltungen stimmen.
 
 ## Technik
@@ -32,7 +35,9 @@ Eigene Strecken ersetzen keine Originalstrecke mehr. Alle 41 bleiben fahrbar, di
 - Der Editor packt künftig „zusätzlich“ als Voreinstellung; „Original ersetzen“ bleibt möglich. Alte Pakete laufen weiter.
 
 ## Offen, vor dem Bau zu klären
-- Belegung von L1/R1 in der Streckenwahl; wo der Hinweis Platz hat.
+- Zweite Seite: Im Versuch blieb jede Strecke auf dem Platz ihrer Vorlage. Hier muss ein Punkt des Rasters auf eine andere Nummer zeigen (die der Vorlage), sobald
+  man bestätigt. Zuerst mit einem Versuch klären; geht es nicht, blättert der Knopf stattdessen auf dem Platz der Vorlage.
+- Belegung von L1/R1 in der Streckenwahl; wo der Hinweis Platz hat und wie er gezeichnet wird.
 - Ob `.TT` der Vorlage ohne Weiteres je Strecke wechseln kann.
 - Netplay: Zwei Spieler schalten in der Streckenwahl um (`desync 0` prüfen).
 
