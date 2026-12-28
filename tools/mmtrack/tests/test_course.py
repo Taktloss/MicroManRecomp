@@ -4,13 +4,14 @@ import random
 import struct
 import sys
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 import synth  # noqa: E402
-from mmtrack import course, derive, gt, line, respawn, road, start  # noqa: E402
+from mmtrack import cells, course, derive, gt, line, respawn, road, start  # noqa: E402
 from mmtrack.sections import CLEAR, STEP_WARN  # noqa: E402
 from test_road import loop, strasse  # noqa: E402
 
@@ -33,6 +34,37 @@ ROADS = {
                        (p.values() for p in road.oval()["punkte"])]),
     "hills": strasse([(x, y, hills(x, y), 900) for x, y, _, _ in (p.values() for p in road.oval()["punkte"])]),
 }
+
+
+class StoreyTest(unittest.TestCase):
+    """The road leads over itself: nothing is put where the bridge hides it."""
+    def setUp(self):
+        from test_base import StoreyTest as storeys                             # which imports this file
+        self.cases = storeys.CASES
+
+    def test_respawns(self):
+        for name, j in self.cases.items():
+            r = road.read(j)
+            found = entries(r)
+            self.assertGreater(len(found), r.length / 4000, name)
+            for e in found:
+                s = (Fraction(cells.along(r, e.x, e.y, e.z)) * road.UNIT - r._start) / road.UNIT
+                # only in the middle of a long tunnel, where there is no other place
+                self.assertFalse(r.hidden(s) and not all(r.hidden(s + d) for d in (-500, 500)), (name, e))
+                ground = r.height(e.x, e.y, e.z)
+                self.assertTrue(e.z - STEP_WARN <= ground < e.z + CLEAR, (name, ground, e))
+
+    def test_items(self):
+        for name, j in self.cases.items():
+            r = road.read(j)
+            got = course.default_items(r, PARTS)
+            self.assertEqual(len(got), course.ITEMS)
+            for e in got:
+                s = (Fraction(cells.along(r, e["x"], e["y"], e["z"])) * road.UNIT - r._start) / road.UNIT
+                self.assertFalse(r.hidden(s), (name, e))
+                self.assertLessEqual(abs(r.height(e["x"], e["y"], e["z"]) - e["z"]), 1, name)
+        self.assertTrue(any(road.read(j).hidden(1500 + (road.read(j).length - 3000) * i / (course.ITEMS - 1))
+                            for j in self.cases.values() for i in range(course.ITEMS)))
 
 
 def off(r, p):
