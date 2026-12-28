@@ -174,11 +174,14 @@ class _Drawn:
         for i, (_, k) in enumerate(spots):
             first.setdefault(k, along[i])
         first[n] = along[-1]
-        self.begins, self.nearest, at = [], [], 0
+        self.begins, self.nearest, at, last = [], [], 0, None
         for p in self.places:                   # they follow each other like the spots, some of which were left out
             co = curve.to_view((p["x"], p["y"], p["z"]))
-            best = at
+            reach = along[at] + 1 + 3 * math.dist(co, last or co)       # beyond may be the other way at a crossing
+            best, last = at, co
             for i in range(at, len(spots)):
+                if along[i] > reach:
+                    break
                 far = math.dist(spots[i][0], co)
                 if far < math.dist(spots[best][0], co):
                     best = i

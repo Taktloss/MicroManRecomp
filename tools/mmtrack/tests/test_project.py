@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
+import synth  # noqa: E402
 import test_base  # noqa: E402
 from mmtrack import blocks, course, curve, project, road, stand, start, trackdir  # noqa: E402
 
@@ -81,6 +82,13 @@ class ProjectTest(unittest.TestCase):
         state["stuetzen"][n]["ort"][0] += by
         state["stuetzen"] = through_json(p.shape(state)["stuetzen"])
         return state
+
+    def test_cross_sections_do_not_change_ways_at_a_crossing(self):
+        """Both ways are at the same height there: a message has to name the points of the right one."""
+        for size in 5200, 7000, 9000:
+            p = self.opened(synth.eight(lift=0, size=size))
+            begins = p._draw(through_json(p.state())).begins
+            self.assertLessEqual({b - a for a, b in zip(begins, begins[1:])}, {0, 1}, size)
 
     def test_untouched_state_changes_nothing(self):
         for s in (road.oval(), doubled(road.oval())):
