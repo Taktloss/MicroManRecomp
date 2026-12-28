@@ -2291,6 +2291,22 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Bei offenem Rückspulfenster bearbeitet der Debug-Server keine Spielbefehle (die Spiel-Uhr steht). Tests dafür: Xvfb
   und `xdotool`.
 
+### Direktstart und Intro überspringen (Teil 25, 2026-12-28)
+- Hauptschleife `0x80047490`, Anforderung eines Moduls `0x800478A4(id, mng, rückruf, arg)`. Variablen: `0x80068A58` u8 Daten
+  übernehmen, `A59` u8 lädt gerade, `A5A` u8 angefordert, `A5C` u32 Modul, `A68` u32 Argument, `A6C` u32 Rückruf.
+  Tabelle `0x800689B8`: 0 INTRO, 1 FRONTEND, 2 GAME, 3 PRERACE, 4 RESULTS, 5 CHARSEL, 6 TRACKSEL, 7 TOURNSEL, 8 SCRIPT, 9 MEMOIRS.
+- Strecke = untere 6 Bit von `0x80065A10` (gelesen in `0x8002F774`), Zahl = Platz in der Streckentabelle `0x8006581C`.
+  Die Rennauswahl ab `0x80065A0C` richtet nur FRONTEND ein; `0x80065A4C == 0x7FFFFFFF` heißt: fertig.
+- INTRO spielt die Filme in einer eigenen Schleife. Eine Anforderung wirkt dort nicht, Start schon.
+- PRERACE fordert GAME schon an, während es noch auf „PRESS START“ wartet. Vorbei ist es erst, wenn GAME geladen ist.
+- Sprache: `0x800698D4` (u8) gilt sofort und folgt der hellen Flagge, `0x80065DB0` (u32) wird beim Bestätigen geschrieben.
+  0 Englisch, 1 Französisch, 2 Deutsch, 3 Spanisch, 4 Italienisch. Flaggenbild offen: `0x80065A18 == 4`.
+- Zeiten vom Programmstart bis zum geladenen Rennen: 28,2 s, mit CD-Tempo 8 noch 19,3 s, mit 32 noch 18,0 s.
+- Netplay: `psx_mod_netplay_is_active()` ist nur bei Spielen mit eigenem Netplay-Profil gesetzt, bei uns also nie. Plugins
+  müssen `psx_netplay_active()` fragen. Mit dem falschen sprang der Direktstart auch im Netplay (beide gleich, desync 0).
+- Geprüft: Strecken 32, 12 und 5, danach Quit Game → Hauptmenü; Deutsch und Italienisch; alles aus: Filme laufen wie bisher;
+  zwei Netplay-Spieler mit beiden Schaltern: Plugin tut nichts, desync 0.
+
 ## Offene Fragen / unsichere Annahmen
 - Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"

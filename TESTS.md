@@ -209,7 +209,14 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Umbau, der den 8-MB-Modus braucht (Hoops-a-daisy): startet und lässt sich fahren
       (2026-12-28: startet und lädt bis zur Kamerafahrt, nicht gefahren)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
+
+- [ ] „Fahren“ (Teil 25): das Spiel startet ohne Tastendruck auf der Strecke, danach Quit Game → Hauptmenü und ein zweites Rennen von Hand
       (nicht geprüft)
+
+## L – Intro überspringen
+- [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
+- [ ] „Ask in the game“: die Flaggen kommen wie bisher
+- [ ] Netplay mit eingeschaltetem „Skip Intro“: Filme laufen, kein Desync
 
 ## K – HD-Texturen
 - [ ] Launcher: Karte „Quick Mods“ zeigt HD Textures (schmales Fenster: scrollen), unter Mods stehen Off/2x/4x; Wahl bleibt nach Neustart

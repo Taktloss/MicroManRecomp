@@ -1,0 +1,76 @@
+format_version = 11
+id = "mmr.direct"
+version = "1.0.0"
+name = "Micro Maniacs Skip Intro"
+author = "MicroManRecomp"
+description = "Skips the films before the main menu. The track editor also uses this package to start straight on a circuit. Does nothing in netplay."
+license = "PolyForm-Noncommercial-1.0.0"
+resolver = "declarative"
+
+[[target]]
+game_id = "SLES-01921"
+
+[[feature]]
+id = "skip-intro"
+name = "Skip Intro"
+description = "Skips the logo and intro films when the game starts. The copyright screen stays, because the game loads behind it."
+group = "Quality of Life"
+default_enabled = false
+
+[[option]]
+feature = "skip-intro"
+id = "language"
+label = "Language"
+description = "With a language chosen here the game does not ask for it."
+type = "choice"
+default = "ask"
+
+[[option.choice]]
+value = "ask"
+label = "Ask in the game"
+
+[[option.choice]]
+value = "english"
+label = "English"
+
+[[option.choice]]
+value = "french"
+label = "Français"
+
+[[option.choice]]
+value = "german"
+label = "Deutsch"
+
+[[option.choice]]
+value = "spanish"
+label = "Español"
+
+[[option.choice]]
+value = "italian"
+label = "Italiano"
+
+[[plugin]]
+feature = "skip-intro"
+id = "mmr.direct.skip-intro"
+
+[[feature]]
+id = "direct"
+name = "Direct start"
+description = "Goes straight to the race on the chosen circuit, once per start of the game."
+group = "Circuits"
+default_enabled = false
+hidden = true
+
+[[option]]
+feature = "direct"
+id = "track"
+label = "Circuit (place in the game's table)"
+type = "integer"
+min = 0
+max = 40
+step = 1
+default = 32
+
+[[plugin]]
+feature = "direct"
+id = "mmr.direct.start"
