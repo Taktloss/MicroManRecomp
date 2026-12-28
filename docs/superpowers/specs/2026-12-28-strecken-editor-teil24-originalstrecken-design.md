@@ -116,3 +116,11 @@ Fehler. **Mein Vorschlag:** Hindernisse bekommen den richtigen Boden, sobald sie
 - **Zuerst im Spiel, vor dem Rest:** ein sichtbares Hindernis an einer Schräge und eines auf einer endlosen Ebene, auf zwei weiteren Strecken.
 - Im Spiel: zwei umgebaute Strecken mit Hindernissen, Deko und ersetzter Textur, je ein Rennen mit fünf Figuren; Bildvergleich mit der Vorschau; Netplay zu zweit.
 - Browser-Test des neuen Ablaufs, Blender öffnet und speichert einen Ordner aus dem Editor, alle Testsuiten.
+
+## Ergebnisse (2026-12-28)
+
+- 41 von 41 Strecken unverändert bytegleich. Höhe der Hindernisse in der Vorschau überall gleich der gebauten.
+- Mehr als geplant: Boden und Wände des Raums (Chunk 10) sind zu sehen, lassen sich aber nicht ersetzen. Die Fahrt nimmt die Kamera jeder Stelle.
+- Der Umweg braucht Abstand zu Kanten und Auslauf in Kurven, sonst stürzen die Computerfahrer. Beides stand nicht im Entwurf. Die Regel dafür ist eine Faustregel; auf schmalen Balken kommen Stürze weiter vor.
+- Der Name aus dem Editor steht auch bei umgebauten Strecken im Spiel, ihr Bild bleibt.
+- Zahlen: `NOTES.md`, „Strecken des Spiels im eigenen Editor (Teil 24)“.

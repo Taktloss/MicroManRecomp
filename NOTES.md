@@ -2297,6 +2297,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor Teil 24, klein:** Ohne Disc geöffnet und die Disc kommt währenddessen zurück: Ein Hindernis auf „oben“ wechselt nach zweimal Speichern still nach unten. „Weichen aus“ ohne Hindernis ausgeschaltet wird nicht gemerkt.
 - **Strecken-Editor Teil 24:** Auf schmalen Balken stürzen oder hängen Computerfahrer an Hindernissen vereinzelt, obwohl kein Hinweis kommt. JETSKI-Raum (Chunk 10, 2 × 2 Knoten) wiederholt das Spiel vermutlich endlos, die Vorschau nicht. Umbau mit 8 MB nicht gefahren.
 - **Strecken-Editor Teil 22:** Netplay mit mehr als zwei Teilnehmern und über echtes Netz nicht gefahren; ebenso keine Brücke auf der längsten Strecke (152 200). Eine 25° spitze Kreuzung nur gerechnet, gefahren mit 30°.
 - **Strecken-Editor Teil 21:** Hindernisse mit Texturen aus dem Spiel und auf Texturböden sind nicht auf Kerben am Fuß geprüft. Netplay mit so einer Strecke nicht gefahren.
