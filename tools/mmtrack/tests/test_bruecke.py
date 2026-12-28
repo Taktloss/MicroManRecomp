@@ -185,6 +185,26 @@ class BridgeTest(unittest.TestCase):
                     self.assertGreaterEqual(sum(v >= road.ROOM for v in rooms), len(good))
         self.assertIn("ok", results)
 
+    def test_a_finished_bridge_beside_it_stays(self):
+        """Two roads side by side under one, no point on the crossings: a bridge stands at one of them already."""
+        places = [(2500, 20000), (11050, 20000), (22500, 20000), (28500, 17000), (29000, 10000), (23000, 6000),
+                  (18300, 10000), (17100, 15300), (17100, 25300), (18600, 28500), (16050, 30500), (13500, 28500),
+                  (15000, 25450), (15000, 15450), (13800, 10000), (9000, 6000), (3000, 10000), (1000, 16000)]
+        for width in .9, 1:
+            for lifted in (6, 7, 8, 9), (11, 12, 13, 14):
+                p, state = self.of(places, width)
+                for i in lifted:
+                    state["stuetzen"][i]["ort"][2] += .8
+                before = self.road(p, state)[0].crossings
+                flat, = [k for k, c in enumerate(before) if c.room < road.ROOM]
+                with self.subTest(width=width, lifted=lifted):
+                    try:
+                        new = bruecke.build(p, state, flat)
+                    except bruecke.BridgeError as e:
+                        self.assertEqual(e.messages, [bruecke.OTHER])
+                        continue
+                    self.assertGreaterEqual(min(c.room for c in self.road(p, new)[0].crossings), road.ROOM)
+
     def test_no_such_crossing(self):
         for strasse, numbers in (synth.eight(lift=0), (-1, 1, 5)), (road.oval(), (0,)):
             p, state = self.opened(strasse)
@@ -212,6 +232,9 @@ class BridgeTest(unittest.TestCase):
                 spot = r.crossings[number].place
                 near = min(after.crossings, key=lambda c: math.dist(c.place, spot))
                 self.assertGreaterEqual(near.room, road.ROOM)
+                for old in r.crossings:
+                    there = min(after.crossings, key=lambda c: math.dist(c.place, old.place))
+                    self.assertGreaterEqual(there.room, min(old.room, road.ROOM))
                 self.assertLessEqual(len(problems), max(0, len(before) - (r.crossings[number].room < road.ROOM)))
                 self.assertLessEqual(steepest(strasse), max(15.6, steepest(j) + .5))
         self.assertGreaterEqual(built, 10)

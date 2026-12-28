@@ -169,7 +169,13 @@ def _spot(drawn, p):
 
 
 def _judge(old, new, place):
-    """BridgeError where the new road has a problem that the old one had not."""
+    """BridgeError where the new road has a problem that the old one had not. Every crossing counts for itself: the
+    message of one that had too little room does not excuse the same one beside it. place: that of the new bridge."""
+    crossings = new.road.crossings if new.road is not None else []
+    for c in crossings:
+        was = min(old.road.crossings, key=lambda o: math.dist(o.place, c.place))
+        if c.place != place and c.room < min(road.ROOM, was.room):
+            raise BridgeError([OTHER])
     def kind(p):
         return re.sub(r"\(-?\d+, -?\d+\)|\d+", "", p.text)
     known, begin = [(kind(p), _spot(old, p)) for p in old.problems], "Der Start braucht"      # one for the whole road
@@ -180,8 +186,8 @@ def _judge(old, new, place):
             continue
         if any(new.places[i]["z"] < road.MIN_Z for i in p.places):
             raise BridgeError([HIGH])
-        if new.road is not None and any(len(p.places) > 1 and c.room < road.ROOM and c.place != place
-                                        and {*p.places} & {*c.upper, *c.lower} for c in new.road.crossings):
+        if any(len(p.places) > 1 and c.room < road.ROOM and c.place != place and {*p.places} & {*c.upper, *c.lower}
+               for c in crossings):
             raise BridgeError([OTHER])
         raise BridgeError([new.problem(p)["text"]])
 
@@ -239,6 +245,18 @@ def build(p, state, number, swap=False):
     drawn = p._draw(state)
     if drawn.road is None or not 0 <= number < len(drawn.road.crossings):
         raise BridgeError([GONE])
+    try:
+        return _built(p, state, drawn, number, swap)
+    except BridgeError as e:
+        if swap or e.messages != [OTHER] or drawn.road.crossings[number].room >= road.ROOM:
+            raise
+        try:                                    # no bridge yet, so either way may be the one above
+            return _built(p, state, drawn, number, True)
+        except BridgeError:
+            raise e from None
+
+
+def _built(p, state, drawn, number, swap):
     crossing, line = drawn.road.crossings[number], _Line(drawn.anchors)
     spans = [_span(drawn, line, side) for side in (crossing.upper, crossing.lower)]
     down, rise = crossing.room if swap else 0, WANTED - (0 if swap else crossing.room)
