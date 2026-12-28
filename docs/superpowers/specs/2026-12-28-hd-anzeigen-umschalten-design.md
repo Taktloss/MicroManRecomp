@@ -38,9 +38,13 @@ Beim Fahren wechselt eine Taste sofort zwischen HD und Original.
 
 ### 2. Porträts und Symbole
 - **Für alle:** Die Vergrößerung bekommt keine bunten Säume mehr (allgemein in `psxrecomp`, nützt jeder Textur).
-- **Nur für dich:** Mit Nano Banana entstehen feinere Porträts und Symbole, über deinen Browser und mehrere Bilder auf einmal. Sie liegen nur in deinem
-  Ordner `replacements`. Sie kommen nicht ins Projekt, nicht auf GitHub und nicht in Release-Pakete, denn sie zeigen Figuren des Spiels.
-- Dafür müssen Porträts aus dem Spiel als Vorlage zu Google hochgeladen werden. Vor dem Hochladen frage ich noch einmal.
+- **Nur auf deinem Rechner**, zwei Versuche nebeneinander, du wählst je Bild:
+  1. **Selbst hochrechnen:** ein KI-Vergrößerer für Pixelbilder auf der eigenen Grafikkarte. Nichts verlässt den Rechner, und jeder Spieler könnte es
+     später mit seiner eigenen Disc machen. Das Programm dafür muss heruntergeladen werden, vorher frage ich mit Name, Quelle und Größe.
+  2. **Nano Banana** über deinen Browser, mehrere Bilder auf einmal. Zeichnet mehr Einzelheiten, trifft die Figur aber nicht immer genau. Dafür müssen
+     Porträts aus dem Spiel zu Google hochgeladen werden, vorher frage ich noch einmal.
+- Diese Bilder liegen nur in deinem Ordner `replacements`. Sie kommen nicht ins Projekt, nicht auf GitHub und nicht in Release-Pakete, denn sie zeigen
+  Figuren des Spiels.
 
 ### 3. Umschalten im Spiel
 - Taste **F4**, frei änderbar in der Datei für die Tastenbelegung. Kurze Einblendung „HD textures on“ oder „off“.
@@ -60,7 +64,7 @@ Beim Fahren wechselt eine Taste sofort zwischen HD und Original.
 2. Farbsäume beheben.
 3. **Probe:** ein Namensschild, Ziffern und Energie neu gezeichnet. Du siehst Bilder davon und entscheidest über den Stil.
 4. Zweiter Ordner, dann alle übrigen Zeichen und Namen.
-5. Porträts und Symbole mit Nano Banana.
+5. Porträts und Symbole: selbst hochgerechnet und mit Nano Banana, im Vergleich.
 
 ## Prüfung
 - Automatische Tests für Taste, Vorrang der Ordner und Farbsäume (einfarbige Fläche neben Kante: keine neue Farbe).
