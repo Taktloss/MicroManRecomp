@@ -36,11 +36,12 @@ FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "a
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
 EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
+COLLECTION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "texturen")
 ABOUT, PREVIEW = "beispiel.json", "menue.png"       # of an example: what only it has, and its picture for the menu
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
-         ".svg": "image/svg+xml", ".png": "image/png"}
+         ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
@@ -80,6 +81,15 @@ def examples():
         except FileNotFoundError:               # some other folder
             continue
     return [e for _, e in sorted(out, key=lambda e: (e[0], e[1]["id"]))]
+
+
+def collection():
+    """[{"id", "art", "foto", "name": {language: name}, "bild"}] of the pictures that come with the editor."""
+    try:
+        with open(os.path.join(COLLECTION, "texturen.json"), encoding="utf-8") as fh:
+            return [dict(t, bild="/sammlung/%s.webp" % t["id"]) for t in json.load(fh)]
+    except FileNotFoundError:
+        return []
 
 
 class Later:
@@ -526,7 +536,10 @@ class Editor:
             data = base64.b64decode(_text(args, "png"), validate=True)
         except (binascii.Error, ValueError):
             raise Refused(T("Das Bild ist nicht lesbar."))
-        return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken))
+        side = args.get("seite")
+        if side is not None and (type(side) is not int or side not in images.SIDES):
+            raise Refused(T("Die Anfrage ist unvollständig: %s fehlt.") % "seite")
+        return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken, side))
 
     def do_bilder(self, args):
         """What own pictures look like. bilder: {name: entry} of a state."""
@@ -543,6 +556,10 @@ class Editor:
                 self._pixels[name] = {"id": name, "b": w, "h": h, "punkte": pixels(rows)}
             out.append(self._pixels[name])
         return {"muster": out}
+
+    def do_sammlung(self, args):
+        """The page fetches a chosen picture itself and gives it back as an own one (do_bild)."""
+        return {"sammlung": collection()}
 
     def do_texturen(self, args):
         """The textures of the template, from the disc of the user to the page and nowhere else. Later: it takes a second."""
@@ -737,6 +754,9 @@ class Handler(BaseHTTPRequestHandler):
         example = next((e["id"] for e in examples() if e["bild"] == self.path), None) if name is None else None
         if example:
             name, path = PREVIEW, os.path.join(EXAMPLES, example, PREVIEW)
+        elif name is None and self.path.startswith("/sammlung/"):
+            name = next((t["id"] + ".webp" for t in collection() if t["bild"] == self.path), "")
+            path = os.path.join(COLLECTION, name)
         try:
             with open(path, "rb") as fh:
                 body = fh.read()

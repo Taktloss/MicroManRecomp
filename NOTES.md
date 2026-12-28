@@ -2354,6 +2354,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 
 ## Offene Fragen / unsichere Annahmen
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
+- **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).
+  125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.
+  Die Seite wandelt ein gewähltes Bild in PNG um und legt es wie ein eigenes ab, mit `seite` 128 (Dinge und Pflanzen 64). Mit HD-Texturen im Spiel noch nicht gefahren.
 - **Wunsch (2026-12-28): zusätzliche Strecken statt ersetzter.** Heute belegt jede eigene Strecke den Platz einer der 41. Im Code gelesen, nichts ausprobiert:
   - Tabelle `0x8006581C` (41 Zeilen zu 12 Bytes: Name, Dateiname, Flags). Direkt dahinter (`0x80065A08`) liegen andere Daten, sie müsste also umziehen. Benutzt wird sie nur in
     `0x8002F7A4`–`0x8002FEAC`, dort steht 13-mal der Vergleich mit 41 (`sltiu`).

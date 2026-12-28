@@ -602,6 +602,23 @@ try {
     await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent.includes('teppich')).click()");
     await zu();
     assert.equal((await z()).einstellungen.boden[0], teppich);
+    // from the collection: only the roads, and one of them
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#reiter-sammlung')");
+    await s.auf("#reiter-sammlung");
+    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length > 200");
+    await s.js("document.querySelector('#auswahl-arten button[value=strasse]').click()");
+    await s.bis("(() => { const b = [...document.querySelectorAll('#auswahl-flaeche .kachel img')]; return b.length > 10 && b.length < 40 && b[0].complete && b[0].naturalWidth === 512; })()");
+    await s.bild("12b-sammlung");
+    await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent === 'Küstenstraße').click()");
+    await zu();
+    assert.equal((await z()).einstellungen.boden[0], "bild:kuestenstrasse");
+    assert.deepEqual((await z()).bilder.kuestenstrasse, { file: "textures/eigene/kuestenstrasse.png", size: [128, 128], seite: 128 });
+    await s.ruhig();
+    await s.bild("12b-kueste");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.equal((await z()).einstellungen.boden[0], teppich);
     // a texture of the game on an obstacle
     await s.taste("h", 0, 72);
     await s.klick(...await hier(await s.js("(() => { const { mitte, links } = editor.form(); return [0, 1].map((k) => mitte[3][k] * 0.55 + links[3][k] * 0.45); })()")));

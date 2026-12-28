@@ -287,10 +287,10 @@ PICTURES = "textures/eigene"
 LARGEST = 2048              # pixels of a side; read in Python, larger ones would take minutes
 
 
-def add_image(folder, name, data, taken=()):
+def add_image(folder, name, data, taken=(), side=None):
     """Puts a PNG for roads, walls and decor into the folder; (name, its entry in "images"). Nothing that is there is
     written over: the same picture keeps its name, another one gets a number. taken: {name: entry} that are in use,
-    wherever their files are."""
+    wherever their files are. side: one of images.SIDES, how large it is at most without the HD textures."""
     name = re.sub(r"\.(png|jpe?g|webp|gif|bmp)$", "", _plain(name))
     name = re.sub("[^a-z0-9]+", "_", name).strip("_")[:32].strip("_") or "bild"
     if data[:8] != png.SIG or len(data) < 24:
@@ -324,7 +324,9 @@ def add_image(folder, name, data, taken=()):
             if fresh:
                 os.remove(path)
             raise ProjectError([T("Das Bild lässt sich nicht lesen; vielleicht ist die Datei beschädigt.")])
-        return own, {"file": file, "size": list(images.target_size(w, h))}
+        if side is None:
+            return own, {"file": file, "size": list(images.target_size(w, h))}
+        return own, {"file": file, "size": list(images.target_size(w, h, side)), "seite": side}
 
 
 def add_pattern(folder, name, taken=()):

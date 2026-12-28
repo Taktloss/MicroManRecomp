@@ -735,5 +735,14 @@
  "Übernehmen": "Aceptar",
  "Übliche Breite": "Anchura normal",
  "„{name}“ hat Änderungen, die noch nicht gespeichert sind.": "«{name}» tiene cambios que aún no están guardados.",
- "„{name}“ ist im Spiel schon installiert.": "«{name}» ya está instalado en el juego."
+ "„{name}“ ist im Spiel schon installiert.": "«{name}» ya está instalado en el juego.",
+ "Sammlung": "Colección",
+ "Alles": "Todo",
+ "Straßen": "Carreteras",
+ "Böden": "Suelos",
+ "Mauern und Fronten": "Muros y fachadas",
+ "Pflanzen": "Plantas",
+ "Häuser": "Edificios",
+ "Dinge": "Objetos",
+ "Dieses Bild der Sammlung ist nicht da.": "Esta imagen de la colección no está."
 }

@@ -234,6 +234,14 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(add("lang", self.png(300, 10))[1]["size"], [256, 9])
         self.assertEqual(add("mauer", taken={"mauer": {"file": "textures/mauer.png", "size": [4, 4]}})[0], "mauer_2")
 
+    def test_add_image_small_in_the_game(self):
+        path = os.path.join(self.folder, "gross.png")
+        png.write_raw(path, 512, 256, [bytes(512 * 4)] * 256, 9)
+        with open(path, "rb") as fh:
+            name, entry = store.add_image(self.folder, "Gross", fh.read(), side=64)
+        self.assertEqual(entry, {"file": "textures/eigene/gross.png", "size": [64, 32], "seite": 64})
+        self.assertEqual(png.size(os.path.join(self.folder, entry["file"])), (512, 256))
+
     def test_add_image_that_is_none(self):
         good = self.png(4, 4)
         for data in (b"", b"\xff\xd8\xff\xe0" + bytes(100), good[:40], good[:16] + b"\0\0\x13\x88" * 2 + good[24:]):

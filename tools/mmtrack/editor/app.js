@@ -282,7 +282,7 @@ function setzeDeko(ort) {
 
 const nimmMuster = (name) => ruf("muster", { ordner: offen.strecke.ordner, name, bilder: offen.zustand.bilder });
 const texturen = async () => (await ruf("texturen", { ordner: offen.strecke.ordner })).texturen;
-let musterbilder = null, holtTexturen = false;
+let musterbilder = null, sammlung = null, holtTexturen = false;
 
 const AUF_EINMAL = 3;               // pictures in a request: large ones take a third of a second each
 let holt = { ordner: null, stile: new Set(), da: 0, alle: 0 };         // pictures under way
@@ -377,7 +377,8 @@ async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
     eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER) && !(nurBilder && basis.bilder[s.slice(5)].bloecke)).map((s) => [s, offen.bilder.get(s)]),
     live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((x) => !block || x.kachel),
     muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
-    lade: ({ name, png }) => ruf("bild", { ordner, name, png, bilder: basis.bilder }) });
+    sammlung: async () => (sammlung ??= (await ruf("sammlung")).sammlung),
+    lade: ({ name, png, seite }) => ruf("bild", { ordner, name, png, seite, bilder: basis.bilder }) });
   if (tot || offen.strecke?.ordner !== ordner) return;
   if (a?.eintrag && !offen.bilder.get(a.stil)) offen.bilder = new Map([...offen.bilder].filter(([s]) => s !== a.stil));     // its file was gone
   if (a) setze(mitBildern(wende(basis, a.stil), { [a.stil]: a.eintrag }), true);

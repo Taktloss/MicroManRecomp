@@ -138,6 +138,9 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .kachel { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 13px; }
 .kachel canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
 .kachel span { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; text-align: center; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kachel img { width: 72px; height: 72px; object-fit: contain; }
+#auswahl-arten { display: flex; flex-wrap: wrap; gap: 6px; margin: 3px; }
+#auswahl-arten button[aria-pressed=true] { border-color: var(--griff); box-shadow: inset 0 0 0 1px var(--griff); }
 .texturen { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); max-height: 260px; padding: 3px; overflow-y: auto; }
 #textur canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
 .texturen .kachel { position: relative; padding: 3px; }

@@ -190,6 +190,7 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 |---|---|
 | Farbe | eine Farbe; die Strecke ändert sich schon beim Aussuchen |
 | Muster | 38 fertige Bilder, von Ziegel und Holz über Rennstrecke und Landstraße bis Lava, Schokolade und Neon-Gitter |
+| Sammlung | über 200 Bilder von uns, viele wie Fotos: Straßen, Böden, Mauern, Pflanzen, Häuser und Dinge. Oben eine Art anklicken, dann ein Bild |
 | Eigenes Bild | „Bild laden“ nimmt, was der Browser öffnen kann, und rechnet es von selbst um. Durchsichtige Stellen bleiben es. „Ränder angleichen“ macht es so, dass es sich ohne Naht wiederholt |
 | Aus dem Spiel | die Texturen der Vorlage. Sie liegen nur auf deiner Disc; in den Streckenordner kommt nur ihr Name |
 
@@ -202,6 +203,12 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 - **HD (Teil 25):** Bilder, die groß genug sind, tragen das Zeichen „HD“. Am schönsten sind quadratische Bilder ab 512 × 512; der Editor behält bis
   1024 × 1024. Mit eingeschalteten [HD-Texturen](hd-texturen.md) zeigt das Spiel sie in voller Größe. „Fahren“ und „Im Spiel installieren“ bringen
   sie von selbst mit. Die Muster selbst gibt es nur in der normalen Größe.
+- **Sammlung (Teil 28):** Ein gewähltes Bild wird in den Streckenordner kopiert und steht danach auch unter „Eigenes Bild“. Im Spiel belegt es wenig Platz
+  (Dinge und Pflanzen eine Kachel, die übrigen bis zu vier); mit HD-Texturen ist es trotzdem scharf. Die Bilder gehören zum Editor, nichts davon stammt aus dem
+  Spiel. Böden und Mauern wiederholen sich ohne harte Naht.
+
+![Die Sammlung des Editors](bilder/strecken-editor-sammlung.png)
+
 - **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
 - **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit den ersten zehn Mustern
   (bis Busch) bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
