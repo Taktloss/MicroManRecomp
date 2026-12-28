@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unicodedata
 
-from . import disc, images, muster, obstacles, pack, png, portrait, trackdir
+from . import disc, images, muster, obstacles, pack, png, portrait, schmuck, trackdir
 from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
@@ -188,6 +188,32 @@ def _merge(opened, mine, there, deep=("wand", "aussehen")):
     return out
 
 
+def _decor(opened, mine, there, project, side):
+    """"decor" and "images" of what is there now with what was changed here."""
+    out = {}
+    if opened.get("decor") != mine.get("decor"):
+        gone = {e["eintrag"]["name"] for e in project.state()["deko"]}
+        own = {e["name"] for e in side.get("deko", [])}
+        theirs = there.get("decor") if isinstance(there.get("decor"), list) else []
+        # what has got a name of ours meanwhile gives way: its faces are not lost, only called otherwise
+        still = {e["eintrag"]["name"] for e in schmuck.from_file(theirs, project.side_parts())}
+        names, kept = {d.get("name") for d in theirs if isinstance(d, dict)} | own, []
+        for d in theirs:
+            name = d.get("name") if isinstance(d, dict) else None
+            if isinstance(name, str) and name in own | gone and name not in still:
+                n = 2
+                while "%s_b%d" % (name, n) in names:
+                    n += 1
+                d = dict(d, name="%s_b%d" % (name, n))
+                names.add(d["name"])
+            kept.append(d)
+        out["decor"] = schmuck.merged(kept, gone, [d for d in mine["decor"] if d.get("name") in own])
+    if opened.get("images") != mine.get("images"):
+        theirs = there.get("images") if isinstance(there.get("images"), dict) else {}
+        out["images"] = {**{n: e for n, e in mine["images"].items() if n not in (opened.get("images") or {})}, **theirs}
+    return out
+
+
 def save(folder, project, state, stamp, force=False):
     """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state
     goes into the file that is there now, with everything that the state changes; what else changed in it stays. After it the track has to be loaded again:
@@ -208,6 +234,7 @@ def save(folder, project, state, stamp, force=False):
                 j = {**{k: v for k, v in there.items() if k not in line}, **{k: mine[k] for k in line if k in mine}}
             if opened.get("blocks") != mine.get("blocks"):              # those from here, and what is not edited here
                 j["blocks"] = obstacles.merged(there.get("blocks"), [b for b in mine["blocks"] if obstacles.own(b)])[0]
+            j.update(_decor(opened, mine, there, project, side))
             strasse, shown = mine["strasse"], [f.get("menue", {}) for f in (opened, mine, there)]
             shown = _merge(*shown) if isinstance(shown[2], dict) else shown[1]
             j = {**{k: v for k, v in j.items() if k != "menue"}, **({"menue": shown} if shown else {})}

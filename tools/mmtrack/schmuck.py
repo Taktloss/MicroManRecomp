@@ -6,6 +6,8 @@ degrees, "ueber": how far its foot is above the nearest road, "masse": {size: un
 
 Corners of a quad come as top left, top right, bottom right, bottom left as seen from the side that shows: so decor.faces
 lays a picture on them the right way round."""
+import hashlib
+import json
 import math
 from typing import NamedTuple
 
@@ -279,30 +281,121 @@ MAKERS = {"laubbaum": _crossed, "busch": _crossed, "nadelbaum": _fir, "haus": _h
           "schild": _sign, "zaun": _fence, "boden": _floor}
 
 
+def foot(e, road):
+    """What a part takes from the road, as numbers: two roads with the same one give the same part. (x, y, z, turn) and
+    of an arch also how far the road goes to its right and to its left."""
+    x, y, turn = 1000 * e["mitte"][0], -1000 * e["mitte"][1], e["drehung"]
+    if e["art"] == "boden":
+        return x, y, max(p[2] for p in road.points) + SUNK - e["ueber"], turn
+    if e["art"] != "bogen":
+        return x, y, ground(road, x, y) - e["ueber"], turn
+    i, t = _nearest(road, x, y)
+    k = (i + 1) % len(road.points)
+    x, y, z = _middle(road, i, t)
+    a, b = road.points[i], road.points[k]
+    turn = math.degrees(math.atan2(a[1] - b[1], b[0] - a[0])) + 0.0
+    m, reach = _Maker(x, y, z, turn, {}), []
+    for side, sign, edge in (("rechts", -1, road.right), ("links", 1, road.left)):
+        rim = road._outer[side] if side in road.sides else edge
+        reach.append(max(sign * -((rim[j][0] - x) * m.s + (rim[j][1] - y) * m.c) for j in (i, k)))
+    return x, y, z - e["ueber"], turn, *reach
+
+
 def build(e, road, sizes=None):
     """The part on the road (road.Road). sizes: {style: (u0, v0, width, height)} of the pictures as decor counts their
     places. ValueError(FAR) where it leaves the map."""
-    part, sizes = PARTS[e["art"]], sizes or {}
-    x, y, turn = 1000 * e["mitte"][0], -1000 * e["mitte"][1], e["drehung"]
-    if e["art"] == "bogen":
-        i, t = _nearest(road, x, y)
-        k = (i + 1) % len(road.points)
-        x, y, z = _middle(road, i, t)
-        a, b = road.points[i], road.points[k]
-        turn = math.degrees(math.atan2(a[1] - b[1], b[0] - a[0])) + 0.0
-        m = _Maker(x, y, z, turn, sizes)
-        reach = {}
-        for side, sign, edge in (("links", 1, road.left), ("rechts", -1, road.right)):
-            rim = road._outer[side] if side in road.sides else edge
-            reach[side] = max(sign * -((rim[j][0] - x) * m.s + (rim[j][1] - y) * m.c) for j in (i, k))
-        r, l = _arch(m, e["masse"], e["stile"], reach["rechts"], reach["links"])
+    return raised(e, foot(e, road), sizes)
+
+
+def raised(e, base, sizes=None):
+    """The same on what foot gave."""
+    x, y, z, turn, *reach = base
+    m = _Maker(x, y, z, turn, sizes or {})
+    if reach:
+        r, l = _arch(m, e["masse"], e["stile"], *reach)
         outline = [(-POST / 2, -r), (POST / 2, -r), (POST / 2, l), (-POST / 2, l)]
     else:
-        z = max(p[2] for p in road.points) + SUNK if e["art"] == "boden" else ground(road, x, y)
-        m = _Maker(x, y, z - e["ueber"], turn, sizes)
         a, b = MAKERS[e["art"]](m, e["masse"], e["stile"], e["wahl"])
         outline = [(-a, -b), (a, -b), (a, b), (-a, b)]
     faces = [f for f in m.faces if all(abs(c + .5) < 32768 for v in f["v"] for c in v)]
     if not faces or len(faces) < len(m.faces) and e["art"] != "boden":          # of a ground the rest will do
-        raise ValueError(FAR % part.label)
+        raise ValueError(FAR % PARTS[e["art"]].label)
     return Built(faces, [tuple(m.spot((*p, 0))[:2]) for p in outline], tuple(m.spot((0, 0, 0))), turn)
+
+
+# ---- the state and "decor"
+
+def digest(faces):
+    return hashlib.sha256(json.dumps(faces, sort_keys=True).encode()).hexdigest()
+
+
+def from_file(entries, side):
+    """The parts of a state for "decor" of track.json. side: what for_side gave for them, or anything else. A part is
+    only what is still as it was saved; whatever was changed elsewhere belongs to nobody here."""
+    known = {}
+    for e in side if isinstance(side, list) else []:
+        try:
+            key = e["name"], e["flaechen"]
+            known[key] = checked([dict(e, eintrag={"name": key[0], "flaechen": key[1]})])[0]
+        except (KeyError, TypeError, ValueError):
+            continue
+    out = []
+    entries = entries if known and isinstance(entries, list) else []
+    every = [d.get("name") for d in entries if isinstance(d, dict)]
+    for d in entries:
+        key = _key(d)
+        if key in known and every.count(key[0]) == 1:
+            out.append(known.pop(key))
+    return out
+
+
+def _key(d):
+    if isinstance(d, dict) and d.keys() == {"name", "faces"} and isinstance(d["name"], str) and isinstance(d["faces"], list):
+        return d["name"], digest(d["faces"])
+    return None
+
+
+def names(parts, others):
+    """The name in "decor" of every part. others: names that are taken. Who has one keeps it."""
+    taken, out = set(others), [None] * len(parts)
+    for i, e in enumerate(parts):
+        name = e["eintrag"] and e["eintrag"]["name"]
+        if name and name not in taken:
+            out[i] = name
+            taken.add(name)
+    for i, e in enumerate(parts):
+        n = 1
+        while out[i] is None:
+            name = "%s_%d" % (e["art"], n)
+            if name not in taken:
+                out[i] = name
+                taken.add(name)
+            n += 1
+    return out
+
+
+def merged(old, gone, new):
+    """"decor" old with the parts in it replaced. gone: the names of those that are parts, new: entries of "decor" for
+    the parts that are there now. Everything else stays, and stays where it is."""
+    if not isinstance(old, list):
+        return new if new else old
+    left, out = {d["name"]: d for d in new}, []
+    for d in old:
+        name = d.get("name") if isinstance(d, dict) else None
+        if not isinstance(name, str) or name not in gone:
+            out.append(d)
+        elif name in left:
+            out.append(left.pop(name))
+    return out + list(left.values())
+
+
+def for_side(parts, made):
+    """What editor.json keeps of them. made: their entries of "decor"."""
+    return [{**{k: v for k, v in e.items() if k != "eintrag"}, "name": d["name"], "flaechen": digest(d["faces"])}
+            for e, d in zip(parts, made)]
+
+
+def title(art, name):
+    """What a message calls a part."""
+    number = name.rsplit("_", 1)[-1]
+    return "%s %s" % (PARTS[art].label, number if number.isdigit() else name)

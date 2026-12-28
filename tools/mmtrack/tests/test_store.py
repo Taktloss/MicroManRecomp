@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 from mmtrack import pack, project, png, road, store  # noqa: E402
+from test_schmuck import entry  # noqa: E402
 from test_project import track  # noqa: E402
 
 
@@ -150,6 +151,35 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(store.ProjectError):
             store.add_picture(self.folder, b"kein Bild")
         self.assertFalse(os.path.exists(os.path.join(self.folder, "menue-4.png")))
+
+    def test_decor_from_both_sides(self):
+        turm = {"name": "turm", "faces": [{"v": [[9000, 21000, -4194], [9500, 21000, -4194], [9500, 21000, -5000]]}]}
+        self.write(track(road.oval(), decor=[turm]))
+        p, stamp = store.load(self.folder)
+        first = dict(p.state(), deko=[entry("kiste", mitte=(k, -20.0)) for k in (7.0, 8.0)])
+        store.save(self.folder, p, first, stamp)
+        p, stamp = store.load(self.folder)
+        state = p.state()
+        state["deko"][0]["masse"]["hoehe"] = 777
+        state["deko"].append(entry("busch"))
+        state["bilder"]["hier"] = {"file": "h.png", "size": [4, 4]}
+        state["deko"][0]["stile"]["oben"] = "bild:hier"
+        j = json.loads(self.read())                                 # Blender: another tower, and the second box moved
+        j["decor"].append(dict(turm, name="turm2"))
+        j["decor"][2]["faces"][0]["v"][0][0] += 5
+        moved = j["decor"][2]["faces"]
+        j["images"] = {"dort": {"file": "d.png", "size": [4, 4]}}
+        self.write(j)
+        with self.assertRaises(store.Conflict):
+            store.save(self.folder, p, state, stamp)
+        store.save(self.folder, p, state, stamp, force=True)
+        j = json.loads(self.read())
+        self.assertEqual([d["name"] for d in j["decor"]], ["turm", "kiste_1", "kiste_2_b2", "turm2", "kiste_2", "busch_1"])
+        self.assertEqual(j["decor"][2]["faces"], moved)
+        self.assertEqual(set(j["images"]), {"hier", "dort"})
+        p, stamp = store.load(self.folder)
+        self.assertEqual([e["art"] for e in p.state()["deko"]], ["kiste", "kiste", "busch"])
+        self.assertFalse(p.changed(p.state()))
 
     def png(self, w, h, c=9):
         path = os.path.join(self.folder, "quelle")

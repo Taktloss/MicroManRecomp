@@ -101,6 +101,16 @@ def _textures(polys):
     return {k: (vram.rect_for(uvs), vram.coverage(uvs)) for k, uvs in sorted(groups.items())}
 
 
+def texture_rects(stock):
+    """{style: (u0, v0, width, height)} of the textures of a circuit."""
+    groups = {}
+    for p in stock.geometry(0).polys():
+        k = vram.texture_key(p)
+        if k:
+            groups.setdefault(k, []).append(p.uv)
+    return {_key_name(k): tuple(vram.rect_for(uvs)) for k, uvs in groups.items()}
+
+
 def stock_textures(stock):
     """[(style, width, height, rows)] of the textures that the faces of a circuit show, clear where none does; the ones
     that look like something come first. They belong to the game: to look at, never to be written anywhere."""

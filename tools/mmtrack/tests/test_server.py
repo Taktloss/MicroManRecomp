@@ -16,7 +16,9 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 import synth  # noqa: E402
 import test_menu  # noqa: E402
-from mmtrack import bruecke, job, play, png, road, server, store, trackdir  # noqa: E402
+import test_schmuck  # noqa: E402
+import test_trackdir  # noqa: E402
+from mmtrack import bruecke, job, play, png, road, schmuck, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
 
@@ -116,6 +118,140 @@ class ServerCase(unittest.TestCase):
         self.fail("never ends")
 
 
+class DecorTest(ServerCase):
+    """Decor, own pictures and the textures of the template."""
+    KEY = "textures", "eigene"
+
+    def png(self, w, h, colour=(200, 100, 0, 255)):
+        path = os.path.join(self.tmp, "quelle.png")
+        png.write(path, w, h, [[colour] * w] * h)
+        with open(path, "rb") as fh:
+            return base64.b64encode(fh.read()).decode()
+
+    def files(self, *more):
+        return sorted(os.path.join(d, f) for top in (self.folder, os.path.join(self.tmp, "config")) for d, _, fs in os.walk(top)
+                      for f in fs)
+
+    def stock(self):
+        """The disc holds a template with one texture."""
+        self.server.editor._stock.clear()               # the empty one from before
+        return mock.patch.object(server.disc, "read_file", return_value=test_trackdir.original())
+
+    def opened(self):
+        return self.api("oeffnen", ordner=self.folder)["zustand"]
+
+    def test_what_the_page_is_told(self):
+        got = self.api("start")
+        self.assertEqual([t["art"] for t in got["teile"]], list(schmuck.PARTS))
+        self.assertEqual(got["teile"][3]["masse"]["hoehe"], [200, 4000, 900])
+        self.assertEqual(got["muster"][0], {"id": "ziegel", "name": "Ziegel"})
+
+    def test_a_pattern_and_a_part_saved(self):
+        state = self.opened()
+        got = self.api("muster", ordner=self.folder, name="ziegel", bilder={})
+        self.assertEqual(got["stil"], "bild:muster_ziegel")
+        state["bilder"]["muster_ziegel"] = got["eintrag"]
+        state["einstellungen"]["wand"] = ["bild:muster_ziegel"]
+        state["deko"] = [test_schmuck.entry("zaun")]
+        stand = self.api("oeffnen", ordner=self.folder)["stand"]
+        self.api("speichern", ordner=self.folder, zustand=state, stand=stand)
+        again = self.api("oeffnen", ordner=self.folder)
+        self.assertEqual([again["zustand"]["bilder"], len(again["zustand"]["deko"])], [{"muster_ziegel": got["eintrag"]}, 1])
+        shown = self.api("bilder", ordner=self.folder, bilder=again["zustand"]["bilder"])["bilder"]["bild:muster_ziegel"]
+        self.assertEqual((shown["b"], shown["h"], len(base64.b64decode(shown["punkte"]))), (128, 128, 128 * 128 * 4))
+        self.assertRegex(shown["farbe"], "^#[0-9a-f]{6}$")
+        self.assertTrue(self.api("folgen", ordner=self.folder, zustand=again["zustand"])["gueltig"])
+        self.refused("muster", ordner=self.folder, name="ufo")
+        self.assertEqual(len(self.api("musterbilder")["muster"]), 10)
+
+    def test_own_pictures(self):
+        self.opened()
+        got = self.api("bild", ordner=self.folder, name="Mein Bild.jpg", png=self.png(4, 4))
+        self.assertEqual(got, {"stil": "bild:mein_bild", "eintrag": {"file": "textures/eigene/mein_bild.png", "size": [4, 4]}})
+        other = self.api("bild", ordner=self.folder, name="mein bild", png=self.png(4, 5))
+        self.assertEqual(other["stil"], "bild:mein_bild_2")
+        # not saved yet, and its file is elsewhere
+        third = self.api("bild", ordner=self.folder, name="neu", png=self.png(4, 4), bilder={"neu": {"file": "x.png", "size": [1, 1]}})
+        self.assertEqual(third["stil"], "bild:neu_2")
+        before = self.files()
+        for bad in ("%%%", base64.b64encode(b"\xff\xd8\xff\xe0" + bytes(99)).decode(), ""):
+            self.refused("bild", ordner=self.folder, name="kaputt", png=bad)
+        head = base64.b64decode(self.png(4, 4))
+        large = base64.b64encode(head[:16] + b"\0\0\x13\x88" * 2 + head[24:]).decode()
+        self.assertIn("5000 × 5000", self.refused("bild", ordner=self.folder, name="kaputt", png=large)[0])
+        self.assertEqual(self.files(), before)
+
+    def test_a_picture_that_is_gone_or_broken(self):
+        entries = {n: {"file": "textures/%s.png" % n, "size": [4, 4]} for n in ("weg", "kaputt", "ungenutzt")}
+        self.write(dict(track(dict(road.oval(), aussehen={"boden": ["bild:weg"], "wand": ["bild:kaputt"]})), images=entries))
+        os.makedirs(os.path.join(self.folder, "textures"))
+        with open(os.path.join(self.folder, "textures", "kaputt.png"), "wb") as fh:
+            fh.write(b"\x89PNG")
+        state = self.opened()
+        self.assertEqual(self.api("bilder", ordner=self.folder, bilder=state["bilder"])["bilder"],
+                         {"bild:" + n: None for n in entries})
+        got = self.api("folgen", ordner=self.folder, zustand=state)
+        self.assertFalse(got["gueltig"])
+        self.assertEqual([m["text"].split("“")[0] for m in got["fehler"]], ["Das Bild „kaputt", "Das Bild „weg"])
+        self.assertIn("weg", " ".join(self.refused("bauen", ordner=self.folder)))
+
+    def test_no_file_outside_the_folder(self):
+        self.opened()
+        with open(os.path.join(self.root, "geheim.png"), "wb") as fh:
+            fh.write(base64.b64decode(self.png(2, 2)))
+        for file in ("../geheim.png", os.path.join(self.root, "geheim.png")):
+            self.refused("bilder", ordner=self.folder, bilder={"a": {"file": file, "size": [2, 2]}})
+
+    def test_room(self):
+        state = self.opened()
+        entry = self.api("bild", ordner=self.folder, name="a", png=self.png(128, 128))["eintrag"]
+        state["bilder"] = {"a%d" % i: entry for i in range(60)}
+        state["deko"] = [test_schmuck.entry("kiste", mitte=(3 + i * .2, -20.0)) for i in range(30)]
+        for i, e in enumerate(state["deko"]):
+            e["stile"] = {"seiten": "bild:a%d" % (2 * i), "oben": "bild:a%d" % (2 * i + 1)}
+        self.assertIsNone(self.api("folgen", ordner=self.folder, zustand=state)["platz"])       # no disc
+        with self.stock():
+            got = self.api("folgen", ordner=self.folder, zustand=state)
+            self.assertFalse(got["gueltig"])
+            self.assertIn("Kacheln fehlen", got["fehler"][0]["text"])
+            self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+            self.assertIn("Kacheln fehlen", self.refused("bauen", ordner=self.folder)[0])
+            state["deko"] = state["deko"][:2]
+            got = self.api("folgen", ordner=self.folder, zustand=state)
+            self.assertEqual((got["platz"]["belegt"], got["gueltig"]), (17, True))
+
+    def test_textures_of_the_template_are_written_nowhere(self):
+        self.opened()
+        self.refused("texturen", ordner=self.folder)
+        with self.stock():
+            before = self.files()
+            got = self.api("texturen", ordner=self.folder)["texturen"]
+            self.assertEqual(len(base64.b64decode(got[0]["punkte"])), 4 * got[0]["b"] * got[0]["h"])
+            self.assertEqual(self.api("texturen", ordner=self.folder)["texturen"], got)
+            state = self.opened()
+            state["deko"] = [test_schmuck.entry("schild")]
+            state["deko"][0]["stile"]["bild"] = got[0]["stil"]
+            self.assertTrue(self.api("form", ordner=self.folder, zustand=state)["deko"][0]["flaechen"])
+            self.assertEqual(self.files(), before)
+            self.api("sichern", ordner=self.folder, zustand=state)
+            self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+        for path in self.files():
+            with open(path, "rb") as fh:
+                self.assertNotIn(got[0]["punkte"][:40].encode(), fh.read())
+            self.assertFalse(path.endswith(".png"))
+
+    def test_a_backup_from_part_22(self):
+        state = self.opened()
+        state["deko"] = [test_schmuck.entry("zaun")]
+        self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
+        o = self.api("oeffnen", ordner=self.folder)
+        old = {k: v for k, v in o["zustand"].items() if k not in ("deko", "bilder")}
+        old["einstellungen"] = dict(old["einstellungen"], zielzeit=3000)
+        store.backup(self.folder, old, o["stand"])
+        kept = self.api("oeffnen", ordner=self.folder)["sicherung"]["zustand"]
+        self.assertEqual((kept["deko"], kept["bilder"]), (o["zustand"]["deko"], {}))
+
+
 class ServerTest(ServerCase):
     def test_track_selection(self):
         o = self.api("oeffnen", ordner=self.folder)
@@ -156,7 +292,7 @@ class ServerTest(ServerCase):
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000],
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000],
                                           "kamera": [2.457, 3.686, 45.0]})
 
     def test_view_is_remembered(self):
