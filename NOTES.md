@@ -2347,11 +2347,20 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   Sprache, `test_sprache.py` nennt, was fehlt.
 - Pakete sind in allen fünf Sprachen bytegleich, auch zum Stand vor dem Umbau (eine Strecke mit der echten Disc gebaut).
 
+### Beispielstrecken im Editor (Teil 27, 2026-12-28)
+- `tools/mmtrack/beispiele/<Kennung>/`: ein normaler Streckenordner ohne Paket, dazu `beispiel.json` (Name, Platz in der Liste, ein Satz je Sprache). Vorschau ist
+  `menue.png`, also das eigene Bild für die Streckenauswahl, nie ein Bild aus dem Spiel (darauf wären Originalfiguren).
+- Öffnen legt eine Kopie im Streckenordner an, ein zweites Mal „… 2“ mit eigener Mod-ID. `test_beispiele.py` prüft jedes mitgelieferte Beispiel: alle Sprachen, nur eigene Bilder, keine fremden Dateien oder Pfade.
+
 ## Offene Fragen / unsichere Annahmen
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
-- **Wunsch (2026-12-28): zusätzliche Strecken statt ersetzter.** Heute belegt jede eigene Strecke den Platz einer der 41. Bekannt: Tabelle `0x8006581C` (41 Zeilen zu 12 Bytes),
-  Umrisse und Bilder in `TRACKSEL.MNG` ebenfalls je 41. Offen: ob dahinter Platz ist, wo die Zahl 41 im Code steckt (TRACKSEL, Turniere, Freischaltung, Bestzeiten) und wie
-  Netplay eine 42. Strecke nennt.
+- **Wunsch (2026-12-28): zusätzliche Strecken statt ersetzter.** Heute belegt jede eigene Strecke den Platz einer der 41. Im Code gelesen, nichts ausprobiert:
+  - Tabelle `0x8006581C` (41 Zeilen zu 12 Bytes: Name, Dateiname, Flags). Direkt dahinter (`0x80065A08`) liegen andere Daten, sie müsste also umziehen. Benutzt wird sie nur in
+    `0x8002F7A4`–`0x8002FEAC`, dort steht 13-mal der Vergleich mit 41 (`sltiu`).
+  - Weitere Stellen mit der Zahl 41, Bedeutung ungeprüft: TRACKSEL `0x80086580`, `0x80086E5C`, `0x80087CEC`, `0x80087D44`, `0x80087FA0`, `0x8008C924`; GAME `0x80085A4C`,
+    `0x800A1D64`; FRONTEND `0x80086C90`, `0x80086CD8`; CHARSEL `0x800863EC`; TOURNSEL `0x80086DF4`.
+  - Umrisse und Bilder in `TRACKSEL.MNG` sind ebenfalls je 41.
+  - Offen: Freischaltung und Bestzeiten je Strecke (auch auf der Speicherkarte), Turniere, Zufallswahl und wie Netplay eine 42. Strecke nennt.
 - Teil 26: „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
 - Freischalt-Cheats über die Lobby (Schalter des Hosts gelten für alle): ungeprüft, die Direktverbindung nimmt den Plan jedes Rechners.

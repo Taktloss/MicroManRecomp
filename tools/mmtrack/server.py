@@ -36,7 +36,7 @@ FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "a
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
 EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
-ABOUT, PREVIEW = "beispiel.json", "vorschau.png"        # of an example, next to what a track folder has
+ABOUT, PREVIEW = "beispiel.json", "menue.png"       # of an example: what only it has, and its picture for the menu
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
@@ -387,7 +387,7 @@ class Editor:
             beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=root)                     # never half a folder
             try:
                 shutil.copytree(os.path.join(EXAMPLES, key), beside, dirs_exist_ok=True, copy_function=shutil.copyfile,
-                                ignore=lambda at, names: {ABOUT, PREVIEW} & set(names))
+                                ignore=lambda at, names: {ABOUT} & set(names))
                 store.load(beside, self._stock_of)
                 os.chmod(beside, 0o755)
                 os.rename(beside, folder)

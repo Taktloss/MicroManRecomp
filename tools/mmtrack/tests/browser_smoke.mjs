@@ -853,6 +853,17 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
       await s.ruhig();
     }
     await gewechselt("de");
+    // a track that comes with the editor: a copy of it, and another one the second time
+    for (const name of ["Tortenschlacht", "Tortenschlacht 2"]) {
+      await s.auf("#oeffnen");
+      await titel("Strecke öffnen");
+      await s.bis("[...document.querySelectorAll('#beispiele img')].every((b) => b.naturalWidth)");
+      await s.auf("#beispiel-tortenschlacht");
+      await s.bis(`editor.form() && !document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('${name}')`);
+      await s.ruhig();
+      assert.ok(existsSync(join(strecken, name, "track.json")) && !(await gesperrt()), name);
+    }
+    await s.bild("21-beispiel");
     assert.deepEqual(eng, []);
   }
 

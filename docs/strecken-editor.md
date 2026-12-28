@@ -53,6 +53,12 @@ merkt sich die Sprache.
 Strecken und Pakete sind in jeder Sprache gleich. Namen, die du selbst vergibst, und die Streckennamen des Spiels werden nicht
 übersetzt. Blender, die Kommandozeile und diese Anleitung bleiben deutsch.
 
+### Mit einem Beispiel anfangen (Teil 27)
+
+„Öffnen“ zeigt unter deinen eigenen Strecken fertige Beispiele: „Tortenschlacht“ (leicht), „Alpsee-Ring“ (mittel) und
+„Drachenschlund“ (schwer). Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
+Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus dem Spiel ist nichts dabei.
+
 ### Zeichnen
 
 „Neu“ legt ein Oval an. Jede neue Strecke ersetzt eine Strecke des Spiels: Mice N Easy, Blade Runners, All Over The Shop,

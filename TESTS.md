@@ -209,6 +209,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: im Browser-Test ok; Reaktion mit 20 Hindernissen und 50 Teilen 37 / 77 ms, auf ausgelastetem Rechner ohne Grafikkarte gemessen)
 - [ ] Zwei Umbauten fahren (Blade Runners mit Gras, Problem Attic): Hindernisse ohne Hinweis zur Linie setzen, die Computerfahrer kommen herum, jede Runde zählt, Vorschau und Spiel gleich
       (2026-12-28: je ein Rennen von 60 s mit 5 Figuren; Blade Runners fast wie das Original, auf Problem Attic einzelne Stürze und Hänger; unsichtbar gefahren)
+- [ ] Beispiele (Teil 27): „Öffnen“, je ein Beispiel anklicken; es öffnet sich als Kopie, lässt sich bauen und fahren; ein zweites Mal heißt sie „… 2“
 - [ ] Eigener Name des Umbaus steht im Spiel, das Bild des Originals bleibt
       (2026-12-28: Name im Zweikampf gesehen)
 - [ ] Netplay auf einem Umbau: kein Desync

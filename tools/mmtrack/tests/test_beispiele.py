@@ -33,7 +33,7 @@ class ExampleTest(ServerCase):
         for name, j in (("beispiel.json", about), ("track.json", track(road.oval()))):
             with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
                 json.dump(j, fh)
-        for name in ("vorschau.png", os.path.join("textures", "eigene", "a.png")):
+        for name in ("menue.png", os.path.join("textures", "eigene", "a.png")):
             png.write_raw(os.path.join(folder, name), 1, 1, [b"\1\2\3\xff"], 9)
 
     def test_the_list(self):
@@ -57,10 +57,9 @@ class ExampleTest(ServerCase):
         self.assertEqual((o["ordner"], o["name"]), (folder, "Torte"))
         self.assertTrue(os.path.isfile(os.path.join(folder, "textures", "eigene", "a.png")))
         self.assertFalse(os.path.exists(os.path.join(folder, "beispiel.json")))
-        self.assertFalse(os.path.exists(os.path.join(folder, "vorschau.png")))
         self.assertIn(folder, [t["ordner"] for t in self.api("liste")["strecken"]])
         self.assertEqual(sorted(os.listdir(os.path.join(self.place, "torte"))),
-                         ["beispiel.json", "textures", "track.json", "vorschau.png"])
+                         ["beispiel.json", "menue.png", "textures", "track.json"])
 
     def test_once_more_is_another_track(self):
         first, second = (self.api("beispiel", beispiel="torte") for _ in range(2))
@@ -92,8 +91,9 @@ class ShippedTest(unittest.TestCase):
                 self.assertIsInstance(p, project.Project)
                 files = {os.path.relpath(os.path.join(at, n), folder) for at, _, names in os.walk(folder) for n in names}
                 own = {e["file"] for e in p.j.get("images", {}).values()}
-                allowed = {"beispiel.json", "track.json", "editor.json", "vorschau.png"} | own | ({p.j["menue"]["bild"]} if p.j.get("menue") else set())
+                allowed = {"beispiel.json", "track.json", "editor.json", "menue.png"} | own
                 self.assertEqual(files, allowed)
+                self.assertEqual(p.j["menue"]["bild"], "menue.png")
                 self.assertEqual(p.j.get("textures", {}), {})                       # the game's are no pictures of ours
                 self.assertLess(sum(os.path.getsize(os.path.join(folder, f)) for f in files), 12 << 20)
                 for name in ("track.json", "editor.json"):
