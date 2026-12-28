@@ -7,7 +7,7 @@ import copy
 import math
 import re
 
-from . import curve, project, road, stand
+from . import curve, project, road
 
 WANTED = 800                # from road to road, a little more than needed
 EXACT = 2                   # so near to it is good enough
@@ -198,7 +198,8 @@ def _undone(line, span, d, gaps):
         begin = span[0] - ASIDE if side == 0 else span[1] + ASIDE
         # (distance from the top, height) of the line beside it
         spots = sorted(((begin - b - way if side == 0 else b + way - begin) % line.length, spot[2])
-                       for b, (table, places) in zip(line.begins, line.tables) for way, spot in zip(table[:-1:2], places[::2]))
+                       for b, (table, places) in zip(line.begins, line.tables)
+                       for way, spot in zip(table[:-1:2], places[::2]))
         spots = [q for q in spots if q[0] <= gap]
         feet = [far for b in line.begins[:-1] for far in [(begin - b if side == 0 else b - begin) % line.length]
                 if SHORTEST <= far <= gap]
@@ -212,7 +213,8 @@ def _undone(line, span, d, gaps):
             for far, z in spots:
                 t = max(0.0, 1 - far / ramp)
                 heights.append((far, z - d * t * t * (3 - 2 * t)))
-            return max((abs(q[1] - p[1]) / (q[0] - p[0]) for p, q in zip(heights, heights[1:]) if q[0] - p[0] > .01), default=0)
+            return max((abs(q[1] - p[1]) / (q[0] - p[0]) for p, q in zip(heights, heights[1:]) if q[0] - p[0] > .01),
+                       default=0)
         out.append(min(feet, key=lambda ramp: (round(uneven(ramp), 4), ramp), default=SHORTEST))
     return out
 
@@ -225,7 +227,7 @@ def _turned(p, drawn, crossing, entries):
     for e in entries:
         got = project.obstacles.checked([e])
         outline = project.blocks._read(project.obstacles.block(got[0]), "", [])
-        two = outline and len(stand.storeys(outline[0], drawn.near(outline[0]))) > 1
+        two = outline and drawn.two(outline[0])
         here = two and any(project._in_ring(ring, q) for ring in rings.values() for q in outline[0])
         out.append(dict(e, unten=not e.get("unten", False)) if here else e)
     return out

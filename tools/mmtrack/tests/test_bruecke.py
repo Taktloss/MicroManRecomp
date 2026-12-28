@@ -116,7 +116,8 @@ class BridgeTest(unittest.TestCase):
             self.assertEqual(problems, [])
             self.assertTrue(795 <= r.crossings[0].room <= 805, r.crossings[0].room)
             self.assertLessEqual(steepest(strasse), 15.5)
-            self.assertTrue(self.same_way(self.direction(old, old.crossings[0].upper), self.direction(r, r.crossings[0].lower)))
+            self.assertTrue(self.same_way(self.direction(old, old.crossings[0].upper),
+                                          self.direction(r, r.crossings[0].lower)))
             twice = self.road(p, bruecke.build(p, once, 0, swap=True))[0]
             self.assertLessEqual(max(-q[2] for q in twice.points), max(max(-q[2] for q in r.points), 4194 + lift) + 20)
             self.assertTrue(self.same_way(*(self.direction(x, x.crossings[0].upper) for x in (old, twice))))
@@ -162,9 +163,9 @@ class BridgeTest(unittest.TestCase):
 
     def test_two_crossings_close_together(self):
         """A road that leads twice over the same other one, 2000 apart: the bridge at one must not spoil the other."""
-        places = [(2500, 20000), (8000, 20000), (15000, 20000), (17000, 20000), (24000, 20000), (28500, 17000), (29000, 10000),
-                  (23000, 6000), (17000, 10000), (17000, 20100), (17000, 27000), (16000, 29000), (15000, 27000), (15000, 19900),
-                  (15000, 10000), (9000, 6000), (3000, 10000), (1000, 16000)]
+        places = [(2500, 20000), (8000, 20000), (15000, 20000), (17000, 20000), (24000, 20000), (28500, 17000),
+                  (29000, 10000), (23000, 6000), (17000, 10000), (17000, 20100), (17000, 27000), (16000, 29000),
+                  (15000, 27000), (15000, 19900), (15000, 10000), (9000, 6000), (3000, 10000), (1000, 16000)]
         p, state = self.of(places, .5)
         self.assertEqual(len(self.road(p, state)[0].crossings), 2)
         results = []

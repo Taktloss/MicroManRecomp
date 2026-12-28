@@ -212,7 +212,10 @@ class Road:
 
     def _locate(self, s):
         """(piece, distance from its first point in 1/UNIT)"""
-        d = (Fraction(s) * UNIT + self._start) % self._sums[-1]
+        return self._find((Fraction(s) * UNIT + self._start) % self._sums[-1])
+
+    def _find(self, d):
+        """The same for the distance d from point 0, in 1/UNIT."""
         i = bisect_right(self._sums, d) - 1
         return i, d - self._sums[i]
 
@@ -223,9 +226,12 @@ class Road:
         return tuple(round(p + (q - p) * t) for p, q in zip(a, b))
 
     def _stretch(self, begin):
-        """(how much the road turns, how narrow it gets) on the START_RUN from begin."""
-        i, d = self._locate(begin)
-        turn, narrow = 0, min(self.width(begin), self.width(begin + START_RUN))
+        """(how much the road turns, how narrow it gets) on the START_RUN from begin, in 1/UNIT from point 0."""
+        def width(i, d):
+            a, b = self.points[i][3], self.points[(i + 1) % len(self.points)][3]
+            return a if a == b else round(a + (b - a) * Fraction(d, self._sums[i + 1] - self._sums[i]))
+        i, d = self._find(begin)
+        turn, narrow = 0, min(width(i, d), width(*self._find((begin + START_RUN * UNIT) % self._sums[-1])))
         left = START_RUN * UNIT - (self._sums[i + 1] - self._sums[i] - d)
         while left > 0:
             k = (i + 1) % len(self.points)
@@ -241,7 +247,7 @@ class Road:
         straightest of all, which read refuses."""
         total, run = self._sums[-1], START_RUN * UNIT
         if self._stretches is None:             # survey asks again when it knows the crossings
-            self._stretches = [(begin, *self._stretch(Fraction(begin, UNIT))) for begin in sorted(
+            self._stretches = [(begin, *self._stretch(begin)) for begin in sorted(
                 {(s - back) % total for s in self._sums[:-1] for back in (0, run)})]
         best = None
         for begin, turn, narrow in self._stretches:
@@ -351,10 +357,10 @@ def _check(road):
         road._start, road._heights = road._find_start(), None
         for c in road.crossings:                # no wall goes through the way above
             road._tops.update((i, max(0, min(road.wall_height, road._tops.get(i, c.room), c.room - THICK))) for i in c.lower)
-    begin = Fraction(-START_RUN, 2)
+    begin = (road._start - START_RUN * UNIT // 2) % road._sums[-1]
     narrow = road._stretch(begin)[1]
     if narrow < START_WIDTH:
-        i = road._locate(begin)[0]
+        i = road._find(begin)[0]
         errors.append(Problem(START % (name(i), START_RUN, START_WIDTH, narrow), [i]))
 
     for run in _runs(road, tight):

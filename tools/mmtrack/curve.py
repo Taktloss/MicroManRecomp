@@ -5,6 +5,7 @@ Places of the curve are to_view: 1 = 1000 units, y and height upwards, as in Ble
 (co, left handle, right handle, radius), radius 1 = the usual width; the types of the handles are Blender's: AUTO,
 ALIGNED, FREE, VECTOR.
 """
+import functools
 import math
 import re
 
@@ -144,6 +145,7 @@ def _piece(a, b, steps=STEPS):
     return [_bezier(a[0], right, left, b[0], k / steps) for k in range(steps + 1)]
 
 
+@functools.lru_cache(4096)              # while the user drags a point, the other pieces stay
 def _sampled(a, b):
     """[(co, radius)] of a and of as many places before b as the bends need (PIECE, PIECE_TURN, PIECE_RISE), evenly
     spread over length and turn."""
@@ -191,7 +193,9 @@ def sample_pieces(points, closed, known=None):
     """[[(co, radius)]] along a Bezier line of [(co, left handle, right handle, radius)], for every piece from its first
     point to before the next. known (curve_marks): its pieces that nobody changed keep the points of the file, so that a
     road does not wander from import to import."""
-    return [closed and _untouched(a, b, known) or _sampled(a, b)
+    def fixed(p):
+        return (*(q and tuple(q) for q in p[:3]), p[3])
+    return [closed and _untouched(a, b, known) or _sampled(fixed(a), fixed(b))
             for a, b in zip(points, points[1:] + points[:1] if closed else points[1:])]
 
 

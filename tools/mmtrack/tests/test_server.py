@@ -14,8 +14,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
+import synth  # noqa: E402
 import test_menu  # noqa: E402
-from mmtrack import job, play, png, road, server, store, trackdir  # noqa: E402
+from mmtrack import bruecke, job, play, png, road, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
 
@@ -358,6 +359,36 @@ class ServerTest(ServerCase):
             n = self.api("bauen", ordner=self.folder)["auftrag"]
             self.assertFalse(self.api("auftrag", auftrag=n)["fertig"])
             self.refused("bauen", ordner=self.folder)
+
+    def test_bridge(self):
+        self.write(track(synth.eight(lift=0)))
+        got = self.api("oeffnen", ordner=self.folder)
+        self.assertEqual([(m["kreuzung"], c["fehlt"]) for m, c in zip(got["form"]["fehler"], got["form"]["kreuzungen"])], [(1, 710)])
+        asked = {"ordner": self.folder, "stand": got["stand"], "zustand": got["zustand"], "nummer": 1}
+        made = self.api("bruecke", nr=4, tauschen=False, **asked)
+        self.assertEqual(set(made), {"nr", "zustand"})
+        self.assertEqual(made["nr"], 4)
+        form = self.api("form", ordner=self.folder, zustand=made["zustand"], nr=5)
+        self.assertEqual((form["gueltig"], form["kreuzungen"][0]["fehlt"]), (True, 0))
+        swapped = self.api("bruecke", nr=6, tauschen=True, **dict(asked, zustand=made["zustand"]))
+        self.assertTrue(self.api("form", ordner=self.folder, zustand=swapped["zustand"], nr=7)["gueltig"])
+        for number in 0, 2, "1", None, True, 1.0:
+            self.assertEqual(self.api("bruecke", nr=8, tauschen=False, **dict(asked, nummer=number)),
+                             {"nr": 8, "fehler": [bruecke.GONE]})
+        self.refused("bruecke", ordner=self.folder, zustand={"stuetzen": 5}, nummer=1, nr=9)
+        self.api("speichern", ordner=self.folder, zustand=made["zustand"], stand=got["stand"])
+        with fake(BUILD):
+            self.assertTrue(self.built()["ok"])
+
+    def test_backup_from_before_there_were_storeys(self):
+        self.write(track(synth.eight(), blocks=[{"polygon": [[15900, 21900], [16100, 21900], [16100, 22100], [15900, 22100]],
+                                                 "height": 200}]))
+        state = self.moved(.1)
+        for h in state["hindernisse"]:
+            del h["unten"]
+        self.api("sichern", ordner=self.folder, zustand=state)
+        kept = self.api("oeffnen", ordner=self.folder)["sicherung"]["zustand"]
+        self.assertEqual([h["darunter"] for h in self.api("form", ordner=self.folder, zustand=kept, nr=1)["hindernisse"]], [False])
 
     def test_no_build_with_faults(self):
         state = self.moved(60)

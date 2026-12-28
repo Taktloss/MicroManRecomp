@@ -203,6 +203,9 @@ class ProjectTest(unittest.TestCase):
             p = self.project(box(below=below))
             h, = p.shape(p.state())["hindernisse"]
             self.assertEqual((h["unten"], h["oben"], h["fehler"]), (-z / 1000, (200 - z) / 1000, False))
+        p = self.project(box(), box(below=True), box(*at(WAY, WAY.length / 4)))
+        self.assertEqual([(h["darunter"], h["ebenen"], h["hoechstens"]) for h in p.shape(p.state())["hindernisse"]],
+                         [(False, 2, None), (True, 2, 454), (False, 1, None)])
         p = self.project(box(below=True, height=455))
         got = p.shape(p.state())
         self.assertIn(stand.ROOF % (1, 454), [f["text"] for f in got["fehler"]])

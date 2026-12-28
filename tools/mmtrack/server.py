@@ -20,7 +20,8 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import base, blocks, curve, disc, gt, images, job, menu, obstacles, pack, play, portrait, project, road, store, trackdir
+from . import (base, blocks, bruecke, curve, disc, gt, images, job, menu, obstacles, pack, play, portrait, project, road,
+               store, trackdir)
 from .aside import Aside, Gone
 from .project import ProjectError
 
@@ -256,6 +257,17 @@ class Editor:
 
     def do_form(self, args):
         return dict(self._project(args)[1].shape(args.get("zustand")), nr=args.get("nr"))
+
+    def do_bruecke(self, args):
+        """The crossing with this number becomes a bridge, or its two ways change places. What is in the way is an answer
+        like any other: the page shows it beside the button."""
+        p, number = self._project(args)[1], args.get("nummer")
+        try:
+            made = bruecke.build(p, args.get("zustand"), number - 1 if type(number) is int else -1,
+                                 args.get("tauschen") is True)
+        except bruecke.BridgeError as e:
+            return {"nr": args.get("nr"), "fehler": e.messages}
+        return {"nr": args.get("nr"), "zustand": made}
 
     def do_folgen(self, args):
         p = self._project(args)[1]
