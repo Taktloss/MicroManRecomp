@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 23: Deko, Bilder und Texturen – Entwurf
 
-Stand 2026-12-28, Entwurf, noch nicht freigegeben.
+Stand 2026-12-28, vom Nutzer freigegeben, noch nicht gebaut.
 
 ## Absicht
 
