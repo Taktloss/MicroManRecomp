@@ -40,7 +40,7 @@ Beim Fahren wechselt eine Taste sofort zwischen HD und Original.
 - **Für alle:** Die Vergrößerung bekommt keine bunten Säume mehr (allgemein in `psxrecomp`, nützt jeder Textur).
 - **Nur auf deinem Rechner**, zwei Versuche nebeneinander, du wählst je Bild:
   1. **Selbst hochrechnen:** ein KI-Vergrößerer für Pixelbilder auf der eigenen Grafikkarte. Nichts verlässt den Rechner, und jeder Spieler könnte es
-     später mit seiner eigenen Disc machen. Das Programm dafür muss heruntergeladen werden, vorher frage ich mit Name, Quelle und Größe.
+     später mit seiner eigenen Disc machen. Die App „Upscaler“ dafür ist schon installiert, ausprobiert ist sie an diesen Bildern noch nicht.
   2. **Nano Banana** über deinen Browser, mehrere Bilder auf einmal. Zeichnet mehr Einzelheiten, trifft die Figur aber nicht immer genau. Dafür müssen
      Porträts aus dem Spiel zu Google hochgeladen werden, vorher frage ich noch einmal.
 - Diese Bilder liegen nur in deinem Ordner `replacements`. Sie kommen nicht ins Projekt, nicht auf GitHub und nicht in Release-Pakete, denn sie zeigen
