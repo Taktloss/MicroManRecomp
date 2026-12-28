@@ -1,15 +1,18 @@
 // The fields beside the track: of the chosen points, and of the whole road.
 import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
+import * as deko from "./deko.js";
+import { knopf } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
-import { HELL } from "./ansicht.js";
 import { el, frage } from "./dialoge.js";
 
-const istFarbe = (s) => /^farbe:[0-9a-f]{6}$/i.test(s ?? "");
+const MASSE = { breite: "Breite", laenge: "Länge", hoehe: "Höhe", groesse: "Größe", balken: "Balken" };
+const STILE = { bild: "Aussehen", nadeln: "Nadeln", stamm: "Stamm", wand: "Wände", dach: "Dach", seiten: "Seiten", oben: "Oben", pfosten: "Pfosten", balken: "Balken" };
+const WAHL = { dach: ["Dachform", { spitz: "spitz", flach: "flach" }], pfosten: ["Pfosten", { mit: "mit", ohne: "ohne" }] };
 const gleich = (werte) => (werte.every((w) => w === werte[0]) ? werte[0] : null);
 
 export class Panel {
-  /** halter as for Ansicht, with eigenesBild() that lets the user choose a picture */
+  /** halter as for Ansicht, with eigenesBild() that lets the user choose a picture, and aussehen(title, style, apply) */
   constructor(ort, halter, grenzen) {
     Object.assign(this, { ort, h: halter, grenzen, bild: "", menue: null, gedrueckt: false, spaeter: false });
     // A button must not be replaced between press and release, or its click never comes.
@@ -23,7 +26,7 @@ export class Panel {
 
   /** Makes the fields anew where something they show has changed. While one types nothing is taken away. */
   zeige(erzwingen = false) {
-    const { zustand, wahl, auswahl } = this.h;
+    const { zustand, wahl, auswahl, dekowahl } = this.h;
     if (!zustand) return this.ort.replaceChildren();
     if (this.gedrueckt) {
       this.spaeter = true;
@@ -33,14 +36,15 @@ export class Panel {
     const nummern = [...wahl], punkte = nummern.map((n) => zustand.stuetzen[n]);
     const gewaehlt = [...auswahl], nummer = this.h.form?.hindernisse[gewaehlt[0]]?.nummer ?? gewaehlt[0] + 1, koerper = gewaehlt.map((n) => zustand.hindernisse[n]);
     const lagen = gewaehlt.map((n) => this.h.form?.hindernisse[n] ?? {}), kreuzung = this.h.form && kreuzungBei(this.h.form, this.h.kreuzung);
-    const bild = JSON.stringify([gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens]), koerper.map((h) => h.unten),
+    const schmuck = [...dekowahl].filter((n) => n < zustand.deko.length), titel = this.h.form?.deko[schmuck[0]]?.titel;
+    const bild = JSON.stringify([schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens]), koerper.map((h) => h.unten),
       kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
-    if (bild === this.bild || ((aktiv?.type === "color" || aktiv?.id === "menuname") && !erzwingen)) return;
-    this.bild = bild;
+    if (bild === this.bild && this.h.bilder === this.bilder || ((aktiv?.id === "menuname") && !erzwingen)) return;
+    Object.assign(this, { bild, bilder: this.h.bilder });
     const id = aktiv?.id, tippt = aktiv?.dataset.neu ? aktiv.value : null;
     const oben = this.ort.scrollTop;
-    this.ort.replaceChildren(gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer, lagen)
+    this.ort.replaceChildren(schmuck.length ? this.#deko(schmuck, zustand, titel) : gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer, lagen)
       : kreuzung ? this.#kreuzung(kreuzung) : this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
     this.zeigeMenue();
     this.ort.scrollTop = oben;
@@ -148,18 +152,42 @@ export class Panel {
       kasten.append(this.#wahl("hindernis-ebene", "Steht", steht ?? "", [...(steht === null ? [["", "gemischt"]] : []),
         ["oben", "oben"], ["unten", "unten"]], (v) => { if (v) stelle({ unten: v === "unten" }); }));
     }
-    const stil = gleich(koerper.map((h) => h.stil ?? "")), feld = el("input", { type: "color", id: "hindernis-farbe",
-      value: istFarbe(stil) ? "#" + stil.slice(6).toLowerCase() : HELL });
-    const nimm = (fertig) => stelle({ stil: "farbe:" + feld.value.slice(1).toLowerCase() }, fertig);
-    feld.oninput = () => nimm(false);
-    feld.onchange = () => { nimm(true); this.zeige(true); };
-    const zeile = this.#zeile("Farbe", feld);
-    if (!istFarbe(stil)) {
-      zeile.append(el("span", { className: "stil", textContent: stil === null ? "Jetzt verschiedene. Eine Farbe ersetzt sie alle."
-        : stil ? `Jetzt: ${stil}. Eine Farbe ersetzt das.` : "Jetzt keine eigene." }));
-    }
-    kasten.append(zeile, el("button", { id: "hindernis-doppelt", textContent: "Verdoppeln", title: "Strg+D", onclick: () => this.h.verdopple() }),
+    kasten.append(this.#aussehen("hindernis-stil", "Aussehen", eins ? "Aussehen des Hindernisses" : "Aussehen der Hindernisse", gleich(koerper.map((h) => h.stil ?? "")),
+      (z, stil) => hindernisse.stelle(z, nummern, { stil }), true), el("button", { id: "hindernis-doppelt", textContent: "Verdoppeln", title: "Strg+D", onclick: () => this.h.verdopple() }),
       el("button", { id: "hindernis-weg", textContent: "Löschen", title: "Entf", onclick: () => this.loesche() }));
+    return kasten;
+  }
+
+  /** A row with the button that opens the choice. wende(state, style) -> state */
+  #aussehen(id, text, titel, stil, wende, block) {
+    return this.#zeile(text, knopf(id, text, stil, this.h, () => this.h.aussehen(titel, stil, wende, block)));
+  }
+
+  /** Ready-made decor: all of one kind has all its fields, else only what every part has. */
+  #deko(nummern, zustand, titel) {
+    const kasten = el("section", { id: "deko" }), teile = nummern.map((n) => zustand.deko[n]), eins = nummern.length === 1;
+    const art = gleich(teile.map((e) => e.art)), teil = art && this.h.teil(art), aller = (was, k) => gleich(teile.map((e) => e[was][k]));
+    const stelle = (felder) => this.h.setze(deko.stelle(this.h.zustand, nummern, felder), true);
+    kasten.append(el("h2", { textContent: eins ? titel ?? teil.name : `${nummern.length} × ${teil?.name ?? "Deko"}` }));
+    for (const [mass, [von, bis]] of Object.entries(teil?.masse ?? {})) {
+      kasten.append(this.#zahl("deko-" + mass, MASSE[mass], aller("masse", mass), [von, bis], (v) => stelle({ masse: { [mass]: Math.round(v) } })));
+    }
+    if (teile.every((e) => e.art !== "bogen")) {
+      kasten.append(this.#zahl("deko-drehung", "Drehung (°)", gleich(teile.map((e) => Math.round(e.drehung * 10) / 10)), [-360, 360],
+        (v) => this.h.setze(nummern.reduce((z, n) => deko.drehe(z, n, v, false), this.h.zustand), true), 1));
+    }
+    kasten.append(this.#zahl("deko-ueber", art === "boden" ? "Höher um" : "Über der Straße", gleich(teile.map((e) => e.ueber)), this.grenzen.ueber, (v) => stelle({ ueber: Math.round(v) })));
+    for (const wahl of Object.keys(teil?.wahl ?? {})) {
+      const wert = aller("wahl", wahl), [text, namen] = WAHL[wahl];
+      kasten.append(this.#wahl("deko-wahl-" + wahl, text, wert ?? "", [...(wert === null ? [["", "gemischt"]] : []), ...Object.entries(namen)],
+        (v) => { if (v) stelle({ wahl: { [wahl]: v } }); }));
+    }
+    for (const stil of Object.keys(teil?.stile ?? {})) {
+      kasten.append(this.#aussehen("deko-stil-" + stil, STILE[stil], `${teil.name}: ${STILE[stil]}`, aller("stile", stil),
+        (z, s) => deko.stelle(z, nummern, { stile: { [stil]: s } })));
+    }
+    kasten.append(el("button", { id: "deko-doppelt", textContent: "Verdoppeln", title: "Strg+D", onclick: () => this.h.verdopple() }),
+      el("button", { id: "deko-weg", textContent: "Löschen", title: "Entf", onclick: () => this.loesche() }));
     return kasten;
   }
 
@@ -169,8 +197,13 @@ export class Panel {
     return [von, Math.max(von, Math.min(bis, ...lagen.map((l) => l.hoechstens ?? bis)))];
   }
 
-  /** What is chosen, points or obstacles. */
+  /** What is chosen, points, obstacles or decor. */
   loesche() {
+    if (this.h.dekowahl.size) {
+      const ohne = deko.loesche(this.h.zustand, [...this.h.dekowahl]);
+      this.h.waehle([]);
+      return this.h.setze(ohne, true);
+    }
     if (this.h.auswahl.size) {
       const ohne = hindernisse.loesche(this.h.zustand, [...this.h.auswahl]);
       this.h.waehle([]);
@@ -182,23 +215,18 @@ export class Panel {
     this.h.setze(neu, true);
   }
 
-  #farben(name, text, stile) {
-    const farbig = stile.every(istFarbe), beide = farbig ? [stile[0], stile[1] ?? stile[0]] : ["farbe:808080", "farbe:999999"];
-    const kasten = el("div", { className: "farben" });
-    beide.forEach((s, i) => {
-      const feld = el("input", { type: "color", id: `${name}-${i}`, value: "#" + s.slice(6), ariaLabel: `${text}, Farbe ${i + 1}` });
-      const nimm = (fertig) => {
-        const neu = [...beide];
-        neu[i] = beide[i] = "farbe:" + feld.value.slice(1).toLowerCase();
-        this.#stelle({ [name]: neu }, fertig);
-      };
-      feld.oninput = () => nimm(false);
-      feld.onchange = () => nimm(true);
-      kasten.append(feld);
+  /** Road or walls: the pieces take turns between the two. */
+  #abwechselnd(name, text, stile) {
+    const beide = [stile[0], stile[1] ?? stile[0]], mit = (z, neu) => ({ ...z, einstellungen: { ...z.einstellungen, [name]: neu } });
+    return beide.map((stil, i) => {
+      const zeile = this.#aussehen(`${name}-${i}`, `${text} ${i + 1}`, `${text} ${i + 1}`, stil, (z, neu) => mit(z, beide.with(i, neu)));
+      if (i) {
+        const paar = el("div", { className: "farben" }, el("button", { id: name + "-gleich", textContent: "Wie 1", title: "Genauso wie das erste",
+          disabled: beide[0] === beide[1], onclick: () => { this.h.setze(mit(this.h.zustand, [beide[0], beide[0]]), true); this.zeige(true); } }), zeile.lastChild);
+        zeile.append(paar);
+      }
+      return zeile;
     });
-    const zeile = el("div", { className: "zeile" }, el("span", { textContent: text }), kasten);
-    if (!farbig) zeile.append(el("span", { className: "stil", textContent: `Jetzt: ${stile.join(", ")}. Eine Farbe ersetzt das.` }));
-    return zeile;
   }
 
   #stelle(neu, fertig = true) {
@@ -251,11 +279,11 @@ export class Panel {
     const e = zustand.einstellungen, kasten = el("section");
     kasten.append(el("h2", { textContent: "Ganze Strecke" }),
       this.#zahl("grundbreite", "Übliche Breite", e.breite, this.grenzen.breite, (v) => this.#stelle({ breite: Math.round(v) })),
-      this.#farben("boden", "Boden", e.boden),
+      ...this.#abwechselnd("boden", "Boden", e.boden),
       this.#haken("wand-links", "Wand links", e.links, (v) => this.#stelle({ links: v })),
       this.#haken("wand-rechts", "Wand rechts", e.rechts, (v) => this.#stelle({ rechts: v })),
       this.#zahl("wandhoehe", "Wandhöhe", e.hoehe, [1, 5000], (v) => this.#stelle({ hoehe: Math.round(v) })),
-      this.#farben("wand", "Wände", e.wand),
+      ...this.#abwechselnd("wand", "Wände", e.wand),
       this.#wahl("teile", "Sammelteile", e.teile, [["auto", "automatisch"], ["aus", "keine"],
         ...(this.h.eigeneTeile ? [["eigen", "von Hand"]] : [])], (v) => this.#stelle({ teile: v })),
       this.#haken("hintergrund", "Umgebung der Vorlage zeigen", e.hintergrund, (v) => this.#stelle({ hintergrund: v })),

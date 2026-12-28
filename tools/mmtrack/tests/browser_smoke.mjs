@@ -1,5 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
+// Its three parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -159,6 +160,15 @@ const programm = browser();
 if (!programm) { console.log("übersprungen: kein Chromium gefunden"); process.exit(0); }
 if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]"); process.exit(2); }
 if (bilder) mkdirSync(bilder, { recursive: true });
+const teil = process.env.MMTRACK_TEIL;
+if (!teil) {
+  for (const t of ["kreuzung", "deko", "rest"]) {
+    const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
+    if (status) process.exit(status);
+  }
+  process.exit(0);
+}
+assert.ok(["kreuzung", "deko", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
 mkdirSync(join(spiel, "mods"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
@@ -208,7 +218,6 @@ try {
   const gesperrt = () => s.js("document.querySelector('#bauen').disabled");
   const oeffneAndere = async (name) => { await s.auf("#oeffnen"); await titel("Strecke öffnen"); await knopf(name); };
   const ordner = join(strecken, "Küchentisch");
-  /** Another run of its own, so that both can go at the same time: MMTRACK_TEIL=kreuzung for this one, =rest for the others. */
   async function kreuzung() {
     let acht;
     // a road over itself: dragged there, a bridge, its two ways changed, an obstacle below, and all of it back
@@ -370,8 +379,280 @@ try {
     assert.ok(quelle.equals(readFileSync(join(ordner, "track.json"))));
     console.log(`Reaktion Acht mit Brücke und zwei Hindernissen: ${acht[0]} / ${acht[1]} ms`);
   }
-  if (process.env.MMTRACK_TEIL !== "rest") await kreuzung();
-  if (process.env.MMTRACK_TEIL !== "kreuzung") {
+  /** The window has closed, and what was chosen in it is there: the page hears of the closing a moment later. */
+  const zu = async () => {
+    await s.bis("!document.querySelector('dialog').open");
+    await s.js("new Promise((weiter) => setTimeout(weiter, 50))");
+    await s.ruhig();
+  };
+  /** A colour in the window that the button with this name opens. */
+  const faerbe = async (id, hex) => {
+    await s.auf("#" + id);
+    await s.bis("document.querySelector('#auswahl-flaeche')");
+    await s.js("document.querySelector('#reiter-farbe').click()");
+    await s.js(`(() => { const f = document.querySelector("#auswahl-farbe"); f.value = "${hex}"; f.dispatchEvent(new Event("input")); })()`);
+    await s.ruhig();
+    await knopf("Nehmen");
+    await zu();
+  };
+  /** Gives the next file field that is opened a picture of this size, drawn by male(g). */
+  const datei = (b, h, name, male) => s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () {
+    if (this.type !== "file") return echt.call(this);
+    HTMLInputElement.prototype.click = echt;
+    const c = document.createElement("canvas"); c.width = ${b}; c.height = ${h};
+    const g = c.getContext("2d"); ${male};
+    c.toBlob((x) => { const d = new DataTransfer(); d.items.add(new File([x], "${name}", { type: "image/png" })); this.files = d.files; this.onchange(); }, "image/png");
+  }; })()`);
+
+  /** Decor and what things look like: MMTRACK_TEIL=deko. */
+  async function schmuck() {
+    const da = async () => (await z()).deko, d = () => s.js("editor.deko()"), text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`);
+    const zurueck = async (n) => { for (let i = 0; i < n; i++) { await s.taste("z", 2, 90); await s.ruhig(); } };
+    const auf3d = (ort) => s.js(`editor.aufBild3d(${JSON.stringify(ort)})`), anfang = await z();
+    assert.deepEqual(await da(), []);
+    // every part once; the button stays on until Escape
+    const arten = await s.js("[...document.querySelectorAll('#deko-menue button')].map((b) => b.id.slice(5))");
+    assert.equal(arten.length, 10);
+    await s.taste("d", 0, 68);
+    assert.ok(!await s.js("document.querySelector('#deko-menue').hidden"));
+    await s.bild("11a-menue");
+    await s.taste("Escape", 0, 27);
+    assert.ok(await s.js("document.querySelector('#deko-menue').hidden"));
+    const mitte = await s.js("(() => { const m = editor.form().mitte; return [0, 1].map((k) => m.reduce((w, p) => w + p[k], 0) / m.length); })()");
+    const start = await s.js("editor.form().start.ort");
+    for (const [i, art] of arten.entries()) {
+      await s.auf("#deko-neu");
+      await s.auf("#deko-" + art);
+      await s.bis(`editor.deko().setzt === "${art}"`);
+      const ort = art === "bogen" ? await s.js("editor.form().mitte[6]") : [mitte[0] - 4.2 + i * 0.95, mitte[1] + (i % 2 ? 0.8 : -0.8)];
+      await s.klick(...await hier(ort));
+      await s.ruhig();
+      assert.deepEqual([(await d()).setzt, (await d()).wahl, (await da()).length], [art, [i], i + 1]);
+      await s.taste("Escape", 0, 27);
+    }
+    assert.equal((await d()).setzt, null);
+    await s.bis("['laub', 'busch', 'ziegel', 'holz', 'karo', 'gras'].every((n) => editor.deko().bilder.includes('bild:muster_' + n))");
+    assert.equal(await gesperrt(), false);
+    await s.bild("11b-alle-teile");
+    await zurueck(10);
+    assert.deepEqual([await da(), (await z()).stuetzen], [[], anfang.stuetzen]);
+    // two houses in a row: the second looks like the first; dragged, turned, an edge pulled, copied, deleted
+    await s.auf("#deko-neu");
+    await s.auf("#deko-haus");
+    await s.bis("editor.deko().setzt === 'haus'");
+    const platz = [start[0], start[1] + 2.2];
+    await s.klick(...await hier(platz));
+    await s.ruhig();
+    await s.taste("Escape", 0, 27);
+    await s.js(`editor.naeher(${JSON.stringify(platz)}, 90)`);
+    await s.klick(...await hier(platz));
+    let [e] = await da(), g = (await h()).griffe;
+    assert.deepEqual([(await d()).wahl, await text("#deko h2"), Object.keys(g).sort()], [[0], "Haus 1", ["dreh", "hinten", "links", "rechts", "vorn"]]);
+    await s.ziehe(await hier(platz), (await hier([platz[0] + 0.5, platz[1]])));
+    [e] = await da();
+    assert.ok(Math.abs(e.mitte[0] - platz[0] - 0.5) < 0.02 && Math.abs(e.mitte[1] - platz[1]) < 0.02);
+    g = (await h()).griffe;
+    await s.ziehe(g.dreh, [g.dreh[0] - 40, g.dreh[1] + 50]);
+    const gedreht = (await da())[0];
+    assert.ok(gedreht.drehung !== e.drehung && Number.isInteger(gedreht.drehung));
+    g = (await h()).griffe;
+    await s.ziehe(g.vorn, [g.vorn[0] + (g.vorn[0] - g.hinten[0]) / 4, g.vorn[1] + (g.vorn[1] - g.hinten[1]) / 4]);
+    assert.deepEqual((await da())[0].masse, { breite: 1200, laenge: 1500, hoehe: 900 });
+    await s.bild("11c-haus");
+    for (const [feld, wert] of [["hoehe", "1300"], ["ueber", "40"], ["drehung", "15"]]) {
+      await s.tippe("#deko-" + feld, wert);
+      await s.taste("Enter", 0, 13);
+      await s.ruhig();
+    }
+    await s.js("(() => { const f = document.querySelector('#deko-wahl-dach'); f.value = 'flach'; f.dispatchEvent(new Event('change')); document.activeElement.blur(); })()");
+    await s.ruhig();
+    [e] = await da();
+    assert.deepEqual([e.masse.hoehe, e.ueber, e.drehung, e.wahl], [1300, 40, 15, { dach: "flach" }]);
+    await s.taste("d", 2, 68);
+    await s.ruhig();
+    assert.equal((await da()).length, 2, JSON.stringify([await d(), s.fehler, await text("#liste")]));
+    assert.deepEqual([(await da()).length, (await d()).wahl, (await da())[1].masse], [2, [1], e.masse]);
+    await s.taste("Delete", 0, 46);
+    await s.ruhig();
+    assert.deepEqual([(await da()).length, (await d()).wahl], [1, []]);
+    // in space, and in the drive
+    await s.taste("f", 0, 70);
+    await s.js(`editor.naeher(${JSON.stringify(e.mitte)}, 0)`);
+    await s.klick(...await auf3d(await s.js("(() => { const v = editor.form().deko[0].flaechen.at(-1).v; return [0, 1, 2].map((k) => v.reduce((w, p) => w + p[k], 0) / v.length); })()")));
+    assert.deepEqual([(await d()).wahl, (await h()).auswahl, await s.js("editor.wahl()")], [[0], [], []]);
+    await s.bild("11d-haus-3d");
+    await s.auf("#fahrt-an");
+    await s.bild("11e-fahrt");
+    await s.auf("#fahrt-frei");
+    // a ground does not catch the mouse: dragging moves the picture, a click chooses it
+    await s.taste("Escape", 0, 27);
+    await s.auf("#deko-neu");
+    await s.auf("#deko-boden");
+    await s.bis("editor.deko().setzt === 'boden'");
+    const wiese = [e.mitte[0] - 2.5, e.mitte[1]];
+    await s.klick(...await hier(wiese));
+    await s.ruhig();
+    await s.taste("Escape", 0, 27);
+    await s.taste("Escape", 0, 27);
+    const vorZug = await z(), griffbereit = await hier(wiese);
+    await s.ziehe(griffbereit, [griffbereit[0] + 30, griffbereit[1] + 30]);
+    assert.deepEqual([await z(), (await d()).wahl], [vorZug, []]);
+    assert.ok(Math.abs((await hier(wiese))[0] - griffbereit[0] - 30) < 1);
+    await s.klick(...await hier(wiese));
+    assert.deepEqual((await d()).wahl, [1]);
+    // in the way: a hint that leads there
+    await s.auf("#deko-neu");
+    await s.auf("#deko-kiste");
+    await s.bis("editor.deko().setzt === 'kiste'");
+    await s.klick(...await hier(await s.js("editor.form().mitte[3]")));
+    await s.taste("Escape", 0, 27);
+    await s.bis("document.querySelector('#liste').textContent.includes('Kiste 1 ragt in die Fahrbahn')");
+    await s.taste("Escape", 0, 27);
+    await s.js("[...document.querySelectorAll('#liste button')].find((b) => b.textContent.startsWith('Kiste 1')).click()");
+    assert.deepEqual((await d()).wahl, [2]);
+    await s.taste("Delete", 0, 46);
+    await s.ruhig();
+    // looks: Escape changes nothing, also after trying colours; every choice is one step
+    const oval = await z(), stil = async () => { const j = await z(); return [j.einstellungen.wand, j.einstellungen.boden, j.deko[0].stile.dach]; };
+    await s.auf("#wand-0");
+    await s.bis("document.querySelector('#reiter-farbe')?.getAttribute('aria-selected') === 'true'");
+    await s.js("(() => { const f = document.querySelector('#auswahl-farbe'); f.value = '#00ff00'; f.dispatchEvent(new Event('input')); })()");
+    await s.ruhig();
+    assert.equal((await z()).einstellungen.wand[0], "farbe:00ff00");
+    await s.bild("12a-farbe");
+    await s.taste("Escape", 0, 27);
+    await zu();
+    assert.deepEqual(await z(), oval);
+    // the keyboard alone: to the patterns, and one of them
+    await s.auf("#wand-0");
+    await s.bis("document.querySelector('#reiter-farbe')");
+    await s.js("document.querySelector('#reiter-farbe').focus()");
+    await s.taste("ArrowRight", 0, 39);
+    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 10");
+    await s.bild("12b-muster");
+    await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Ziegel').click()");
+    await zu();
+    await s.auf("#wand-gleich");
+    await s.ruhig();
+    // an own picture, made smaller; one that is none
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#reiter-bild')");
+    await s.auf("#reiter-bild");
+    await s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { HTMLInputElement.prototype.click = echt;
+      const d = new DataTransfer(); d.items.add(new File(["kein Bild"], "brief.txt")); this.files = d.files; this.onchange(); }; })()`);
+    await s.auf("#auswahl-laden");
+    await s.bis("document.querySelector('dialog .fehler[role=alert]').textContent === 'Diese Datei ist kein Bild, das der Browser öffnen kann.'");
+    await datei(400, 200, "Mein Teppich.png", "g.fillStyle = '#8020c0'; g.fillRect(0, 0, 400, 200); g.fillStyle = '#f0e040'; g.fillRect(0, 0, 200, 100)");
+    await s.auf("#auswahl-laden");
+    await zu();
+    const teppich = (await z()).einstellungen.boden[0];
+    assert.deepEqual((await z()).bilder[teppich.slice(5)].size, [256, 128]);
+    // a texture of the game on an obstacle
+    await s.taste("h", 0, 72);
+    await s.klick(...await hier(await s.js("(() => { const { mitte, links } = editor.form(); return [0, 1].map((k) => mitte[3][k] * 0.55 + links[3][k] * 0.45); })()")));
+    await s.ruhig();
+    await s.auf("#hindernis-stil");
+    await s.bis("document.querySelector('#reiter-spiel')");
+    await s.auf("#reiter-spiel");
+    await s.bis("document.querySelector('#auswahl-flaeche').textContent.startsWith('Die Texturen dieser Vorlage passen nicht auf Hindernisse.')");
+    await s.auf("#reiter-muster");
+    await s.bis("document.querySelectorAll('.kachel').length === 10");
+    await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Karo').click()");
+    await zu();
+    assert.equal((await stehen())[0].stil, "bild:muster_karo");
+    // a texture of the game on the roof
+    await s.taste("Escape", 0, 27);
+    await s.klick(...await hier(e.mitte));
+    await s.auf("#deko-stil-dach");
+    await s.bis("document.querySelector('#reiter-spiel')");
+    await s.auf("#reiter-spiel");
+    await s.bis("document.querySelectorAll('.kachel').length === 4");
+    assert.equal(await s.js("document.querySelector('.kachel').textContent"), "128 × 128");
+    await s.js("document.querySelector('.kachel').click()");
+    await zu();
+    const textur = (await da())[0].stile.dach;
+    assert.ok(/^[0-9a-f]{4}_/.test(textur), JSON.stringify([textur, await d(), await da()]));
+    assert.deepEqual(await stil(), [["bild:muster_ziegel", "bild:muster_ziegel"], [teppich, oval.einstellungen.boden[1] ?? oval.einstellungen.boden[0]], textur]);
+    await s.bis("editor.deko().platz?.belegt > 0");
+    await umwegDa();
+    // the pictures are on it in space as well: brick on a wall has light and dark places
+    await s.js(`editor.naeher(${JSON.stringify(await s.js("editor.form().mitte[8]"))}, 0)`);
+    await s.taste("Escape", 0, 27);
+    await s.bild("12c-fertig");
+    const punkte = await s.js(`new Promise((fertig) => { const c = document.querySelector("#raum canvas"), g = document.createElement("canvas").getContext("2d");
+      Object.assign(g.canvas, { width: c.width, height: c.height }); editor.maleRaum(); g.drawImage(c, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, farben = new Map();
+      for (let i = 0; i < d.length; i += 4) { const f = [d[i], d[i + 1], d[i + 2]].join(); farben.set(f, (farben.get(f) ?? 0) + 1); }
+      fertig([...farben]); })`);
+    const zahl = (f) => new Map(punkte).get(f) ?? 0;
+    assert.ok(zahl("128,32,192") > 200 && zahl("240,224,64") > 200, "Teppich auf der Straße: " + JSON.stringify(punkte.sort((a, b) => b[1] - a[1]).slice(0, 12)));
+    for (const [name, wie] of [["12d-dunkel", { features: [{ name: "prefers-color-scheme", value: "dark" }] }], ["12e-hell", { features: [] }]]) {
+      await s.ruf("Emulation.setEmulatedMedia", wie);
+      if (name === "12e-hell") await s.ruf("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
+      await s.auf("#boden-0");
+      await s.bis("document.querySelector('#auswahl-platz') && document.querySelector('.kachel')");
+      assert.ok((await text("#auswahl-platz")).startsWith("Bilder belegen "));
+      await s.bild(name);
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open");
+    }
+    await s.ruf("Emulation.clearDeviceMetricsOverride");
+    const fertig = await z();
+    await zurueck(6);
+    assert.deepEqual(await z(), oval);
+    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    assert.deepEqual(await z(), fertig);
+    // saved: the file names what is used; opened again it is the same
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    const datenSatz = JSON.parse(readFileSync(join(ordner, "track.json")));
+    assert.deepEqual(Object.keys(datenSatz.images).sort(), ["muster_gras", "muster_karo", "muster_ziegel", teppich.slice(5)].sort());
+    assert.deepEqual(datenSatz.decor.map((t) => t.name), ["haus_1", "boden_1"]);
+    await s.ruf("Page.reload");
+    await titel("Strecke öffnen");
+    await knopf("Küchentisch");
+    await s.bis("editor.form() && !document.querySelector('dialog').open");
+    await s.ruhig();
+    const wieder = await z(), ohne = (l) => l.map(({ eintrag, ...rest }) => rest);
+    assert.deepEqual([ohne(wieder.deko), wieder.einstellungen, wieder.hindernisse.map((x) => x.stil)], [ohne(fertig.deko), fertig.einstellungen, ["bild:muster_karo"]]);
+    await umwegDa();
+    await s.auf("#bauen");
+    await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
+    assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    // how fast with a hundred parts, here and on a long way
+    for (const [name, punkte] of [["Hundert", null], ["Weit", lang()]]) {
+      const j = JSON.parse(readFileSync(join(ordner, "track.json")));
+      if (punkte) { j.strasse.punkte = punkte; j.blocks = []; }
+      mkdirSync(join(strecken, name));
+      writeFileSync(join(strecken, name, "track.json"), JSON.stringify(j));
+      spawnSync("cp", ["-r", join(ordner, "textures"), join(strecken, name)]);
+      const { status, stderr } = spawnSync("python3", ["-c", `import sys
+from tools.mmtrack import schmuck, store
+p, stamp = store.load(sys.argv[1])
+s = p.state()
+arten = list(schmuck.PARTS)
+def teil(i):
+    q = schmuck.PARTS[arten[i % 7]]
+    return {"art": arten[i % 7], "mitte": [2.0 + i % 20 * 1.4, -4.0 - i // 20 * 5.0], "drehung": 0.0, "ueber": 0, "masse": {k: v[2] for k, v in q.sizes.items()},
+            "stile": {k: v if v.startswith("farbe") else "bild:muster_ziegel" for k, v in q.looks.items()}, "wahl": {k: v[0] for k, v in q.options.items()}, "eintrag": None}
+s["deko"] = [teil(i) for i in range(100)]
+store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8" });
+      assert.equal(status, 0, stderr);
+      await oeffneAndere(name);
+      await s.bis(`!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('${name}')`);
+      await s.ruhig();
+      assert.equal((await da()).length, 100);
+      const t = await reaktion(s);
+      await s.bild("13-" + name.toLowerCase());
+      console.log(`Reaktion mit 100 Teilen, ${await s.js("editor.form().laenge")} lang: ${t[0]} / ${t[1]} ms`);
+      await zurueck(1);
+      await s.taste("s", 2, 83);
+      await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    }
+  }
+  if (teil === "deko") await schmuck();
+  if (teil === "kreuzung") await kreuzung();
+  if (teil === "rest") {
   const anfang = await z();
 
   // the preview: both views, the mouse moves the camera and never the track
@@ -506,8 +787,7 @@ try {
   await s.ziehe(hoch, [hoch[0], hoch[1] - 15]);
   jetzt = await z();
   assert.ok(jetzt.stuetzen[1].ort[2] > gezogen.stuetzen[1].ort[2] + 0.1);
-  await s.js(`(() => { const f = document.querySelector("#boden-0"); f.focus(); f.value = "#2f6fb0"; f.dispatchEvent(new Event("input")); f.dispatchEvent(new Event("change")); })()`);
-  await s.ruhig();
+  await faerbe("boden-0", "#2f6fb0");
   assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
   await s.bild("4-geformt");
 
@@ -635,8 +915,7 @@ try {
     await s.taste("Enter", 0, 13);
     await s.ruhig();
   }
-  await s.js(`(() => { const f = document.querySelector("#hindernis-farbe"); f.focus(); f.value = "#d06020"; f.dispatchEvent(new Event("input")); f.dispatchEvent(new Event("change")); f.blur(); })()`);
-  await s.ruhig();
+  await faerbe("hindernis-stil", "#d06020");
   [k] = await stehen();
   assert.deepEqual([k.hoehe, k.breite, k.drehung, k.stil], [260, 180, 15, "farbe:d06020"]);
   await umwegDa();

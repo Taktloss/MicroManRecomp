@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import (bridge, decor, drive, ground, gt, images, insert, objects, ownsection, png,  # noqa: E402
-                     respawn, sections, spatial, stand, start, trackdir, vram)
+                     respawn, sections, spatial, stand, start, trackdir, visual, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
 
@@ -67,6 +67,16 @@ class WallsTest(unittest.TestCase):
 
     def objs(self, data):
         return objects.read(gt.read(data).geometry(1).encode())      # second entry too
+
+    def test_stock_tiles_are_the_textures_an_obstacle_can_have(self):
+        track = gt.read(self.orig)
+        got, known = trackdir.stock_tiles(track), {t[0] for t in trackdir.stock_textures(track)}
+        styles = visual.wall_styles(track.geometry(0))
+        self.assertEqual(set(got), {n for n, t in styles.items() if t.uv is not None and n in known})
+        for name, t in got.items():
+            self.assertEqual(t["groesse"], [v / 1000 for v in styles[name].size])
+            self.assertEqual(len(t["ecken"]), 4)
+            self.assertTrue(all(0 <= c <= 1 for e in t["ecken"] for c in e))
 
     def test_stock_textures_are_those_of_the_export(self):
         got = trackdir.stock_textures(gt.read(self.orig))

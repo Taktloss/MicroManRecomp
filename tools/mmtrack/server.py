@@ -27,6 +27,7 @@ from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "kreuzungen.js",
+                                                   "deko.js", "auswahl.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
@@ -237,6 +238,8 @@ class Editor:
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
+                            "deko": schmuck.MOST,
+                            "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "teile": [{"art": k, "name": v.label, "masse": {n: list(q) for n, q in v.sizes.items()}, "stile": v.looks,
                            "wahl": {n: list(q) for n, q in v.options.items()}, "drehung": v.turn}
@@ -417,7 +420,8 @@ class Editor:
         ready = self._textures.get(template)
 
         def work():
-            return ready or [{"stil": s, "b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows)}
+            on_walls = ready or trackdir.stock_tiles(t)
+            return ready or [{"stil": s, "b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows), "kachel": on_walls.get(s)}
                              for s, w, h, rows in trackdir.stock_textures(t)]
 
         def done(got):

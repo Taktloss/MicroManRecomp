@@ -3,7 +3,7 @@
 
 const KLEINSTE = 20, GROESSTE = 32767, NEU = 200, ABSTAND = 300, FARBE = "farbe:2f6fd0";
 const SEITEN = { vorn: [1, 0], hinten: [-1, 0], links: [0, 1], rechts: [0, -1] };      // along, across
-const istFarbe = (s) => /^farbe:[0-9a-f]{6}$/i.test(s ?? "");
+export const istFarbe = (s) => /^farbe:[0-9a-f]{6}$/i.test(s ?? "");
 
 const mit = (zustand, hindernisse) => ({ ...zustand, hindernisse });
 
@@ -13,7 +13,7 @@ function aendere(zustand, nummern, wie) {
 }
 
 /** From along and across to the page. */
-function ortVon(h, [u, v]) {
+export function ortVon(h, [u, v]) {
   const w = h.drehung * Math.PI / 180, c = Math.cos(w), s = Math.sin(w);
   return [h.mitte[0] + u * c - v * s, h.mitte[1] + u * s + v * c];
 }
@@ -33,16 +33,22 @@ export function griffe(h, umkreis = 0.1) {
 /** Whether its edges can be pulled: not where it is so small on the screen that nothing is left to move it by. */
 export const ziehbar = (h, umkreis) => !h.form && Math.min(h.breite, h.laenge) / 1000 >= 3 * umkreis;
 
-/** A new one, along the road. */
-export function setze(zustand, form, [x, y]) {
-  let weit = Infinity, drehung = 0;
-  form.mitte.forEach((a, i) => {
-    const b = form.mitte[(i + 1) % form.mitte.length], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;
+/** The place on a closed line nearest to this one, and which way it goes there in degrees. */
+export function naechste(mitte, [x, y]) {
+  let weit = Infinity, drehung = 0, ort = [x, y];
+  mitte.forEach((a, i) => {
+    const b = mitte[(i + 1) % mitte.length], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;
     if (!lang) return;
     const t = Math.max(0, Math.min(1, ((x - a[0]) * w[0] + (y - a[1]) * w[1]) / lang));
-    const d = Math.hypot(a[0] + w[0] * t - x, a[1] + w[1] * t - y);
-    if (d < weit) [weit, drehung] = [d, Math.round(Math.atan2(w[1], w[0]) * 1800 / Math.PI) / 10];
+    const hier = [a[0] + w[0] * t, a[1] + w[1] * t], d = Math.hypot(hier[0] - x, hier[1] - y);
+    if (d < weit) [weit, drehung, ort] = [d, Math.round(Math.atan2(w[1], w[0]) * 1800 / Math.PI) / 10, hier];
   });
+  return { drehung, ort };
+}
+
+/** A new one, along the road. */
+export function setze(zustand, form, [x, y]) {
+  const { drehung } = naechste(form.mitte, [x, y]);
   const stil = zustand.hindernisse.findLast((h) => istFarbe(h.stil))?.stil ?? FARBE;
   const neu = { mitte: [x, y], drehung, breite: NEU, laenge: NEU, form: null, hoehe: NEU, stil, eintrag: null };
   return { zustand: mit(zustand, [...zustand.hindernisse, neu]), nummer: zustand.hindernisse.length };
@@ -55,9 +61,11 @@ export const schiebe = (zustand, nummern, dx, dy) =>
 export const stelle = (zustand, nummern, felder) => aendere(zustand, nummern, (h) => ({ ...h, ...felder }));
 
 /** To so many degrees; rasten: in steps of 15. */
-export function drehe(zustand, nummer, grad, rasten) {
+export const drehe = (zustand, nummer, grad, rasten) => stelle(zustand, [nummer], { drehung: winkel(grad, rasten) });
+
+export function winkel(grad, rasten) {
   const ganz = rasten ? Math.round(grad / 15) * 15 : grad;
-  return stelle(zustand, [nummer], { drehung: 180 - ((180 - ganz) % 360 + 360) % 360 });
+  return 180 - ((180 - ganz) % 360 + 360) % 360;
 }
 
 /** Pulls an edge to a place; the one across from it stays. */
@@ -89,7 +97,7 @@ export function loesche(zustand, nummern) {
 // ---- what lies under the mouse
 
 /** Whether a place is in a ring, and how far it is from its edge. */
-function lage(ring, x, y) {
+export function lage(ring, x, y) {
   let innen = false, weit = Infinity;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length], w = [b[0] - a[0], b[1] - a[1]], lang = w[0] ** 2 + w[1] ** 2;

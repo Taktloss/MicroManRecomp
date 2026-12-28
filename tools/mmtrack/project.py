@@ -336,7 +336,7 @@ class Project:
             known = curve.curve_marks(strasse, [i for i, _, _ in fit], [a[:4] for a in anchors])
         self._anchors, self._known = anchors, known
         try:
-            props = curve.road_props(strasse)
+            props = curve.road_props(strasse, pair=True)
         except curve.CurveError as e:
             raise ProjectError(e.messages)
         self._material = props.pop("material")
@@ -377,7 +377,7 @@ class Project:
             if settings[key] == "eigen" and not self.by_hand[key]:
                 raise ProjectError([GONE % what])
         line = curve.sample_line([a[:4] for a in anchors], True, self._known)
-        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old)
+        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old, pair=True)
         if anchors == self._anchors and settings["breite"] == self._props["breite"]:
             out["punkte"] = old["punkte"]
         if settings["teile"] == "aus":
@@ -480,7 +480,7 @@ class Project:
         return out, faults
 
     def _decorated(self, d):
-        """([{"umriss", "ort", "drehung", "flaechen", "fehler"}] of the parts, messages about them)."""
+        """([{"umriss", "ort", "drehung", "flaechen", "titel", "fehler"}] of the parts, messages about them)."""
         out, faults, lowest = [], [], max(p["z"] for p in d.places)
         for i, (e, name, got) in enumerate(zip(d.parts, d.names, d.built)):
             title, said = schmuck.title(e["art"], name), []
@@ -495,7 +495,7 @@ class Project:
                             "ort": [x, y, -lowest / 1000], "drehung": e["drehung"], "flaechen": []})
             said += [NO_PICTURE % (title, s[len(images.STYLE):]) for s in dict.fromkeys(e["stile"].values())
                      if s.startswith(images.STYLE) and s[len(images.STYLE):] not in d.images]
-            out[-1]["fehler"] = bool(said)
+            out[-1].update(titel=title, fehler=bool(said))
             faults += [{"text": m, "orte": [out[-1]["ort"][:2]], "stuetzen": [], "deko": [i]} for m in said]
         faces = sum(len(m["faces"]) for m in d.made)
         if faces > schmuck.MOST_FACES:

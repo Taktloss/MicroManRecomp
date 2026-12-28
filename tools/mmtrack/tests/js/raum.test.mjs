@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import * as r from "../../editor/raum.js";
 
 const nah = (a, b, wie = 1e-6) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= wie, `${a} / ${b}`));
-const ecken = (f) => Array.from({ length: f.length / 9 }, (_, i) => ({ ort: [...f.slice(i * 9, i * 9 + 3)], normale: [...f.slice(i * 9 + 3, i * 9 + 6)], farbe: [...f.slice(i * 9 + 6, i * 9 + 9)] }));
+const ecken = (f) => (f instanceof Map ? [...f.values()].flatMap(ecken) : Array.from({ length: f.length / 11 }, (_, i) => {
+  const [ort, normale, farbe, uv] = [[0, 3], [3, 6], [6, 9], [9, 11]].map(([a, b]) => [...f.slice(i * 11 + a, i * 11 + b)]);
+  return { ort, normale, farbe, uv };
+}));
+const MASSE = { boden: 0.512, wand: 1.024, hinten: 0.4, hintenhoch: 0.09 };
 const schau = { boden: ["farbe:ff0000"], wand: ["bild:holz"], links: true, rechts: false };
 
 /** A lap of four pieces with a wall inside, as the server gives it. */
@@ -52,7 +56,7 @@ test("strasse: die Wände steigen mit der Straße, ohne Stufen", () => {
 });
 
 test("strasse: ohne Farbe grau im Wechsel, ohne Rand ein Band, gleiche Orte ohne NaN", () => {
-  const grau = ecken(r.strasse(form(), { boden: ["textur"], wand: ["farbe:112233"] }, {}));
+  const grau = ecken(r.strasse(form(), { boden: ["textur"], wand: ["farbe:112233"] }, {}).get("textur"));
   nah(grau[0].farbe, [0x8a / 255, 0x8a / 255, 0x8a / 255]);
   nah(grau[6].farbe, [0x9b / 255, 0x9b / 255, 0x9b / 255]);
   const leer = { ...form(), links: [], rechts: [], waende: [], hoehen: [], teilung: [] };
@@ -60,10 +64,10 @@ test("strasse: ohne Farbe grau im Wechsel, ohne Rand ein Band, gleiche Orte ohne
   assert.equal(band.length, 24);
   nah([Math.max(...band.slice(0, 6).map((q) => q.ort[1])) - Math.min(...band.slice(0, 6).map((q) => q.ort[1]))], [1]);
   for (const mitte of [[], [[9, -9, 4]], Array(4).fill([9, -9, 4])]) {
-    assert.ok(r.strasse({ ...leer, mitte }, schau, {}).every(Number.isFinite));
+    assert.ok([...r.strasse({ ...leer, mitte }, schau, {}).values()].every((f) => f.every(Number.isFinite)));
   }
   const platt = { ...form(), links: form().rechts };
-  assert.ok(r.strasse(platt, schau, {}).every(Number.isFinite));
+  assert.ok([...r.strasse(platt, schau, {}).values()].every((f) => f.every(Number.isFinite)));
 });
 
 test("koerper und matte", () => {
@@ -77,7 +81,10 @@ test("koerper und matte", () => {
   nah([flaeche], [3]);
   const f = form();
   f.mitte[2][2] = 1;
+  f.deko = [];
   nah([r.matte(f).z], [0.8]);
+  f.deko = [{ flaechen: [{ v: [[1, -1, 0.4], [2, -1, 3], [2, -2, 3]] }] }];
+  nah([r.matte(f).z], [0.2]);
 });
 
 test("Kamera: einpassen", () => {
@@ -207,8 +214,8 @@ test("winkel: nie weniger als das Bild des Spiels", () => {
   nah([breit(0.8)], [breit(4 / 3)], 1e-9);
 });
 
-const MIT = { hindernisse: [{ ring: [[11, -9], [13, -9], [13, -8], [11, -8]], unten: 4, oben: 5 }, { ring: [[11, -8], [13, -8], [12, -7]], unten: 4, oben: 6 }] };
-const zwei = (...mehr) => ({ hindernisse: [{ stil: "farbe:ff0000", eintrag: null, ...mehr[0] }, { stil: null, eintrag: null, ...mehr[1] }] });
+const MIT = { deko: [], hindernisse: [{ ring: [[11, -9], [13, -9], [13, -8], [11, -8]], unten: 4, oben: 5 }, { ring: [[11, -8], [13, -8], [12, -7]], unten: 4, oben: 6 }] };
+const zwei = (...mehr) => ({ deko: [], hindernisse: [{ stil: "farbe:ff0000", eintrag: null, ...mehr[0] }, { stil: null, eintrag: null, ...mehr[1] }] });
 
 test("hindernisse: ihr Umriss von unten bis oben, in ihrer Farbe", () => {
   const e = ecken(r.hindernisse(MIT, zwei()));
@@ -219,12 +226,12 @@ test("hindernisse: ihr Umriss von unten bis oben, in ihrer Farbe", () => {
   nah(erstes[0].farbe, [1, 0, 0]);
   nah(e[30].farbe, [160 / 255, 160 / 255, 160 / 255], 1e-6);
   assert.equal(ecken(r.hindernisse(MIT, zwei({}, { eintrag: { visible: false } }))).length, 30);
-  assert.equal(r.hindernisse(MIT, { hindernisse: [] }).length, 0);         // the form is still that of before
+  assert.equal(ecken(r.hindernisse(MIT, { hindernisse: [] })).length, 0);         // the form is still that of before
   assert.equal(r.kanten(MIT, [0, 7]).length, 3 * 2 * 12);
 });
 
-test("trifftHindernis: das vordere, sonst nichts", () => {
-  const m = r.blickMatrix([12, -20, 10], [12, -8, 4], Math.PI / 4, 1), bei = (o) => r.trifftHindernis(m, MIT, zwei(), ...r.aufBild(m, o, 600, 600), 600, 600);
+test("trifftDing: das vordere, sonst nichts", () => {
+  const m = r.blickMatrix([12, -20, 10], [12, -8, 4], Math.PI / 4, 1), bei = (o) => r.trifftDing(m, MIT, zwei(), ...r.aufBild(m, o, 600, 600), 600, 600)?.nummer ?? null;
   assert.deepEqual([bei([12, -8.5, 5]), bei([12, -7.7, 6]), bei([12, -9, 4.5]), bei([15, -8, 4])], [0, 1, 0, null]);
 });
 
@@ -238,4 +245,64 @@ test("strasse: eine Brücke hat eine Unterseite und Kanten", () => {
   assert.deepEqual(orte, new Set([f.links[1], f.links[2], f.rechts[2], f.rechts[1]].map((o) => o.slice(0, 2).join())));
   assert.equal(mit.length - ohne.length, (2 + 4 * 2) * 3);          // below, and four edges 100 high
   assert.deepEqual(ecken(r.strasse({ ...f, kreuzungen: [] }, schau, {})).length, ohne.length);
+});
+
+test("strasse: einfarbig nur eine Gruppe, mit Bildern je Stil eine", () => {
+  const glatt = r.strasse(form(), { ...schau, wand: ["farbe:112233"] }, {}, MASSE);
+  assert.deepEqual([...glatt.keys()], [""]);
+  const g = r.strasse(form(), { ...schau, wand: ["bild:ziegel"] }, { "bild:ziegel": "#804020" }, MASSE), ziegel = ecken(g.get("bild:ziegel"));
+  assert.deepEqual([[...g.keys()], ziegel.length, ecken(g).length], [["", "bild:ziegel"], 4 * 3 * 6, ecken(glatt).length]);
+  nah(ziegel[0].farbe, [128 / 255, 64 / 255, 32 / 255], 1e-6);
+  // every side shows the picture once, its lower edge below, not mirrored: seen from outside u runs to the right
+  for (let k = 0; k < ziegel.length; k += 6) {
+    const f = ziegel.slice(k, k + 6), us = f.map((q) => q.uv[0]);
+    assert.deepEqual([Math.min(...us), Math.max(...us)], [0, 1]);
+    if (f[0].normale[2] > 0.5) continue;
+    f.forEach((q) => assert.equal(q.uv[1], q.ort[2] > 4.4 ? 0 : 1));
+    const [l, d] = [f.find((q) => q.uv[0] === 0), f.find((q) => q.uv[0] === 1)], n = f[0].normale;
+    assert.ok((d.ort[0] - l.ort[0]) * -n[1] + (d.ort[1] - l.ort[1]) * n[0] > 0);
+  }
+});
+
+test("strasse: ein eigenes Bild einmal je Stück, eine Textur je Kachel, beide in Fahrtrichtung", () => {
+  const bei = (stil) => ecken(r.strasse(form([1, 0, 0, 0]), { ...schau, boden: [stil, "farbe:000000"] }, {}, MASSE).get(stil));
+  const f = form(), [a, b, d] = [f.links[0], f.links[1], f.rechts[0]];
+  for (const [stil, laengs, quer] of [["bild:x", 1, 1], ["0008_1", 16, 3]]) {
+    const e = bei(stil), uv = (o) => e.find((q) => Math.hypot(q.ort[0] - o[0], q.ort[1] - o[1]) < 1e-5).uv;
+    assert.deepEqual([uv(a), uv(d), uv(b)], [[0, laengs], [quer, laengs], [0, 0]]);
+    e.forEach((q) => assert.ok(Math.abs(q.ort[2] - 4) < 1e-6 && q.normale[2] === 1));
+  }
+});
+
+test("hindernisse: Bilder in Stücken wie im Spiel", () => {
+  const z = zwei({ stil: "bild:x" }), e = ecken(r.hindernisse(MIT, z, {}, MASSE).get("bild:x")), seiten = e.filter((q) => q.normale[2] === 0);
+  assert.equal(seiten.length, (2 + 1 + 2 + 1) * 6);                 // 2 wide: two pieces of 1024 and what is left of them
+  seiten.forEach((q) => assert.equal(q.uv[1], q.ort[2] === 5 ? 0 : 1));
+  const vorn = seiten.filter((q) => q.normale[1] < -0.9);
+  nah([Math.max(...vorn.filter((q) => q.ort[0] < 11 + 1e-6).map((q) => q.uv[0])), Math.max(...vorn.map((q) => q.uv[0]))], [0, 1], 1e-6);
+  let deckel = 0;
+  const oben = e.filter((q) => q.normale[2] === 1);
+  for (let i = 0; i < oben.length; i += 3) { const [a, b, c] = oben.slice(i, i + 3).map((q) => q.ort); deckel += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2; }
+  nah([deckel], [2], 1e-5);
+  const klein = ecken(r.hindernisse(MIT, z, {}, MASSE, () => ({ groesse: [0.5, 0.5], ecken: [[1, 1], [0, 1], [1, 0], [0, 0]] })).get("bild:x")).filter((q) => q.normale[2] === 0);
+  assert.equal(klein.length, (4 + 2 + 4 + 2) * 2 * 6);
+});
+
+const HAUS = { ...form(), hindernisse: [], deko: [
+  { ort: [9, -9, 4], flaechen: [{ v: [[9, -9, 4], [10, -9, 4], [10, -9, 5], [9, -9, 5]], stil: "bild:x", uv: [[0, 0.5], [0.25, 0.5], [0.25, 0], [0, 0]] }, { v: [[9, -9, 5], [10, -9, 5], [10, -8, 5]], stil: "farbe:ff0000", uv: null }] },
+  { ort: [12, -12, 3], flaechen: [{ v: [[2, -20, 3], [22, -20, 3], [22, -4, 3], [2, -4, 3]], stil: "bild:gras", uv: null }] }] };
+const TEILE = { hindernisse: [], deko: [{ art: "haus" }, { art: "boden" }] };
+
+test("schmuck: jede Fläche mit ihrem Bild und dessen Stelle", () => {
+  const g = r.schmuck(HAUS, TEILE, {});
+  assert.deepEqual([...g].map(([s, f]) => [s, f.length / 33]), [["", 1], ["bild:x", 2], ["bild:gras", 2]]);
+  assert.deepEqual(ecken(g.get("bild:x")).map((q) => q.uv), [[0, 0.5], [0.25, 0.5], [0, 0], [0.25, 0.5], [0.25, 0], [0, 0]]);
+  assert.deepEqual(ecken(g.get("bild:gras"))[4].uv, [1, 1]);
+  assert.equal(ecken(r.schmuck(HAUS, { deko: [] }, {})).length, 0);
+  assert.equal(r.dekoKanten(HAUS, [0, 7]).length, (4 + 3) * 6);
+});
+
+test("trifftDing: Deko, und den Boden nur neben der Straße", () => {
+  const m = r.blickMatrix([12, -30, 14], [12, -12, 3], Math.PI / 3, 1), bei = (o) => r.trifftDing(m, HAUS, TEILE, ...r.aufBild(m, o, 600, 600), 600, 600);
+  assert.deepEqual([bei([9.5, -9, 4.5]), bei([12, -12, 3]), bei(HAUS.mitte[2]), bei([12, -28, 3])], [{ art: "deko", nummer: 0 }, { art: "deko", nummer: 1 }, null, null]);
 });

@@ -121,6 +121,20 @@ def stock_textures(stock):
     return sorted(out, key=lambda t: (-min(t[1:3]), -t[1] * t[2], t[0]))
 
 
+def stock_tiles(stock):
+    """{style: {"groesse", "ecken"}} of the textures that obstacles can have: how large a piece of a wall with it is, 1 = 1000
+    units, and where in the picture (0 to 1) its corners below left, below right, above left and above right are."""
+    geo, out = stock.geometry(0), {}
+    rects = {_key_name(k): rect for k, (rect, _) in _textures(geo.polys()).items()}
+    for name, t in visual.wall_styles(geo).items():
+        if t.uv is not None and name in rects and len(t.uv) == 4:
+            u, v, w, h = rects[name]
+            out[name] = {"groesse": [size / 1000 for size in t.size],
+                         "ecken": [[(t.uv[c][0] - u) / max(1, w - 1), (t.uv[c][1] - v) / max(1, h - 1)]
+                                   for c in ((0, 0), (1, 0), (0, 1), (1, 1))]}
+    return out
+
+
 def _shown(v, key, rect, cov):
     return [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
             for y, r in enumerate(v.read_texture(key, rect))]

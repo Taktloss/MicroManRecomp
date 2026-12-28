@@ -228,6 +228,7 @@ class DecorTest(ServerCase):
             got = self.api("texturen", ordner=self.folder)["texturen"]
             self.assertEqual(len(base64.b64decode(got[0]["punkte"])), 4 * got[0]["b"] * got[0]["h"])
             self.assertEqual(self.api("texturen", ordner=self.folder)["texturen"], got)
+            self.assertEqual([t["kachel"] for t in got if t["kachel"]], [])          # no wall with a picture
             state = self.opened()
             state["deko"] = [test_schmuck.entry("schild")]
             state["deko"][0]["stile"]["bild"] = got[0]["stil"]
@@ -292,7 +293,8 @@ class ServerTest(ServerCase):
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000],
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000], "deko": 500,
+                                          "kacheln": {"boden": 512, "wand": 1024, "hinten": 400, "hintenhoch": 90},
                                           "kamera": [2.457, 3.686, 45.0]})
 
     def test_view_is_remembered(self):

@@ -12,7 +12,11 @@ const skalar = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const zwischen = (v, [von, bis]) => Math.max(von, Math.min(bis, v));
 
-// ---- triangles: per corner place, normal, colour (0 to 1)
+// ---- triangles: per corner place, normal, colour (0 to 1), and where in the picture (u to the right, v down; whole
+// numbers more show it again)
+
+export const BREITE = 11;
+const OHNE_BILD = [[0, 0], [0, 0], [0, 0]];
 
 const zahlen = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
@@ -21,13 +25,29 @@ function ton(stil, sonst, farben) {
   return zahlen(/^farbe:[0-9a-f]{6}$/i.test(stil ?? "") ? "#" + stil.slice(6) : farben?.[stil] ?? sonst);
 }
 
+/** Triangles by what lies on them: {style of a picture, "" for all plain ones: [numbers]}. */
+class Gruppen {
+  #listen = new Map([["", []]]);
+
+  /** [the list for the style, its colour, whether it is a picture] */
+  zu(stil, sonst, farben) {
+    const bild = !!stil && !/^farbe:/i.test(stil), name = bild ? stil : "";
+    if (!this.#listen.has(name)) this.#listen.set(name, []);
+    return [this.#listen.get(name), ton(stil, sonst, farben), bild];
+  }
+
+  get glatt() { return this.#listen.get(""); }
+
+  fertig() { return new Map([...this.#listen].map(([stil, zahlen]) => [stil, new Float32Array(zahlen)])); }
+}
+
 /** A triangle; aussen: its normal shall look that way. */
-function dreieck(aus, a, b, c, aussen, farbe) {
+function dreieck(aus, a, b, c, aussen, farbe, uv = OHNE_BILD) {
   let n = kreuz(minus(b, a), minus(c, a));
   const lang = Math.hypot(...n);
   n = lang > 1e-12 ? n.map((v) => v / lang) : aussen;
   if (skalar(n, aussen) < 0) n = n.map((v) => 0 - v);
-  for (const p of [a, b, c]) aus.push(...p, ...n, ...farbe);
+  [a, b, c].forEach((p, i) => aus.push(...p, ...n, ...farbe, ...uv[i]));
 }
 
 /** Cuts a ring [[x, y]] into triangles [[i, j, k]], also one with notches. */
@@ -78,12 +98,67 @@ function bruecken(aus, form, farbe) {
   }
 }
 
-/** Road and walls. Without edges (no road can be made of the points) a flat band along the middle. */
-export function strasse(form, { boden, wand, links, rechts }, farben) {
-  const aus = [], n = form.mitte.length, oben = [0, 0, 1];
-  const von = (stile, i, sonst) => ton(stile[i % stile.length], sonst[i % 2], farben);
+/** How often a texture of the game lies along a length; an own picture lies there once. */
+const kacheln = (stil, lang, weite) => (stil.startsWith("bild:") ? 1 : Math.max(1, Math.ceil(lang / weite - 1e-6)));
+
+const weit = (p, q) => Math.hypot(...minus(q, p));
+
+/** The height of a piece of the road at a place, by the triangle that it lies in. */
+function hoeheIn(dreiecke, [x, y]) {
+  let bestes = null, innen = -Infinity;
+  for (const [a, b, c] of dreiecke) {
+    const n = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (!n) continue;
+    const v = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / n, w = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / n;
+    const rand = Math.min(v, w, 1 - v - w);
+    if (rand > innen) [bestes, innen] = [a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2]), rand];
+  }
+  return bestes ?? dreiecke[0][0][2];
+}
+
+/** A piece of the road with a picture, in tiles as the game has them (base._patch): seen in driving direction. */
+function bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, { boden }) {
+  const laengs = Math.max(1, Math.ceil(Math.max(weit(a, b), weit(d, c)) / boden - 1e-6)), quer = Math.max(1, Math.ceil(Math.max(weit(a, d), weit(b, c)) / boden - 1e-6));
+  const einmal = stil.startsWith("bild:"), uv = (i, j) => (einmal ? [j / quer, 1 - i / laengs] : [j, laengs - i]);
+  const ort = (i, j) => {
+    const [s, t] = [i / laengs, j / quer], p = [0, 1].map((k) => (a[k] * (1 - s) + b[k] * s) * (1 - t) + (d[k] * (1 - s) + c[k] * s) * t);
+    return [...p, hoeheIn(dreiecke, p)];
+  };
+  for (let i = 0; i < laengs; i++) for (let j = 0; j < quer; j++) {
+    const ecken = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], [p, q, r, s] = ecken.map((e) => ort(...e)), [t, u, v, w] = ecken.map((e) => uv(...e));
+    dreieck(aus, p, q, s, [0, 0, 1], farbe, [t, u, w]);
+    dreieck(aus, q, r, s, [0, 0, 1], farbe, [u, v, w]);
+  }
+}
+
+/** A wall with a picture: both its sides and its top; the ends stay plain. */
+function bildAufWand(aus, glatt, ring, unten, hoehe, stil, farbe, { wand, hinten, hintenhoch }) {
+  const fuss = ring.map((p, i) => [...p, unten[i]]), kopf = ring.map((p, i) => [...p, unten[i] + hoehe[i]]);
+  const viereck = (liste, [p, q, r, s], aussen, uv) => {
+    dreieck(liste, p, q, r, aussen, farbe, uv && [uv[0], uv[1], uv[2]]);
+    dreieck(liste, p, r, s, aussen, farbe, uv && [uv[0], uv[2], uv[3]]);
+  };
+  const um = ring.reduce((s, p, i) => s + p[0] * ring[(i + 1) % 4][1] - ring[(i + 1) % 4][0] * p[1], 0) < 0 ? -1 : 1;
+  let vorn = false;
+  ring.forEach((p, i) => {
+    const k = (i + 1) % 4, q = ring[k], ecken = [fuss[i], fuss[k], kopf[k], kopf[i]], aussen = [um * (q[1] - p[1]), um * (p[0] - q[0]), 0];
+    if (i % 2) return viereck(glatt, ecken, aussen);
+    // the side of the road that the camera of the game sees comes in smaller tiles (base._back)
+    const sieht = aussen[0] - aussen[1] < 0 && i === (um > 0 ? 0 : 2), n = kacheln(stil, weit(fuss[i], fuss[k]), sieht ? hinten : wand);
+    const m = kacheln(stil, Math.max(hoehe[i], hoehe[k]), sieht ? hintenhoch : wand), [l, r] = um > 0 ? [0, n] : [n, 0];
+    vorn ||= sieht;
+    viereck(aus, ecken, aussen, [[l, m], [r, m], [r, 0], [l, 0]]);
+  });
+  const n = kacheln(stil, Math.max(weit(kopf[0], kopf[1]), weit(kopf[2], kopf[3])), vorn ? hinten : wand);
+  viereck(aus, kopf, [0, 0, 1], [[1, n], [1, 0], [0, 0], [0, n]]);
+}
+
+/** Road and walls: {style: triangles}, "" for all without a picture. Without edges (no road can be made of the points) a
+ *  flat band along the middle. masse: how large the tiles of the game are. */
+export function strasse(form, { boden, wand, links, rechts }, farben, masse) {
+  const alle = new Gruppen(), n = form.mitte.length, oben = [0, 0, 1], grau = (i) => ["#8a8a8a", "#9b9b9b"][i % 2];
   for (let i = 0; i < n; i++) {
-    const k = (i + 1) % n, farbe = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
+    const k = (i + 1) % n, stil = boden[i % boden.length], [aus, farbe, bild] = alle.zu(stil, grau(i), farben);
     let a, b, c, d;
     if (form.links.length) [a, b, c, d] = [form.links[i], form.links[k], form.rechts[k], form.rechts[i]];
     else {
@@ -93,13 +168,20 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
       const neben = (o, breite) => [o[0] + quer[0] * breite / 2000, o[1] + quer[1] * breite / 2000, o[2]];
       [a, b, c, d] = [neben(p, form.breiten[i]), neben(q, form.breiten[k]), neben(q, -form.breiten[k]), neben(p, -form.breiten[i])];
     }
-    for (const t of form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]]) dreieck(aus, ...t, oben, farbe);
+    const dreiecke = form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]];
+    if (bild && masse) bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, masse);
+    else for (const t of dreiecke) dreieck(aus, ...t, oben, farbe);
   }
-  if (form.links.length) bruecken(aus, form, (i) => von(boden, i, ["#8a8a8a", "#9b9b9b"]));
+  if (form.links.length) bruecken(alle.glatt, form, (i) => ton(boden[i % boden.length], grau(i), farben));
   const seiten = links + rechts || 1;
   const ecken = (paar) => [0, 1, 1, 0].map((k) => paar[k]);
-  form.waende.forEach((ring, j) => koerperAuf(aus, ring, ecken(form.hoehen[j]), ecken(form.wandhoehen[j]), von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
-  return new Float32Array(aus);
+  form.waende.forEach((ring, j) => {
+    const i = Math.floor(j / seiten), stil = wand[i % wand.length], [aus, farbe, bild] = alle.zu(stil, ["#b0b0b0", "#d0d0d0"][i % 2], farben);
+    const [unten, hoehe] = [ecken(form.hoehen[j]), ecken(form.wandhoehen[j])];
+    if (bild && masse) bildAufWand(aus, alle.glatt, ring, unten, hoehe, stil, farbe, masse);
+    else koerperAuf(aus, ring, unten, hoehe, farbe);
+  });
+  return alle.fertig();
 }
 
 /** What was built in Blender, grey. */
@@ -114,14 +196,84 @@ export function koerper(liste) {
 
 const sichtbar = (zustand, i) => !!zustand.hindernisse[i] && zustand.hindernisse[i].eintrag?.visible !== false;
 
-/** The obstacles on the road, each in its colour, as high as they are drawn. */
-export function hindernisse(form, zustand, farben) {
-  const aus = [];
-  form.hindernisse.forEach(({ ring, unten, oben }, i) => {
-    if (sichtbar(zustand, i)) koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), ton(zustand.hindernisse[i].stil, "#a0a0a0", farben));
+/** What of a convex ring lies on one side of a line x = wert or y = wert. */
+function schnitt(ring, achse, wert, darunter) {
+  const drin = (p) => (darunter ? p[achse] <= wert : p[achse] >= wert), aus = [];
+  ring.forEach((b, i) => {
+    const a = ring[(i + ring.length - 1) % ring.length], t = (wert - a[achse]) / (b[achse] - a[achse]);
+    if (drin(a) !== drin(b)) aus.push(a.map((v, k) => v + (b[k] - v) * t));
+    if (drin(b)) aus.push(b);
   });
-  return new Float32Array(aus);
+  return aus.filter((p, i) => { const q = aus[(i + aus.length - 1) % aus.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
 }
+
+/** An obstacle with a picture, in pieces as the game has them (visual.faces). kachel: of a texture how large a piece with it
+ *  is, and which of its corners [u, v] lies below left, below right, above left, above right. */
+function bildAufBlock(aus, ring, unten, oben, farbe, kachel, { wand }) {
+  const hoch = oben - unten, [weite, stufe] = kachel?.groesse ?? [wand, hoch / Math.max(1, Math.ceil(hoch / wand - 1e-6))];
+  const ecken = kachel?.ecken ?? [[0, 1], [1, 1], [0, 0], [1, 0]];
+  const uv = (s, t) => [0, 1].map((k) => (ecken[0][k] * (1 - s) + ecken[1][k] * s) * (1 - t) + (ecken[2][k] * (1 - s) + ecken[3][k] * s) * t);
+  const flaeche = ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
+  const rund = flaeche < 0 ? ring : [...ring].reverse();          // as the game sees it: its y runs the other way
+  rund.forEach((a, i) => {
+    const b = rund[(i + 1) % rund.length], lang = Math.hypot(b[0] - a[0], b[1] - a[1]), aussen = [a[1] - b[1], b[0] - a[0], 0];
+    if (!lang) return;
+    const bei = (s, z) => [a[0] + (b[0] - a[0]) * s / lang, a[1] + (b[1] - a[1]) * s / lang, z];
+    for (let s = 0; s < lang - 1e-6; s += weite) for (let z = 0; z < hoch - 1e-6; z += stufe) {
+      const s1 = Math.min(lang, s + weite), z1 = Math.min(hoch, z + stufe), [p, q, r, t] = [bei(s1, unten + z), bei(s, unten + z), bei(s, unten + z1), bei(s1, unten + z1)];
+      const [f, g] = [(s1 - s) / weite, (z1 - z) / stufe];
+      dreieck(aus, p, q, r, aussen, farbe, [uv(0, 0), uv(f, 0), uv(f, g)]);
+      dreieck(aus, p, r, t, aussen, farbe, [uv(0, 0), uv(f, g), uv(0, g)]);
+    }
+  });
+  const [xs, ys] = [0, 1].map((k) => rund.map((p) => p[k])), x0 = Math.min(...xs), y1 = Math.max(...ys);
+  const konvex = rund.every((p, i) => { const [q, r] = [rund[(i + 1) % rund.length], rund[(i + 2) % rund.length]]; return (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) <= 1e-9; });
+  for (const teil of konvex ? [rund] : zerlege(rund).map((t) => t.map((i) => rund[i]))) {
+    for (let x = x0; x < Math.max(...xs); x += wand) for (let y = y1; y > Math.min(...ys); y -= wand) {
+      const stueck = schnitt(schnitt(schnitt(schnitt(teil, 0, x, false), 0, x + wand, true), 1, y, true), 1, y - wand, false).map((p) => [...p, oben]);
+      for (let i = 1; i < stueck.length - 1; i += 2) {
+        const [p, q, r, t] = [stueck[0], stueck[i], stueck[i + 1], stueck[Math.min(i + 2, stueck.length - 1)]];
+        dreieck(aus, p, q, r, [0, 0, 1], farbe, [uv(0, 0), uv(1, 0), uv(1, 1)]);
+        if (t !== r) dreieck(aus, p, r, t, [0, 0, 1], farbe, [uv(0, 0), uv(1, 1), uv(0, 1)]);
+      }
+    }
+  }
+}
+
+/** The obstacles on the road, each with its look, as high as they are drawn: {style: triangles} as strasse. kachel(style): of
+ *  a texture of the game how it lies on a wall. */
+export function hindernisse(form, zustand, farben, masse, kachel = () => null) {
+  const alle = new Gruppen();
+  form.hindernisse.forEach(({ ring, unten, oben }, i) => {
+    if (!sichtbar(zustand, i)) return;
+    const { stil } = zustand.hindernisse[i], [aus, farbe, bild] = alle.zu(stil, "#a0a0a0", farben);
+    if (bild && masse) bildAufBlock(aus, ring, unten, oben, farbe, kachel(stil), masse);
+    else koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), farbe);
+  });
+  return alle.fertig();
+}
+
+const GANZ = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+/** The two triangles of a face as the game cuts it, or its only one: [[corner numbers]]. */
+const geteilt = (v) => (v.length === 3 ? [[0, 1, 2]] : [[0, 1, 3], [1, 2, 3]]);
+
+/** The decor, every face with its look: {style: triangles} as strasse. A face without a picture is lit by its slope. */
+export function schmuck(form, zustand, farben) {
+  const alle = new Gruppen();
+  form.deko.forEach(({ flaechen }, i) => {
+    if (!zustand.deko[i]) return;
+    for (const { v, stil, uv } of flaechen) {
+      const [aus, farbe] = alle.zu(stil, "#a0a0a0", farben), n = kreuz(minus(v[1], v[0]), minus(v[2], v[0]));
+      for (const t of geteilt(v)) dreieck(aus, ...t.map((k) => v[k]), n, farbe, t.map((k) => (uv ?? GANZ)[k]));
+    }
+  });
+  return alle.fertig();
+}
+
+/** The edges of the parts with these numbers, two places a line. */
+export const dekoKanten = (form, nummern) => new Float32Array(nummern.flatMap((n) => form.deko[n]?.flaechen ?? [])
+  .flatMap(({ v }) => v.flatMap((p, i) => [...p, ...v[(i + 1) % v.length]])));
 
 /** The edges of those with these numbers, two places a line. */
 export function kanten(form, nummern) {
@@ -135,28 +287,48 @@ export function kanten(form, nummern) {
   return new Float32Array(aus);
 }
 
-/** The number of the obstacle at a place of the screen, of several the one in front; null if there is none. */
-export function trifftHindernis(m, form, zustand, x, y, b, h) {
-  let bester = null, tiefe = Infinity;
+/** How far away the nearest of the triangles is at a place of the screen; Infinity beside them. */
+function tiefeBei(m, dreiecke, x, y, b, h) {
+  let tiefe = Infinity;
+  for (let i = 0; i < dreiecke.length; i += 3 * BREITE) {
+    const [p, q, r] = [0, 1, 2].map((k) => projiziere(m, dreiecke.slice(i + k * BREITE, i + k * BREITE + 3), b, h));
+    if (!p || !q || !r) continue;
+    const dreh = (u, v) => (v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0]), teil = [dreh(q, r), dreh(r, p), dreh(p, q)];
+    const ganz = teil[0] + teil[1] + teil[2];
+    if (!ganz || teil.some((t) => t / ganz < 0)) continue;
+    tiefe = Math.min(tiefe, ganz / (teil[0] / p[2] + teil[1] / q[2] + teil[2] / r[2]));
+  }
+  return tiefe;
+}
+
+/** What stands at a place of the screen, of several the one in front: {art: "hindernis" or "deko", nummer}, null if there is
+ *  nothing. A ground is only hit beside the road. */
+export function trifftDing(m, form, zustand, x, y, b, h) {
+  let bestes = null, tiefe = Infinity;
+  const pruefe = (art, nummer, dreiecke) => {
+    const nah = tiefeBei(m, dreiecke, x, y, b, h);
+    if (nah < tiefe) [bestes, tiefe] = [{ art, nummer }, nah];
+  };
   form.hindernisse.forEach(({ ring, unten, oben }, nummer) => {
     if (!zustand.hindernisse[nummer]) return;
     const aus = [];
     koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), [0, 0, 0]);
-    for (let i = 0; i < aus.length; i += 27) {
-      const [p, q, r] = [0, 9, 18].map((k) => projiziere(m, aus.slice(i + k, i + k + 3), b, h));
-      if (!p || !q || !r) continue;
-      const dreh = (u, v) => (v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0]), teil = [dreh(q, r), dreh(r, p), dreh(p, q)];
-      const ganz = teil[0] + teil[1] + teil[2];
-      if (!ganz || teil.some((t) => t / ganz < 0)) continue;
-      const nah = ganz / (teil[0] / p[2] + teil[1] / q[2] + teil[2] / r[2]);
-      if (nah < tiefe) [bester, tiefe] = [nummer, nah];
-    }
+    pruefe("hindernis", nummer, aus);
   });
-  return bester;
+  form.deko.forEach(({ flaechen }, nummer) => {
+    const aus = [];
+    for (const { v } of flaechen) for (const t of geteilt(v)) dreieck(aus, ...t.map((k) => v[k]), [0, 0, 1], [0, 0, 0]);
+    if (zustand.deko[nummer]) pruefe("deko", nummer, aus);
+  });
+  if (bestes?.art === "deko" && zustand.deko[bestes.nummer].art === "boden") {
+    const [weg] = strasse(form, { boden: [""], wand: [""], links: true, rechts: true }).values();
+    if (tiefeBei(m, weg, x, y, b, h) < tiefe) return null;
+  }
+  return bestes;
 }
 
 /** The mat lies under everything. */
-export const matte = (form) => ({ z: Math.min(...form.mitte.map((o) => o[2])) - TIEFER });
+export const matte = (form) => ({ z: Math.min(...form.mitte.map((o) => o[2]), ...form.deko.flatMap((e) => e.flaechen.flatMap(({ v }) => v.map((p) => p[2])))) - TIEFER });
 
 /** A place [x, y] of the page with the height of the cross-section nearest to it. */
 export function hoeheBei(form, [x, y]) {

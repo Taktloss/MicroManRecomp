@@ -133,6 +133,16 @@ class DecorTest(unittest.TestCase):
         p, state = self.with_parts()
         self.assertNotIn("images", p.result(state)[0])
 
+    def test_two_looks_in_turn_whatever_they_are(self):
+        for pair in ["farbe:112233", "bild:a"], ["0008_21a0", "farbe:445566"], ["bild:a", "bild:b"], ["bild:a"]:
+            state = project.Project(track(road.oval()), None).state()
+            state["einstellungen"].update(boden=pair, wand=pair)
+            j, side = through_json(project.Project(track(road.oval()), None).result(state))
+            self.assertEqual(j["strasse"]["aussehen"], {"boden": pair, "wand": pair})
+            again = project.Project(j, side)
+            self.assertEqual([again.state()["einstellungen"][k] for k in ("boden", "wand")], [pair, pair])
+            self.assertFalse(again.changed(again.state()))
+
     def test_a_picture_that_is_not_there(self):
         p, state = self.with_parts(entry("busch"), entry("schild"))
         state["deko"][1]["stile"]["bild"] = "bild:weg"

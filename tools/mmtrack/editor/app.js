@@ -2,6 +2,8 @@
 import { ruf, lebe, Neueste } from "./api.js";
 import { Verlauf } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
+import * as deko from "./deko.js";
+import { waehleAussehen, MUSTER } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
@@ -13,18 +15,26 @@ const $ = (id) => document.getElementById(id);
 const SICHERN = 2000, MENUE = 300;  // ms after the last change
 const BILD = 512;                   // most pixels of an own picture across; the game shows 128
 
+/** Nothing chosen, nothing about to be put. */
+const nichts = () => ({
+  wahl: new Set(), auswahl: new Set(), dekowahl: new Set(),   // points, obstacles, decor; never two kinds at once
+  setzt: false,                     // the next click puts a new obstacle
+  setztDeko: null,                  // every click puts a part of this kind
+  kreuzung: null,                   // where the chosen crossing is
+});
+
 /** What is open; Ansicht, Profil and Panel read it and change it with setze and waehle. */
 const offen = {
-  strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), stelle: null, eigeneTeile: false,
-  auswahl: new Set(),               // the chosen obstacles; never points and obstacles at once
-  setzt: false,                     // the next click puts a new obstacle
+  strecke: null, zustand: null, form: null, folge: null, fremd: [], stelle: null, eigeneTeile: false, ...nichts(),
+  bilder: new Map(),                // {style: {b, h, punkte, farbe} or null} of pictures and textures; a new one with every change
+  bildfarben: {},                   // {style: "#rrggbb"} of them
+  muster: [], teil: (art) => start.teile.find((t) => t.art === art),
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
-  kreuzung: null,                   // where the chosen crossing is
   absagen: null,                    // why there is no bridge: {zustand, ort, text}
   absage: () => (offen.absagen?.zustand === offen.zustand ? offen.absagen.text : ""),
-  setze, waehle, waehleHindernisse, waehleKreuzung, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
+  setze, waehle, waehleHindernisse, waehleDeko, waehleKreuzung, setzeDeko, aussehen, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
   linie: () => umweg()?.linie ?? offen.folge?.linie ?? [],
-  fehler: () => [...(offen.form?.fehler ?? []), ...(offen.form?.gueltig ? umweg()?.fehler ?? [] : [])],
+  fehler: () => [...(offen.form?.fehler ?? []), ...(offen.folge?.fehler ?? []), ...(offen.form?.gueltig ? umweg()?.fehler ?? [] : [])],
   farben: () => ansicht.flaeche.farben,
   zieht: () => !!profil.zug?.gezogen || (!!ansicht.zug?.gezogen && ansicht.zug.art !== "schieben"),
 };
@@ -141,6 +151,7 @@ function halteFest() {
 /** After every step, also undone ones. */
 function nachher() {
   folgen.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand });
+  holeBilder();
   haltSicherer();
   sicherer = setTimeout(sichere, SICHERN);
 }
@@ -161,17 +172,23 @@ async function sichere() {
 }
 
 function waehle(nummern) {
-  Object.assign(offen, { wahl: new Set(nummern), auswahl: new Set(), setzt: false, kreuzung: null });
+  Object.assign(offen, nichts(), { wahl: new Set(nummern) });
   zeige();
 }
 
 function waehleHindernisse(nummern) {
-  Object.assign(offen, { wahl: new Set(), auswahl: new Set(nummern), setzt: false, kreuzung: null });
+  Object.assign(offen, nichts(), { auswahl: new Set(nummern) });
+  zeige();
+}
+
+/** weiter: goes on putting parts */
+function waehleDeko(nummern, weiter = null) {
+  Object.assign(offen, nichts(), { dekowahl: new Set(nummern), setztDeko: weiter });
   zeige();
 }
 
 function waehleKreuzung(ort) {
-  Object.assign(offen, { wahl: new Set(), auswahl: new Set(), setzt: false, kreuzung: ort });
+  Object.assign(offen, nichts(), { kreuzung: ort });
   zeige();
 }
 
@@ -195,17 +212,119 @@ async function baueBruecke(ort, tauschen) {
 function stelleSetzen(an) {
   if (!offen.zustand || tot || ansicht.zug) return;
   if (an && art() === "3d") schalteUm("beides");
-  offen.setzt = an;
+  Object.assign(offen, { setzt: an, setztDeko: null });
+  dekoMenue(false);
   zeige();
 }
 
+// ---- decor
+
+function dekoMenue(auf) {
+  $("deko-menue").hidden = !auf;
+  $("deko-neu").setAttribute("aria-expanded", auf);
+  if (auf) $("deko-menue").querySelector("button").focus();
+}
+
+/** The button: opens the list of parts, or ends putting them. */
+function dekoKnopf() {
+  if (!offen.zustand || tot || ansicht.zug) return;
+  const auf = $("deko-menue").hidden && !offen.setztDeko;
+  Object.assign(offen, { setzt: false, setztDeko: null });
+  if (auf && art() === "3d") schalteUm("beides");
+  dekoMenue(auf);
+  zeige();
+}
+
+/** From here on every click puts such a part. The patterns it shows come into the folder first. */
+async function beginneDeko(teil) {
+  dekoMenue(false);
+  $("ansicht").focus({ preventScroll: true });
+  const { ordner } = offen.strecke;
+  try {
+    for (const stil of new Set(Object.values(teil.stile))) if (stil.startsWith(MUSTER) && !vorrat[stil]) vorrat[stil] = (await nimmMuster(stil.slice(MUSTER.length))).eintrag;
+  } catch (e) { return melde(e); }
+  if (offen.strecke?.ordner !== ordner || tot) return;
+  Object.assign(offen, nichts(), { setztDeko: teil.art });
+  zeige();
+}
+let vorrat = {};                    // {style: entry} of patterns that are in the folder of the track
+
+/** The state with these own pictures as well. */
+const mitBildern = (zustand, eintraege) => ({ ...zustand, bilder: { ...Object.fromEntries(Object.entries(eintraege).filter(([, e]) => e).map(([s, e]) => [s.slice(5), e])), ...zustand.bilder } });
+
+const nochPlatz = (mehr) => {
+  if (offen.zustand.deko.length + mehr <= start.grenzen.deko) return true;
+  sage(`Mehr als ${start.grenzen.deko} Teile Deko hat eine Strecke nicht.`, "fehler");
+  return false;
+};
+
+function setzeDeko(ort) {
+  if (!nochPlatz(1)) return;
+  const teil = offen.teil(offen.setztDeko), { zustand, nummer } = deko.setze(offen.zustand, teil, ort, offen.form);
+  setze(mitBildern(zustand, Object.fromEntries(Object.values(zustand.deko[nummer].stile).map((s) => [s, vorrat[s]]))), true);
+  waehleDeko([nummer], teil.art);
+}
+
+// ---- how something looks
+
+const nimmMuster = (name) => ruf("muster", { ordner: offen.strecke.ordner, name, bilder: offen.zustand.bilder });
+const texturen = async () => (await ruf("texturen", { ordner: offen.strecke.ordner })).texturen;
+let musterbilder = null, holtTexturen = false;
+
+/** Fetches what the pictures of the state look like, each once. */
+async function holeBilder() {
+  const { ordner } = offen.strecke, da = Object.keys(offen.zustand.bilder).map((n) => "bild:" + n);
+  const fehlt = [...new Set([...deko.stile(offen.zustand), ...da])].filter((s) => !offen.bilder.has(s));
+  const nimm = (neu) => {
+    if (offen.strecke?.ordner !== ordner) return;
+    offen.bilder = new Map([...offen.bilder, ...neu]);
+    offen.bildfarben = Object.fromEntries([...offen.bilder].filter(([, b]) => b).map(([s, b]) => [s, b.farbe]));
+    panel.zeige(true);
+    zeige();
+  };
+  const eigene = fehlt.filter((s) => s.startsWith("bild:") && offen.zustand.bilder[s.slice(5)]);
+  try {
+    if (eigene.length) nimm(Object.entries((await ruf("bilder", { ordner, bilder: Object.fromEntries(eigene.map((s) => [s.slice(5), offen.zustand.bilder[s.slice(5)]])) })).bilder));
+    if (fehlt.some((s) => !s.startsWith("bild:")) && holtTexturen !== ordner) {
+      holtTexturen = ordner;                        // once: without a disc there are none
+      nimm((await texturen()).map((t) => [t.stil, t]));
+    }
+  } catch (e) { if (e.status === 0) aus(); }        // what is missing is grey; the messages say why
+}
+
+/** Lets the user choose how something looks. wende(state, style) -> state; block: it is an obstacle, on which only some of
+ *  the textures can lie. One step, however long one tries colours. */
+async function aussehen(titel, stil, wende, block = false) {
+  if (tot || $("dialog").open) return;
+  await formen.ruhig();
+  const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand,
+    ...basis.hindernisse.map((h) => [h.stil]), ...basis.deko.map((e) => Object.values(e.stile))].flat();
+  const a = await waehleAussehen({ titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
+    farben: [...new Set(benutzt.filter(hindernisse.istFarbe))],
+    eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER)).map((s) => [s, offen.bilder.get(s)]),
+    live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((t) => !block || t.kachel),
+    muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
+    lade: ({ name, png }) => ruf("bild", { ordner, name, png, bilder: basis.bilder }) });
+  if (tot || offen.strecke?.ordner !== ordner) return;
+  if (a) setze(mitBildern(wende(basis, a.stil), { [a.stil]: a.eintrag }), true);
+  else if (offen.zustand !== basis) setze(basis, false);
+  panel.zeige(true);
+}
+
 /** Only what there is in a state can be chosen in it. */
-function kuerzeWahl({ stuetzen, hindernisse: alle }) {
+function kuerzeWahl({ stuetzen, hindernisse: alle, deko: teile }) {
+  offen.dekowahl = new Set([...offen.dekowahl].filter((n) => n < teile.length));
   offen.wahl = new Set([...offen.wahl].filter((n) => n < stuetzen.length));
   offen.auswahl = new Set([...offen.auswahl].filter((n) => n < alle.length));
 }
 
 function verdopple() {
+  if (offen.dekowahl.size) {
+    if (!nochPlatz(offen.dekowahl.size)) return;
+    const a = deko.verdopple(offen.zustand, [...offen.dekowahl], offen.form);
+    setze(a.zustand, true);
+    return waehleDeko(a.nummern);
+  }
   const { zustand, nummern } = hindernisse.verdopple(offen.zustand, [...offen.auswahl]);
   setze(zustand, true);
   waehleHindernisse(nummern);
@@ -264,6 +383,10 @@ function zeige() {
   $("hindernis-neu").disabled = !da;
   $("hindernis-neu").setAttribute("aria-pressed", offen.setzt);
   $("hindernis-hinweis").hidden = !offen.setzt;
+  $("deko-neu").disabled = !da;
+  $("deko-neu").setAttribute("aria-pressed", !!offen.setztDeko);
+  $("deko-hinweis").hidden = !offen.setztDeko;
+  if (offen.setztDeko) $("deko-hinweis").textContent = `${offen.teil(offen.setztDeko).name}: Klicke, wohin. Esc hört auf.`;
   zeigeMeldungen();
 }
 
@@ -291,9 +414,9 @@ function zeigeMeldungen() {
         el("button", { className: "stelle", textContent: "Zur Stelle", onclick: () => { waehleKreuzung(ort); zeigeStelle(ort); } }));
     }
     return el("li", { className: m.art ?? "" }, m.orte?.length ? el("button", { textContent: m.text, onclick: () => {
-      offen.stelle = m.hindernisse ? null : m.orte[0];
-      Object.assign(offen, { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), setzt: false, kreuzung: null });
-      if (offen.auswahl.size) offen.wahl.clear();
+      offen.stelle = m.hindernisse || m.deko ? null : m.orte[0];
+      Object.assign(offen, nichts(), { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), dekowahl: new Set(m.deko ?? []) });
+      if (offen.auswahl.size || offen.dekowahl.size) offen.wahl.clear();
       kuerzeWahl(offen.zustand);
       zeigeStelle(m.orte[0]);
     } }) : m.text);
@@ -328,11 +451,12 @@ function aus() {
 // ---- open, save
 
 function uebernimm(o) {
-  Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, wahl: new Set(), stelle: null,
-    auswahl: new Set(), setzt: false, umweg: null, kreuzung: null, absagen: null,
+  Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
+    bilder: new Map(), bildfarben: o.farben,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
-  [formVon, bestellt] = [schluessel(o.zustand), null];
+  [formVon, bestellt, vorrat, holtTexturen] = [schluessel(o.zustand), null, {}, false];
+  dekoMenue(false);
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
   notizen = o.notizen.map((text) => ({ text }));
@@ -340,6 +464,7 @@ function uebernimm(o) {
   raum.neueStrecke();
   zeige();
   folgen.stelle({ ordner: o.ordner, zustand: o.zustand });
+  holeBilder();
   panel.zeigeMenue({ name: "", laenge: 0, hoechstens: null, meldungen: [], bild: null });
   menueBald(0);
 }
@@ -391,7 +516,8 @@ async function ordnerWaehlen(muss = false) {
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
   start = await ruf("start");
-  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), auswahl: new Set(), setzt: false, umweg: null, kreuzung: null, absagen: null });
+  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
+  dekoMenue(false);
   zeige();
   await auswahl();
 }
@@ -402,7 +528,7 @@ async function speichere(trotzdem = false) {
   const { ordner, stand } = offen.strecke, zustand = offen.zustand;
   const a = await ruf("speichern", { ordner, zustand, stand, trotzdem });
   if (a.konflikt) {
-    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei. Hast du hier Hindernisse geändert, bleiben die von hier, außer denen auf Brücken.",
+    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei. Hast du hier Hindernisse oder Deko geändert, bleiben die von hier, außer Hindernissen auf Brücken.",
       [["Abbrechen", null], ["Fassung von der Platte laden", "platte"], ["Meine behalten", "meine"]]);
     if (was === "meine") return speichere(true);
     if (was === "platte") {
@@ -509,6 +635,8 @@ function verbinde() {
   $("zurueck").onclick = () => schritt("zurueck");
   $("vor").onclick = () => schritt("vor");
   $("hindernis-neu").onclick = () => stelleSetzen(!offen.setzt);
+  $("deko-neu").onclick = dekoKnopf;
+  $("deko-menue").replaceChildren(...start.teile.map((t) => el("li", {}, el("button", { id: "deko-" + t.art, textContent: t.name, onclick: () => beginneDeko(t) }))));
   $("einpassen").onclick = () => ansicht.einpassen();
   $("einpassen-3d").onclick = () => raum.einpassen();
   for (const a of ANSICHTEN) $("ansicht-" + a).onclick = () => schalteUm(a);
@@ -528,7 +656,7 @@ function verbinde() {
         schritt(taste === "y" || e.shiftKey ? "vor" : "zurueck");
       } else if (taste === "d" && !feld) {
         e.preventDefault();                             // no bookmark
-        if (offen.auswahl.size && !ansicht.zug && !tot) verdopple();
+        if (offen.auswahl.size + offen.dekowahl.size && !ansicht.zug && !tot) verdopple();
       }
       return;
     }
@@ -536,8 +664,12 @@ function verbinde() {
     if (taste === "f") passeEin();
     else if (taste === "3") schalteUm(ANSICHTEN[(ANSICHTEN.indexOf(art()) + 1) % 3]);
     else if (taste === "h") stelleSetzen(!offen.setzt);
-    else if (taste === "escape") offen.setzt ? stelleSetzen(false) : waehle([]);
-    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size + offen.auswahl.size && !ansicht.zug && !profil.zug) {
+    else if (taste === "d") dekoKnopf();
+    else if (taste === "escape") {
+      if (!$("deko-menue").hidden) $("deko-neu").focus();
+      offen.setzt || offen.setztDeko || !$("deko-menue").hidden ? stelleSetzen(false) : waehle([]);
+    }
+    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size + offen.auswahl.size + offen.dekowahl.size && !ansicht.zug && !profil.zug) {
       e.preventDefault();
       panel.loesche();
     }
@@ -558,6 +690,7 @@ async function speichereMitText() {
 async function beginne() {
   lebe(aus);
   try { start = await ruf("start"); } catch (e) { return aus(); }
+  offen.muster = start.muster;
   ansicht = new Ansicht($("ansicht"), offen, start.grenzen);
   raum = new Raumansicht(document.querySelector("#raum canvas"), offen, start.grenzen);
   profil = new Profil($("profil"), offen);
@@ -579,6 +712,8 @@ async function beginne() {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
+    maleRaum: () => raum.male(),
+    deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),
     kreuzung: () => (offen.form && kreuzungBei(offen.form, offen.kreuzung)?.nummer) ?? null,
     menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),
   };
