@@ -18,8 +18,10 @@ from typing import NamedTuple
 
 from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
     ownsection, road as roads, spatial, visual, vram
+from .limit import GAP, JUMP, REACH
 from .line import NO_NODE, _int
 from .road import RoadError
+from .sections import _normal, _plane
 
 
 class Template(NamedTuple):
@@ -61,6 +63,9 @@ BACK_FINE = 90              # and up, with a picture, which cannot go on
 STRIP, LAP = 110, 8         # in colour the road before it is a strip of its own so wide, for the feet; the rest goes on over it
 FEET = 270                  # its pieces along the road; those of the strip before the other wall may be long
 BACK_HIGH, BELOW = 500, 320 # so high it is one piece; its middle is half of BELOW under the road
+RISE = 150                  # of a part of the upper way at a crossing, at most
+STEPS = 80                  # so much rise both ways together at most along a part of a wall under a bridge
+CLOSEST = 20                # its limit comes at most so close to the way above, where GAP would let figures jump over it
 STRIPE = 120                # length of the start line
 
 NO_TEMPLATE = "Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s."
@@ -208,10 +213,10 @@ def _rect(geo, name):
 
 def _parts(road):
     """The pieces of the road in runs, one for every section: as few as LENGTH and CROWD allow, of about the same
-    length."""
+    length. One that lies over itself is parted: the game tells two storeys by their sections."""
     n, sums = len(road.points), road._sums
-    objects_of = [len(road.sides)] * n
-    for i, _ in road.floors():
+    objects_of = [0] * n
+    for i, *_ in _floors(road) + _walls(road):
         objects_of[i] += 1
     for count in range(math.ceil(road.length / LENGTH), ownsection.MOST):
         out = {}
@@ -219,8 +224,101 @@ def _parts(road):
             out.setdefault((sums[i] + sums[i + 1]) * count // (2 * sums[-1]), []).append(i)
         if all(sums[p[-1] + 1] - sums[p[0]] <= LENGTH * roads.UNIT and sum(objects_of[i] for i in p) <= CROWD
                for p in out.values()):
-            return list(out.values())
+            parts = [part for p in out.values() for part in _storeys(road, p)]
+            if len(parts) < ownsection.MOST:
+                return parts
+            break
     raise RoadError([TOO_MANY % (n, ownsection.MOST - 1)])
+
+
+def _storeys(road, part):
+    """The run of pieces parted so often that none lies over another one of the same part."""
+    lo, hi = part[0], part[-1]
+    near = min((sorted(p) for c in road.crossings for p in c.pairs if lo <= min(p) and max(p) <= hi),
+               key=lambda p: (p[1] - p[0], p), default=None)
+    if near is None:
+        return [part]
+    cut = (near[0] + near[1] + 1) // 2 - lo
+    return _storeys(road, part[:cut]) + _storeys(road, part[cut:])
+
+
+def _cut(ring, lo, hi):
+    """The part from lo to hi (fractions of its length) of a quad [begin, end, end, begin]."""
+    a, b, c, d = ring
+    return [_between(a, b, lo), _between(a, b, hi), _between(d, c, hi), _between(d, c, lo)]
+
+
+def _floors(road):
+    """[(piece, ring, open below)]. The upper way at a crossing comes in parts that rise at most RISE: its underside is
+    level, and what is in the box of a floor that is open below counts as in the slab."""
+    upper = {i for c in road.crossings for i in c.upper}
+    if not upper:
+        return [(i, ring, False) for i, ring in road.floors()]
+    out, n = [], len(road.points)
+    for i in range(n):
+        k = (i + 1) % n
+        ring = [road.left[i], road.left[k], road.right[k], road.right[i]]
+        count = -(-abs(road.points[k][2] - road.points[i][2]) // RISE) or 1 if i in upper else 1
+        out += [(i, r, i in upper) for m in range(count)
+                for r in drive._pieces(_cut(ring, Fraction(m, count), Fraction(m + 1, count)))[0]]
+    return out
+
+
+def _walls(road):
+    """[(piece, ring, low, high, limit)] of the walls as road.walls gives them. Under a bridge they come in parts, and
+    limit is the z of the highest feet that such a part holds (limit.py), None elsewhere."""
+    over = {}
+    for c in road.crossings:
+        for up, low in c.pairs:
+            over.setdefault(low, set()).add(up)
+    out, n = [], len(road.points)
+    for i, side, ring, low, high in road.walls():
+        roofs = [r for up in sorted(over.get(i, ())) for r in _roofs(road, up)]
+        z = road.points[i][2], road.points[(i + 1) % n][2]
+        wall = [(*p, z[k in (1, 2)]) for k, p in enumerate(ring)]
+        span = _span(wall, roofs)
+        if span is None:
+            out.append((i, ring, low, high, None))
+            continue
+        lo, hi = span
+        for count in (1, 2, 4, 8, 16, 32, 64):
+            ends = [lo + (hi - lo) * Fraction(m, count) for m in range(count + 1)]
+            parts = [(_cut(wall, a, b), _under(_cut(wall, a, b), roofs)) for a, b in zip(ends, ends[1:])]
+            if all(got is None or max(p[2] for p in part) - min(p[2] for p in part) + got[1] - got[0] <= STEPS
+                   for part, got in parts):
+                break
+        for part, got in [(_cut(wall, a, b), None) for a, b in ((Fraction(0), lo), (hi, Fraction(1))) if a < b] + parts:
+            top = min(p[2] for p in part)
+            limit = None if got is None else max(got[1] + CLOSEST, min(got[1] + GAP, top - JUMP))
+            out.append((i, [p[:2] for p in part], max(p[2] for p in part), top - (min(z) - high), limit))
+    return out
+
+
+def _roofs(road, i):
+    k = (i + 1) % len(road.points)
+    return drive._pieces([road.left[i], road.left[k], road.right[k], road.right[i]])[0]
+
+
+def _under(ring, roofs):
+    """(highest z, lowest z) of the floors in what they share with a clockwise ring, None where they do not."""
+    z = [a * x + b * y + c for r in roofs for a, b, c in [_plane(r[0], _normal(*r[:3]))]
+         for x, y in roads._shared([p[:2] for p in ring[::-1]], [p[:2] for p in r])]
+    return (math.floor(min(z)), math.ceil(max(z))) if z else None
+
+
+def _span(wall, roofs):
+    """(from, to), fractions of the length of the wall, outside of which it is not under the floors; None: nowhere."""
+    if not roofs or _under(wall, roofs) is None:
+        return None
+    ends = [0, 64]
+    for side, way in (0, 1), (1, -1):               # from both ends as far as it stays free
+        while ends[0] < ends[1]:
+            at = ends[side] + way
+            part = _cut(wall, *sorted((Fraction(64 * side, 64), Fraction(at, 64))))
+            if _under(part, roofs) is not None:
+                break
+            ends[side] = at
+    return tuple(Fraction(e, 64) for e in ends)
 
 
 def _net(road, cell):
@@ -257,9 +355,10 @@ def _section(road, pieces, looks, material, spares, rings=()):
     """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
     to keep in it. rings: see build."""
     inside = set(pieces)
-    floors = [ring for i, ring in road.floors() if i in inside]
-    walls = [(ring, low, high) for i, _, ring, low, high in road.walls() if i in inside]
-    hull = floors + [[(*p, z) for p in ring for z in (low, high)] for ring, low, high in walls]
+    floors = [(ring, hollow) for i, ring, hollow in _floors(road) if i in inside]
+    slabs, floors = [hollow for _, hollow in floors], [ring for ring, _ in floors]
+    walls = [w[1:] for w in _walls(road) if w[0] in inside]
+    hull = floors + [[(*p, z) for p in ring for z in (low, high)] for ring, low, high, _ in walls]
     out = bytearray(ownsection.alone(hull, bytes(32)))
     # level of the second grid: the game finds the section for a figure in the air anywhere over its road, else it
     # would take the net below and eliminate
@@ -267,16 +366,27 @@ def _section(road, pieces, looks, material, spares, rings=()):
 
     word = drive.surface_word(drive.SPEZIAL["normal"], material)
     out, offsets = insert.add_polys(bytes(out), 0, [drive._carrier(r, bytes(8 * len(r) + 8), word) for r in floors] +
-                                    [blocks._carrier_poly(ring, low) for ring, low, _ in walls])
+                                    [blocks._carrier_poly(ring, low) for ring, low, *_ in walls] +
+                                    [drive._carrier(drive._underside(r, max(p[2] for p in r) + roads.THICK),
+                                                    bytes(8 * len(r) + 8), word) for r, slab in zip(floors, slabs) if slab])
+    below = iter(offsets[len(floors) + len(walls):])
     base = objects._base(spatial.sections(out)[0])
-    for ring, at in zip(floors, offsets):
+    for ring, at, slab in zip(floors, offsets, slabs):
         lo, hi = ([f(p[k] for p in ring) for k in range(3)] for f in (min, max))
         head = bytearray(objects.BOX_HEAD)
         struct.pack_into("<3h", head, 0, *lo)
         struct.pack_into("<3h", head, 8, *hi[:2], max(hi[2], lo[2] + 1))
         struct.pack_into("<I", head, 0x3C, len(head))
-        out = objects.add_object(out, 0, head, drive.cap_chain((at - base) // 4, len(ring)))
-    for (ring, low, high), at in zip(walls, offsets[len(floors):]):
+        chain = drive.cap_chain((at - base) // 4, len(ring))
+        if slab:                                    # as drive.apply builds a floor open below
+            struct.pack_into("<h", head, 12, hi[2] + roads.THICK)
+            struct.pack_into("<I", head, 0x40, len(head) + 8 * len(chain))
+            under = next(below)
+            chain += objects._chain_tree([(under, 4 if len(ring) == 4 else 0, k) for k in range(len(ring))], base)
+        out = objects.add_object(out, 0, head, chain)
+    for (ring, low, high, limit), at in zip(walls, offsets[len(floors):]):
+        if limit is not None:
+            high = limit + REACH
         xs, ys = zip(*ring)
         out = objects.add_box(out, 0, [(at, 4, k) for k in range(4)], (min(xs), min(ys), high, max(xs), max(ys), low))
 
@@ -378,6 +488,26 @@ def _drawn(road, pieces, looks, rings=()):
             else:
                 out += _patch(look, inner, (WALL_TILE,) * 2, False) + _patch(look, outer, (WALL_TILE,) * 2, False)
             out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
+    return out + _rims(road, inside, looks)
+
+
+def _rims(road, inside, looks):
+    """The faces of the slab of a bridge that the camera sees, below the edge of the road or of its wall."""
+    out, n = [], len(road.points)
+    walls = {(i, side): ring for i, side, ring, _, _ in road.seen_walls()}
+    for i in sorted({i for c in road.crossings for i in c.upper} & inside):
+        for side, edge in zip(roads.SIDES, (road.left, road.right)):
+            ends = [edge[i][:2], edge[(i + 1) % n][:2]]
+            if (i, side) in walls:
+                ring = walls[i, side]
+                ends = [ring[3], ring[2]] if side == "links" else ring[:2]
+            a, b = ((*p, road.points[k % n][2]) for p, k in zip(ends, (i, i + 1)))
+            if side == "rechts":
+                a, b = b, a
+            face = [(*a[:2], a[2] + roads.THICK), (*b[:2], b[2] + roads.THICK), b, a]
+            look = looks["wand" if (i, side) in walls else "boden"]
+            if _faces_camera(face):
+                out += _patch(look[i % len(look)], face, (WALL_TILE,) * 2, False)
     return out
 
 

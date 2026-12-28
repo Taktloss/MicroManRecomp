@@ -105,6 +105,7 @@ class Road:
         self._heights = None            # of seen_heights
         self._stretches = None          # of _find_start
         self.crossings = []             # [Crossing], by survey
+        self._tops = {}                 # {piece under a bridge: height of its walls}
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
 
@@ -186,6 +187,7 @@ class Road:
                 for u, v in self._units:                            # (v, -u) looks out to the left
                     across = sign * -(u + v) / math.sqrt(2)
                     most.append(min(self.wall_height, FRONT / across) if across > 0 else self.wall_height)
+                most = [min(m, self._tops.get(i, m)) for i, m in enumerate(most)]
                 self._heights[side] = [round(min(a, b)) for a, b in zip(most[-1:] + most, most)]
         return self._heights
 
@@ -196,7 +198,8 @@ class Road:
             z = self.points[i][2], self.points[k][2]
             for side in self.sides:
                 a, b = (left, self._outer[side]) if side == "links" else (self._outer[side], right)
-                out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z), min(z) - self.wall_height))
+                out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z),
+                            min(z) - self._tops.get(i, self.wall_height)))
         return out
 
     def _edge(self, side, beyond=0):
@@ -345,7 +348,9 @@ def _check(road):
     tight = _tight(road, outline)
     road.crossings, near = _crossings(road, outline, tight)
     if road.crossings:
-        road._start = road._find_start()
+        road._start, road._heights = road._find_start(), None
+        for c in road.crossings:                # no wall goes through the way above
+            road._tops.update((i, max(0, min(road.wall_height, road._tops.get(i, c.room), c.room - THICK))) for i in c.lower)
     begin = Fraction(-START_RUN, 2)
     narrow = road._stretch(begin)[1]
     if narrow < START_WIDTH:

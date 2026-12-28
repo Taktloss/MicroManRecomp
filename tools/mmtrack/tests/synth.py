@@ -212,3 +212,77 @@ def eight(lift=800, width=1000, wall=300, angle=66, sides=("links", "rechts"), f
         x, y = spots[k]
         out.append({"x": round(x), "y": round(y), "z": -4194 - round(lift * share * share * (3 - 2 * share)), "breite": width})
     return {"punkte": out, "wand": {"hoehe": wall, "links": "links" in sides, "rechts": "rechts" in sides}}
+
+
+def tilted_eight(slope=.26, room=1120):
+    """An eight whose two ways rise in opposite senses where they cross, with just enough room everywhere."""
+    j = eight(lift=0, size=9000)
+    n = len(j["punkte"])
+    for i, p in enumerate(j["punkte"]):
+        x, up = p["x"] - 16000, abs(i - n / 4) < n / 8
+        if abs(x) < 2600 and (up or abs(i - 3 * n / 4) < n / 8):
+            p["z"] = -6000 + round(slope * x) * (1 if up else -1) - up * room
+        else:
+            p["z"] = None
+    done = [i for i, p in enumerate(j["punkte"]) if p["z"] is not None]
+    for a, b in zip(done, done[1:] + [done[0] + n]):                # the rest goes from one to the other
+        za, zb = j["punkte"][a]["z"], j["punkte"][b % n]["z"]
+        for k in range(a + 1, b):
+            j["punkte"][k % n]["z"] = round(za + (zb - za) * (k - a) / (b - a))
+    return j
+
+
+def tight_loop(lift=800):
+    """A road that comes back over itself after a short bend."""
+    x, y, angle, way = 5000.0, 14000.0, 0.0, []
+
+    def go(length, turn, begin, end, step=500):
+        nonlocal x, y, angle
+        n = max(1, round(length / step))
+        for k in range(n):
+            way.append((x, y, begin + (end - begin) * k / n))
+            angle += math.radians(turn) / n / 2
+            x, y = x + length / n * math.cos(angle), y + length / n * math.sin(angle)
+            angle += math.radians(turn) / n / 2
+    bend = 750 * math.pi
+    go(8000, 0, 0, 0)
+    go(3 * bend, -270, 0, 1)                    # left, all round
+    go(3000, 0, 1, 1)                           # over the way it came
+    go(16493 - y, 0, 1, .7)
+    go(bend, 90, .7, .3)
+    go(x - 3000, 0, .3, 0)
+    go(bend, 90, 0, 0)
+    go(y - 15500, 0, 0, 0)
+    go(bend, 90, 0, 0)
+    go(5000 - x, 0, 0, 0)
+    return {"punkte": [{"x": round(px), "y": round(py), "z": -4000 - round(lift * h), "breite": 800} for px, py, h in way],
+            "wand": {"hoehe": 300, "links": True, "rechts": True}}
+
+
+def chain(rng, crossings):
+    """A road that crosses itself 1 to 3 times, random in size, width, height and which way is above."""
+    size, m = rng.randint(3600, 4600) * (crossings + 1), crossings + 1
+    size = min(size, 15000)
+    high = size / m * math.tan(math.radians(rng.uniform(55, 100) / 2)) * .75
+    n, lift, width = 1000, rng.randint(720, 900), rng.randint(700, 900)
+    spots = [(16500 + size * math.cos(2 * math.pi * k / n), 16000 + high * math.sin(m * 2 * math.pi * k / n)) for k in range(n)]
+    along = [0.0]
+    for a, b in zip(spots, spots[1:] + spots[:1]):
+        along.append(along[-1] + math.dist(a, b))
+    marks = []
+    for k in range(1, m):                       # the two passes through every crossing
+        up = rng.random() < .5
+        marks += [(along[round(n * k / m / 2)], up), (along[round(n - n * k / m / 2)], not up)]
+    marks.sort()
+    out, count, k = [], round(along[-1] / 500), 0
+    for i in range(count):
+        d = i * along[-1] / count
+        while along[k + 1] < d:
+            k += 1
+        (a, ha), (b, hb) = next(((p, q) for p, q in zip(marks, marks[1:]) if p[0] <= d < q[0]),
+                                (marks[-1], (marks[0][0] + along[-1], marks[0][1])))
+        d += along[-1] if d < a else 0
+        t = max(0.0, min(1.0, (d - a - 1300) / max(1, b - a - 2600)))
+        h = ha + (hb - ha) * t * t * (3 - 2 * t)
+        out.append({"x": round(spots[k][0]), "y": round(spots[k][1]), "z": -4200 - round(lift * h), "breite": width})
+    return {"punkte": out, "wand": {"hoehe": 300, "links": True, "rechts": True}}

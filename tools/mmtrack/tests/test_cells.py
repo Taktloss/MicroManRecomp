@@ -1,6 +1,7 @@
 """The nodes in the cells of a new track: every lane counts its laps, and the messages where one cannot."""
 import math
 import os
+import random
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
+import synth  # noqa: E402
 import test_base  # noqa: E402
 from mmtrack import base, cells, gt, road, spatial, trackdir  # noqa: E402
 from mmtrack.sections import _grids  # noqa: E402
@@ -111,6 +113,39 @@ class LaneTest(unittest.TestCase):
         self.check(t, r)
         self.assertTrue([m for m in hints if "Die Runden zählen" in m], hints)
         self.assertFalse([m for m in hints if "erkennt" in m or "zählt die Runde nicht" in m], hints)
+
+
+class StoreyTest(LaneTest):
+    """The road leads over itself."""
+    test_new_track = test_line_by_hand = test_points_too_close = None
+
+    def test_laps_count_on_both_storeys(self):
+        for name, s in test_base.StoreyTest.CASES.items():
+            with self.subTest(name):
+                r, t = road.read(s), test_base.track(s)
+                self.check(t, r)
+                nodes = t.racing_line(0)
+                there = cells.Cells(t.chunk(0, 0).payload, r, base._parts(r))
+                self.assertEqual((there.faults(nodes), there.astray(nodes)), ([], []))
+                self.assertEqual(cells.laps_of(r, [(n.x, n.y, n.z) for n in nodes]), 1)
+
+    def test_random_roads(self):
+        for seed in range(20):
+            s = synth.chain(random.Random(seed), seed % 3 + 1)
+            r, t = road.read(s), test_base.track(s)
+            self.assertEqual(len(r.crossings), seed % 3 + 1)
+            parts, nodes = base._parts(r), t.racing_line(0)
+            self.assertFalse([p for c in r.crossings for p in c.pairs for part in parts if set(p) <= set(part)], seed)
+            there = cells.Cells(t.chunk(0, 0).payload, r, parts)
+            self.assertEqual((there.faults(nodes), there.astray(nodes)), ([], []), seed)
+            if seed < 3:
+                self.check(t, r)
+
+    def test_along_tells_the_storeys_apart(self):
+        r = road.read(synth.eight())
+        (x, y), z = r.crossings[0].place, [r.points[w[0]][2] for w in (r.crossings[0].upper, r.crossings[0].lower)]
+        up, low = (cells.along(r, x, y, v) for v in z)
+        self.assertGreater(min(abs(up - low), r.length - abs(up - low)), 8000)
 
 
 class CellsTest(unittest.TestCase):
