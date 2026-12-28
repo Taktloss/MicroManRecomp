@@ -175,10 +175,12 @@ class DecorTest(unittest.TestCase):
         self.assertIn("höchstens 2000", got["fehler"][0]["text"])
 
     def test_faces_of_the_page_and_messages(self):
-        p, state = self.with_parts(entry("schild"), entry("haus", mitte=(33.0, -16.0)), images={"muster_karo": {"file": "k.png", "size": [128, 32]}, "muster_ziegel": PICTURE})
+        sign = entry("schild")
+        sign["masse"]["breite"] = 1600                          # two pieces, each with its half of the picture
+        p, state = self.with_parts(sign, entry("haus", mitte=(33.0, -16.0)), images={"muster_karo": {"file": "k.png", "size": [128, 32]}, "muster_ziegel": PICTURE})
         got = p.shape(state)
         uv = [f["uv"] for f in got["deko"][0]["flaechen"] if f["uv"]]
-        self.assertEqual(uv, [[[0, 0], [1, 0], [1, 1], [0, 1]]])
+        self.assertEqual([[[round(c, 1) for c in q] for q in f] for f in uv], [[[0, 0], [.5, 0], [.5, 1], [0, 1]], [[.5, 0], [1, 0], [1, 1], [.5, 1]]])
         self.assertEqual([m["text"] for m in got["fehler"]], ["Haus 1: ragt über den Rand der Karte hinaus; näher zur Strecke schieben."])
         self.assertEqual(got["deko"][1]["flaechen"], [])
         said = p.message("Deko haus_1, Fläche 2: geht nicht.", state)

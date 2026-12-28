@@ -306,6 +306,7 @@ async function aussehen(titel, stil, wende, block = false) {
     muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
     lade: ({ name, png }) => ruf("bild", { ordner, name, png, bilder: basis.bilder }) });
   if (tot || offen.strecke?.ordner !== ordner) return;
+  if (a?.eintrag && !offen.bilder.get(a.stil)) offen.bilder = new Map([...offen.bilder].filter(([s]) => s !== a.stil));     // its file was gone
   if (a) setze(mitBildern(wende(basis, a.stil), { [a.stil]: a.eintrag }), true);
   else if (offen.zustand !== basis) setze(basis, false);
   panel.zeige(true);

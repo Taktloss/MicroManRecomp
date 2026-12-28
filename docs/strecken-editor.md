@@ -183,6 +183,7 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
   Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
 - Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden
   beim nächsten Bau meist heller.
+- **Netplay:** Eine neu gebaute Strecke ist ein anderes Paket als die alte. Gebt nach einem neuen Bau allen Mitspielern dasselbe Paket.
 - Fehlt ein Bild im Ordner, sagt es der Editor und baut erst wieder, wenn ein anderes gewählt ist oder die Datei zurück ist.
 
 ### 3D-Vorschau (Teil 20)

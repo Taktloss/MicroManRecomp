@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from mmtrack_blender import convert  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from mmtrack import road, schmuck  # noqa: E402
 
 
 def f32(x):
@@ -1257,6 +1259,29 @@ class AutomaticTest(unittest.TestCase):
             new = convert.blocks_from_meshes(block_tuples(convert.blocks_to_meshes({"blocks": [entry]}, (), way, {1: on})), feet)
             convert.assign_storeys(new, [f[1] for f in feet], way)
             self.assertEqual(new, [{k: v for k, v in entry.items() if k != "height"}])      # that is a property
+
+
+class EditorPartsTest(unittest.TestCase):
+    def test_parts_of_the_editor_stay_parts(self):
+        """Imported and exported without a change, every part is still one that the editor can move."""
+        r, t = road.read(road.oval()), track()
+        t["images"], decor, side = {}, [], []
+        for turn in (0, 37):
+            for art, part in schmuck.PARTS.items():
+                looks = {k: v if v.startswith("farbe") else "bild:b" for k, v in part.looks.items()}
+                if "pfosten" in looks:
+                    looks["pfosten"] = "bild:b"
+                t["images"]["b"] = {"file": "textures/eigene/b.png", "size": [128, 128]}
+                e = {"art": art, "mitte": [12.0, -18.0], "drehung": float(turn), "ueber": 0, "masse": {k: v[2] for k, v in part.sizes.items()},
+                     "stile": looks, "wahl": {k: v[0] for k, v in part.options.items()}}
+                faces, name = schmuck.build(dict(e, eintrag=None), r, {"bild:b": (0, 0, 128, 128)}).faces, "%s_%d" % (art, turn)
+                decor.append({"name": name, "faces": faces})
+                side.append(dict(e, name=name, flaechen=schmuck.digest(faces)))
+        t["decor"] = decor
+        self.assertEqual(len(schmuck.from_file(decor, side)), len(decor))
+        back = convert.decor_from_meshes(t, blenderize(convert.decor_to_meshes(t)))
+        kept = {e["eintrag"]["name"] for e in schmuck.from_file(back, side)}
+        self.assertEqual({d["name"] for d in decor} - kept, set())
 
 
 if __name__ == "__main__":

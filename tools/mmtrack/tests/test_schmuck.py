@@ -77,7 +77,7 @@ class PartsTest(unittest.TestCase):
     def test_a_picture_is_the_right_way_round_for_the_camera(self):
         """The camera looks towards +x and -y of the game: more u is more to the right for it, more v is lower."""
         faces = schmuck.build(entry("schild", drehung=schmuck.PARTS["schild"].turn), OVAL, SIZES).faces
-        shown = [f for f in faces if "uv" in f]
+        shown = [dict(f, uv=f.get("uv", [[0, 0], [127, 0], [127, 31], [0, 31]])) for f in faces if f["style"] == "bild:muster_karo"]
         left, right = (next(v for f in shown for v, uv in zip(f["v"], f["uv"]) if uv == [u, 0]) for u in (0, 127))
         self.assertGreater(right[0] - left[0], 400)             # right of (1, -1) is (1, 1)
         self.assertGreater(right[1] - left[1], 400)

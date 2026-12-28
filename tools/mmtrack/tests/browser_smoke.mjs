@@ -619,6 +619,25 @@ try {
     await s.auf("#bauen");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    // a picture is gone: the button is empty; loaded again it is back at once
+    const knopffarbe = () => s.js(`(() => { const c = document.querySelector("#boden-0 canvas"); return [...c.getContext("2d").getImageData(c.width * 3 / 4, c.height / 2, 1, 1).data].join(); })()`);
+    const vorher = await knopffarbe(), weg = join(ordner, datenSatz.images[teppich.slice(5)].file);
+    assert.equal(vorher, "128,32,192,255");
+    rmSync(weg);
+    await s.ruf("Page.reload");
+    await titel("Strecke öffnen");
+    await knopf("Küchentisch");
+    await s.bis("editor.form() && !document.querySelector('dialog').open");
+    await s.bis("document.querySelector('#liste').textContent.includes('fehlt oder ist beschädigt')");
+    assert.notEqual(await knopffarbe(), vorher);
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#reiter-bild')");
+    await s.auf("#reiter-bild");
+    await datei(400, 200, "Mein Teppich.png", "g.fillStyle = '#8020c0'; g.fillRect(0, 0, 400, 200); g.fillStyle = '#f0e040'; g.fillRect(0, 0, 200, 100)");
+    await s.auf("#auswahl-laden");
+    await zu();
+    await pause(300);
+    assert.deepEqual([existsSync(weg), await knopffarbe()], [true, vorher]);
     // how fast with a hundred parts, here and on a long way
     for (const [name, punkte] of [["Hundert", null], ["Weit", lang()]]) {
       const j = JSON.parse(readFileSync(join(ordner, "track.json")));

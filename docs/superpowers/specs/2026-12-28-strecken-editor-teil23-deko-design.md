@@ -26,6 +26,7 @@ eigenen Editor, ohne Blender. Wunsch des Nutzers: Deko im Editor, dazu „auch a
 
 - Deko ändert das Rennen: Weg der Computerfahrer, Runden, Zusammenstöße → Fehlschlag.
 - Strecken ohne Deko und ohne neue Bilder bauen anders als vorher → Fehlschlag. Ihre Pakete bleiben bytegleich.
+  **Beim Bauen geändert:** Das gilt nur noch für umgebaute Originalstrecken. Neue Strecken unterscheiden sich in Malreihenfolge und Licht der Flächen, weil sonst auf Toysweep die Wiese die Straße verdeckt.
 - Texturen des Spiels landen im Streckenordner oder im Repository → Fehlschlag. Der Editor liest sie bei jedem Öffnen von der eigenen Disc.
 - Ziehen wird spürbar langsamer → Fehlschlag. Grenze wie bisher 50 ms, bei den längsten Strecken 100 ms.
 

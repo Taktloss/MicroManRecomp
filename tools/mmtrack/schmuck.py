@@ -149,7 +149,9 @@ class _Maker:
         face = {"v": [self.spot(p) for p in ring], "style": look}
         if uv is not None and look in self.sizes:
             u0, v0, w, h = self.sizes[look]
-            face["uv"] = [[u0 + round((w - 1) * u), v0 + round((h - 1) * v)] for u, v in uv]
+            uv = [[u0 + round((w - 1) * u), v0 + round((h - 1) * v)] for u, v in uv]
+            if uv != [list(c) for c in decor._rect_uv(self.sizes[look], len(ring))]:    # left out as Blender's export does
+                face["uv"] = uv
         if decor.normal(face["v"]) is not None:
             self.faces.append(face)
 
