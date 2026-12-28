@@ -1,5 +1,6 @@
 // Questions in a window of the page. One at a time; Escape is the answer null.
 import { ruf } from "./api.js";
+import { SPRACHEN, sprache, t } from "./sprache.js";
 
 export function el(name, eigenschaften = {}, ...kinder) {
   const e = Object.assign(document.createElement(name), eigenschaften);
@@ -9,12 +10,34 @@ export function el(name, eigenschaften = {}, ...kinder) {
 
 const kasten = () => document.getElementById("dialog");
 
-/** baue(fertig) gives the contents; fertig(answer) closes the window. */
-export function zeige(baue) {
+let wechsle = async () => {};
+
+/** What a choice of a language does: was(language). */
+export const beiSprache = (was) => { wechsle = was; };
+
+/** The choice of the language. Every one is called what its speakers call it. nachher: when the page speaks it. */
+export function sprachwahl(id, nachher = () => {}) {
+  const wahl = el("select", { id, title: t("Sprache"), ariaLabel: t("Sprache") },
+    ...SPRACHEN.map(([k, name]) => el("option", { value: k, textContent: name, lang: k, selected: k === sprache() })));
+  wahl.onchange = async () => { await wechsle(wahl.value); nachher(); };
+  return wahl;
+}
+
+/** baue(fertig) gives the contents; fertig(answer) closes the window. mitSprache: the language can be chosen here as well,
+ *  for a window that is there before anything else; what is typed into its fields stays. */
+export function zeige(baue, mitSprache = false) {
   const d = kasten();
   return new Promise((antworte) => {
     let ergebnis = null;
-    d.replaceChildren(...baue((wert) => { ergebnis = wert; d.close(); }));
+    const fuelle = () => {
+      d.replaceChildren(...(mitSprache ? [sprachwahl("sprache-dialog", () => {
+        const getippt = [...d.querySelectorAll("input[id]")].map((f) => [f.id, f.value]);
+        fuelle();
+        for (const [id, wert] of getippt) if (document.getElementById(id)) document.getElementById(id).value = wert;
+        document.getElementById("sprache-dialog").focus();
+      })] : []), ...baue((wert) => { ergebnis = wert; d.close(); }));
+    };
+    fuelle();
     d.onclose = () => antworte(ergebnis);
     d.showModal();
   });
@@ -23,8 +46,8 @@ export function zeige(baue) {
 /** knoepfe: [[text, answer]], the last one is the main one. */
 export const frage = (titel, text, knoepfe) => zeige((fertig) => [
   el("h2", { textContent: titel }), el("p", { textContent: text }),
-  el("div", { className: "fuss" }, ...knoepfe.map(([t, wert], i) => el("button", {
-    textContent: t, className: i === knoepfe.length - 1 ? "haupt" : "", autofocus: i === knoepfe.length - 1, onclick: () => fertig(wert),
+  el("div", { className: "fuss" }, ...knoepfe.map(([name, wert], i) => el("button", {
+    textContent: name, className: i === knoepfe.length - 1 ? "haupt" : "", autofocus: i === knoepfe.length - 1, onclick: () => fertig(wert),
   }))),
 ]);
 
@@ -34,8 +57,8 @@ const eintrag = (text, rest, onclick, disabled = false) =>
 /** The paths of disc, game and tracks. abbrechen: whether one can do without. */
 export function einrichten(start, abbrechen) {
   const werte = { ...start.vorschlag, ...start.einstellungen };
-  const zeilen = [["cue", "Disc von Micro Maniacs (PAL), die .cue-Datei"], ["spiel", "Ordner des Spiels"],
-    ["strecken", "Ordner für deine Strecken (wird bei Bedarf angelegt)"]];
+  const zeilen = () => [["cue", t("Disc von Micro Maniacs (PAL), die .cue-Datei")], ["spiel", t("Ordner des Spiels")],
+    ["strecken", t("Ordner für deine Strecken (wird bei Bedarf angelegt)")]];
   return zeige((fertig) => {
     const fehler = el("p", { className: "fehler", textContent: (start.fehler ?? []).join("\n") });
     const felder = {}, knoepfe = {}, liste = el("ul", { className: "auswahl", hidden: true }), suche = el("p", { className: "suche", hidden: true });
@@ -44,7 +67,7 @@ export function einrichten(start, abbrechen) {
       liste.hidden = suche.hidden = !feld;
       for (const [k, b] of Object.entries(knoepfe)) {
         b.setAttribute("aria-expanded", k === feld);
-        b.textContent = k === feld ? "Schließen" : "Wählen";
+        b.textContent = k === feld ? t("Schließen") : t("Wählen");
       }
       if (feld) knoepfe[feld].parentElement.after(suche, liste);
     }
@@ -56,20 +79,20 @@ export function einrichten(start, abbrechen) {
       const unter = (n) => (o.pfad.endsWith("/") || o.pfad.endsWith("\\") ? o.pfad : o.pfad + (o.pfad.includes("\\") ? "\\" : "/")) + n;
       const nimm = (p) => { felder[feld].value = p; offen(null); knoepfe[feld].focus(); };
       offen(feld);
-      suche.replaceChildren(feld === "cue" ? "Öffne den Ordner deiner Disc und klicke die .cue-Datei an. Du bist hier: "
-        : "Öffne den Ordner und nimm ihn mit der ersten Zeile.", ...(feld === "cue" ? [el("b", { textContent: o.pfad })] : []));
+      suche.replaceChildren(feld === "cue" ? t("Öffne den Ordner deiner Disc und klicke die .cue-Datei an. Du bist hier:") + " "
+        : t("Öffne den Ordner und nimm ihn mit der ersten Zeile."), ...(feld === "cue" ? [el("b", { textContent: o.pfad })] : []));
       liste.replaceChildren(
-        ...(feld === "cue" ? o.cue.map((n) => eintrag(n, "Disc wählen", () => nimm(unter(n))))
-          : [eintrag(o.pfad, "Diesen Ordner nehmen", () => nimm(o.pfad))]),
-        ...(o.eltern ? [eintrag("Eine Ebene höher", "", () => blaettere(feld, o.eltern))] : []),
-        ...o.ordner.map((n) => eintrag(n, "Ordner", () => blaettere(feld, unter(n)))));
+        ...(feld === "cue" ? o.cue.map((n) => eintrag(n, t("Disc wählen"), () => nimm(unter(n))))
+          : [eintrag(o.pfad, t("Diesen Ordner nehmen"), () => nimm(o.pfad))]),
+        ...(o.eltern ? [eintrag(t("Eine Ebene höher"), "", () => blaettere(feld, o.eltern))] : []),
+        ...o.ordner.map((n) => eintrag(n, t("Ordner"), () => blaettere(feld, unter(n)))));
       liste.scrollTop = 0;
       liste.scrollIntoView({ block: "nearest" });
       liste.querySelector("button")?.focus({ preventScroll: true });
     }
-    const teile = zeilen.flatMap(([feld, text]) => {
+    const teile = zeilen().flatMap(([feld, text]) => {
       felder[feld] = el("input", { type: "text", id: "feld-" + feld, value: werte[feld] ?? "", spellcheck: false });
-      knoepfe[feld] = el("button", { type: "button", textContent: "Wählen", onclick: () => (!liste.hidden && knoepfe[feld].getAttribute("aria-expanded") === "true"
+      knoepfe[feld] = el("button", { type: "button", textContent: t("Wählen"), onclick: () => (!liste.hidden && knoepfe[feld].getAttribute("aria-expanded") === "true"
         ? offen(null) : blaettere(feld, feld === "cue" ? felder.cue.value.replace(/[/\\][^/\\]*$/, "") : felder[feld].value)) });
       return [el("label", { htmlFor: "feld-" + feld, textContent: text }), el("div", { className: "pfad" }, felder[feld], knoepfe[feld])];
     });
@@ -83,10 +106,10 @@ export function einrichten(start, abbrechen) {
         } catch (err) { fehler.textContent = err.message; }
       },
     }, ...teile, suche, liste, fehler, el("div", { className: "fuss" },
-      abbrechen ? el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }) : null,
-      el("button", { className: "haupt", textContent: "Übernehmen" })));
-    return [el("h2", { textContent: "Ordner wählen" }), el("p", { textContent: "Der Editor liest nur von der Disc. Diese Angaben bleiben auf deinem Rechner." }), formular];
-  });
+      abbrechen ? el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }) : null,
+      el("button", { className: "haupt", textContent: t("Übernehmen") })));
+    return [el("h2", { textContent: t("Ordner wählen") }), el("p", { textContent: t("Der Editor liest nur von der Disc. Diese Angaben bleiben auf deinem Rechner.") }), formular];
+  }, true);
 }
 
 /** An own road, or a circuit of the game to change: gives the opened new track. */
@@ -94,38 +117,38 @@ export async function neueStrecke(vorlagen) {
   const art = await zeige((fertig) => {
     const wahl = (id, titel, text) => el("li", {}, el("button", { type: "button", id: "neu-" + id, onclick: () => fertig(id) },
       el("span", {}, el("b", { textContent: titel }), el("small", { textContent: text }))));
-    return [el("h2", { textContent: "Neue Strecke" }), el("ul", { className: "auswahl" },
-      wahl("eigen", "Eigene Straße zeichnen", "Du zeichnest Straße, Höhen und Wände selbst."),
-      wahl("umbau", "Strecke des Spiels umbauen", "Hindernisse, Deko und andere Texturen auf einer der 41 Strecken. Der Verlauf bleibt.")),
-    el("div", { className: "fuss" }, el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }))];
+    return [el("h2", { textContent: t("Neue Strecke") }), el("ul", { className: "auswahl" },
+      wahl("eigen", t("Eigene Straße zeichnen"), t("Du zeichnest Straße, Höhen und Wände selbst.")),
+      wahl("umbau", t("Strecke des Spiels umbauen"), t("Hindernisse, Deko und andere Texturen auf einer der 41 Strecken. Der Verlauf bleibt."))),
+    el("div", { className: "fuss" }, el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }))];
   });
   if (!art) return null;
   const umbau = art === "umbau", alle = umbau ? (await ruf("originale")).strecken : vorlagen;
   return zeige((fertig) => {
     const name = el("input", { type: "text", id: "neu-name", required: true, maxLength: 60, autofocus: true });
     const vorlage = el("select", { id: "neu-vorlage" }, ...alle.map((v) => el("option", { value: v.id, textContent: v.name })));
-    const id = el("input", { type: "text", id: "neu-id", placeholder: "entsteht aus dem Namen", spellcheck: false });
+    const id = el("input", { type: "text", id: "neu-id", placeholder: t("entsteht aus dem Namen"), spellcheck: false });
     const fehler = el("p", { className: "fehler" });
-    return [el("h2", { textContent: umbau ? "Strecke des Spiels umbauen" : "Eigene Straße zeichnen" }), el("form", {
+    return [el("h2", { textContent: umbau ? t("Strecke des Spiels umbauen") : t("Eigene Straße zeichnen") }), el("form", {
       onsubmit: async (e) => {
         e.preventDefault();
         fehler.textContent = "";
         try { fertig(await ruf(umbau ? "umbauen" : "neu", { name: name.value, [umbau ? "track" : "vorlage"]: vorlage.value, mod_id: id.value.trim() })); } catch (err) { fehler.textContent = err.message; }
       },
-    }, el("label", { htmlFor: "neu-name", textContent: "Name" }), name,
-    el("label", { htmlFor: "neu-vorlage", textContent: umbau ? "Diese Strecke umbauen" : "Ersetzt im Spiel diese Strecke" }), vorlage,
-    el("label", { htmlFor: "neu-id", textContent: "Mod-ID (kann leer bleiben)" }), id, fehler,
-    el("div", { className: "fuss" }, el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }),
-      el("button", { className: "haupt", textContent: "Anlegen" })))];
+    }, el("label", { htmlFor: "neu-name", textContent: t("Name") }), name,
+    el("label", { htmlFor: "neu-vorlage", textContent: umbau ? t("Diese Strecke umbauen") : t("Ersetzt im Spiel diese Strecke") }), vorlage,
+    el("label", { htmlFor: "neu-id", textContent: t("Mod-ID (kann leer bleiben)") }), id, fehler,
+    el("div", { className: "fuss" }, el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }),
+      el("button", { className: "haupt", textContent: t("Anlegen") })))];
   });
 }
 
 /** Gives a folder, "neu" or null. */
 export function waehleStrecke(strecken, vorlagen, abbrechen) {
   const name = (id) => vorlagen.find((v) => v.id === id)?.name ?? id ?? "";
-  return zeige((fertig) => [el("h2", { textContent: "Strecke öffnen" }), el("ul", { className: "auswahl" },
-    ...strecken.map((s) => eintrag(s.name, s.art === "umbau" ? `umgebaut: ${s.strecke ?? "unbekannt"}` : name(s.vorlage), () => fertig(s.ordner))),
-    strecken.length ? null : el("li", {}, el("p", { textContent: "Hier liegt noch keine Strecke. Lege die erste an." }))),
-  el("div", { className: "fuss" }, abbrechen ? el("button", { textContent: "Abbrechen", onclick: () => fertig(null) }) : null,
-    el("button", { className: "haupt", textContent: "Neue Strecke", onclick: () => fertig("neu") }))]);
+  return zeige((fertig) => [el("h2", { textContent: t("Strecke öffnen") }), el("ul", { className: "auswahl" },
+    ...strecken.map((s) => eintrag(s.name, s.art === "umbau" ? t("umgebaut: {strecke}", { strecke: s.strecke ?? t("unbekannt") }) : name(s.vorlage), () => fertig(s.ordner))),
+    strecken.length ? null : el("li", {}, el("p", { textContent: t("Hier liegt noch keine Strecke. Lege die erste an.") }))),
+  el("div", { className: "fuss" }, abbrechen ? el("button", { textContent: t("Abbrechen"), onclick: () => fertig(null) }) : null,
+    el("button", { className: "haupt", textContent: t("Neue Strecke"), onclick: () => fertig("neu") }))], true);
 }

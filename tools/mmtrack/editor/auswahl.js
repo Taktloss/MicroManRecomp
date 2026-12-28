@@ -3,11 +3,12 @@
 import { nahtlos, masse } from "./nahtlos.js";
 import { el, zeige } from "./dialoge.js";
 import { istFarbe } from "./hindernisse.js";
+import { t, satz } from "./sprache.js";
 
 export const MUSTER = "bild:muster_";
-const KEIN_BILD = "Diese Datei ist kein Bild, das der Browser öffnen kann.";
+const KEIN_BILD = satz("Diese Datei ist kein Bild, das der Browser öffnen kann.");
 /** All kinds of looks; faces of a circuit of the game only show pictures. */
-const NAMEN = [["farbe", "Farbe"], ["muster", "Muster"], ["bild", "Eigenes Bild"], ["spiel", "Aus dem Spiel"]];
+const NAMEN = [["farbe", satz("Farbe")], ["muster", satz("Muster")], ["bild", satz("Eigenes Bild")], ["spiel", satz("Aus dem Spiel")]];
 
 const gemalt = new WeakMap();       // {b, h, punkte} from the server: the canvas with it
 
@@ -40,17 +41,17 @@ export function probe(stil, bild, seite) {
 
 /** What a style is called. muster: [{id, name}] */
 export function name(stil, muster) {
-  if (stil === null) return "Verschiedene";
-  if (!stil) return "Keins";
-  if (istFarbe(stil)) return "Farbe";
+  if (stil === null) return t("Verschiedene");
+  if (!stil) return t("Keins");
+  if (istFarbe(stil)) return t("Farbe");
   if (stil.startsWith(MUSTER)) return muster.find((m) => MUSTER + m.id === stil)?.name ?? stil.slice(5);
-  return stil.startsWith("bild:") ? stil.slice(5) : "Aus dem Spiel";
+  return stil.startsWith("bild:") ? stil.slice(5) : t("Aus dem Spiel");
 }
 
 /** The button that shows a style and opens the choice. */
 export function knopf(id, text, stil, { bilder, muster }, onclick) {
-  const b = el("button", { id, className: "aussehen", onclick }, probe(stil, bilder.get(stil), 28), el("span", { textContent: name(stil, muster) }));
-  b.setAttribute("aria-label", `${text}: ${name(stil, muster)}. Ändern`);
+  const b = el("button", { id, className: "aussehen", title: name(stil, muster), onclick }, probe(stil, bilder.get(stil), 28), el("span", { textContent: name(stil, muster) }));
+  b.setAttribute("aria-label", t("{was}: {name}. Ändern", { was: text, name: name(stil, muster) }));
   return b;
 }
 
@@ -64,7 +65,7 @@ function male(bild, width, height) {
 /** The chosen file as base64 of a PNG, small enough: {name, png}; an Error with what is wrong. */
 async function lies(datei, passend) {
   let quelle;
-  try { quelle = await createImageBitmap(datei); } catch { throw new Error(KEIN_BILD); }
+  try { quelle = await createImageBitmap(datei); } catch { throw new Error(t(KEIN_BILD)); }
   const { vorher, nachher } = masse(quelle.width, quelle.height, passend);
   let c = male(quelle, ...vorher);
   if (passend) {
@@ -98,7 +99,7 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
     };
     const kachel = (s, text, bild, onclick) => {
       const k = el("button", { type: "button", className: "kachel", onclick }, probe(s, bild, 72), el("span", { textContent: text }));
-      if (bild?.hd) k.append(el("span", { className: "hd", textContent: "HD", title: "Mit eingeschalteten HD-Texturen zeigt das Spiel dieses Bild in voller Größe." }));
+      if (bild?.hd) k.append(el("span", { className: "hd", textContent: "HD", title: t("Mit eingeschalteten HD-Texturen zeigt das Spiel dieses Bild in voller Größe.") }));
       k.setAttribute("aria-pressed", s === stil);
       return k;
     };
@@ -107,9 +108,9 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
         const feld = el("input", { type: "color", id: "auswahl-farbe", value: istFarbe(stil) ? "#" + stil.slice(6) : "#a0a0a0" });
         const wert = () => "farbe:" + feld.value.slice(1).toLowerCase();
         feld.oninput = () => live(wert());
-        return [el("div", { className: "farbwahl" }, el("label", { htmlFor: feld.id, textContent: "Farbe" }), feld,
-          el("button", { type: "button", className: "haupt", textContent: "Nehmen", onclick: () => fertig({ stil: wert() }) })),
-        farben.length ? el("p", { textContent: "Farben dieser Strecke" }) : null,
+        return [el("div", { className: "farbwahl" }, el("label", { htmlFor: feld.id, textContent: t("Farbe") }), feld,
+          el("button", { type: "button", className: "haupt", textContent: t("Nehmen"), onclick: () => fertig({ stil: wert() }) })),
+        farben.length ? el("p", { textContent: t("Farben dieser Strecke") }) : null,
         el("div", { className: "kacheln" }, ...farben.map((s) => kachel(s, s.slice(6), null, () => fertig({ stil: s }))))].filter(Boolean);
       },
       async muster() {
@@ -120,20 +121,20 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
         const passend = el("input", { type: "checkbox", id: "auswahl-nahtlos" });
         const datei = el("input", { type: "file", accept: "image/*", id: "auswahl-datei", hidden: true });
         datei.onchange = () => datei.files[0] && tu(async () => fertig(await lade(await lies(datei.files[0], passend.checked))));
-        return [el("button", { type: "button", id: "auswahl-laden", textContent: "Bild laden", onclick: () => datei.click() }), datei,
-          el("label", { className: "haken" }, passend, el("span", { textContent: "Ränder angleichen, damit es sich ohne Naht wiederholt" })),
-          el("p", { id: "auswahl-vorgaben", textContent: "Jedes Bild geht, es wird von selbst umgerechnet. Am schönsten sind quadratische Bilder ab 512 × 512. „HD“ steht an Bildern, die groß genug für scharfe Texturen sind." }),
+        return [el("button", { type: "button", id: "auswahl-laden", textContent: t("Bild laden"), onclick: () => datei.click() }), datei,
+          el("label", { className: "haken" }, passend, el("span", { textContent: t("Ränder angleichen, damit es sich ohne Naht wiederholt") })),
+          el("p", { id: "auswahl-vorgaben", textContent: t("Jedes Bild geht, es wird von selbst umgerechnet. Am schönsten sind quadratische Bilder ab 512 × 512. „HD“ steht an Bildern, die groß genug für scharfe Texturen sind.") }),
           eigene.length ? el("div", { className: "kacheln" }, ...eigene.map(([s, b]) => kachel(s, s.slice(5), b, () => fertig({ stil: s }))))
-            : el("p", { textContent: "Diese Strecke hat noch keine eigenen Bilder." })];
+            : el("p", { textContent: t("Diese Strecke hat noch keine eigenen Bilder.") })];
       },
       async spiel() {
         const da = await texturen();
-        if (!da.length) return [el("p", { textContent: "Die Texturen dieser Vorlage passen nicht auf Hindernisse. Nimm ein Muster oder ein eigenes Bild." })];
-        return [el("div", { className: "kacheln" }, ...da.map((t) => kachel(t.stil, `${t.b} × ${t.h}`, t, () => fertig({ stil: t.stil }))))];
+        if (!da.length) return [el("p", { textContent: t("Die Texturen dieser Vorlage passen nicht auf Hindernisse. Nimm ein Muster oder ein eigenes Bild.") })];
+        return [el("div", { className: "kacheln" }, ...da.map((x) => kachel(x.stil, `${x.b} × ${x.h}`, x, () => fertig({ stil: x.stil }))))];
       },
     };
     const reiter = namen.map(([id, text]) => {
-      const b = el("button", { type: "button", id: "reiter-" + id, role: "tab", textContent: text, onclick: () => oeffne(id) });
+      const b = el("button", { type: "button", id: "reiter-" + id, role: "tab", textContent: t(text), onclick: () => oeffne(id) });
       b.setAttribute("aria-controls", "auswahl-flaeche");
       return b;
     });
@@ -144,7 +145,7 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
         b.setAttribute("aria-selected", b.id === "reiter-" + id);
         b.tabIndex = b.id === "reiter-" + id ? 0 : -1;
       }
-      flaeche.replaceChildren(el("p", { textContent: "Wird geladen" }));
+      flaeche.replaceChildren(el("p", { textContent: t("Wird geladen") }));
       let was;
       try { was = await inhalt[id](); } catch (e) { was = [el("p", { className: "fehler", textContent: e.message })]; }
       if (offen === id) flaeche.replaceChildren(...was);
@@ -160,7 +161,7 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
     };
     oeffne(jetzt);
     return [el("h2", { textContent: titel }), leiste, flaeche, fehler, el("div", { className: "fuss" },
-      platz ? el("p", { id: "auswahl-platz", className: voll ? "fehler" : "", textContent: `Bilder belegen ${platz.belegt} von ${platz.belegt + platz.frei}` }) : null,
-      el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }))];
+      platz ? el("p", { id: "auswahl-platz", className: voll ? "fehler" : "", textContent: t("Bilder belegen {n} von {alle}", { n: platz.belegt, alle: platz.belegt + platz.frei }) }) : null,
+      el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }))];
   });
 }
