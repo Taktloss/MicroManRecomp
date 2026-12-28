@@ -223,8 +223,9 @@ export class Raumansicht {
     const rot = fehler.flatMap((m) => m.hindernisse ?? []);
     if (rot.length) {
       this.#einfach(blick, this.#haben("rot", [form, rot.join()], () => kanten(form, rot), 3), gl.LINES, vier(t["fehler-bild"]));
-      const mitten = zustand.hindernisse.flatMap((h, i) => (rot.includes(i) && !auswahl.has(i) ? [h.mitte] : []));
-      this.#punkte(blick, mitten.map((o) => hoeheBei(form, o)), vier(t["fehler-bild"]), 11 * f);
+      const mitten = zustand.hindernisse.flatMap(({ mitte }, i) => (rot.includes(i) && !auswahl.has(i)
+        ? [[...mitte, form.hindernisse[i]?.unten ?? hoeheBei(form, mitte)[2]]] : []));       // it may stand under a bridge
+      this.#punkte(blick, mitten, vier(t["fehler-bild"]), 11 * f);
     }
     if (auswahl.size) this.#einfach(blick, this.#haben("kanten", [form, auswahl], () => kanten(form, [...auswahl]), 3), gl.LINES, vier(t.griff));
     this.#punkte(blick, punkte.filter((_, i) => !wahl.has(i)), [1, 1, 1, 1], 9 * f);

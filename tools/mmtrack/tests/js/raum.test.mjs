@@ -227,3 +227,15 @@ test("trifftHindernis: das vordere, sonst nichts", () => {
   const m = r.blickMatrix([12, -20, 10], [12, -8, 4], Math.PI / 4, 1), bei = (o) => r.trifftHindernis(m, MIT, zwei(), ...r.aufBild(m, o, 600, 600), 600, 600);
   assert.deepEqual([bei([12, -8.5, 5]), bei([12, -7.7, 6]), bei([12, -9, 4.5]), bei([15, -8, 4])], [0, 1, 0, null]);
 });
+
+test("strasse: eine Brücke hat eine Unterseite und Kanten", () => {
+  const f = form(), ohne = ecken(r.strasse(f, schau, {}));
+  const mit = ecken(r.strasse({ ...f, kreuzungen: [{ oben: [1], unten: [3] }] }, schau, {})).slice();
+  const dazu = mit.filter((q) => q.normale[2] < -0.9);
+  assert.equal(dazu.length, 2 * 3);
+  dazu.forEach((q) => assert.ok(Math.abs(q.ort[2] - 3.9) < 1e-6));
+  const orte = new Set(dazu.map((q) => q.ort.slice(0, 2).join()));
+  assert.deepEqual(orte, new Set([f.links[1], f.links[2], f.rechts[2], f.rechts[1]].map((o) => o.slice(0, 2).join())));
+  assert.equal(mit.length - ohne.length, (2 + 4 * 2) * 3);          // below, and four edges 100 high
+  assert.deepEqual(ecken(r.strasse({ ...f, kreuzungen: [] }, schau, {})).length, ohne.length);
+});

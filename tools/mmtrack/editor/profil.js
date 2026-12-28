@@ -1,6 +1,7 @@
 // The height along the lap.
 import { setzeHoehe } from "./modell.js";
 import { Flaeche } from "./ansicht.js";
+import { striche } from "./kreuzungen.js";
 
 const RAND = { links: 62, rechts: 16, oben: 14, unten: 14 };
 
@@ -100,6 +101,15 @@ export class Profil {
       g.strokeStyle = t.linie; g.fillStyle = t.leise;
       g.beginPath(); g.moveTo(RAND.links, y); g.lineTo(b - RAND.rechts, y); g.stroke();
       g.fillText(Math.round(k * 1000), RAND.links - 8, y);
+    }
+    for (const { weg, hoehe, andere } of striche(form)) {        // where it crosses itself, and how high the other way is
+      const [x, y] = this.#aufBild(m, [weg, hoehe]), v = this.#aufBild(m, [weg, andere])[1];
+      g.strokeStyle = t.leise; g.lineWidth = 1.5;
+      g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, v); g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x - 9, v); g.lineTo(x + 9, v); g.stroke();
     }
     const zug = [...form.mitte.map((p, i) => [m.weg[i], p[2]]), [m.lang, form.mitte[0][2]]];
     g.beginPath();

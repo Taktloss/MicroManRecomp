@@ -5,6 +5,7 @@ export const OEFFNUNG = 45 * Math.PI / 180;        // of the free camera, from t
 export const WINKEL = 28.07, TEMPO = 1.7;          // of the game: its camera, degrees; a figure, units per second
 const NEIGUNG = [5, 89].map((g) => g * Math.PI / 180), ABSTAND = [0.5, 120];
 const GRAU = 0.72, TIEFER = 0.2;                   // of bodies; the mat under the lowest place
+const DICKE = 0.1;                                 // of a road that leads over another
 
 const minus = (a, b) => a.map((v, i) => v - b[i]);
 const skalar = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -60,6 +61,23 @@ function koerperAuf(aus, ring, unten, hoehe, farbe) {
   });
 }
 
+/** What one sees from below of the pieces that lead over others: their underside, and edges all round. */
+function bruecken(aus, form, farbe) {
+  const n = form.mitte.length, oben = new Set((form.kreuzungen ?? []).flatMap((k) => k.oben)), tiefer = ([x, y, z]) => [x, y, z - DICKE];
+  for (const i of oben) {
+    const k = (i + 1) % n, [a, b, c, d] = [form.links[i], form.links[k], form.rechts[k], form.rechts[i]], ton = farbe(i);
+    for (const t of form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]]) dreieck(aus, ...t.map(tiefer), [0, 0, -1], ton);
+    const mitte = [0, 1].map((j) => (a[j] + b[j] + c[j] + d[j]) / 4);
+    const kanten = [[a, b], [c, d], ...(oben.has((i + n - 1) % n) ? [] : [[d, a]]), ...(oben.has(k) ? [] : [[b, c]])];
+    for (const [p, q] of kanten) {
+      const quer = [q[1] - p[1], p[0] - q[0], 0], um = (p[0] - mitte[0]) * quer[0] + (p[1] - mitte[1]) * quer[1] < 0 ? -1 : 1;
+      const aussen = quer.map((v) => um * v);
+      dreieck(aus, p, q, tiefer(q), aussen, ton);
+      dreieck(aus, p, tiefer(q), tiefer(p), aussen, ton);
+    }
+  }
+}
+
 /** Road and walls. Without edges (no road can be made of the points) a flat band along the middle. */
 export function strasse(form, { boden, wand, links, rechts }, farben) {
   const aus = [], n = form.mitte.length, oben = [0, 0, 1];
@@ -77,6 +95,7 @@ export function strasse(form, { boden, wand, links, rechts }, farben) {
     }
     for (const t of form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]]) dreieck(aus, ...t, oben, farbe);
   }
+  if (form.links.length) bruecken(aus, form, (i) => von(boden, i, ["#8a8a8a", "#9b9b9b"]));
   const seiten = links + rechts || 1;
   const ecken = (paar) => [0, 1, 1, 0].map((k) => paar[k]);
   form.waende.forEach((ring, j) => koerperAuf(aus, ring, ecken(form.hoehen[j]), ecken(form.wandhoehen[j]), von(wand, Math.floor(j / seiten), ["#b0b0b0", "#d0d0d0"])));
