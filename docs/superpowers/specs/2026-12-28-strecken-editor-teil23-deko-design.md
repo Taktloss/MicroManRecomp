@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 23: Deko, Bilder und Texturen – Entwurf
 
-Stand 2026-12-28, vom Nutzer freigegeben, noch nicht gebaut.
+Stand 2026-12-28, vom Nutzer freigegeben und gebaut. Messwerte in NOTES.md, „Deko, Bilder und Texturen auf neuen Strecken“.
 
 ## Absicht
 
@@ -142,9 +142,13 @@ unter `textures/eigene/` und stehen unter `images`. Texturen des Spiels stehen n
 ## Was früh geklärt werden muss
 
 1. **Aufploppen:** Erscheint Deko plötzlich, wenn man sich ihrem Straßenstück nähert? Dann muss sie an das Stück, von dem aus man sie zuerst sieht.
+   **Gemessen:** Es ploppt nichts auf.
 2. **Bodenfläche:** Das Spiel sortiert nach mittlerer Tiefe. Wie tief muss sie unter der Straße liegen, damit sie Straße und Figuren nie verdeckt? Geht es nicht sauber, entfällt das Teil.
+   **Gemessen:** ab 400 sauber, gebaut mit 600.
 3. **Menge:** Wie viele Flächen verträgt eine neue Strecke, bevor es ruckelt oder das Paket 8 MB verlangt? Danach richtet sich die Grenze im Editor.
+   **Gemessen:** 2000 Flächen kosten kein Tempo; das ist die Grenze.
 4. **Vorlagen:** Half Pipe Dream hat kein „beleuchtet“, die anderen haben eigene Eigenheiten. Je Vorlage einmal bauen und ansehen.
+   **Ergebnis:** Alle fünf gehen, seit jede Fläche dieselbe Malreihenfolge und neutrales Licht bekommt.
 
 ## Danach
 

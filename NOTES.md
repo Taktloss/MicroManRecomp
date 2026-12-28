@@ -2242,6 +2242,19 @@ Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
   (der letzte fuhr höchstens 958 und braucht so 78 s je Runde, siehe „Langsamer Rivale“). Niemand steckte an den Hindernissen fest.
 - **Netplay:** zwei Teilnehmer auf einem Rechner, Zweikampf auf der Acht, 60 s, beide je zweimal über und unter der Brücke: `desync` 0, keine abweichenden Prüfsummen.
 - **Editor:** Ziehen auf der Acht 38 / 41 ms bis zum Bild (Median / 95 %), bei Länge 133 374 mit drei Kreuzungen 50 / 74 ms.
+### Deko, Bilder und Texturen auf neuen Strecken (Teil 23, 2026-12-28)
+Gemessen auf Ovalen und zwei Strecken aus den Funktionen des Editors, Figur per Debug-Server gesetzt.
+- **Aufploppen:** keins. 125 von 125 Tafeln, 750 bis 2600 neben der Straße, waren gezeichnet, sobald die Kamera sie sehen konnte.
+- **Bodenfläche:** Das Spiel sortiert nach mittlerer Tiefe. 100 bis 200 unter der Straße scheint sie durch, ab 400 nie. `schmuck.SUNK` = 600.
+- **Menge:** 2000 Flächen: 50 Bilder/s, 24,3 Spielschritte/s (ohne 24,5), freier Heap 257 432 statt 443 008.
+- **Malreihenfolge (Code 0x8008C8B8, 0x800A74AC):** Byte +0x16 jeder Fläche, Bits 0–4, verschiebt sie in der Reihenfolge: 16 neutral, mehr = später gemalt, also näher. Beim Kopieren kam der Wert der Vorlage mit
+  (RATMAZE1 20/19, SLICDICE 8, TOYSWEEP 6 und 0/24, DIY 16/15, SK8BOARD 16/0): Auf Toysweep verdeckte die Wiese die Straße. `base.LAYER` setzt überall 20.
+- **Licht:** Auch die Farbe einer Texturfläche kam mit, je Vorlage im Mittel 56 bis 100 statt 128. `base.NEUTRAL` setzt 128. Das Spiel beleuchtet Bilder nicht selbst.
+- **Durchscheinende Texturen** (GPU-Modus 2, abziehend) sind auf SLICDICE 115 von 159, TOYSWEEP 61 von 158, DIY 2 von 58. Der Editor bietet sie nicht an.
+- **Hohe Flächen dicht hinter einer Wand** (Pfosten des Bogens, 800 hoch) malte das Spiel vor die Wand; in Stücken bis 160 nicht mehr.
+- **Rennen, 60 s, 5 Figuren:** Mice N Easy (Länge 63 526, 52 Teile) Runden 1/1/1/1/0, der letzte fuhr höchstens 958; Blade Runners (50 706, 21 Teile) 2/2/2/2/2. Niemand ausgeschieden.
+- **Netplay:** Zweikampf auf der ersten Strecke, 60 s: `desync` 0, keine abweichenden Prüfsummen.
+- **Bytes gegen Teil 22:** umgebaute Originalstrecken gleich. Neue Strecken unterscheiden sich nur in Malreihenfolge und Licht von Flächen, nicht in Körpern, Straße oder Fahrlinie.
 ### HD-Texturen beim Spielen (2026-12-27)
 - Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
   5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
@@ -2254,6 +2267,7 @@ Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
   und `xdotool`.
 
 ## Offene Fragen / unsichere Annahmen
+- Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
