@@ -14,8 +14,8 @@ import json
 import math
 import re
 
-from . import (base, blocks, course, curve, drive, images, menu, obstacles, road, schmuck, stand, start,
-               trackdir, visual)
+from . import (base, blocks, course, curve, drive, images, menu, obstacles, road, schmuck, sicht, stand,
+               start, trackdir, visual)
 from .line import _in_ring
 
 FORMAT = 1
@@ -554,12 +554,20 @@ class Project:
                 d.road, items or b"", blocks.rings(blocks.bodies(d.blocks), d.road))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
             out["hinweise"] = [d.problem(p) for p in d.road.remarks()] + [
-                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
+                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d)
         except road.RoadError as e:
             out["hinweise"] = [self.message(m, state) for m in e.messages]
         except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
             out.update(linie=[], hinweise=[{"text": BROKEN_LINE, "orte": [], "stuetzen": []}])
         return out
+
+    @staticmethod
+    def _looks(d):
+        """Hints about parts that hide the figures, stand in their way or are never seen."""
+        look = sicht.Look(d.road) if d.parts else None
+        return [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "deko": [i]}
+                for i, (e, name, made) in enumerate(zip(d.parts, d.names, d.made))
+                for m in look.hints(schmuck.title(e["art"], name), e["art"], made["faces"])]
 
     def road(self, state):
         """The road of the state, None while something is wrong with it."""
