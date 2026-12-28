@@ -299,7 +299,7 @@ Strecken-Editor Teil 24 (Zweig teil24-originalstrecken, 2026-12-28): Der eigene 
   Maske FFFF. Lokal per build-release/mods/state.toml aktiviert und wieder
   zurückgesetzt.
 - Secret Options schalten echte Spielmodi frei (z. B. Turbo, Slow CPUs);
-  Speichern auf Memory Card behält die Freischaltung vermutlich (ungeprüft).
+  Speichern auf Memory Card behält die Freischaltung nicht (siehe Teil 26).
 
 ### Phase 4 – Netplay (2026-11-06)
 - Lokaler 2-Peer-Test: zwei Instanzen, `--net-slot 0/1 --net-bind
@@ -2333,11 +2333,18 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Geheimoptionen: 0x80065DA0 = gefunden, **0x80065DA4 = eingeschaltet**, je ein Bit in der Reihenfolge der Liste (0 = alle Figuren, 1 = alle Strecken,
   2 = Infinite power-ups …). Das Spiel verlangt beide Bits, eines allein bewirkt nichts. `mmr.cheats` hat dafür die Schalter Unlock All Characters und
   Unlock All Tracks. Versteckt sind Dynamo, Roach, Toxin und Project-X.
+- Speicherkarte: Gesichert wird der Spielerblock (`0x80065DBC`, 8 Spieler im Abstand 0x438; auf der Karte ab 0x200 des Blocks). Beim Laden holt FRONTEND
+  (`0x8008C7F0`) daraus nur `0x80065DA8`–`0x80065DBB` (Optionen) zurück. Die beiden Freischaltwerte liegen davor und stehen **nicht** auf der Karte: Cheat aus
+  und neu gestartet heißt wieder gesperrt. Im Code gelesen; ein Speichern mit Cheat haben wir nicht gespielt. Beim Start lädt das Spiel eine vorhandene Karte selbst.
+- HD aus- und wieder einblenden: Auch bei ausgeblendetem HD wandern die Bilder jetzt zur Grafikkarte. Vorher mischten sich nach einem Streckenwechsel für kurze Zeit scharf und unscharf.
+- Spielstand laden: Neben dem Spielstand liegt `….hdres` (Kennung „PHDS“, je Eintrag x, y, Breite, Höhe und Prüfsumme der gesehenen Kacheln). Jeder Eintrag wird beim
+  Laden gegen den Bildspeicher geprüft. Ohne die Datei blieb nach einem Neustart des Programms alles unscharf. Ältere Spielstände haben sie nicht.
+- Netplay mit Roach gegen Project-X auf einer sonst gesperrten Strecke: desync 0 bis Bild 7837; „GO!“, „POINT WIN!“ und „WINNER!“ scharf gesehen. Kein Rückspulen vorgekommen.
 
 ## Offene Fragen / unsichere Annahmen
-- Teil 26: „WINNER!“, „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
+- Teil 26: „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
-- Freischalt-Cheats: Ob eine Speicherkarte sie behält, ist ungeprüft. Roach ist nur in der Auswahl gesehen, nicht gefahren.
+- Freischalt-Cheats über die Lobby (Schalter des Hosts gelten für alle): ungeprüft, die Direktverbindung nimmt den Plan jedes Rechners.
 - **Strecken-Editor Teil 25:** Die 28 neuen Muster sind bis auf Rennstrecke und Landstraße nur auf Musterblättern angesehen. Dünne Linien (Neon, Platine, Tastatur) könnten im Spiel flimmern.
 - Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
