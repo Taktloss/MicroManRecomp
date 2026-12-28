@@ -19,6 +19,7 @@ MOST_FACES = 2000           # of all parts; in one picture they cost the game no
 OVER = 5000
 PIECE = 1000                # edges of the faces, at most; decor.MAX_EDGE leaves room for rounding
 FREE = 700                  # below the beam of an arch
+LOW = 160                   # pieces of the posts of an arch: a higher one, painted by its middle, comes through the wall
 BESIDE = 60                 # so far its posts stand from the walls
 POST = 160
 SUNK = 600                  # so far a ground with "ueber" 0 lies below the lowest road; at 200 it shows through (driven)
@@ -152,8 +153,8 @@ class _Maker:
         if decor.normal(face["v"]) is not None:
             self.faces.append(face)
 
-    def quad(self, a, b, c, d, look, whole=False):
-        """whole: a picture lies once over all of it instead of once over every piece."""
+    def quad(self, a, b, c, d, look, whole=False, part=None):
+        """whole: a picture lies once over all of it instead of once over every piece. part: only this much of its height."""
         n, m = (max(1, math.ceil(max(math.dist(*e) for e in edges) / PIECE))
                 for edges in (((a, b), (d, c)), ((a, d), (b, c))))
 
@@ -163,7 +164,8 @@ class _Maker:
         for i in range(n):
             for j in range(m):
                 corners = (i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)
-                self.add([at(*k) for k in corners], look, [(k[0] / n, k[1] / m) for k in corners] if whole else None)
+                self.add([at(*k) for k in corners], look, [(k[0] / n, k[1] / m) for k in corners] if whole else
+                         part and [(p, part[q]) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))])
 
     def triangle(self, top, right, left, look):
         if max(math.dist(top, right), math.dist(right, left), math.dist(left, top)) > PIECE:
@@ -173,10 +175,10 @@ class _Maker:
         else:
             self.add([top, right, left], look, [(.5, 0), (1, 1), (0, 1)])
 
-    def ring(self, foot, low, high, look, whole=False):
+    def ring(self, foot, low, high, look, whole=False, part=None):
         """Sides over a ring of (u, v), counter-clockwise from above."""
         for (a, b), (c, d) in zip(foot, foot[1:] + foot[:1]):
-            self.quad((a, b, high), (c, d, high), (c, d, low), (a, b, low), look, whole)
+            self.quad((a, b, high), (c, d, high), (c, d, low), (a, b, low), look, whole, part)
 
     def flat(self, u0, v0, u1, v1, h, look):
         self.quad((u0, v1, h), (u1, v1, h), (u1, v0, h), (u0, v0, h), look)
@@ -272,7 +274,10 @@ def _arch(m, size, look, right, left):
     beam, r, l = size["balken"], right + BESIDE, left + BESIDE
     low, w = max(size["hoehe"] - beam, FREE), POST / 2
     for a, b in ((-r - POST, -r), (l, l + POST)):
-        m.box(-w, a, w, b, 0, low, look["pfosten"], None)
+        for i in range(n := math.ceil(low / PIECE)):        # the picture lies there n times, each cut into low pieces
+            for k in range(cuts := math.ceil(low / n / LOW)):
+                from_, to = ((i + q / cuts) * low / n for q in (k, k + 1))
+                m.ring([(-w, a), (w, a), (w, b), (-w, b)], from_, to, look["pfosten"], part=(1 - (k + 1) / cuts, 1 - k / cuts))
     m.box(-w, -r - POST, w, l + POST, low, low + beam, look["balken"], look["balken"], True)
     return r + POST, l + POST
 

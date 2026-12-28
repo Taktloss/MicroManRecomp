@@ -122,6 +122,21 @@ class ArchTest(unittest.TestCase):
                     self.assertFalse(road.Road._in([(*q, 0) for q in ring[::-1]], *p[:2]), (mitte, i, p))
                     self.assertIsNone(OVAL.height(*p[:2]))
 
+    def test_the_posts_are_in_low_pieces(self):
+        # they stand right behind a wall, and the game paints a high face by its middle: it came through the wall
+        for look, high in ("farbe:3060c0", 1100), ("bild:muster_karo", 2900):
+            e = entry("bogen", {"hoehe": high, "balken": 300}, (12.0, -19.4))
+            e["stile"]["pfosten"] = look
+            b = schmuck.build(e, OVAL, SIZES)
+            posts = [f for f in b.faces if max(v[2] for v in f["v"]) > b.place[2] - high + 300]
+            rise = [max(v[2] for v in f["v"]) - min(v[2] for v in f["v"]) for f in posts]
+            self.assertLessEqual(max(rise), 160)
+            self.assertEqual(sum(rise), 8 * (high - 300))
+            if look.startswith("bild"):                     # the picture still goes on from piece to piece
+                u, v, w, h = SIZES[look]
+                self.assertEqual({v, v + h - 1}, {f(q[1] for p in posts for q in p["uv"]) for f in (min, max)})
+                self.assertLess(max(abs(p["uv"][0][1] - p["uv"][2][1]) for p in posts), h / 4)
+
     def test_there_is_always_room_below(self):
         for art in ({"hoehe": 800, "balken": 1000}, {"hoehe": 800, "balken": 50}, {"hoehe": 3000, "balken": 300}):
             b = schmuck.build(entry("bogen", art, (12.0, -19.4)), OVAL, SIZES)
