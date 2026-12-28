@@ -234,6 +234,24 @@ class BuildTest(FolderTest):
         shown = {p.clut for p in t.geometry(0).polys() if p.textured}
         self.assertEqual(len(shown), 3)                                     # a, b and that of the template
 
+    def test_everything_is_painted_in_the_same_layer(self):
+        t = gt.read(STOCK)
+        geo = t.geometry(0)
+        for i, p in enumerate(geo.polys()):                     # as on Toysweep, where the meadow came before the road
+            p.raw[0x16] = 0x80 | 7 * i % 32
+        for entry in t.entries:
+            for k, c in enumerate(entry):
+                if c.type == 0:
+                    entry[k] = gt.Chunk(0, c.count, geo.encode())
+        j = self.track(dict(FLAT, aussehen={"boden": ["bild:a"], "wand": ["farbe:112233", "0015_7fc0"]}), images={"a": self.image("a")},
+                       blocks=[rect(9000, 19350, 9200, 19450, style="bild:a"), rect(12000, 19350, 12200, 19450, style="farbe:808080")],
+                       decor=[{"name": "d", "faces": [{"v": [[9000, 19000, -5000], [9400, 19000, -5000], [9400, 19300, -5000]], "style": s}
+                                                      for s in ("0015_7fc0", "farbe:112233")]}])
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc]      # what is drawn
+        self.assertGreater(len({(p.kind, p.textured) for p in polys}), 1)
+        self.assertEqual({p.raw[0x16] & 0x9F for p in polys}, {0x80 | 20})
+
     def test_decor_changes_nothing_but_what_is_drawn(self):
         r = road.read(FLAT)
         decor = []
