@@ -41,3 +41,25 @@ default_enabled = false
 [[plugin]]
 feature = "secret-options"
 id = "mmr.cheats.secret-options"
+
+[[feature]]
+id = "all-characters"
+name = "Unlock All Characters"
+description = "The four hidden figures can be chosen right away, no question marks. The same as Options > Secret Options > Unlock All Characters. Saving to a memory card keeps it."
+group = "Cheats"
+default_enabled = false
+
+[[plugin]]
+feature = "all-characters"
+id = "mmr.cheats.all-characters"
+
+[[feature]]
+id = "all-tracks"
+name = "Unlock All Tracks"
+description = "Every track can be chosen right away. The same as Options > Secret Options > Unlock All Tracks. Saving to a memory card keeps it."
+group = "Cheats"
+default_enabled = false
+
+[[plugin]]
+feature = "all-tracks"
+id = "mmr.cheats.all-tracks"
