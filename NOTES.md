@@ -2334,7 +2334,14 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   2 = Infinite power-ups …). Das Spiel verlangt beide Bits, eines allein bewirkt nichts. `mmr.cheats` hat dafür die Schalter Unlock All Characters und
   Unlock All Tracks. Versteckt sind Dynamo, Roach, Toxin und Project-X.
 
+### Editor in fünf Sprachen (Teil 27, 2026-12-28)
+- Der deutsche Text ist der Schlüssel, die Wörterbücher liegen in `tools/mmtrack/editor/sprachen/`. Seite (`sprache.js`) und Server (`sprache.py`)
+  nehmen dieselben; die Seite nennt ihre Sprache bei jeder Anfrage. Ein neuer Text braucht `t("…")` oder `T("…")` und einen Eintrag je
+  Sprache, `test_sprache.py` nennt, was fehlt.
+- Pakete sind in allen fünf Sprachen bytegleich, auch zum Stand vor dem Umbau (eine Strecke mit der echten Disc gebaut).
+
 ## Offene Fragen / unsichere Annahmen
+- **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
 - Teil 26: „WINNER!“, „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
 - Freischalt-Cheats: Ob eine Speicherkarte sie behält, ist ungeprüft. Roach ist nur in der Auswahl gesehen, nicht gefahren.

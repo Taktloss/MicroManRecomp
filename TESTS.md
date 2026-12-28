@@ -156,6 +156,9 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 
 ## J – Strecken-Editor: eigener Editor im Browser (Teil 18)
 - [ ] `node tools/mmtrack/tests/browser_smoke.mjs <cue>`: letzte Zeile `BROWSER OK`
+- [ ] Sprachen (Teil 27): im ersten Fenster und oben rechts umschalten, in jeder der fünf Sprachen Knöpfe, Werte rechts und eine
+  Fehlermeldung ansehen; Ungespeichertes und „Rückgängig“ bleiben, nach Neustart gilt die Sprache noch
+- [ ] Neue Texte: `python3 -m unittest discover -s tools/mmtrack/tests -p test_sprache.py` nennt, was in einer Sprache fehlt
       (2026-12-27: ok; Reaktion beim Ziehen 17 ms, bei Länge 139 564 19 ms)
 - [ ] `node --test tools/mmtrack/tests/js/*.mjs`
       (2026-12-27: 13 von 13)
