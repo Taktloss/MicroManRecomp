@@ -600,12 +600,13 @@ async function neu() {
 
 async function auswahl() {
   if (!(await darfWeg())) return;
-  const { strecken } = await ruf("liste");
-  const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke);
+  const [{ strecken }, { beispiele }] = await Promise.all([ruf("liste"), ruf("beispiele")]);
+  const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke, beispiele);
   if (was === "neu") {
     const o = await neueStrecke(start.vorlagen);
     if (o) uebernimm(o);
-  } else if (was) await oeffne(was);
+  } else if (was?.beispiel) uebernimm(await ruf("beispiel", was));
+  else if (was) await oeffne(was);
 }
 
 async function ordnerWaehlen(muss = false) {

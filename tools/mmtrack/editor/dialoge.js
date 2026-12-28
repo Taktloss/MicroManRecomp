@@ -143,12 +143,17 @@ export async function neueStrecke(vorlagen) {
   });
 }
 
-/** Gives a folder, "neu" or null. */
-export function waehleStrecke(strecken, vorlagen, abbrechen) {
+/** Gives a folder, "neu", { beispiel: id } or null. */
+export function waehleStrecke(strecken, vorlagen, abbrechen, beispiele = []) {
+  const karte = (b) => el("li", {}, el("button", { type: "button", id: "beispiel-" + b.id, onclick: () => fertig({ beispiel: b.id }) },
+    el("img", { src: b.bild, alt: "" }), el("span", {}, el("b", { textContent: b.name }), el("small", { textContent: b.text[sprache()] ?? b.text.de }))));
+  let fertig;
   const name = (id) => vorlagen.find((v) => v.id === id)?.name ?? id ?? "";
-  return zeige((fertig) => [el("h2", { textContent: t("Strecke öffnen") }), el("ul", { className: "auswahl" },
+  return zeige((ende) => (fertig = ende, [el("h2", { textContent: t("Strecke öffnen") }), el("ul", { className: "auswahl" },
     ...strecken.map((s) => eintrag(s.name, s.art === "umbau" ? t("umgebaut: {strecke}", { strecke: s.strecke ?? t("unbekannt") }) : name(s.vorlage), () => fertig(s.ordner))),
     strecken.length ? null : el("li", {}, el("p", { textContent: t("Hier liegt noch keine Strecke. Lege die erste an.") }))),
+  ...(beispiele.length ? [el("h3", { textContent: t("Beispiele") }), el("p", { className: "leise", textContent: t("Du bekommst eine Kopie, die du fahren und umbauen kannst.") }),
+    el("ul", { id: "beispiele", className: "auswahl" }, ...beispiele.map(karte))] : []),
   el("div", { className: "fuss" }, abbrechen ? el("button", { textContent: t("Abbrechen"), onclick: () => fertig(null) }) : null,
-    el("button", { className: "haupt", textContent: t("Neue Strecke"), onclick: () => fertig("neu") }))], true);
+    el("button", { className: "haupt", textContent: t("Neue Strecke"), onclick: () => fertig("neu") }))]), true);
 }

@@ -35,10 +35,12 @@ FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "a
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
+EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
+ABOUT, PREVIEW = "beispiel.json", "vorschau.png"        # of an example, next to what a track folder has
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
-         ".svg": "image/svg+xml"}
+         ".svg": "image/svg+xml", ".png": "image/png"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
@@ -61,6 +63,23 @@ def _text(args, key):
     if not isinstance(v, str) or "\0" in v:
         raise Refused(T("Die Anfrage ist unvollständig: %s fehlt.") % key)
     return v
+
+
+def examples():
+    """[{"id", "name", "text": {language: a sentence}, "bild"}] of the tracks that come with the editor."""
+    out = []
+    try:
+        keys = [e.name for e in os.scandir(EXAMPLES) if e.is_dir()]
+    except OSError:
+        return []
+    for key in keys:
+        try:
+            with open(os.path.join(EXAMPLES, key, ABOUT), encoding="utf-8") as fh:
+                j = json.load(fh)
+            out.append((j["platz"], {"id": key, "name": j["name"], "text": j["text"], "bild": "/beispiele/%s.png" % key}))
+        except FileNotFoundError:               # some other folder
+            continue
+    return [e for _, e in sorted(out, key=lambda e: (e[0], e[1]["id"]))]
 
 
 class Later:
@@ -349,6 +368,32 @@ class Editor:
             finally:
                 shutil.rmtree(beside, ignore_errors=True)
         return self._made(args, make)
+
+    def do_beispiele(self, args):
+        return {"beispiele": examples()}
+
+    def do_beispiel(self, args):
+        """A copy of an example among the own tracks, to drive and to change."""
+        key = _text(args, "beispiel")
+        about = next((e for e in examples() if e["id"] == key), None)
+        if about is None:
+            raise Refused(T("Dieses Beispiel gibt es nicht: %s") % key)
+        root, name, n = self._setting("strecken"), about["name"], 1
+        while os.path.lexists(os.path.join(root, store.folder_name(name))):
+            n += 1
+            name = "%s %d" % (about["name"], n)
+
+        def make(cue, folder):
+            beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=root)                     # never half a folder
+            try:
+                shutil.copytree(os.path.join(EXAMPLES, key), beside, dirs_exist_ok=True, copy_function=shutil.copyfile,
+                                ignore=lambda at, names: {ABOUT, PREVIEW} & set(names))
+                store.load(beside, self._stock_of)
+                os.chmod(beside, 0o755)
+                os.rename(beside, folder)
+            finally:
+                shutil.rmtree(beside, ignore_errors=True)
+        return self._made({"name": name}, make)
 
     def _made(self, args, make):
         """make(cue, folder), then the answer of do_oeffnen."""
@@ -688,8 +733,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._own_host():
             return self._refuse(403, T("Nicht erlaubt."))
         name = FILES.get(self.path)
+        path = os.path.join(PAGE, name or "")
+        example = next((e["id"] for e in examples() if e["bild"] == self.path), None) if name is None else None
+        if example:
+            name, path = PREVIEW, os.path.join(EXAMPLES, example, PREVIEW)
         try:
-            with open(os.path.join(PAGE, name or ""), "rb") as fh:
+            with open(path, "rb") as fh:
                 body = fh.read()
         except OSError:
             return self._refuse(404, T("Gibt es nicht."))

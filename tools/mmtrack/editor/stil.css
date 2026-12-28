@@ -170,3 +170,9 @@ dialog #sprache-dialog { float: right; width: auto; margin-left: 12px; }
   main[data-art=umbau] { grid-template-rows: 62vh 140px auto; grid-template-areas: "matte" "meldungen" "panel"; }
   #panel { border-left: 0; border-top: 1px solid var(--linie); }
 }
+
+dialog h3 { margin: 18px 0 2px; font-size: 16px; font-weight: 600; }
+dialog p.leise { margin: 0; color: var(--leise); font-size: 14px; }
+#beispiele { max-height: 38vh; }
+#beispiele button { justify-content: flex-start; align-items: center; padding: 8px; }
+#beispiele img { flex: none; width: 128px; height: 80px; border-radius: 4px; object-fit: cover; background: var(--flaeche); }
