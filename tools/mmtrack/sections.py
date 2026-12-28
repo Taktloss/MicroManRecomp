@@ -21,6 +21,7 @@ from fractions import Fraction
 
 from . import blocks, decor, spatial
 from .ground import SIDE, Ground
+from .sprache import T
 
 STEP_WARN = 75              # higher edges stop the drivers
 CLEAR = 246                 # room to pass under a body: a floor holds feet up to 245 below its box (Z_ABOVE)
@@ -42,9 +43,12 @@ ABYSS = 1000                # ground further below a face than this is none to c
 CORNERS = 0x5C              # section header: 8 corners (x, y, z, pad s16), 0-3 upper, 4-7 lower
 
 
-OUTSIDE = "liegt außerhalb der Strecke."
-DEADLY_GROUND = "Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben%s."
-BEYOND = "ragt über Sektion %d hinaus; Fläche teilen%s."
+OUTSIDE = T("liegt außerhalb der Strecke.")
+DEADLY_GROUND = T("Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben.")
+DEADLY_ELSE = T("Der Untergrund der Strecke ist hier tödlich (Sektion %d); Fläche verschieben oder andere section "
+                "angeben.")
+BEYOND = T("ragt über Sektion %d hinaus; Fläche teilen oder section angeben.")
+BEYOND_ELSE = T("ragt über Sektion %d hinaus; Fläche teilen, andere section angeben oder weglassen.")
 
 
 def _turn(a, b, c):
@@ -113,13 +117,13 @@ def _place(track, ring, want, deadly=False):
     near, holding = _holding(track, ring)
     if want is not None:
         if not _within(payload, secs[want], ring):
-            return None, None, BEYOND % (want, ", andere section angeben oder weglassen")
+            return None, None, BEYOND_ELSE % want
         if not _holds(grids, want, ring, at):
-            return None, None, ("Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere "
-                                "section angeben oder Fläche verschieben." % want)
+            return None, None, (T("Sektion %d hat hier kein Bodenraster (die Figur hätte keinen Halt); andere "
+                                  "section angeben oder Fläche verschieben.") % want)
         if _risk(track, want, ring, deadly)[0]:
             other = not all(_risk(track, i, ring, deadly)[0] for i in holding)
-            return None, None, DEADLY_GROUND % (want, " oder andere section angeben" if other else "")
+            return None, None, (DEADLY_ELSE if other else DEADLY_GROUND) % want
         sec = want
     else:
         best = None
@@ -135,12 +139,12 @@ def _place(track, ring, want, deadly=False):
             if not near:
                 return None, None, OUTSIDE
             if len(near) == 1 and not _within(payload, secs[near[0]], ring):
-                return None, None, BEYOND % (near[0], " oder section angeben")
-            return None, None, ("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
-                                "teilen oder verschieben.")
+                return None, None, BEYOND % near[0]
+            return None, None, T("keine Sektion trägt die ganze Fläche (die Figur hätte keinen Halt); Fläche "
+                                 "teilen oder verschieben.")
         risk, sec = best
         if risk[0]:
-            return None, None, DEADLY_GROUND % (sec, "")
+            return None, None, DEADLY_GROUND % sec
     return sec, bottom(track, sec, ring), None
 
 

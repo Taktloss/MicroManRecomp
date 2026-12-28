@@ -13,6 +13,7 @@ import struct
 from . import blocks as blockmod, bridge, drive, gt, headroom, objects, spatial
 from .ground import Ground
 from .sections import EDGE, STEP_WARN, _all, _edge, _normal, _outline, _plane
+from .sprache import T
 
 REACH, BELOW = objects.Z_BELOW, objects.Z_ABOVE
 GAP = 100
@@ -20,13 +21,17 @@ GAP = 100
 # wall chain and no cap all 399 are of type 1: on the 41 tracks 6 and 7 always have a cap when they have a chain.
 ORIGINAL = (1,)
 JUMP = 610                  # a figure jumps 600 to 608 high (driven, part 16) and gets over a limit lower than this
-THROUGH = "Hindernis %d ragt durch %s und sperrt auch oben."
-BESIDE = ("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
-          "darunter und eines daneben.")
-WALL_BESIDE = ("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens "
-               + str(JUMP + GAP) + " über %s legen, wenn das nicht sein soll.")
-ROAD, THE_ROAD, FLOOR = "der Originalstraße", "die Originalstraße", "den Boden der Wand"
-LOWER = "die Fläche darunter"                       # another storey of the same entry
+THROUGH = T("Hindernis %d ragt durch %s und sperrt auch oben.")
+BESIDE = T("Hindernis %d ragt unter %s hervor: Daneben kann man es überspringen. In zwei Hindernisse teilen, eines "
+           "darunter und eines daneben.")
+WALL_BESIDE = T("Originalwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens %d "
+                "über %s legen, wenn das nicht sein soll.")
+NEW_WALL_BESIDE = T("Straßenwand bei (%d, %d) ragt unter %s hervor: Daneben kann man sie überspringen. %s mindestens "
+                    "%d über %s legen, wenn das nicht sein soll.")
+# under it, over it: of the game, and of a new track, which has nothing of an original
+ROADS = (T("der Originalstraße"), T("die Originalstraße")), (T("der Straße"), T("die Straße"))
+FLOOR = T("den Boden der Wand")
+LOWER = T("die Fläche darunter")                    # another storey of the same entry
 
 
 def _seen(surface):
@@ -136,8 +141,10 @@ def apply(payload, blocks, drive_entries, count):
     surfaces = [f.ring for f in own]
     aside, ground = [], None
     stands = stand.on_track(payload, blocks, drive_entries, aside)
+    new = stand.new_track(payload)
+    under_road, over_road = ROADS[new]
     hints = [THROUGH % (s.number, drive._name(own[i].where)) for s, i in stands if i is not None]
-    hints += [BESIDE % (n, ROAD if i is None else drive._name(own[i].where)) for n, i in aside]
+    hints += [BESIDE % (n, under_road if i is None else drive._name(own[i].where)) for n, i in aside]
     if not stands and not own:
         return payload, []
     todo = {}                                       # {box of an obstacle: z of the highest feet it holds}
@@ -162,12 +169,11 @@ def apply(payload, blocks, drive_entries, count):
                 if found:
                     x, y = ((o.bbox[k] + o.bbox[k + 3]) // 2 for k in (0, 1))
                     name, i = drive._name(own[found[0]].where), found[1]
-                    floor = FLOOR if i is None else drive._name(own[i].where) if i < len(own) else THE_ROAD
-                    hints.append(WALL_BESIDE % (x, y, name, name, LOWER if floor == name else floor))
+                    floor = FLOOR if i is None else drive._name(own[i].where) if i < len(own) else over_road
+                    hints.append((NEW_WALL_BESIDE if new else WALL_BESIDE) % (
+                        x, y, name, name, JUMP + GAP, LOWER if floor == name else floor))
         else:                                       # the carriers of a piece have just its corners
             corners = frozenset(v[:2] for r in o.refs for v in polys[r].vertices)
             reach = todo[corners, o.bbox[2], o.bbox[5]].pop(0)
         struct.pack_into("<h", out, o.offset + 4, reach + REACH)
-    if stand.new_track(payload):                    # nothing there is of an original
-        hints = [m.replace("Originalwand", "Straßenwand").replace("Originalstraße", "Straße") for m in hints]
     return bytes(out), hints

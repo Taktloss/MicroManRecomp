@@ -12,6 +12,7 @@ import struct
 
 from . import objects, spatial
 from .gt import END, FormatError, TRACK_KINDS
+from .sprache import T
 
 FIELDS = (0xAC, 0xB8)
 
@@ -88,15 +89,15 @@ def _splice(payload, section, at, body, cell=None):
                 over = [v for v, leaf in ((w, True), (a, (f, k, "a") in o.leaves), (b, (f, k, "b") in o.leaves))
                         if leaf and v >= objects.FREE]
                 if over:
-                    raise FormatError("Sektion %d: Polygon %d läge zu weit hinter der ersten Liste "
-                                      "(Grenze %d); zu viele neue Flächen in dieser Sektion"
+                    raise FormatError(T("Sektion %d: Polygon %d läge zu weit hinter der ersten Liste "
+                                        "(Grenze %d); zu viele neue Flächen in dieser Sektion")
                                       % (section, over[0], objects.FREE - 1))
                 struct.pack_into("<HHhh", out, tree + 8 * k, w, fl,
                                  a if a < 0x8000 else a - 0x10000, b if b < 0x8000 else b - 0x10000)
     return bytes(out)
 
 
-NO_ROOM = "Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben."
+NO_ROOM = T("Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben.")
 
 
 def add_polys(payload, section, polys):
@@ -131,7 +132,7 @@ def add_to_cell(payload, section, polys):
         raise FormatError("section %d does not exist" % section)
     s = secs[section]
     if not s.cells:
-        raise FormatError("Sektion %d hat kein Raster; dort lässt sich nichts Sichtbares einhängen" % section)
+        raise FormatError(T("Sektion %d hat kein Raster; dort lässt sich nichts Sichtbares einhängen") % section)
     verts = [v for p in polys for v in p.vertices]
     if not verts:
         raise FormatError("no polygons to attach")

@@ -11,6 +11,7 @@ import tomllib
 
 from .pack import GAME_ID
 from .project import MOD_ID
+from .sprache import PASS_ON, T, unpacked
 
 VERSION = "1.0.0"
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,7 +31,8 @@ def _below(root, mod_id, version):
     """The folder of a package, which gets deleted and replaced: ValueError where it would be somewhere else."""
     goal = os.path.join(root, mod_id, version)
     if not MOD_ID.fullmatch(mod_id) or os.path.realpath(goal) != os.path.join(os.path.realpath(root), mod_id, version):
-        raise ValueError("Der Paketordner %s liegt nicht in %s; dort wird nichts gebaut oder ersetzt." % (goal, root))
+        raise ValueError(T("Der Paketordner %s liegt nicht in %s; dort wird nichts gebaut oder ersetzt.")
+                % (goal, root))
     return goal
 
 
@@ -54,7 +56,7 @@ class Job:
         self._process = subprocess.Popen(
             command(cue, folder, vorlage, mod_id, version, name), cwd=REPOSITORY, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"),
+            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", **{PASS_ON: "1"}),
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         threading.Thread(target=self._listen, daemon=True).start()
 
@@ -62,7 +64,7 @@ class Job:
         with self._process.stdout as out:
             for line in out:
                 if line.strip():
-                    self._lines.append(line.rstrip())
+                    self._lines.append(unpacked(line.rstrip()))
         self._done = self._process.wait() == 0 and os.path.isfile(os.path.join(self._package, "manifest.toml"))
 
     def status(self):

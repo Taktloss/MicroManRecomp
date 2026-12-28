@@ -27,15 +27,20 @@ from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kuli
 from .aside import Aside, Gone
 from .kulisse import mean, pixels
 from .project import ProjectError
+from .sprache import LANGUAGES, T, Text, language, translate
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
-FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "kreuzungen.js",
-                                                   "deko.js", "auswahl.js", "nahtlos.js", "kulisse.js",
+FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "api.js", "modell.js", "hindernisse.js",
+                                                   "kreuzungen.js", "deko.js", "auswahl.js", "nahtlos.js", "kulisse.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
-                                                   "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
+                                                   "panel.js", "dialoge.js", "app.js", "zeichen.svg",
+                                                   *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
+EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
+ABOUT, PREVIEW = "beispiel.json", "menue.png"       # of an example: what only it has, and its picture for the menu
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
-KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
-         ".svg": "image/svg+xml"}
+FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
+         ".svg": "image/svg+xml", ".png": "image/png"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
@@ -43,8 +48,8 @@ NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "Al
          "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
 
 
-PICTURE_LOST = ("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes wählen "
-                "oder die Datei zurücklegen.")
+PICTURE_LOST = T("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes "
+                 "wählen oder die Datei zurücklegen.")
 
 
 class Refused(Exception):
@@ -56,8 +61,25 @@ class Refused(Exception):
 def _text(args, key):
     v = args.get(key)
     if not isinstance(v, str) or "\0" in v:
-        raise Refused("Die Anfrage ist unvollständig: %s fehlt." % key)
+        raise Refused(T("Die Anfrage ist unvollständig: %s fehlt.") % key)
     return v
+
+
+def examples():
+    """[{"id", "name", "text": {language: a sentence}, "bild"}] of the tracks that come with the editor."""
+    out = []
+    try:
+        keys = [e.name for e in os.scandir(EXAMPLES) if e.is_dir()]
+    except OSError:
+        return []
+    for key in keys:
+        try:
+            with open(os.path.join(EXAMPLES, key, ABOUT), encoding="utf-8") as fh:
+                j = json.load(fh)
+            out.append((j["platz"], {"id": key, "name": j["name"], "text": j["text"], "bild": "/beispiele/%s.png" % key}))
+        except FileNotFoundError:               # some other folder
+            continue
+    return [e for _, e in sorted(out, key=lambda e: (e[0], e[1]["id"]))]
 
 
 class Later:
@@ -98,13 +120,13 @@ class Editor:
     def _setting(self, key):
         v = store.settings().get(key)
         if not isinstance(v, str):
-            raise Refused("Zuerst einrichten: Disc, Spielordner und Ordner für die Strecken wählen.")
+            raise Refused(T("Zuerst einrichten: Disc, Spielordner und Ordner für die Strecken wählen."))
         return v
 
     def _folder(self, args):
         folder = _text(args, "ordner")
         if folder not in self._open and folder not in [t["ordner"] for t in store.tracks(self._setting("strecken"))]:
-            raise Refused("Diese Strecke gibt es im Streckenordner nicht: %s" % folder)
+            raise Refused(T("Diese Strecke gibt es im Streckenordner nicht: %s") % folder)
         return folder
 
     def _load(self, folder):
@@ -233,7 +255,7 @@ class Editor:
 
     def do_start(self, args):
         s = store.settings()
-        view = s.get("ansicht")
+        view, spoken = s.get("ansicht"), s.get("sprache")
         whole = all(isinstance(s.get(k), str) for k in ("cue", "spiel", "strecken"))
         s = {k: s[k] for k in ("cue", "spiel", "strecken")} if whole else None
         game = os.path.join(job.REPOSITORY, "build-release")
@@ -252,7 +274,8 @@ class Editor:
                            "wahl": {n: list(q) for n, q in v.options.items()}, "drehung": v.turn}
                           for k, v in schmuck.PARTS.items()],
                 "muster": [{"id": k, "name": v} for k, v in muster.NAMES.items()],
-                "ansicht": view if view in VIEWS else VIEWS[0]}
+                "ansicht": view if view in VIEWS else VIEWS[0],
+                "sprache": spoken if spoken in LANGUAGES else None}
 
     def do_einrichten(self, args):
         s = {k: _text(args, k) for k in ("cue", "spiel", "strecken")}
@@ -274,8 +297,16 @@ class Editor:
     def do_ansicht(self, args):
         view = _text(args, "ansicht")
         if view not in VIEWS:
-            raise Refused("Diese Ansicht gibt es nicht.")
+            raise Refused(T("Diese Ansicht gibt es nicht."))
         store.save_settings(dict(store.settings(), ansicht=view))
+        return {}
+
+    def do_sprache(self, args):
+        """Remembers the language for the next time. What an answer is in says every request (Handler._language)."""
+        spoken = _text(args, "sprache")
+        if spoken not in LANGUAGES:
+            raise Refused(T("Diese Sprache gibt es nicht."))
+        store.save_settings(dict(store.settings(), sprache=spoken))
         return {}
 
     def do_ordner(self, args):
@@ -324,7 +355,7 @@ class Editor:
         """A folder with a circuit of the game as it is, to go on from."""
         track = _text(args, "track")
         if track not in limits.MEASURED_FREE:
-            raise Refused("Diese Strecke gibt es im Spiel nicht: %s" % track)
+            raise Refused(T("Diese Strecke gibt es im Spiel nicht: %s") % track)
 
         def make(cue, folder):
             beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=os.path.dirname(folder))      # never half a folder
@@ -333,10 +364,36 @@ class Editor:
                 os.chmod(beside, 0o755)
                 os.rename(beside, folder)
             except gt.FormatError as e:
-                raise Refused("%s.GT auf der Disc ist nicht lesbar: %s" % (track, e))
+                raise Refused(T("%s.GT auf der Disc ist nicht lesbar: %s") % (track, e))
             finally:
                 shutil.rmtree(beside, ignore_errors=True)
         return self._made(args, make)
+
+    def do_beispiele(self, args):
+        return {"beispiele": examples()}
+
+    def do_beispiel(self, args):
+        """A copy of an example among the own tracks, to drive and to change."""
+        key = _text(args, "beispiel")
+        about = next((e for e in examples() if e["id"] == key), None)
+        if about is None:
+            raise Refused(T("Dieses Beispiel gibt es nicht: %s") % key)
+        root, name, n = self._setting("strecken"), about["name"], 1
+        while os.path.lexists(os.path.join(root, store.folder_name(name))):
+            n += 1
+            name = "%s %d" % (about["name"], n)
+
+        def make(cue, folder):
+            beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=root)                     # never half a folder
+            try:
+                shutil.copytree(os.path.join(EXAMPLES, key), beside, dirs_exist_ok=True, copy_function=shutil.copyfile,
+                                ignore=lambda at, names: {ABOUT} & set(names))
+                store.load(beside, self._stock_of)
+                os.chmod(beside, 0o755)
+                os.rename(beside, folder)
+            finally:
+                shutil.rmtree(beside, ignore_errors=True)
+        return self._made({"name": name}, make)
 
     def _made(self, args, make):
         """make(cue, folder), then the answer of do_oeffnen."""
@@ -345,13 +402,13 @@ class Editor:
         if args.get("mod_id"):
             mod_id = _text(args, "mod_id")
             if not project.MOD_ID.fullmatch(mod_id):
-                raise Refused("Die Mod-ID darf nur a–z, 0–9 und dazwischen Punkt, Strich und Unterstrich haben.")
+                raise Refused(T("Die Mod-ID darf nur a–z, 0–9 und dazwischen Punkt, Strich und Unterstrich haben."))
             if mod_id in self._ids():
-                raise Refused("Die Mod-ID %s hat schon eine andere Strecke." % mod_id)
+                raise Refused(T("Die Mod-ID %s hat schon eine andere Strecke.") % mod_id)
         else:
             mod_id = self._free_id(store.mod_id(name))
         if os.path.lexists(folder):
-            raise Refused("Eine Strecke oder einen Ordner mit diesem Namen gibt es schon: %s" % folder)
+            raise Refused(T("Eine Strecke oder einen Ordner mit diesem Namen gibt es schon: %s") % folder)
         cue = self._setting("cue")
         make(cue, folder)
         p, stamp = store.load(folder, self._stock_of)
@@ -387,7 +444,7 @@ class Editor:
         like any other: the page shows it beside the button."""
         p, number = self._project(args)[1], args.get("nummer")
         if p.art != "neu":
-            raise Refused("Brücken gibt es im Editor nur auf neuen Strecken.")
+            raise Refused(T("Brücken gibt es im Editor nur auf neuen Strecken."))
         try:
             made = bruecke.build(p, args.get("zustand"), number - 1 if type(number) is int else -1,
                                  args.get("tauschen") is True)
@@ -405,10 +462,11 @@ class Editor:
         """The circuit of the game to draw, once for every opening. Later: it takes a second."""
         p = self._project(args)[1]
         if p.art == "neu":
-            raise Refused("Diese Strecke ist neu; sie hat keine Kulisse.")
+            raise Refused(T("Diese Strecke ist neu; sie hat keine Kulisse."))
         track = p.track or self._track(p.j["track"])
         if track is None:
-            raise Refused("Die Strecke steht auf der Disc, und die ist nicht lesbar. Unter „Einstellungen“ die Disc prüfen.")
+            raise Refused(T("Die Strecke steht auf der Disc, und die ist nicht lesbar. Unter „Ordner“ die Disc "
+                            "prüfen."))
         ready = self._scenery.get(p.j["track"])
 
         def work():
@@ -444,7 +502,7 @@ class Editor:
         try:
             data = base64.b64decode(_text(args, "png"), validate=True)
         except (binascii.Error, ValueError):
-            raise Refused("Das Bild ist nicht lesbar.")
+            raise Refused(T("Das Bild ist nicht lesbar."))
         return {"bild": store.add_picture(folder, data)}
 
     # ---- own pictures, patterns, textures of the template
@@ -459,7 +517,7 @@ class Editor:
     def do_muster(self, args):
         name = _text(args, "name")
         if name not in muster.NAMES:
-            raise Refused("Dieses Muster gibt es nicht.")
+            raise Refused(T("Dieses Muster gibt es nicht."))
         return self._added(args, lambda folder, taken: store.add_pattern(folder, name, taken))
 
     def do_bild(self, args):
@@ -467,7 +525,7 @@ class Editor:
         try:
             data = base64.b64decode(_text(args, "png"), validate=True)
         except (binascii.Error, ValueError):
-            raise Refused("Das Bild ist nicht lesbar.")
+            raise Refused(T("Das Bild ist nicht lesbar."))
         return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken))
 
     def do_bilder(self, args):
@@ -491,7 +549,7 @@ class Editor:
         template = self._project(args)[1].j["track"]
         t = self._track(template)
         if t is None:
-            raise Refused("Die Texturen der Vorlage stehen auf der Disc, und die ist nicht lesbar.")
+            raise Refused(T("Die Texturen der Vorlage stehen auf der Disc, und die ist nicht lesbar."))
         ready = self._textures.get(template)
 
         def work():
@@ -530,7 +588,7 @@ class Editor:
     def do_bauen(self, args):
         folder = self._folder(args)
         if any(f == folder and not j.status()["fertig"] for f, j, _, _ in self._jobs.values()):
-            raise Refused("Diese Strecke wird gerade schon gebaut.")
+            raise Refused(T("Diese Strecke wird gerade schon gebaut."))
         p, stamp = self._load(folder)               # what is saved counts
         shape = p.shape(p.state())
         if not shape["gueltig"]:
@@ -547,13 +605,24 @@ class Editor:
         self._jobs[n] = folder, built, p, stamp
         return {"auftrag": n}
 
+    def do_notizen(self, args):
+        """What do_oeffnen said about the track, once more for a page that changes its language."""
+        return {"notizen": self._project(args)[1].notes}
+
+    @staticmethod
+    def _line(p, state, line):
+        """A line of the build as a message."""
+        failed = isinstance(line, Text) and line.key in FAILED
+        got = p.message(line.args[0] if failed else line, state)
+        return dict(got, art="fehler") if failed else got
+
     def do_auftrag(self, args):
         entry = self._jobs.get(_text(args, "auftrag"))
         if not entry:
-            raise Refused("Diesen Bau gibt es nicht mehr.")
+            raise Refused(T("Diesen Bau gibt es nicht mehr."))
         _, j, p, _ = entry
         got, state = j.status(), p.state()
-        return dict(got, zeilen=[p.message(m, state) for m in got["zeilen"]],
+        return dict(got, zeilen=[self._line(p, state, m) for m in got["zeilen"]],
                     hd_aus=bool(got["hd"]) and not job.hd_on(self._setting("spiel")))
 
     def _package(self, folder):
@@ -563,7 +632,7 @@ class Editor:
             got = j.status()
             if f == folder and built == stamp and got["paket"]:
                 return got["paket"], got["hd"]
-        raise Refused("Zuerst bauen: Von diesem Stand der Strecke gibt es noch kein Paket.")
+        raise Refused(T("Zuerst bauen: Von diesem Stand der Strecke gibt es noch kein Paket."))
 
     def do_installieren(self, args):
         package, hd = self._package(self._folder(args))
@@ -590,7 +659,7 @@ class Editor:
         except subprocess.TimeoutExpired:
             code = 0
         if code:
-            raise Refused("Das Spiel ist gleich wieder ausgegangen (%d). Was es gesagt hat, steht in %s." % (
+            raise Refused(T("Das Spiel ist gleich wieder ausgegangen (%d). Was es gesagt hat, steht in %s.") % (
                 code, os.path.join(run, play.LOG)))
         return {"laeuft": True, "strecke": self._way(folder, self._open[folder][0]),
                 "direkt": play.direct(self._setting("spiel"))}
@@ -602,7 +671,7 @@ class Editor:
         if places and menu.own(p.j, folder):
             name = menu.choose(name, places, p.name, os.path.basename(folder))[0]
         called = self._called(track)
-        return play.way(track, "%s (umgebaut: %s)" % (name, called) if name and name != called else called)
+        return play.way(track, T("%s (umgebaut: %s)") % (name, called) if name and name != called else called)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -631,7 +700,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _json(self, status, j, close=False):
-        self._send(status, json.dumps(j).encode(), close=close)
+        self._send(status, json.dumps(translate(j, self._language())).encode(), close=close)
+
+    def _language(self):
+        """The language that the page wants this answer in: two pages may have two."""
+        return language(self.headers.get("X-MMTrack-Sprache"))
 
     def _refuse(self, status, message):
         """Before the request was read: what is left of it goes away unread, as far as it is not endless."""
@@ -656,15 +729,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/lebt":
-            return self._live() if self._allowed() else self._refuse(403, "Nicht erlaubt.")
+            return self._live() if self._allowed() else self._refuse(403, T("Nicht erlaubt."))
         if not self._own_host():
-            return self._refuse(403, "Nicht erlaubt.")
+            return self._refuse(403, T("Nicht erlaubt."))
         name = FILES.get(self.path)
+        path = os.path.join(PAGE, name or "")
+        example = next((e["id"] for e in examples() if e["bild"] == self.path), None) if name is None else None
+        if example:
+            name, path = PREVIEW, os.path.join(EXAMPLES, example, PREVIEW)
         try:
-            with open(os.path.join(PAGE, name or ""), "rb") as fh:
+            with open(path, "rb") as fh:
                 body = fh.read()
         except OSError:
-            return self._refuse(404, "Gibt es nicht.")
+            return self._refuse(404, T("Gibt es nicht."))
         self._send(200, body, KINDS[os.path.splitext(name)[1]])
 
     def _live(self):
@@ -685,21 +762,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._allowed():
-            return self._refuse(403, "Nicht erlaubt.")
+            return self._refuse(403, T("Nicht erlaubt."))
         do = getattr(self.server.editor, "do_" + self.path[5:], None) if re.fullmatch("/api/[a-z_]+", self.path) else None
         if do is None:
-            return self._refuse(404, "Gibt es nicht.")
+            return self._refuse(404, T("Gibt es nicht."))
         size = self.headers.get("Content-Length") or ""
         if not (size.isascii() and size.isdigit()):
-            return self._refuse(400, "Die Länge der Anfrage fehlt.")
+            return self._refuse(400, T("Die Länge der Anfrage fehlt."))
         if int(size) > LARGEST:
-            return self._refuse(413, "Die Anfrage ist zu groß.")
+            return self._refuse(413, T("Die Anfrage ist zu groß."))
         try:
             args = json.loads(self.rfile.read(int(size)).decode("utf-8"))
         except (ValueError, RecursionError):
             args = None
         if not isinstance(args, dict):
-            return self._json(400, {"fehler": ["Die Anfrage ist nicht lesbar."]})
+            return self._json(400, {"fehler": [T("Die Anfrage ist nicht lesbar.")]})
         status = 200
         try:
             with self.server.one:
@@ -714,7 +791,7 @@ class Handler(BaseHTTPRequestHandler):
             status, out = 400, {"fehler": [str(e)]}
         except Exception as e:          # a mistake in here: the page says so, and the user can still save
             traceback.print_exc()
-            status, out = 500, {"fehler": ["Fehler im Editor: %s: %s" % (type(e).__name__, e)]}
+            status, out = 500, {"fehler": [T("Fehler im Editor: %s: %s") % (type(e).__name__, e)]}
         self._json(status, out)
 
 

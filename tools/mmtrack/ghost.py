@@ -23,6 +23,8 @@ from typing import NamedTuple
 
 import mung
 
+from .sprache import T
+
 HEAD = struct.Struct("<HHHBB")
 CHUNK = struct.Struct("<iII")
 PAYLOAD = 24008
@@ -110,17 +112,17 @@ def _count(time, percent=100):
 
 
 def _seconds(time):
-    return "%d,%02d" % divmod(time, 100)
+    return T("%d,%02d") % divmod(time, 100)
 
 
 def _counts(time):
     """Number of samples of both entries. The race shows no target time, so its ghost may be cut short."""
     count, most = _count(time), LONGEST // TICK
     if count < 1:
-        raise GhostError("Die Zielzeit muss mindestens %s s betragen." % _seconds(TICK))
+        raise GhostError(T("Die Zielzeit muss mindestens %s s betragen.") % _seconds(TICK))
     if count > most:
-        raise GhostError("Die Zielzeit %s s ist zu lang: erlaubt sind höchstens %s s. Die Runde kürzen oder eine "
-                         "kürzere Zielzeit einstellen." % (_seconds(time), _seconds(LONGEST)))
+        raise GhostError(T("Die Zielzeit %s s ist zu lang: erlaubt sind höchstens %s s. Die Runde kürzen oder eine "
+                           "kürzere Zielzeit einstellen.") % (_seconds(time), _seconds(LONGEST)))
     return count, min(_count(time, RACE), most)
 
 
@@ -129,11 +131,11 @@ def _lap(nodes):
     order, i = [], 0
     while nodes and (i or not order):
         if not 0 <= i < len(nodes) or len(order) == len(nodes):
-            raise GhostError("Die Fahrlinie ist kein geschlossener Kreis ab Punkt 0.")
+            raise GhostError(T("Die Fahrlinie ist kein geschlossener Kreis ab Punkt 0."))
         n = nodes[i]
         if not (0 <= n.x <= FAR and 0 <= n.y <= FAR and -FAR <= n.z <= 0):
-            raise GhostError("Fahrlinie Punkt %d (%d, %d, %d) liegt außerhalb des Bereichs, den der Geist speichern "
-                             "kann (x und y 0 bis %d, z %d bis 0)." % (i, n.x, n.y, n.z, FAR, -FAR))
+            raise GhostError(T("Fahrlinie Punkt %d (%d, %d, %d) liegt außerhalb des Bereichs, den der Geist speichern "
+                               "kann (x und y 0 bis %d, z %d bis 0).") % (i, n.x, n.y, n.z, FAR, -FAR))
         order.append((n.x, n.y, n.z))
         i = n.next
     pieces, total = [], 0.0
@@ -143,7 +145,7 @@ def _lap(nodes):
             pieces.append((a, b, size))
             total += size
     if not pieces:
-        raise GhostError("Die Fahrlinie hat keine Länge.")
+        raise GhostError(T("Die Fahrlinie hat keine Länge."))
     return pieces, total
 
 
@@ -181,10 +183,10 @@ def _payload(old, pieces, total, count):
 def _stock_payload(data):
     end = CHUNK.size + PAYLOAD
     if len(data) < end or CHUNK.unpack_from(data) != (0, 1, end):
-        raise GhostError("Die Zeitfahr-Datei des Originals hat einen unbekannten Aufbau.")
+        raise GhostError(T("Die Zeitfahr-Datei des Originals hat einen unbekannten Aufbau."))
     payload = data[CHUNK.size:end]
     if not 0 < HEAD.unpack_from(payload)[1] <= LONGEST // TICK:
-        raise GhostError("Die Zeitfahr-Datei des Originals enthält keinen lesbaren Geist.")
+        raise GhostError(T("Die Zeitfahr-Datei des Originals enthält keinen lesbaren Geist."))
     return payload
 
 
@@ -196,9 +198,10 @@ def build(stock_tt, nodes, target):
     try:
         c = mung.parse(stock_tt, ".TT")
     except (mung.InputError, struct.error) as e:
-        raise GhostError("Die Zeitfahr-Datei des Originals ist nicht lesbar: %s" % e)
+        raise GhostError(T("Die Zeitfahr-Datei des Originals ist nicht lesbar: %s") % e)
     if len(c["blocks"]) != len(counts):
-        raise GhostError("Die Zeitfahr-Datei des Originals hat %d statt %d Einträge." % (len(c["blocks"]), len(counts)))
+        raise GhostError(T("Die Zeitfahr-Datei des Originals hat %d statt %d Einträge.")
+                % (len(c["blocks"]), len(counts)))
     blocks = []
     for (v, s, d), count in zip(c["blocks"], counts):
         new = _payload(_stock_payload(d), pieces, total, count)

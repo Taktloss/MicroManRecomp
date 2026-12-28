@@ -63,7 +63,11 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
 - [ ] Infinite Lives an: Leben bleiben nach verlorener Runde auf dem
       eingestellten Wert (Option "Lives")
 - [ ] Secret Options an: alle 12 Einträge unter Optionen > Geheimoptionen
-- [ ] Beide aus: Spiel verhält sich wie das Original (Leben sinken)
+- [ ] Unlock All Characters an: in der Figurenwahl keine Fragezeichen, Dynamo, Roach, Toxin und Project-X wählbar und fahrbar
+      (2026-12-28: ok; Dynamo allein, Project-X gegen Toxin im Netplay gefahren, Roach gegen Project-X ebenso, desync 0)
+- [ ] Unlock All Tracks an: alle Strecken wählbar
+      (2026-12-28: Streckenliste im Zeitfahren voll; im Netplay auf einer sonst gesperrten Strecke gefahren, desync 0)
+- [ ] Alle aus: Spiel verhält sich wie das Original (Leben sinken, vier Fragezeichen)
 - [ ] (ab Phase 4) Netplay: Cheat-Auswahl des Hosts gilt für alle, kein Desync
       (2026-11-06 Direktverbindung ok: gleicher Plan → Leben 5 und Maske ffff
       auf beiden Peers, desync 0; Host-Plan über Lobby noch ungeprüft)
@@ -152,6 +156,9 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 
 ## J – Strecken-Editor: eigener Editor im Browser (Teil 18)
 - [ ] `node tools/mmtrack/tests/browser_smoke.mjs <cue>`: letzte Zeile `BROWSER OK`
+- [ ] Sprachen (Teil 27): im ersten Fenster und oben rechts umschalten, in jeder der fünf Sprachen Knöpfe, Werte rechts und eine
+  Fehlermeldung ansehen; Ungespeichertes und „Rückgängig“ bleiben, nach Neustart gilt die Sprache noch
+- [ ] Neue Texte: `python3 -m unittest discover -s tools/mmtrack/tests -p test_sprache.py` nennt, was in einer Sprache fehlt
       (2026-12-27: ok; Reaktion beim Ziehen 17 ms, bei Länge 139 564 19 ms)
 - [ ] `node --test tools/mmtrack/tests/js/*.mjs`
       (2026-12-27: 13 von 13)
@@ -202,6 +209,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: im Browser-Test ok; Reaktion mit 20 Hindernissen und 50 Teilen 37 / 77 ms, auf ausgelastetem Rechner ohne Grafikkarte gemessen)
 - [ ] Zwei Umbauten fahren (Blade Runners mit Gras, Problem Attic): Hindernisse ohne Hinweis zur Linie setzen, die Computerfahrer kommen herum, jede Runde zählt, Vorschau und Spiel gleich
       (2026-12-28: je ein Rennen von 60 s mit 5 Figuren; Blade Runners fast wie das Original, auf Problem Attic einzelne Stürze und Hänger; unsichtbar gefahren)
+- [ ] Beispiele (Teil 27): „Öffnen“, je ein Beispiel anklicken; es öffnet sich als Kopie, lässt sich bauen und fahren; ein zweites Mal heißt sie „… 2“
 - [ ] Eigener Name des Umbaus steht im Spiel, das Bild des Originals bleibt
       (2026-12-28: Name im Zweikampf gesehen)
 - [ ] Netplay auf einem Umbau: kein Desync
@@ -247,6 +255,15 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       mit 60 ms Verzögerung je Richtung 306 von 306; Rollback mitten im Rennen kam nicht vor)
 - [ ] Mit Texturfilter (Image Filtering: Bilinear oder xBR): kein dunkler Rand an Ausschnitten
       (2026-12-27: Grafiktest ok, Bilinear im Netplay-Rennen auf Standbildern ok)
+- [ ] F4 im Rennen: wechselt sofort zwischen HD und Original, Einblendung oben links, auch beim Gedrückthalten nur einmal
+      (2026-12-28: fünfmal im echten Fenster ok, Gedrückthalten ok)
+- [ ] F5 und Shift+F5 im Rennen, auch nach einem Neustart des Programms: Anzeigen und Porträts bleiben scharf (2026-12-28: ok)
+- [ ] F4 aus, Strecke wechseln, F4 an: sofort alles scharf (2026-12-28: ok)
+      (2026-12-28: ok in derselben Sitzung; nach einem Neustart erst wieder, wenn das Spiel die Bilder neu lädt)
+- [ ] Anzeigen im Rennen scharf (Namen, Uhr, Plätze, Energie, GO!), Porträts nach `tools.anzeigen.eigene`
+      (2026-12-28: Einzelrennen und Vs auf Standbildern ok)
+- [ ] Netplay: einer schaltet im Rennen dauernd um
+      (2026-12-28: 31-mal, desync 0, core_desync 0)
 - [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
       (2026-12-27: ok, 0 Dateien)
 

@@ -25,16 +25,17 @@ from . import blocks, drive, gt, limit, objects, spatial
 from .ground import Ground
 from .road import THICK
 from .sections import CLEAR, EDGE, _all, _edge, _minus, _normal, _plane
+from .sprache import T
 
-UNKNOWN = "Den Boden %s gibt es nicht."
-TWICE = "Der Name %s kommt mehrmals vor; Boden umbenennen."
-BESIDE = "liegt nicht ganz auf %s; verschieben oder kleiner machen."
-THE_ROAD = "der Straße"
-NARROW = "liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen."
-ROOF = "Hindernis %d: Unter der Brücke ist es zu hoch, erlaubt sind hier höchstens %d."
+UNKNOWN = T("Den Boden %s gibt es nicht.")
+TWICE = T("Der Name %s kommt mehrmals vor; Boden umbenennen.")
+BESIDE = T("liegt nicht ganz auf %s; verschieben oder kleiner machen.")
+THE_ROAD = T("der Straße")
+NARROW = T("liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen.")
+ROOF = T("Hindernis %d: Unter der Brücke ist es zu hoch, erlaubt sind hier höchstens %d.")
 ASIDE = 300                 # so far around an obstacle pieces tells the storeys of a road that leads over itself
 OVERHANG = 256              # an obstacle reaches at most so far beyond its section, half of what the game tests
-BEND = "liegt über einem Knick von %s; dort teilen."
+BEND = T("liegt über einem Knick von %s; dort teilen.")
 
 
 class On(NamedTuple):

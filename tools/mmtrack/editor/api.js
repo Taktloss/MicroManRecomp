@@ -1,5 +1,7 @@
 // The only way from the page to the computing: today a server on the same computer.
 
+import { t, sprache } from "./sprache.js";
+
 export class Fehler extends Error {
   /** status: 0 when there is no server any more */
   constructor(meldungen, status) {
@@ -15,13 +17,13 @@ export async function ruf(name, daten = {}) {
   let antwort, j;
   try {
     antwort = await fetch("/api/" + name, {
-      method: "POST", headers: { "Content-Type": "application/json", "X-MMTrack": kennwort() }, body: JSON.stringify(daten),
+      method: "POST", headers: { "Content-Type": "application/json", "X-MMTrack": kennwort(), "X-MMTrack-Sprache": sprache() }, body: JSON.stringify(daten),
     });
     j = await antwort.json();
   } catch {
-    throw new Fehler(["Der Editor antwortet nicht mehr. Ihn neu starten; nicht Gespeichertes bietet er dann wieder an."], 0);
+    throw new Fehler([t("Der Editor antwortet nicht mehr. Ihn neu starten; nicht Gespeichertes bietet er dann wieder an.")], 0);
   }
-  if (!antwort.ok) throw new Fehler(j.fehler ?? ["Unbekannter Fehler."], antwort.status);
+  if (!antwort.ok) throw new Fehler(j.fehler ?? [t("Unbekannter Fehler.")], antwort.status);
   return j;
 }
 

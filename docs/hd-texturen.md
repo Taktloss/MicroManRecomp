@@ -1,7 +1,8 @@
 # HD-Texturen
 
 Das Spiel kann seine eigenen Texturen beim Spielen vergrößern. Alles entsteht auf deinem Rechner aus deiner eigenen Disc.
-Es werden keine Bilder mitgeliefert und keine gespeichert.
+Bilder aus dem Spiel werden nicht mitgeliefert und nicht gespeichert. Mitgeliefert sind nur selbst gezeichnete Schriften und Zeichen
+für die Anzeigen im Rennen.
 
 ## Einschalten
 
@@ -10,10 +11,32 @@ Es werden keine Bilder mitgeliefert und keine gespeichert.
 2. Unter **Mods → HD Textures** steht **Enlarge while playing**:
    - **4x**: am schärfsten (Vorgabe)
    - **2x**: weniger Grafikspeicher
-   - **Off**: nur eigene Bilder verwenden, nichts vergrößern
+   - **Off**: nichts vergrößern, nur die mitgelieferten und deine eigenen Bilder zeigen (**Load replacements** aus: auch die nicht)
 3. Der Renderer muss **OpenGL** sein (Vorgabe). Dann **Play**.
 
 Die Wahl gilt ab dem nächsten Start des Spiels.
+
+## Im Spiel umschalten
+
+**F4** wechselt jederzeit zwischen HD und Original, oben links steht kurz „HD textures on“ oder „off“. Das wirkt sofort auf alles und
+gilt bis zum Beenden. Im Netplay ändert es nur dein eigenes Bild.
+
+- Die Taste lässt sich ändern: in `config.ini` neben dem Spiel, Abschnitt `[KeyMap]`, Zeile `HdTextures = F4`.
+- Ist HD Textures im Launcher aus, sagt die Einblendung, wo du es einschaltest.
+
+## Anzeigen im Rennen
+
+Namen, Ziffern, Uhr, Energie, Plätze und Ausrufe wie „GO!“ sind für alle Figuren neu gezeichnet und mit HD Textures von selbst scharf.
+Die Schriften der Menüs werden weiter nur vergrößert.
+
+**Scharfe Porträts** zeigen Figuren des Spiels und werden deshalb nicht mitgeliefert. Du machst sie einmal aus deiner eigenen Disc, im Ordner des Projekts
+von GitHub (braucht nur Python 3; im fertigen Release-Paket fehlt das Werkzeug noch):
+
+```bash
+python3 -m tools.anzeigen.eigene "Pfad/zur/Disc.cue" "Ordner/des/Spiels"
+```
+
+Die Bilder landen in `mods/texture-packs/SLES-01921/replacements/anzeigen`: **nicht weitergeben**. Zum Entfernen diesen Ordner löschen.
 
 ## Was zu erwarten ist
 

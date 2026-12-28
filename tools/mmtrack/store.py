@@ -12,6 +12,7 @@ import unicodedata
 
 from . import disc, images, muster, obstacles, pack, png, portrait, schmuck, trackdir
 from .project import MOD_ID, Project, ProjectError, opened as _project
+from .sprache import T
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
 TRACK, SIDE = "track.json", "editor.json"
@@ -59,7 +60,7 @@ def _file(folder):
             data = fh.read()
         return json.loads(data.decode("utf-8")), hashlib.sha256(data).hexdigest()
     except (OSError, ValueError) as e:
-        raise ProjectError(["%s lässt sich nicht lesen: %s" % (path, e)])
+        raise ProjectError([T("%s lässt sich nicht lesen: %s") % (path, e)])
 
 
 # ---- settings
@@ -90,24 +91,24 @@ def check_settings(cue, spiel, strecken):
     """Messages about what is wrong with the three paths."""
     out = []
     if not os.path.isfile(cue):
-        out.append("Die Disc-Datei (.cue) gibt es nicht: %s" % cue)
+        out.append(T("Die Disc-Datei (.cue) gibt es nicht: %s") % cue)
     else:
         try:
             if disc.image_sha256(cue) != pack.PAL_DISC_SHA256:
-                out.append("Das ist nicht die richtige Disc. Gebraucht wird Micro Maniacs PAL (%s)." % pack.GAME_ID)
+                out.append(T("Das ist nicht die richtige Disc. Gebraucht wird Micro Maniacs PAL (%s).") % pack.GAME_ID)
         except (disc.DiscError, OSError, ValueError) as e:
-            out.append("Die Disc lässt sich nicht lesen: %s" % e)
+            out.append(T("Die Disc lässt sich nicht lesen: %s") % e)
     if not os.path.isdir(spiel):
-        out.append("Den Spielordner gibt es nicht: %s" % spiel)
+        out.append(T("Den Spielordner gibt es nicht: %s") % spiel)
     else:
         missing = [name for name, there in ((PROGRAM, os.path.isfile), ("game.toml", os.path.isfile),
                                             ("mods", os.path.isdir)) if not there(os.path.join(spiel, name))]
         if missing:
-            out.append("Im Spielordner %s fehlt: %s." % (spiel, ", ".join(missing)))
+            out.append(T("Im Spielordner %s fehlt: %s.") % (spiel, ", ".join(missing)))
     if not os.path.isabs(strecken):
-        out.append("Für die Strecken wird ein vollständiger Ordnerpfad gebraucht.")
+        out.append(T("Für die Strecken wird ein vollständiger Ordnerpfad gebraucht."))
     elif os.path.exists(strecken) and not os.path.isdir(strecken):
-        out.append("Das ist kein Ordner: %s" % strecken)
+        out.append(T("Das ist kein Ordner: %s") % strecken)
     return out
 
 
@@ -117,7 +118,7 @@ def folder_name(name):
     """A name of a track as the name of its folder, on Linux and Windows."""
     name = re.sub(r'[/\\:*?"<>|\x00-\x1f\x7f]', "", name).lstrip(" .")[:LONGEST_NAME].rstrip(" .")
     if not name:
-        raise ProjectError(["Der Name taugt nicht als Ordnername; er braucht Buchstaben oder Ziffern."])
+        raise ProjectError([T("Der Name taugt nicht als Ordnername; er braucht Buchstaben oder Ziffern.")])
     return name
 
 
@@ -131,7 +132,7 @@ def _plain(name):
 def mod_id(name):
     short = re.sub("[^a-z0-9]", "", _plain(name))
     if not short:
-        raise ProjectError(["Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer."])
+        raise ProjectError([T("Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer.")])
     return "mmtrack." + short
 
 
@@ -225,7 +226,7 @@ def save(folder, project, state, stamp, force=False):
         there, now = None, None
     if now != stamp:
         if not force:
-            raise Conflict("Die Strecke wurde inzwischen außerhalb des Editors geändert.")
+            raise Conflict(T("Die Strecke wurde inzwischen außerhalb des Editors geändert."))
         if isinstance(there, dict) and ("strasse" in there) == ("strasse" in j) and there.get("track") == j["track"] and \
                 not trackdir.list_problems(there):
             line, opened = ("racing_line", "start"), project.j
@@ -251,7 +252,7 @@ def save(folder, project, state, stamp, force=False):
         try:
             _write(os.path.join(folder, TRACK), j, trackdir.write_json)
         except (KeyError, TypeError) as e:
-            raise ProjectError(["track.json enthält Felder, die sich nicht speichern lassen (%r)." % e])
+            raise ProjectError([T("track.json enthält Felder, die sich nicht speichern lassen (%r).") % e])
         now = _file(folder)[1]
     path = os.path.join(folder, SIDE)
     if side != _read(path) and (os.path.exists(path) or project.name or project.mod_id or project.changed(state)):
@@ -293,10 +294,10 @@ def add_image(folder, name, data, taken=()):
     name = re.sub(r"\.(png|jpe?g|webp|gif|bmp)$", "", _plain(name))
     name = re.sub("[^a-z0-9]+", "_", name).strip("_")[:32].strip("_") or "bild"
     if data[:8] != png.SIG or len(data) < 24:
-        raise ProjectError(["Das Bild ist kein PNG."])
+        raise ProjectError([T("Das Bild ist kein PNG.")])
     w, h = (int.from_bytes(data[k:k + 4], "big") for k in (16, 20))
     if max(w, h) > LARGEST:
-        raise ProjectError(["Das Bild ist %d × %d groß; höchstens %d × %d." % (w, h, LARGEST, LARGEST)])
+        raise ProjectError([T("Das Bild ist %d × %d groß; höchstens %d × %d.") % (w, h, LARGEST, LARGEST)])
     taken = dict(taken)
     os.makedirs(os.path.join(folder, PICTURES), exist_ok=True)
     n = 1
@@ -322,7 +323,7 @@ def add_image(folder, name, data, taken=()):
         except (OSError, ValueError, png.PngError):
             if fresh:
                 os.remove(path)
-            raise ProjectError(["Das Bild lässt sich nicht lesen; vielleicht ist die Datei beschädigt."])
+            raise ProjectError([T("Das Bild lässt sich nicht lesen; vielleicht ist die Datei beschädigt.")])
         return own, {"file": file, "size": list(images.target_size(w, h))}
 
 

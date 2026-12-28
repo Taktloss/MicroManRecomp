@@ -1,6 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
-// Its four parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau or =rest.
+// Its five parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -107,6 +107,33 @@ class Seite {
   }
 }
 
+/** Another entry of a list to choose from. */
+const waehle = (s, wahl, wert) => s.js(`(() => { const f = document.querySelector(${JSON.stringify(wahl)}); f.value = ${JSON.stringify(wert)}; f.dispatchEvent(new Event("change")); })()`);
+
+/** What does not fit where it stands: texts that are cut off, and what lies outside the window or over its neighbour. */
+const zuEng = (s) => s.js(`(() => {
+  const da = (e) => e.offsetWidth && getComputedStyle(e).visibility !== "hidden", schlecht = [];
+  const wort = (e) => e.tagName + "#" + (e.id || e.parentElement.id) + " " + e.textContent.trim().slice(0, 40);
+  const oben = document.querySelector("dialog[open]") ?? document.body;
+  const alle = [...oben.querySelectorAll("button, h2, h3, label, p, select, .zeile > *")].filter(da);
+  for (const e of alle) {
+    if (e.closest(".kacheln")) {
+      for (const n of e.querySelectorAll("span")) if (n.scrollHeight > n.clientHeight + 1) schlecht.push("abgekürzt: " + wort(n));
+      continue;
+    }
+    if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline") schlecht.push("abgeschnitten: " + wort(e));
+    const r = e.getBoundingClientRect(), k = e.closest("aside, dialog, header, section")?.getBoundingClientRect();
+    if (k && (r.left < k.left - 1 || r.right > k.right + 1)) schlecht.push("ragt hinaus: " + wort(e));
+  }
+  for (const e of oben.querySelectorAll("button.aussehen span")) if (da(e) && e.scrollWidth > e.clientWidth + 1) schlecht.push("abgekürzt: " + wort(e));
+  const knoepfe = alle.filter((e) => e.matches("button, select") && !e.closest("ul, .kacheln")).map((e) => [e, e.getBoundingClientRect()]);
+  knoepfe.forEach(([a, r], i) => knoepfe.slice(i + 1).forEach(([b, q]) => {
+    if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1 && !a.contains(b) && !b.contains(a)
+      && a.closest("aside") === b.closest("aside")) schlecht.push("übereinander: " + wort(a) + " / " + wort(b));
+  }));
+  return schlecht;
+})()`);
+
 /** From the mouse to the drawn answer, in ms: [median, 95 %]. weg: where the mouse is at each step. */
 async function reaktion(s, weg = (i) => [6 + i, i % 7]) {
   await s.taste("f", 0, 70);
@@ -162,13 +189,13 @@ if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]");
 if (bilder) mkdirSync(bilder, { recursive: true });
 const teil = process.env.MMTRACK_TEIL;
 if (!teil) {
-  for (const t of ["kreuzung", "deko", "umbau", "rest"]) {
+  for (const t of ["kreuzung", "deko", "umbau", "sprache", "rest"]) {
     const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
     if (status) process.exit(status);
   }
   process.exit(0);
 }
-assert.ok(["kreuzung", "deko", "umbau", "rest"].includes(teil), teil);
+assert.ok(["kreuzung", "deko", "umbau", "sprache", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
 mkdirSync(join(spiel, "mods"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
@@ -176,7 +203,7 @@ const server = spawn("python3", ["-m", "tools.mmtrack", "edit", "--kein-browser"
 let chrom;
 try {
   const url = await erste(server, /(http:\/\/127\S+)/);
-  chrom = spawn(programm, ["--headless", "--remote-debugging-port=0", "--no-first-run", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--user-data-dir=" + join(tmp, "profil"), url]);
+  chrom = spawn(programm, ["--headless", "--remote-debugging-port=0", "--no-first-run", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--accept-lang=de-DE,de", "--user-data-dir=" + join(tmp, "profil"), url]);
   const port = (await erste(chrom, /ws:\/\/127\.0\.0\.1:(\d+)/));
   let ziel;
   for (let i = 0; i < 100 && !ziel; i++) { ziel = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); await pause(50); }
@@ -185,6 +212,16 @@ try {
   const knopf = (text) => s.js(`[...document.querySelectorAll("dialog button")].find((b) => b.textContent.startsWith(${JSON.stringify(text)})).click()`);
 
   await titel("Ordner wählen");
+  if (teil === "sprache") {
+    // the first window has the choice as well: what is typed stays
+    await s.tippe("#feld-spiel", "/tmp/hier");
+    for (const [sprache, kopf] of [["en", "Choose folders"], ["it", "Scegli le cartelle"], ["de", "Ordner wählen"]]) {
+      await waehle(s, "#sprache-dialog", sprache);
+      await titel(kopf);
+      assert.deepEqual(await s.js("[document.querySelector('#feld-spiel').value, document.documentElement.lang]"), ["/tmp/hier", sprache]);
+    }
+    await s.js("document.querySelector('#feld-spiel').value = ''");
+  }
   // the list opens right below its field, says what it is for, and closes again
   const wo = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)}).getBoundingClientRect().top`);
   for (const [feld, unter] of [["cue", "spiel"], ["spiel", "strecken"]]) {
@@ -691,6 +728,145 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
       await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
     }
   }
+  /** Another language: nothing that is open gets lost, and everything fits: MMTRACK_TEIL=sprache. */
+  async function sprachen() {
+    const text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`), eng = [];
+    const gewechselt = async (sprache) => {
+      await waehle(s, "#sprache", sprache);
+      await s.bis(`document.documentElement.lang === "${sprache}" && !editor.stand().wechselt && editor.stand().ruhig && editor.menue()`, sprache);
+    };
+    const fotografiere = async (sprache, was) => {
+      for (const [breit, hoch] of [[1440, 900], [1100, 700]]) {
+        await s.ruf("Emulation.setDeviceMetricsOverride", { width: breit, height: hoch, deviceScaleFactor: 1, mobile: false });
+        await pause(120);
+        eng.push(...(await zuEng(s)).map((x) => `${sprache} ${was} ${breit}: ${x}`));
+        await s.bild(`20-${was}-${sprache}-${breit}`);
+      }
+      await s.ruf("Emulation.clearDeviceMetricsOverride");
+    };
+    // two steps, not saved, one of them taken back; an error as well
+    const p = await s.punkt(2);
+    await s.ziehe(p, [p[0] + 30, p[1]]);
+    const eins = await z();
+    await s.ziehe(await s.punkt(2), [p[0] + 60, p[1] + 10]);
+    const zwei = await z();
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), eins);
+    const kopf = { de: "Punkt 3", en: "Point 3", fr: "Point 3", es: "Punto 3", it: "Punto 3" }, bauen = { de: "Bauen", en: "Build", fr: "Construire", es: "Construir", it: "Costruisci" };
+    for (const sprache of ["en", "fr", "es", "it", "de"]) {
+      await s.klick(...await s.punkt(2));
+      await gewechselt(sprache);
+      assert.deepEqual([await z(), await s.js("editor.wahl()"), await text("#panel h2"), await text("#bauen")], [eins, [2], kopf[sprache], bauen[sprache]]);
+      assert.ok((await text("#titel")).startsWith("Küchentisch (") && !await s.js("document.querySelector('#vor').disabled"));
+      assert.deepEqual(JSON.parse(readFileSync(join(tmp, "config", readdirSync(join(tmp, "config")).find((n) => n.endsWith(".json"))))).sprache, sprache);
+    }
+    await s.taste("Z", 10, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), zwei);
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    // a note of the page itself changes as well
+    await gewechselt("es");
+    assert.ok((await text("#liste")).includes("Guardado"));
+    // things to look at: an obstacle, a house, then a road too narrow
+    await s.auf("#hindernis-neu");
+    await s.klick(...await hier((await z()).stuetzen[0].ort));
+    await s.ruhig();
+    await s.auf("#deko-neu");
+    await s.auf("#deko-haus");
+    await s.bis("editor.deko().setzt === 'haus'");
+    await s.klick(...await hier([(await z()).stuetzen[0].ort[0], (await z()).stuetzen[0].ort[1] + 3]));
+    await s.ruhig();
+    await s.taste("Escape", 0, 27);
+    await umwegDa();
+    await s.bis("editor.stand().holt === 0");
+    const gut = await z();
+    const zeige = {
+      strecke: async () => { await s.taste("Escape", 0, 27); }, hindernis: async () => { await s.klick(...await hier(gut.hindernisse[0].mitte)); },
+      haus: async () => { await s.klick(...await hier(gut.deko[0].mitte)); }, punkt: async () => { await s.klick(...await s.punkt(3)); },
+    };
+    for (const sprache of ["de", "en", "fr", "es", "it"]) {
+      await s.taste("Escape", 0, 27);
+      await gewechselt(sprache);
+      for (const [was, tu] of Object.entries(zeige)) {
+        await s.taste("Escape", 0, 27);
+        await tu();
+        await s.ruhig();
+        await fotografiere(sprache, was);
+      }
+      await s.taste("Escape", 0, 27);
+      await s.taste("d", 0, 68);
+      await fotografiere(sprache, "dekomenue");
+      await s.taste("Escape", 0, 27);
+      await s.js("document.querySelector('#boden-0').click()");
+      await s.bis("document.querySelector('dialog').open");
+      for (const [reiter, id] of [[0, "farbe"], [1, "muster"], [2, "bild"]]) {
+        await s.js(`document.querySelectorAll("dialog [role=tab]")[${reiter}].click()`);
+        await pause(400);
+        await fotografiere(sprache, "aussehen-" + id);
+      }
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open");
+      // the error
+      await s.klick(...await s.punkt(3));
+      await s.tippe("#punkt-hoehe", "30000");
+      await s.js("document.activeElement.blur()");
+      await s.ruhig();
+      assert.ok(await gesperrt(), sprache);
+      await fotografiere(sprache, "fehler");
+      while (JSON.stringify(await z()) !== JSON.stringify(gut)) { await s.js("document.activeElement.blur()"); await s.taste("z", 2, 90); await s.ruhig(); }
+      // questions
+      await s.js("document.querySelector('#einrichten').click()");
+      await s.bis("document.querySelector('dialog').open");
+      await fotografiere(sprache, "ungespeichert");
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open");
+    }
+    await gewechselt("de");
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    for (const sprache of ["de", "en", "fr", "es", "it"]) {
+      await gewechselt(sprache);
+      await s.ruf("Page.reload");
+      await s.bis(`document.querySelector("dialog[open] h2") && document.documentElement.lang === "${sprache}"`);      // remembered
+      await fotografiere(sprache, "oeffnen");
+      await s.js("document.querySelector('dialog .fuss .haupt').click()");
+      await s.bis("document.querySelector('#neu-eigen')");
+      await fotografiere(sprache, "neu");
+      await s.js("document.querySelector('#neu-eigen').click()");
+      await s.bis("document.querySelector('#neu-name')");
+      await fotografiere(sprache, "neu-eigen");
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open");
+      await s.bis("!document.querySelector('#einrichten').disabled");
+      await s.js("document.querySelector('#einrichten').click()");
+      await s.bis("document.querySelector('#feld-cue')");
+      await fotografiere(sprache, "ordner");
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open");
+      await s.bis("!document.querySelector('#oeffnen').disabled");
+      await s.js("document.querySelector('#oeffnen').click()");
+      await s.bis("document.querySelector('dialog .auswahl button')");
+      await s.js("document.querySelector('dialog .auswahl button').click()");
+      await s.bis("editor.form() && !document.querySelector('dialog').open");
+      await s.ruhig();
+    }
+    await gewechselt("de");
+    // a track that comes with the editor: a copy of it, and another one the second time
+    for (const name of ["Tortenschlacht", "Tortenschlacht 2"]) {
+      await s.auf("#oeffnen");
+      await titel("Strecke öffnen");
+      await s.bis("[...document.querySelectorAll('#beispiele img')].every((b) => b.naturalWidth)");
+      await s.auf("#beispiel-tortenschlacht");
+      await s.bis(`editor.form() && !document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('${name}')`);
+      await s.ruhig();
+      assert.ok(existsSync(join(strecken, name, "track.json")) && !(await gesperrt()), name);
+    }
+    await s.bild("21-beispiel");
+    assert.deepEqual(eng, []);
+  }
+
   /** A circuit of the game with things on it and another floor: MMTRACK_TEIL=umbau. */
   async function umbau() {
     const text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`), da = (wahl) => s.js(`!!document.querySelector(${JSON.stringify(wahl)})?.offsetWidth`);
@@ -866,6 +1042,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   }
   if (teil === "umbau") await umbau();
   if (teil === "deko") await schmuck();
+  if (teil === "sprache") await sprachen();
   if (teil === "kreuzung") await kreuzung();
   if (teil === "rest") {
   const anfang = await z();

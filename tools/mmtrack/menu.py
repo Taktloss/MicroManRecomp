@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from . import images, mdec, portrait, road as roads
+from .sprache import T
 
 EXE, MNG = "SLES_019.21", "TRACKSEL.MNG"
 LOAD, HEAD = 0x80010000, 0x800          # where the program is loaded to, and where its bytes begin in the file
@@ -60,7 +61,7 @@ def _text(exe, address):
     at = address - LOAD + HEAD
     end = exe.find(b"\0", at)
     if not HEAD <= at < len(exe) or not 0 <= end - at < 64:
-        raise MenuError(["%s ist nicht die des Spiels: kein Text bei 0x%08x." % (EXE, address)])
+        raise MenuError([T("%s ist nicht die des Spiels: kein Text bei 0x%08x.") % (EXE, address)])
     return exe[at:end].decode("latin-1")
 
 
@@ -69,13 +70,13 @@ def _names(exe):
     try:
         rows = [struct.unpack_from("<2I", exe, TABLE - LOAD + HEAD + 12 * i) for i in range(COUNT)]
     except struct.error:
-        raise MenuError(["%s ist nicht die des Spiels: zu kurz." % EXE])
+        raise MenuError([T("%s ist nicht die des Spiels: zu kurz.") % EXE])
     return [(n, f, _text(exe, n), _text(exe, f)) for n, f in rows]
 
 
 def _slots(mng):
     """([(place, number of points)] of the outlines, [(place, length)] of the pictures)"""
-    broken = MenuError(["%s ist nicht die des Spiels." % MNG])
+    broken = MenuError([T("%s ist nicht die des Spiels.") % MNG])
     try:
         if mng[:4] != b"MUNG" or struct.unpack_from("<H", mng, 6)[0] != 1:
             raise broken
@@ -111,13 +112,13 @@ def read(exe, mng, track):
     names = _names(exe)
     i = next((i for i, row in enumerate(names) if row[3] == track), None)
     if i is None:
-        raise MenuError(["%s steht nicht in der Streckenauswahl." % track])
+        raise MenuError([T("%s steht nicht in der Streckenauswahl.") % track])
     name_at, file_at, name, _ = names[i]
     size = file_at - name_at + -(-(len(track) + 1) // 4) * 4
     texts = exe[name_at - LOAD + HEAD:][:size]
     if not len(name) < file_at - name_at <= 32 or \
             texts.rstrip(b"\0") != name.encode("latin-1").ljust(file_at - name_at, b"\0") + track.encode():
-        raise MenuError(["%s ist nicht die des Spiels: %s liegt anders als erwartet." % (EXE, track)])
+        raise MenuError([T("%s ist nicht die des Spiels: %s liegt anders als erwartet.") % (EXE, track)])
     outlines, pictures = _slots(mng)
     return Places(track, name, min(LONGEST, size - len(track) - 2), outlines[i][1], outlines[i][0], *pictures[i],
                   TABLE + 12 * i, name_at, texts)
@@ -139,13 +140,13 @@ def width(name):
 def fits(name, places):
     """What is wrong with a clean name on this place, as messages."""
     if not name:
-        return ["Der Name für die Streckenauswahl ist leer. Es gehen A bis Z, Ziffern und ! \" - . / : ?"]
+        return [T("Der Name für die Streckenauswahl ist leer. Es gehen A bis Z, Ziffern und ! \" - . / : ?")]
     if len(name) > places.room:
-        return ["Der Name „%s“ ist zu lang für die Streckenauswahl: %d Zeichen, auf dem Platz von %s gehen %d."
+        return [T("Der Name „%s“ ist zu lang für die Streckenauswahl: %d Zeichen, auf dem Platz von %s gehen %d.")
                 % (name, len(name), places.track, places.room)]
     if width(name) > WIDEST:
-        return ["Der Name „%s“ ist zu breit für die Streckenauswahl. Schmalere Buchstaben oder einen kürzeren Namen "
-                "wählen." % name]
+        return [T("Der Name „%s“ ist zu breit für die Streckenauswahl. Schmalere Buchstaben oder einen kürzeren Namen "
+                  "wählen.") % name]
     return []
 
 
@@ -158,7 +159,8 @@ def shorten(name, places):
 
 def patches(places, name):
     """[(address, old bytes, new bytes)] in the program."""
-    wrong = fits(name, places) if name == clean(name) else ["Der Name „%s“ hat Zeichen, die das Spiel nicht kennt." % name]
+    wrong = fits(name, places) if name == clean(name) else [T("Der Name „%s“ hat Zeichen, die das Spiel nicht kennt.")
+            % name]
     if wrong:
         raise MenuError(wrong)
     if name == places.name:
@@ -192,13 +194,13 @@ def wanted(j):
     """(name or None, file of the picture or None) of the field "menue" of a track.json."""
     menue, errors = j.get("menue", {}), []
     if not isinstance(menue, dict):
-        raise MenuError(["menue muss ein Objekt mit name und bild sein (%r)." % (menue,)])
+        raise MenuError([T("menue muss ein Objekt mit name und bild sein (%r).") % (menue,)])
     name, picture = menue.get("name"), menue.get("bild")
     if name is not None and not isinstance(name, str):
-        errors.append("menue: name muss ein Text sein (%r)." % (name,))
+        errors.append(T("menue: name muss ein Text sein (%r).") % (name,))
     if picture is not None and (not isinstance(picture, str) or picture in ("", ".", "..")
                                 or any(c in picture for c in "/\\:\0")):
-        errors.append("menue: bild muss der Name eines PNG im Streckenordner sein (%r)." % (picture,))
+        errors.append(T("menue: bild muss der Name eines PNG im Streckenordner sein (%r).") % (picture,))
     if errors:
         raise MenuError(errors)
     return name, picture
@@ -216,7 +218,7 @@ def choose(name, places, *others):
     text = next(filter(None, map(clean, others)), "NEUE STRECKE")
     short = shorten(text, places)
     return short, [] if short == text else [
-        "Streckenauswahl: Der Name „%s“ passt nicht ganz hinein und heißt dort „%s“." % (text, short)]
+        T("Streckenauswahl: Der Name „%s“ passt nicht ganz hinein und heißt dort „%s“.") % (text, short)]
 
 
 def picture(folder, own, road=None, j=None):

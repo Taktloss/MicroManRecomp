@@ -18,6 +18,7 @@ import math
 
 from . import blockcut, gt, images as imgs, insert, spatial, visual, vram
 from .gt import FormatError
+from .sprache import T, listed
 
 MAX_EDGE = 1024
 DOUBLE_SIDED = True
@@ -167,27 +168,27 @@ def _int3(v):
 def _check_face(where, f, errors):
     if not isinstance(f, dict) or not isinstance(f.get("v"), list) or len(f["v"]) not in (3, 4) \
             or not all(_int3(v) for v in f["v"]):
-        errors.append("%s: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben." % where)
+        errors.append(T("%s: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben.") % where)
         return False
     if f.get("style") is not None and not isinstance(f["style"], str):
-        errors.append("%s: style muss ein Name sein (%r)." % (where, f["style"]))
+        errors.append(T("%s: style muss ein Name sein (%r).") % (where, f["style"]))
         return False
     uv = f.get("uv")
     if uv is not None and (not isinstance(uv, list) or len(uv) != len(f["v"]) or not all(
             isinstance(u, list) and len(u) == 2 and all(not isinstance(c, bool) and isinstance(c, int) for c in u)
             for u in uv)):
-        errors.append("%s: uv muss je Ecke ein Paar ganzer Zahlen [u, v] haben." % where)
+        errors.append(T("%s: uv muss je Ecke ein Paar ganzer Zahlen [u, v] haben.") % where)
         return False
     ring = f["v"]
     for i in range(len(ring)):
         a, b = ring[i], ring[(i + 1) % len(ring)]
         d = spatial.far(a, b)
         if d > MAX_EDGE:
-            errors.append("%s: Kante %d Einheiten lang (Grenze %d); die Fläche in Blender unterteilen."
+            errors.append(T("%s: Kante %d Einheiten lang (Grenze %d); die Fläche in Blender unterteilen.")
                           % (where, round(d), MAX_EDGE))
             return False
     if normal(ring) is None:
-        errors.append("%s: Die Fläche hat keine Ausdehnung (Ecken auf einer Linie)." % where)
+        errors.append(T("%s: Die Fläche hat keine Ausdehnung (Ecken auf einer Linie).") % where)
         return False
     return True
 
@@ -208,7 +209,7 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
             return payload
         decor = []
     if not isinstance(decor, list):
-        errors.append("decor muss eine Liste sein.")
+        errors.append(T("decor muss eine Liste sein."))
         return payload
     if not isinstance(textures, dict):
         textures = {}
@@ -221,14 +222,14 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
     secs = spatial.sections(payload)
     groups = {}
     first = len(errors)
-    entries = [("Deko %s" % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n), d)
+    entries = [(T("Deko %s") % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n), d)
                for n, d in enumerate(decor, 1)]
     for k, (name, d) in enumerate(entries + list(drawn)):
         if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
-            errors.append("%s: Feld faces (Liste von Flächen) fehlt." % name)
+            errors.append(T("%s: Feld faces (Liste von Flächen) fehlt.") % name)
             continue
         for i, f in enumerate(d["faces"], 1):
-            where = "%s, Fläche %d" % (name, i)
+            where = T("%s, Fläche %d") % (name, i)
             if not _check_face(where, f, errors):
                 continue
             ring = [tuple(v) for v in f["v"]]
@@ -237,29 +238,29 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
                 key = (visual.nearest_wall_style(geo, [v[:2] for v in ring]) if styles
                        else visual.DEFAULT_COLOR if colour else None)
             if key is None:
-                errors.append("%s: Die Strecke hat keine Vorlage für sichtbare Flächen; style angeben." % where)
+                errors.append(T("%s: Die Strecke hat keine Vorlage für sichtbare Flächen; style angeben.") % where)
                 continue
             try:
                 rgb = visual.parse_color(key)
             except ValueError as e:
-                errors.append("%s: %s" % (where, e))
+                errors.append(T("%s: %s") % (where, e))
                 continue
             rect = None
             slot = None
             if key.startswith(imgs.STYLE):
                 slot = images.get(key[len(imgs.STYLE):])
                 if slot is None:
-                    errors.append("%s: Bild %s gibt es nicht (vorhanden: %s)."
-                                  % (where, key[len(imgs.STYLE):], ", ".join(sorted(images)) or "keine"))
+                    errors.append(T("%s: Bild %s gibt es nicht (vorhanden: %s).")
+                                  % (where, key[len(imgs.STYLE):], ", ".join(sorted(images)) or T("keine")))
                     continue
                 if image_tmpl is None:
-                    errors.append("%s: Die Strecke hat keine deckende texturierte Vorlage für Bilder." % where)
+                    errors.append(T("%s: Die Strecke hat keine deckende texturierte Vorlage für Bilder.") % where)
                     continue
                 uv = f.get("uv")
                 if uv is not None:
                     if not all(0 <= u < slot.w and 0 <= v < slot.h for u, v in uv):
-                        errors.append("%s: UV liegt außerhalb des Bildes %s (0..%d, 0..%d); die Fläche in "
-                                      "Blender unterteilen statt das Bild zu kacheln."
+                        errors.append(T("%s: UV liegt außerhalb des Bildes %s (0..%d, 0..%d); die Fläche in "
+                                        "Blender unterteilen statt das Bild zu kacheln.")
                                       % (where, slot.name, slot.w - 1, slot.h - 1))
                         continue
                     f = dict(f, uv=[[u + slot.u0, v + slot.v0] for u, v in uv])
@@ -277,14 +278,14 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
                 tmpl = None
             if tmpl is None:
                 have = sorted(tex) + [visual.LIT] * (visual.LIT in styles) + ["farbe:RRGGBB"] * bool(colour)
-                errors.append("%s: Stil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
+                errors.append(T("%s: Stil %s gibt es auf dieser Strecke nicht (vorhanden: %s).")
                               % (where, key, ", ".join(have)))
                 continue
             if rect is not None and f.get("uv") is not None and not key.startswith(imgs.STYLE):
                 u0, v0, w, h = rect
                 if not all(u0 <= u <= u0 + w - 1 and v0 <= v <= v0 + h - 1 for u, v in f["uv"]):
-                    errors.append("%s: UV liegt außerhalb der Textur %s (%d..%d, %d..%d); die Fläche in "
-                                  "Blender unterteilen statt die Textur zu kacheln."
+                    errors.append(T("%s: UV liegt außerhalb der Textur %s (%d..%d, %d..%d); die Fläche in "
+                                    "Blender unterteilen statt die Textur zu kacheln.")
                                   % (where, key, u0, u0 + w - 1, v0, v0 + h - 1))
                     continue
             centre = tuple(sum(v[k] for v in ring) / len(ring) for k in range(3))
@@ -298,7 +299,7 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
             if sec is None and anywhere:
                 sec = nearest_section(payload, centre, None if count is None else range(count))
             if sec is None:
-                errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
+                errors.append(T("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke).") % where)
                 continue
             if cut is None or k < len(entries):
                 polys = faces(f, tmpl, rgb, rect)
@@ -317,6 +318,6 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
         for (sec, _), polys in sorted(groups.items(), key=lambda kv: kv[0]):
             out, _ = insert.add_to_cell(out, sec, polys)
     except FormatError as e:
-        errors.append("%s: %s" % ("/".join(["Deko"] * bool(decor) + ["Befahrbar"] * bool(drawn)), e))
+        errors.append(T("%s: %s") % (listed([T("Deko")] * bool(decor) + [T("Befahrbar")] * bool(drawn), "/"), e))
         return payload
     return out

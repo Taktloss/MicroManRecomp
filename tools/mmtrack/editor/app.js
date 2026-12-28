@@ -10,7 +10,8 @@ import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
 import { Panel } from "./panel.js";
-import { el, frage, einrichten, neueStrecke, waehleStrecke } from "./dialoge.js";
+import { el, frage, einrichten, neueStrecke, waehleStrecke, sprachwahl, beiSprache } from "./dialoge.js";
+import { SPRACHEN, passend, satz, sprache, sprich, t, tn, feste } from "./sprache.js";
 
 const $ = (id) => document.getElementById(id);
 const SICHERN = 2000, MENUE = 300;  // ms after the last change
@@ -30,7 +31,7 @@ const offen = {
   strecke: null, zustand: null, form: null, folge: null, fremd: [], stelle: null, eigeneTeile: false, ...nichts(),
   bilder: new Map(),                // {style: {b, h, punkte, farbe} or null} of pictures and textures; a new one with every change
   bildfarben: {},                   // {style: "#rrggbb"} of them
-  muster: [], teil: (art) => start.teile.find((t) => t.art === art),
+  muster: [], teil: (art) => start.teile.find((x) => x.art === art),
   umbau: () => offen.strecke?.art === "umbau",      // a circuit of the game, of which the road stays
   kulisse: null,                    // Kulisse of it, once it is here
   bildVon: (stil) => offen.bilder.get(offen.zustand.tausch?.[stil]) ?? offen.kulisse.texturen.get(stil),
@@ -48,9 +49,10 @@ const ANSICHTEN = ["beides", "2d", "3d"];
 let zuletzt = null;                 // the view one used last: Taste F is for that one
 let start, ansicht, raum, profil, panel, verlauf;
 let merken = false;                 // a step is done, its settled form still has to come
-let gebaut = null;                  // {stand, ok, paket, zeilen} of the last build
+let gebaut = null;                  // {stand, ok, paket, auftrag, zeilen} of the last build
+// arbeit: null or a function that says what is being done, notizen: [{text, art}]; a text of the page itself is a function
 let anteil = null;                   // of the work that is done, null: nobody knows
-let arbeit = "", tot = false, gesichertUm = null, sicherer = null, zeichner = null, notizen = [];
+let arbeit = null, tot = false, gesichertUm = null, sicherer = null, zeichner = null, notizen = [];
 
 // ---- the form
 
@@ -94,7 +96,7 @@ const umwege = new Neueste(async (d) => {
     melde(e);
     a = { linie: [], fehler: [] };
   }
-  return { linie: a.linie, fehler: a.fehler, schluessel: d.schluessel, ordner: d.ordner, nr: d.nr };
+  return { linie: a.linie, fehler: a.fehler, schluessel: d.schluessel, sprache: d.sprache, ordner: d.ordner, nr: d.nr };
 }, (a) => {
   if (a.ordner !== offen.strecke?.ordner) return;
   offen.umweg = a;
@@ -104,7 +106,8 @@ const umwege = new Neueste(async (d) => {
 });
 
 /** The answer, if it is of what is open now. */
-const umweg = () => (offen.umweg && offen.zustand && offen.umweg.schluessel === schluessel(offen.zustand) ? offen.umweg : null);
+const umweg = () => (offen.umweg && offen.zustand && offen.umweg.schluessel === schluessel(offen.zustand)
+  && offen.umweg.sprache === sprache() ? offen.umweg : null);
 
 /** Where it finds no way. An own road is not built with that, a circuit of the game is. */
 const umwegfehler = () => (offen.form?.gueltig ? umweg()?.fehler ?? [] : []);
@@ -116,7 +119,7 @@ function bestelleUmweg() {
   const s = schluessel(offen.zustand);
   if (!umwegFehlt() || formVon !== s || offen.folge.von !== s || bestellt === s) return;
   bestellt = s;
-  umwege.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand, schluessel: s });
+  umwege.stelle({ ordner: offen.strecke.ordner, zustand: offen.zustand, schluessel: s, sprache: sprache() });
 }
 
 const menues = new Neueste((d) => ruf("menue", d), (menue) => {
@@ -264,7 +267,7 @@ const mitBildern = (zustand, eintraege) => ({ ...zustand, bilder: { ...Object.fr
 
 const nochPlatz = (mehr) => {
   if (offen.zustand.deko.length + mehr <= start.grenzen.deko) return true;
-  sage(`Mehr als ${start.grenzen.deko} Teile Deko hat eine Strecke nicht.`, "fehler");
+  sage(() => t("Mehr als {n} Teile Deko hat eine Strecke nicht.", { n: start.grenzen.deko }), "fehler");
   return false;
 };
 
@@ -312,7 +315,7 @@ async function holeBilder() {
     }
     if (fehlt.some((s) => !s.startsWith("bild:")) && holtTexturen !== ordner) {
       holtTexturen = ordner;                        // once: without a disc there are none
-      nimm((await texturen()).map((t) => [t.stil, t]));
+      nimm((await texturen()).map((x) => [x.stil, x]));
     }
   } catch (e) {                                     // what is missing is grey; the messages say why
     for (const [s] of eigene) mein.stile.delete(s);
@@ -354,7 +357,7 @@ const mitTausch = (zustand, stil, neu) => {
 
 /** Lets the user choose the picture that is shown instead of a texture. */
 function ersetze(stil) {
-  return aussehen("Textur ersetzen", offen.zustand.tausch[stil] ?? null, (z, neu) => mitTausch(z, stil, neu), false, true);
+  return aussehen(t("Textur ersetzen"), offen.zustand.tausch[stil] ?? null, (z, neu) => mitTausch(z, stil, neu), false, true);
 }
 
 function original(stil) {
@@ -372,7 +375,7 @@ async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
   const a = await waehleAussehen({ nurBilder, titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
     farben: [...new Set(benutzt.filter(hindernisse.istFarbe))],
     eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER) && !(nurBilder && basis.bilder[s.slice(5)].bloecke)).map((s) => [s, offen.bilder.get(s)]),
-    live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((t) => !block || t.kachel),
+    live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((x) => !block || x.kachel),
     muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
     lade: ({ name, png }) => ruf("bild", { ordner, name, png, bilder: basis.bilder }) });
   if (tot || offen.strecke?.ordner !== ordner) return;
@@ -404,9 +407,9 @@ function verdopple() {
 /** Lets the user choose a picture and puts it into the folder of the track, small enough for the game. */
 function eigenesBild() {
   const feld = el("input", { type: "file", accept: "image/*" }), { ordner } = offen.strecke;
-  feld.onchange = () => tu("Das Bild wird übernommen", async () => {
+  feld.onchange = () => tu(satz("Das Bild wird übernommen"), async () => {
     let quelle;
-    try { quelle = await createImageBitmap(feld.files[0]); } catch { return sage("Dieses Bild lässt sich nicht lesen.", "fehler"); }
+    try { quelle = await createImageBitmap(feld.files[0]); } catch { return sage(() => t("Dieses Bild lässt sich nicht lesen."), "fehler"); }
     const k = Math.min(1, BILD / Math.max(quelle.width, quelle.height));
     const flaeche = el("canvas", { width: Math.max(1, Math.round(quelle.width * k)), height: Math.max(1, Math.round(quelle.height * k)) });
     const stift = flaeche.getContext("2d");
@@ -440,17 +443,19 @@ function zeige() {
   panel.zeige();
   const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && baubar();
   const geaendert = da && verlauf.geaendert();
-  $("titel").replaceChildren(s ? s.name + (geaendert ? " (nicht gespeichert)" : "") : "Strecken-Editor",
-    ...(s ? [el("small", { textContent: offen.umbau() ? `umgebaut: ${s.strecke}` : `ersetzt ${start.vorlagen.find((v) => v.id === s.vorlage)?.name}` })] : []));
+  $("titel").replaceChildren(s ? (geaendert ? t("{name} (nicht gespeichert)", { name: s.name }) : s.name) : t("Strecken-Editor"),
+    ...(s ? [el("small", { textContent: offen.umbau() ? t("umgebaut: {strecke}", { strecke: s.strecke })
+      : t("ersetzt {strecke}", { strecke: start.vorlagen.find((v) => v.id === s.vorlage)?.name }) })] : []));
   document.querySelector("main").dataset.art = s?.art ?? "neu";
-  document.title = s ? `${geaendert ? "* " : ""}${s.name} – Strecken-Editor` : "Strecken-Editor";
+  document.title = s ? `${geaendert ? "* " : ""}${s.name} – ${t("Strecken-Editor")}` : t("Strecken-Editor");
   for (const id of ["neu", "oeffnen", "einrichten"]) $(id).disabled = tot || !!arbeit;
+  $("sprache").disabled = tot;
   $("speichern").disabled = !da || !!arbeit;
   $("zurueck").disabled = !da || !verlauf.kannZurueck;
   $("vor").disabled = !da || !verlauf.kannVor;
   for (const id of ["bauen", "installieren", "fahren"]) {
     $(id).disabled = !geht;
-    $(id).title = da && offen.form && !baubar() ? "Erst die Fehler unten beheben" : "";
+    $(id).title = da && offen.form && !baubar() ? t("Erst die Fehler unten beheben") : "";
   }
   $("hindernis-neu").disabled = !da;
   $("hindernis-neu").setAttribute("aria-pressed", offen.setzt);
@@ -458,33 +463,37 @@ function zeige() {
   $("deko-neu").disabled = !da;
   $("deko-neu").setAttribute("aria-pressed", !!offen.setztDeko);
   $("deko-hinweis").hidden = !offen.setztDeko;
-  if (offen.setztDeko) $("deko-hinweis").textContent = `${offen.teil(offen.setztDeko).name}: Klicke, wohin. Esc hört auf.`;
+  if (offen.setztDeko) $("deko-hinweis").textContent = t("{teil}: Klicke, wohin. Esc hört auf.", { teil: offen.teil(offen.setztDeko).name });
   zeigeMeldungen();
 }
 
 const baubar = () => !!offen.form?.gueltig && !offen.fehler().length;
 
 /** What there is to say about the memory of the console, which the more there stands takes the more of. */
-const SPEICHER = { "8mb": "So viel Neues braucht den 8-MB-Modus. Das Paket schaltet ihn von selbst ein.",
-  voll: "So viel Neues passt auch mit 8 MB nicht in den Speicher. Nimm etwas weg." };
-const speicher = () => (SPEICHER[offen.folge?.speicher] ? [{ text: SPEICHER[offen.folge.speicher] }] : []);
+const SPEICHER = { "8mb": satz("So viel Neues braucht den 8-MB-Modus. Das Paket schaltet ihn von selbst ein."),
+  voll: satz("So viel Neues passt auch mit 8 MB nicht in den Speicher. Nimm etwas weg.") };
+const speicher = () => (SPEICHER[offen.folge?.speicher] ? [{ text: t(SPEICHER[offen.folge.speicher]) }] : []);
 
 let alteListe = "";
 function zeigeMeldungen() {
   const f = offen.form, fehler = offen.fehler(), bau = gebaut?.zeilen ?? [];
   let lage = "";
-  if (f && fehler.length) lage = `${fehler.length === 1 ? "Ein Fehler" : fehler.length + " Fehler"}: So lässt sich die Strecke noch nicht bauen.`;
-  else if (f && offen.umbau()) lage = !offen.kulisse && liest ? "Die Strecke wird von der Disc gelesen." : umwegFehlt() ? "Die Fahrlinie wird berechnet." : "Bereit zum Bauen.";
-  else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.${umwegFehlt() ? " Die Fahrlinie wird berechnet." : ""}`;
-  const bilder = !arbeit && holt.alle ? `Bilder werden geladen, ${holt.da} von ${holt.alle}.` : "";
-  if (arbeit || bilder) lage = arbeit || bilder;
+  if (f && fehler.length) lage = tn(fehler.length, "Ein Fehler: So lässt sich die Strecke noch nicht bauen.", "{n} Fehler: So lässt sich die Strecke noch nicht bauen.");
+  else if (f && offen.umbau()) lage = !offen.kulisse && liest ? t("Die Strecke wird von der Disc gelesen.") : umwegFehlt() ? t("Die Fahrlinie wird berechnet.") : t("Bereit zum Bauen.");
+  else if (f) {
+    lage = t("Die Straße ist in Ordnung. Eine Runde ist {n} lang.", { n: f.laenge });
+    if (umwegFehlt()) lage += " " + t("Die Fahrlinie wird berechnet.");
+  }
+  const bilder = !arbeit && holt.alle ? t("Bilder werden geladen, {n} von {alle}.", { n: holt.da, alle: holt.alle }) : "";
+  if (arbeit || bilder) lage = arbeit?.() || bilder;
   const balken = $("balken"), stand = arbeit ? anteil : bilder ? holt.da / holt.alle : null;
   balken.hidden = !arbeit && !bilder;
   if (stand === null) balken.removeAttribute("value"); else balken.value = stand;
   $("lage").textContent = lage;
   $("lage").className = !arbeit && !bilder && fehler.length ? "schlecht" : "";
   const absage = offen.absage() ? [{ text: offen.absage(), art: "fehler", orte: [offen.absagen.ort] }] : [];
-  const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.umbau() ? umwegfehler() : []), ...(offen.folge?.hinweise ?? []), ...speicher(), ...notizen, ...bau];
+  const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.umbau() ? umwegfehler() : []), ...(offen.folge?.hinweise ?? []), ...speicher(),
+    ...[...notizen, ...bau].map((m) => (typeof m.text === "function" ? { ...m, text: m.text() } : m))];
   const neu = JSON.stringify(alle);
   if (neu === alteListe) return;
   alteListe = neu;
@@ -492,8 +501,8 @@ function zeigeMeldungen() {
     if (m.kreuzung) {
       const { ort } = f.kreuzungen[m.kreuzung - 1];
       return el("li", { className: "fehler kreuzung" }, el("span", { textContent: m.text }),
-        el("button", { className: "bruecke", textContent: "Brücke bauen", onclick: () => baueBruecke(ort, false) }),
-        el("button", { className: "stelle", textContent: "Zur Stelle", onclick: () => { waehleKreuzung(ort); zeigeStelle(ort); } }));
+        el("button", { className: "bruecke", textContent: t("Brücke bauen"), onclick: () => baueBruecke(ort, false) }),
+        el("button", { className: "stelle", textContent: t("Zur Stelle"), onclick: () => { waehleKreuzung(ort); zeigeStelle(ort); } }));
     }
     return el("li", { className: m.art ?? "" }, m.orte?.length ? el("button", { textContent: m.text, onclick: () => {
       offen.stelle = m.hindernisse || m.deko ? null : m.orte[0];
@@ -522,11 +531,12 @@ function melde(e) {
 function aus() {
   if (tot) return;
   tot = true;
-  arbeit = "";
-  const uhr = gesichertUm?.toLocaleTimeString("de-DE");
+  arbeit = null;
+  const uhr = gesichertUm?.toLocaleTimeString(sprache());
   $("warnung").hidden = false;
-  $("warnung").textContent = "Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke"
-    + (offen.strecke && verlauf.geaendert() && uhr ? `; deine Änderungen bis ${uhr} bietet er dann wieder an.` : ".");
+  $("warnung").textContent = offen.strecke && verlauf.geaendert() && uhr
+    ? t("Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke; deine Änderungen bis {uhr} bietet er dann wieder an.", { uhr })
+    : t("Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke.");
   zeige();
 }
 
@@ -543,7 +553,7 @@ function uebernimm(o) {
   if (offen.umbau()) holeKulisse(o);
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
-  notizen = o.notizen.map((text) => ({ text }));
+  notizen = vomOeffnen(o.notizen);
   ansicht.einpassen();
   raum.neueStrecke();
   zeige();
@@ -553,13 +563,17 @@ function uebernimm(o) {
   menueBald(0);
 }
 
+/** What the server said about a track when it was opened: it can be asked again. */
+const vomOeffnen = (texte) => texte.map((text) => ({ text, oeffnen: true }));
+
 async function oeffne(ordner) {
   const o = await ruf("oeffnen", { ordner });
   uebernimm(o);
   if (!o.sicherung) return;
-  const spaeter = o.sicherung.stand !== o.stand ? " Die Datei wurde danach noch einmal geändert; diese Fassung hier wäre dann überholt." : "";
-  const nimm = await frage("Nicht gespeicherte Änderungen", "Beim letzten Mal wurde diese Strecke nicht gespeichert." + spaeter,
-    [["Verwerfen", false], ["Änderungen übernehmen", true]]);
+  const texte = [t("Beim letzten Mal wurde diese Strecke nicht gespeichert.")];
+  if (o.sicherung.stand !== o.stand) texte.push(t("Die Datei wurde danach noch einmal geändert; diese Fassung hier wäre dann überholt."));
+  const nimm = await frage(t("Nicht gespeicherte Änderungen"), texte.join(" "),
+    [[t("Verwerfen"), false], [t("Änderungen übernehmen"), true]]);
   if (nimm) setze(o.sicherung.zustand, true);
   else if (nimm === false) await ruf("sicherung_weg", { ordner });
 }
@@ -572,8 +586,8 @@ async function darfWeg() {
     if (sicherer) await sichere();                    // a change taken back a moment ago is not offered again
     return true;
   }
-  const was = await frage("Änderungen speichern?", `„${offen.strecke.name}“ hat Änderungen, die noch nicht gespeichert sind.`,
-    [["Abbrechen", null], ["Verwerfen", "weg"], ["Speichern", "speichern"]]);
+  const was = await frage(t("Änderungen speichern?"), t("„{name}“ hat Änderungen, die noch nicht gespeichert sind.", { name: offen.strecke.name }),
+    [[t("Abbrechen"), null], [t("Verwerfen"), "weg"], [t("Speichern"), "speichern"]]);
   if (was === "weg") await ruf("sicherung_weg", { ordner: offen.strecke.ordner });
   return was === "weg" || (was === "speichern" && speichere());
 }
@@ -586,12 +600,13 @@ async function neu() {
 
 async function auswahl() {
   if (!(await darfWeg())) return;
-  const { strecken } = await ruf("liste");
-  const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke);
+  const [{ strecken }, { beispiele }] = await Promise.all([ruf("liste"), ruf("beispiele")]);
+  const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke, beispiele);
   if (was === "neu") {
     const o = await neueStrecke(start.vorlagen);
     if (o) uebernimm(o);
-  } else if (was) await oeffne(was);
+  } else if (was?.beispiel) uebernimm(await ruf("beispiel", was));
+  else if (was) await oeffne(was);
 }
 
 async function ordnerWaehlen(muss = false) {
@@ -599,7 +614,7 @@ async function ordnerWaehlen(muss = false) {
   let gut;
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
-  start = await ruf("start");
+  Object.assign(start, await ruf("start"));
   Object.assign(offen, { strecke: null, zustand: null, form: null, kulisse: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
   dekoMenue(false);
   zeige();
@@ -612,8 +627,8 @@ async function speichere(trotzdem = false) {
   const { ordner, stand } = offen.strecke, zustand = offen.zustand;
   const a = await ruf("speichern", { ordner, zustand, stand, trotzdem });
   if (a.konflikt) {
-    const was = await frage("Die Strecke wurde außerhalb des Editors geändert", "Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei. Hast du hier Hindernisse oder Deko geändert, bleiben die von hier, außer Hindernissen auf Brücken.",
-      [["Abbrechen", null], ["Fassung von der Platte laden", "platte"], ["Meine behalten", "meine"]]);
+    const was = await frage(t("Die Strecke wurde außerhalb des Editors geändert"), t("Vielleicht in Blender. „Meine behalten“ nimmt den Verlauf der Straße von hier und alles, was du hier geändert hast. Der Rest kommt aus der Datei. Hast du hier Hindernisse oder Deko geändert, bleiben die von hier, außer Hindernissen auf Brücken."),
+      [[t("Abbrechen"), null], [t("Fassung von der Platte laden"), "platte"], [t("Meine behalten"), "meine"]]);
     if (was === "meine") return speichere(true);
     if (was === "platte") {
       await ruf("sicherung_weg", { ordner });
@@ -635,6 +650,9 @@ async function speichere(trotzdem = false) {
 const dauer = new Map();                            // {folder: ms that its last build took}
 let hdGesagt = false;                               // once is enough
 
+/** What the build itself said. Where the package lies the page says. */
+const vomBau = (s) => s.zeilen.filter((m) => !(s.paket && m.text.endsWith(" -> " + s.paket)));
+
 /** Saves, and builds where that is not done yet; whether there is a package. */
 async function baue(immer) {
   if (!(await speichere()) || !baubar()) return false;
@@ -648,18 +666,17 @@ async function baue(immer) {
     if (s.fertig) {
       if (s.ok) dauer.set(ordner, Date.now() - seit);
       anteil = null;
-      const zeilen = s.zeilen.filter((m) => !(s.paket && m.text.endsWith(" -> " + s.paket)))
-        .map((m) => (m.text.startsWith("Fehler: ") ? { ...m, text: m.text.slice(8), art: "fehler" } : m));
-      if (s.paket) zeilen.push({ text: "Gebaut. Das Paket liegt in " + s.paket });
-      else zeilen.unshift({ text: "Das Bauen hat nicht geklappt.", art: "fehler" });
+      const zeilen = vomBau(s);
+      if (s.paket) zeilen.push({ text: () => t("Gebaut. Das Paket liegt in {ordner}", { ordner: s.paket }) });
+      else zeilen.unshift({ text: () => t("Das Bauen hat nicht geklappt."), art: "fehler" });
       if (s.hd_aus && !hdGesagt) {
         hdGesagt = true;
-        zeilen.push({ text: "Deine Bilder gibt es auch in HD. Dafür im Startmenü unter Mods „HD Textures“ einschalten." });
+        zeilen.push({ text: () => t("Deine Bilder gibt es auch in HD. Dafür im Startmenü unter Mods „HD Textures“ einschalten.") });
       }
-      gebaut = { stand, ok: s.ok, paket: s.paket, zeilen };
+      gebaut = { stand, ok: s.ok, paket: s.paket, auftrag, zeilen };
       return s.ok;
     }
-    arbeit = `Die Strecke wird gebaut, ${Math.round((Date.now() - seit) / 1000)} s`;
+    arbeit = () => t("Die Strecke wird gebaut, {n} s", { n: Math.round((Date.now() - seit) / 1000) });
     if (dauer.has(ordner)) anteil = Math.min(0.97, (Date.now() - seit) / dauer.get(ordner));      // as long as last time
     zeige();
     await new Promise((r) => setTimeout(r, 250));
@@ -671,30 +688,31 @@ async function installiere() {
   const { ordner } = offen.strecke;
   let a = await ruf("installieren", { ordner });
   if (a.vorhanden) {
-    if (!(await frage("Installierte Fassung ersetzen?", `„${offen.strecke.name}“ ist im Spiel schon installiert.`, [["Abbrechen", false], ["Ersetzen", true]]))) return;
+    if (!(await frage(t("Installierte Fassung ersetzen?"), t("„{name}“ ist im Spiel schon installiert.", { name: offen.strecke.name }), [[t("Abbrechen"), false], [t("Ersetzen"), true]]))) return;
     a = await ruf("installieren", { ordner, ersetzen: true });
   }
-  sage("Installiert. Im Launcher unter Mods einschalten" + (a.ersetzt_strecke.length
-    ? ` und dort ausschalten, weil sie dieselbe Strecke ersetzen: ${a.ersetzt_strecke.join(", ")}.` : "."));
+  sage(() => (a.ersetzt_strecke.length
+    ? t("Installiert. Im Launcher unter Mods einschalten und dort ausschalten, weil sie dieselbe Strecke ersetzen: {andere}.", { andere: a.ersetzt_strecke.join(", ") })
+    : t("Installiert. Im Launcher unter Mods einschalten.")));
 }
 
 async function fahre() {
   if (!(await baue(false))) return;
-  arbeit = "Das Spiel startet";
+  arbeit = () => t("Das Spiel startet");
   zeige();
   const { direkt, strecke } = await ruf("fahren", { ordner: offen.strecke.ordner });
-  sage(direkt ? "Das Spiel startet gleich auf deiner Strecke."
-    : `${strecke} Mit einer neueren Fassung des Spiels geht es ohne Umweg.`);
+  if (direkt) sage(() => t("Das Spiel startet gleich auf deiner Strecke."));
+  else sage([strecke, t("Mit einer neueren Fassung des Spiels geht es ohne Umweg.")].join(" "));
 }
 
 /** One thing at a time, with its errors in the list. */
 async function tu(text, was) {
   if (arbeit || tot) return;
-  arbeit = text;
+  arbeit = text ? () => t(text) : null;
   notizen = [];
   zeige();
   try { await was(); } catch (e) { melde(e); }
-  arbeit = "";
+  arbeit = null;
   anteil = null;
   zeige();
 }
@@ -720,20 +738,81 @@ function passeEin() {
   for (const a of [ansicht, raum]) if (!zuletzt || a === zuletzt) a.einpassen();
 }
 
+// ---- the language
+
+let sageFeste = () => {}, wechselt = false;
+
+const dekoListe = () => $("deko-menue").replaceChildren(...start.teile.map((x) => el("li", {}, el("button", { id: "deko-" + x.art, textContent: x.name, onclick: () => beginneDeko(x) }))));
+
+/** The page itself in another language; false where that cannot be had. */
+async function sprichAb(neu) {
+  try { await sprich(neu); } catch { return false; }
+  document.documentElement.lang = neu;
+  sageFeste();
+  $("sprache").replaceWith(sprachwahl("sprache"));
+  return true;
+}
+
+/** Another language, for the next time as well. What is open stays as it is, with its history; what the server has said
+ *  about it is asked again. */
+async function wechsle(neu) {
+  wechselt = true;
+  try {
+    if (!await sprichAb(neu)) {
+      $("sprache").value = sprache();
+      return start && !tot && sage(() => t("Diese Sprache lässt sich gerade nicht laden."), "fehler");
+    }
+    if (!start || tot) return;
+    await ruf("sprache", { sprache: neu });
+    await fragNeu();
+  } catch (e) { melde(e); } finally { wechselt = false; }
+}
+
+async function fragNeu() {
+  Object.assign(start, await ruf("start"));
+  offen.muster = start.muster;
+  if (!panel) return;
+  dekoListe();
+  raum.sprich();
+  $("massstab").textContent = t(MASSSTAB);
+  const vomServer = notizen.some((m) => m.oeffnen), s = offen.strecke;
+  notizen = notizen.filter((m) => typeof m.text === "function");
+  Object.assign(offen, { umweg: null, absagen: null });
+  bestellt = null;
+  if (s) {
+    formen.stelle({ ordner: s.ordner, zustand: offen.zustand });
+    folgen.stelle({ ordner: s.ordner, zustand: offen.zustand });
+    menueBald(0);
+  }
+  panel.sprich();
+  zeige();
+  if (s && vomServer) {
+    const { notizen: texte } = await ruf("notizen", { ordner: s.ordner });
+    if (offen.strecke === s) notizen = [...vomOeffnen(texte), ...notizen];
+  }
+  if (gebaut) {
+    const bau = gebaut, neu = vomBau(await ruf("auftrag", { auftrag: bau.auftrag })), eigene = bau.zeilen.filter((m) => typeof m.text === "function");
+    bau.zeilen = bau.paket ? [...neu, ...eigene] : [...eigene, ...neu];
+  }
+  zeige();
+}
+
 // ---- begin
+
+const MASSSTAB = satz("1 Kästchen = 1000 Einheiten, eine Figur braucht dafür gut eine halbe Sekunde");
 
 function verbinde() {
   const knoepfe = {
-    neu: ["Neue Strecke", neu], oeffnen: ["Strecke öffnen", auswahl], einrichten: ["Ordner wählen", () => ordnerWaehlen()],
-    speichern: ["Speichern", speichereMitText], bauen: ["Die Strecke wird gebaut", () => baue(true)],
-    installieren: ["Die Strecke wird gebaut", installiere], fahren: ["Die Strecke wird gebaut", fahre],
+    neu: [satz("Neue Strecke"), neu], oeffnen: [satz("Strecke öffnen"), auswahl], einrichten: [satz("Ordner wählen"), () => ordnerWaehlen()],
+    speichern: [satz("Speichern"), speichereMitText], bauen: [satz("Die Strecke wird gebaut"), () => baue(true)],
+    installieren: [satz("Die Strecke wird gebaut"), installiere], fahren: [satz("Die Strecke wird gebaut"), fahre],
   };
   for (const [id, [text, was]] of Object.entries(knoepfe)) $(id).onclick = () => tu(text, was);
   $("zurueck").onclick = () => schritt("zurueck");
   $("vor").onclick = () => schritt("vor");
   $("hindernis-neu").onclick = () => stelleSetzen(!offen.setzt);
   $("deko-neu").onclick = dekoKnopf;
-  $("deko-menue").replaceChildren(...start.teile.map((t) => el("li", {}, el("button", { id: "deko-" + t.art, textContent: t.name, onclick: () => beginneDeko(t) }))));
+  dekoListe();
   $("einpassen").onclick = () => ansicht.einpassen();
   $("einpassen-3d").onclick = () => raum.einpassen();
   for (const a of ANSICHTEN) $("ansicht-" + a).onclick = () => schalteUm(a);
@@ -747,7 +826,7 @@ function verbinde() {
       if (taste === "s") {
         e.preventDefault();
         document.activeElement?.blur?.();               // takes a number that is being typed
-        tu("Speichern", speichereMitText);
+        tu(t("Speichern"), speichereMitText);
       } else if ((taste === "z" || taste === "y") && !feld) {
         e.preventDefault();
         schritt(taste === "y" || e.shiftKey ? "vor" : "zurueck");
@@ -781,19 +860,25 @@ function verbinde() {
 }
 
 async function speichereMitText() {
-  if (await speichere()) sage("Gespeichert.");
+  if (await speichere()) sage(() => t("Gespeichert."));
 }
 
 async function beginne() {
+  sageFeste = feste(document.documentElement);
+  beiSprache(wechsle);
   lebe(aus);
-  try { start = await ruf("start"); } catch (e) { return aus(); }
+  try {
+    await sprichAb(passend(navigator.languages));
+    try { start = await ruf("start"); } catch (e) { return aus(); }
+    if (start.sprache && start.sprache !== sprache() && await sprichAb(start.sprache)) start = await ruf("start");
+  } finally { document.body.classList.remove("stumm"); }
   offen.muster = start.muster;
   ansicht = new Ansicht($("ansicht"), offen, start.grenzen);
   raum = new Raumansicht(document.querySelector("#raum canvas"), offen, start.grenzen);
   profil = new Profil($("profil"), offen);
   schalte(start.ansicht);
   panel = new Panel($("panel"), offen, start.grenzen);
-  $("massstab").textContent = "1 Kästchen = 1000 Einheiten, eine Figur braucht dafür gut eine halbe Sekunde";
+  $("massstab").textContent = t(MASSSTAB);
   verbinde();
   zeige();
   // to look at, for the check of the page
@@ -804,12 +889,12 @@ async function beginne() {
     naeher: (ort, s) => { ansicht.zeigeOrt(ort, s); raum.zeigeOrt(ort); },
     raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), fahrt: { ...raum.fahrt }, kamera: { ...raum.kamera } }),
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
-    stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, holt: holt.stile.size, ruhig: !formen.laeuft && !folgen.laeuft }),
+    stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit: arbeit?.() ?? "", holt: holt.stile.size, ruhig: !formen.laeuft && !folgen.laeuft, wechselt }),
     hindernisse: () => ({ auswahl: [...offen.auswahl], setzt: offen.setzt, rechnet: umwegFehlt(), linie: offen.linie(), griffe: ansicht.griffe() && Object.fromEntries(Object.entries(ansicht.griffe()).map(([k, [x, y]]) => {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
-    kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...t }) => t), blicke: offen.kulisse.blicke.length },
+    kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...rest }) => rest), blicke: offen.kulisse.blicke.length },
     maleRaum: () => raum.male(),
     deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),
     kreuzung: () => (offen.form && kreuzungBei(offen.form, offen.kreuzung)?.nummer) ?? null,

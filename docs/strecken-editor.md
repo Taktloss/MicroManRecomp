@@ -43,6 +43,22 @@ endet er von selbst. Mit `--kein-browser` zeigt er nur die Adresse an.
 Beim ersten Start fragt er nach der `.cue` deiner Disc, dem Ordner des Spiels (`build-release`) und einem Ordner für deine
 Strecken. Ändern kannst du das später mit „Ordner“.
 
+### Sprache wählen (Teil 27)
+
+Oben rechts neben „Ordner“ steht die Sprache: Deutsch, English, Français, Español oder Italiano. Beim ersten Start nimmt der
+Editor die Sprache deines Browsers, und Englisch, wenn er sie nicht kann. Die Wahl steht auch im ersten Fenster und in der
+Streckenliste. Du kannst jederzeit wechseln, auch mitten in der Arbeit: Ungespeichertes und „Rückgängig“ bleiben, und der Editor
+merkt sich die Sprache.
+
+Strecken und Pakete sind in jeder Sprache gleich. Namen, die du selbst vergibst, und die Streckennamen des Spiels werden nicht
+übersetzt. Blender, die Kommandozeile und diese Anleitung bleiben deutsch.
+
+### Mit einem Beispiel anfangen (Teil 27)
+
+„Öffnen“ zeigt unter deinen eigenen Strecken fertige Beispiele: „Tortenschlacht“ (leicht), „Alpsee-Ring“ (mittel) und
+„Drachenschlund“ (schwer). Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
+Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus dem Spiel ist nichts dabei.
+
 ### Zeichnen
 
 „Neu“ legt ein Oval an. Jede neue Strecke ersetzt eine Strecke des Spiels: Mice N Easy, Blade Runners, All Over The Shop,

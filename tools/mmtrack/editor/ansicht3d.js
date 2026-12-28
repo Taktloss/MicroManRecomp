@@ -1,10 +1,11 @@
 // The track in space: WebGL and mouse. What is shown is worked out in raum.js; nothing is edited here.
 import { Kulissenbild } from "./kulisse.js";
 import { strasse, koerper, hindernisse, schmuck, kanten, dekoKanten, trifftDing, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, strahl, runde, fahrt, winkel, TEMPO, BREITE, Kamera } from "./raum.js";
+import { t, satz } from "./sprache.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
-const OHNE = "Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.";
-const HINTERGRUND = "Der Hintergrund der Vorlage ist hier nicht zu sehen.";
+const OHNE = satz("Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.");
+const HINTERGRUND = satz("Der Hintergrund der Vorlage ist hier nicht zu sehen.");
 
 const FLAECHEN = [`attribute vec3 ort, normale, farbe; attribute vec2 uv; uniform mat4 blick; uniform vec3 auge; uniform float vor; varying vec3 ton; varying highp vec2 stelle;
 void main() {
@@ -76,7 +77,7 @@ export class Raumansicht {
     const { an, laeuft, tempo } = this.fahrt;
     this.#knopf("frei").setAttribute("aria-pressed", !an);
     this.#knopf("an").setAttribute("aria-pressed", an);
-    this.#knopf("los").textContent = laeuft ? "Pause" : "Start";
+    this.#knopf("los").textContent = laeuft ? t("Pause") : t("Start");
     this.#knopf("tempo").textContent = tempo + "×";
     for (const was of ["los", "tempo", "stelle"]) this.#knopf(was).hidden = !an;
     this.canvas.parentElement.querySelector("#einpassen-3d").hidden = an;
@@ -99,9 +100,15 @@ export class Raumansicht {
     this.bitte();
   }
 
+  /** Says again what stands here, in another language. */
+  sprich() {
+    this.fahre({});
+    this.#sage(this.fehlt);
+  }
+
   #sage(fehlt) {
     this.fehlt = fehlt;
-    const text = fehlt ? OHNE : this.h.zustand?.einstellungen.hintergrund ? HINTERGRUND : "";
+    const text = fehlt ? t(OHNE) : this.h.zustand?.einstellungen.hintergrund ? t(HINTERGRUND) : "";
     if (this.hinweis.textContent !== text) this.hinweis.textContent = text;
     this.hinweis.hidden = !text;
     this.canvas.parentElement.querySelector("#fahrt").hidden = fehlt;
@@ -235,9 +242,9 @@ export class Raumansicht {
     const [b, h] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.round(v * f));
     if (canvas.width !== b || canvas.height !== h) Object.assign(canvas, { width: b, height: h });
     if (form && this.fahrt.laeuft) this.#weiterfahren();
-    const { auswahl, dekowahl } = this.h, linie = this.h.linie(), t = this.h.farben(), dort = this.#unterwegs(), blick = this.#blick(dort);
+    const { auswahl, dekowahl } = this.h, linie = this.h.linie(), toene = this.h.farben(), dort = this.#unterwegs(), blick = this.#blick(dort);
     gl.viewport(0, 0, b, h);
-    gl.clearColor(...vier(t.tisch));
+    gl.clearColor(...vier(toene.tisch));
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
@@ -245,8 +252,8 @@ export class Raumansicht {
     this.gemalt++;
     this.dreiecke = 0;
     const { kulisse, textur } = this.h, umbau = form?.art === "umbau";
-    if (kulisse) this.dreiecke += this.hinten.male(kulisse, blick, { bild: this.h.bildVon, betont: textur && { stil: textur, ton: vier(t.griff).slice(0, 3) } });
-    else if (!umbau) this.#matte(t, blick, form ? matte(form).z : 0);
+    if (kulisse) this.dreiecke += this.hinten.male(kulisse, blick, { bild: this.h.bildVon, betont: textur && { stil: textur, ton: vier(toene.griff).slice(0, 3) } });
+    else if (!umbau) this.#matte(toene, blick, form ? matte(form).z : 0);
     if (!form) return;
     gl.useProgram(this.flaechen.p);
     gl.uniformMatrix4fv(this.flaechen.u.blick, false, blick);
@@ -266,23 +273,23 @@ export class Raumansicht {
     const stellen = [...fehler.filter((m) => !m.hindernisse && !m.deko), ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
     const rot = fehler.flatMap((m) => m.hindernisse ?? []);
     if (rot.length) {
-      this.#einfach(blick, this.#haben("rot", [form, rot.join()], () => kanten(form, rot), 3), gl.LINES, vier(t["fehler-bild"]));
+      this.#einfach(blick, this.#haben("rot", [form, rot.join()], () => kanten(form, rot), 3), gl.LINES, vier(toene["fehler-bild"]));
       const mitten = zustand.hindernisse.flatMap(({ mitte }, i) => (rot.includes(i) && !auswahl.has(i)
         ? [[...mitte, form.hindernisse[i]?.unten ?? hoeheBei(form, mitte)[2]]] : []));       // it may stand under a bridge
-      this.#punkte(blick, mitten, vier(t["fehler-bild"]), 11 * f);
+      this.#punkte(blick, mitten, vier(toene["fehler-bild"]), 11 * f);
     }
     const falsch = fehler.flatMap((m) => m.deko ?? []);
     if (falsch.length) {
-      this.#einfach(blick, this.#haben("rote deko", [form, falsch.join()], () => dekoKanten(form, falsch), 3), gl.LINES, vier(t["fehler-bild"]));
-      this.#punkte(blick, falsch.filter((n) => form.deko[n] && !dekowahl.has(n)).map((n) => form.deko[n].ort), vier(t["fehler-bild"]), 11 * f);
+      this.#einfach(blick, this.#haben("rote deko", [form, falsch.join()], () => dekoKanten(form, falsch), 3), gl.LINES, vier(toene["fehler-bild"]));
+      this.#punkte(blick, falsch.filter((n) => form.deko[n] && !dekowahl.has(n)).map((n) => form.deko[n].ort), vier(toene["fehler-bild"]), 11 * f);
     }
-    if (dekowahl.size) this.#einfach(blick, this.#haben("dekokanten", [form, dekowahl], () => dekoKanten(form, [...dekowahl]), 3), gl.LINES, vier(t.griff));
-    if (auswahl.size) this.#einfach(blick, this.#haben("kanten", [form, auswahl], () => kanten(form, [...auswahl]), 3), gl.LINES, vier(t.griff));
+    if (dekowahl.size) this.#einfach(blick, this.#haben("dekokanten", [form, dekowahl], () => dekoKanten(form, [...dekowahl]), 3), gl.LINES, vier(toene.griff));
+    if (auswahl.size) this.#einfach(blick, this.#haben("kanten", [form, auswahl], () => kanten(form, [...auswahl]), 3), gl.LINES, vier(toene.griff));
     this.#punkte(blick, punkte.filter((_, i) => !wahl.has(i)), [1, 1, 1, 1], 9 * f);
-    this.#punkte(blick, stellen.map((o) => hoeheBei(form, o)), vier(t["fehler-bild"]), 16 * f);
-    if (stelle) this.#punkte(blick, [hoeheBei(form, stelle)], vier(t["fehler-bild"]), 24 * f);
-    this.#punkte(blick, punkte.filter((_, i) => wahl.has(i)), vier(t.griff), 18 * f);
-    if (dort) this.#punkte(blick, [dort.ziel], vier(t.griff), 13 * f);
+    this.#punkte(blick, stellen.map((o) => hoeheBei(form, o)), vier(toene["fehler-bild"]), 16 * f);
+    if (stelle) this.#punkte(blick, [hoeheBei(form, stelle)], vier(toene["fehler-bild"]), 24 * f);
+    this.#punkte(blick, punkte.filter((_, i) => wahl.has(i)), vier(toene.griff), 18 * f);
+    if (dort) this.#punkte(blick, [dort.ziel], vier(toene.griff), 13 * f);
   }
 
   #flaechen({ puffer, stuecke }, vor) {
@@ -322,7 +329,7 @@ export class Raumansicht {
   }
 
   /** The mat as from above: its field is the area the game allows, a square 1000 units. */
-  #matte(t, blick, z) {
+  #matte(toene, blick, z) {
     const { gl, feld: { x0, y0, x1, y1 } } = this, r = 0.5;
     const flaeche = () => new Float32Array([x0 - r, y0 - r, z, x1 + r, y0 - r, z, x0 - r, y1 + r, z, x1 + r, y1 + r, z]);
     const linien = (weite) => () => {
@@ -330,10 +337,10 @@ export class Raumansicht {
       for (let k = weite; k < x1; k += weite) aus.push(k, y0, z, k, y1, z, x0, -k, z, x1, -k, z);
       return new Float32Array(aus);
     };
-    this.#einfach(blick, this.#haben("matte", [z], flaeche, 3), gl.TRIANGLE_STRIP, vier(t.matte));
+    this.#einfach(blick, this.#haben("matte", [z], flaeche, 3), gl.TRIANGLE_STRIP, vier(toene.matte));
     gl.disable(gl.DEPTH_TEST);      // nothing else is there yet, and lines in a plane flicker
-    this.#einfach(blick, this.#haben("raster", [z], linien(1), 3), gl.LINES, vier(t.raster));
-    this.#einfach(blick, this.#haben("raster5", [z], linien(5), 3), gl.LINES, vier(t["raster-stark"]));
+    this.#einfach(blick, this.#haben("raster", [z], linien(1), 3), gl.LINES, vier(toene.raster));
+    this.#einfach(blick, this.#haben("raster5", [z], linien(5), 3), gl.LINES, vier(toene["raster-stark"]));
     gl.enable(gl.DEPTH_TEST);
   }
 

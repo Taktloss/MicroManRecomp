@@ -22,6 +22,7 @@ from .limit import GAP, JUMP, REACH
 from .line import NO_NODE, _int
 from .road import RoadError
 from .sections import _normal, _plane
+from .sprache import T
 
 
 class Template(NamedTuple):
@@ -69,20 +70,20 @@ STEPS = 80                  # so much rise both ways together at most along a pa
 CLOSEST = 20                # its limit comes at most so close to the way above, where GAP would let figures jump over it
 STRIPE = 120                # length of the start line
 
-NO_TEMPLATE = "Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s."
-NO_MATERIAL = "strasse: material muss eine ganze Zahl von 0 bis %d sein (%r)."
-NO_BOOL = "strasse: hintergrund muss true oder false sein (%r)."
-NO_LOOK = "strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sein (%r)."
-NO_STYLE = "strasse: %s: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s)."
-NO_IMAGE = "strasse: %s: %s: Bild %s gibt es nicht (vorhanden: %s)."
-NO_IMAGES = "strasse: %s: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen."
+NO_TEMPLATE = T("Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s.")
+NO_MATERIAL = T("strasse: material muss eine ganze Zahl von 0 bis %d sein (%r).")
+NO_BOOL = T("strasse: hintergrund muss true oder false sein (%r).")
+NO_LOOK = T("strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sein (%r).")
+NO_STYLE = T("strasse: %s: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s).")
+NO_IMAGE = T("strasse: %s: %s: Bild %s gibt es nicht (vorhanden: %s).")
+NO_IMAGES = T("strasse: %s: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen.")
 LAYER = 15                          # bits 0-4 of byte visual.ORDER of a polygon: how much earlier (under 16) or later than its
                                     # depth says the game paints it. A copied face brought that of its place along, and
                                     # the meadow covered the road. Figures have 16. At 20 the road hid their shadow and
                                     # the ring round them, at 16 parts of the disc; 15 hides nothing (2026-12-28)
 NEUTRAL = 128, 128, 128             # colours of a face that shows its texture as it is
-TOO_MANY = "Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen."
-NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird."
+TOO_MANY = T("Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen.")
+NO_PATTERN = T("Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird.")
 
 
 def build(stock, strasse, images=None, rings=(), tile=TILE):
@@ -429,7 +430,7 @@ def _looks(geo, strasse, images, errors, whole):
     errors += surfaces
     surfaces = [] if surfaces else strasse.get("belag", [])
     if not isinstance(wanted, dict):
-        errors.append("strasse: aussehen muss ein Objekt mit boden und wand sein (%r)." % (wanted,))
+        errors.append(T("strasse: aussehen muss ein Objekt mit boden und wand sein (%r).") % (wanted,))
         return out
     for part in ("boden", "wand"):
         styles, out[part] = wanted.get(part, default[part]), []
@@ -441,16 +442,16 @@ def _looks(geo, strasse, images, errors, whole):
             try:
                 rgb = visual.parse_color(style)
             except ValueError as e:
-                errors.append("strasse: %s: %s: %s" % (where, part, e))
+                errors.append(T("strasse: %s: %s: %s") % (where, part, e))
                 continue
             if style.startswith(imgs.STYLE):
                 name = style[len(imgs.STYLE):]
                 if name not in images:
-                    errors.append(NO_IMAGE % (where, part, name, ", ".join(sorted(images)) or "keine"))
+                    errors.append(NO_IMAGE % (where, part, name, ", ".join(sorted(images)) or T("keine")))
                 elif picture is None:
                     errors.append(NO_IMAGES % (where, part))
             elif not (colour if rgb else style in tex):
-                errors.append(NO_STYLE % (where, part, style, ", ".join(have) or "keine"))
+                errors.append(NO_STYLE % (where, part, style, ", ".join(have) or T("keine")))
         if errors or not whole:
             continue
         for style in roads.styles(strasse)[part] if surfaces else styles:

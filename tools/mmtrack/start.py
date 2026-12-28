@@ -9,6 +9,7 @@ import struct
 from . import bridge, drive, gt, headroom, limit, line, objects, spatial, stand
 from .ground import Ground
 from .sections import ABYSS, EDGE, STEP_WARN, _inside, _normal, _plane
+from .sprache import T
 
 OFFSETS = ((14, -249), (-145, -70), (-16, -67), (9, 68))  # at direction +x, player first
 HEIGHT = 500            # an obstacle or wall this far above/below the start is an error, else at most a hint (_verdict)
@@ -17,6 +18,15 @@ HEIGHT = 500            # an obstacle or wall this far above/below the start is 
 NEAR = 2048             # start farther from racing line point 0 -> hint
 TOL = 0.05              # degrees: an angle this close to the original counts as unchanged
 NODE0 = struct.Struct("<6h")
+
+
+# (as an error, as a hint)
+IN_OBSTACLE = (T("Startplatz: Platz %d (%d, %d) steht in Hindernis %d."),
+               T("Hinweis: Startplatz: Platz %d (%d, %d) steht in Hindernis %d; auch in der Höhe des Starts sperrt das "
+                 "noch."))
+IN_WALL = (T("Startplatz: Platz %d (%d, %d) steht in einer Wand der Strecke."),
+           T("Hinweis: Startplatz: Platz %d (%d, %d) steht in einer Wand der Strecke; auch in der Höhe des Starts "
+             "sperrt das noch."))
 
 
 class StartError(Exception):
@@ -43,17 +53,17 @@ def read(t):
 
 def parse(s):
     if not isinstance(s, dict):
-        raise StartError(["Startplatz: start muss ein Objekt mit x, y, z und angle sein."])
+        raise StartError([T("Startplatz: start muss ein Objekt mit x, y, z und angle sein.")])
     errors = []
     out = {}
     for k in ("x", "y", "z"):
         v = s.get(k)
         if isinstance(v, bool) or not isinstance(v, int) or not -32768 <= v <= 32767:
-            errors.append("Startplatz: %s muss eine ganze Zahl von -32768 bis 32767 sein (%r)." % (k, v))
+            errors.append(T("Startplatz: %s muss eine ganze Zahl von -32768 bis 32767 sein (%r).") % (k, v))
         out[k] = v
     a = s.get("angle")
     if isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a):
-        errors.append("Startplatz: angle muss eine Zahl in Grad sein (%r)." % (a,))
+        errors.append(T("Startplatz: angle muss eine Zahl in Grad sein (%r).") % (a,))
     out["angle"] = a
     if errors:
         raise StartError(errors)
@@ -181,43 +191,40 @@ def check(s, orig, orig_payload, stands, entries, drive_entries=None, ground=Non
         if verdict:
             near.append((b, verdict))
 
-    def say(verdict, text):
-        if verdict == "error":
-            errors.append(text + ".")
-        else:
-            hints.append("Hinweis: %s; auch in der Höhe des Starts sperrt das noch." % text)
+    def say(verdict, texts, *values):
+        (errors if verdict == "error" else hints).append(texts[verdict == "hint"] % values)
     for i, p in enumerate(pts, 1):
-        where = "Startplatz: Platz %d (%d, %d) steht in " % (i, *p)
         for b, verdict in near:
             if line._in_ring(b.ring, p) or p in b.ring:
-                say(verdict, where + "Hindernis %d" % b.number)
+                say(verdict, IN_OBSTACLE, i, *p, b.number)
         found = [verdict for r, verdict, rings in walls if _in_rect(p, r) and (
             rings is None or any(line._in_ring(ring, p) for ring in rings))]
         if found:
-            say(min(found), where + "einer Wand der Strecke")           # "error" before "hint"
+            say(min(found), IN_WALL, i, *p)             # "error" before "hint"
     if not full:
         return errors, []
     faces, ground = drive.faces(drive_entries), Ground(ground)
     for i in _beside(s, pts, faces, ground):
-        hints.append("Hinweis: Startplatz: Platz %d (%d, %d) steht neben der Brücke." % (i, *pts[i - 1]))
+        hints.append(T("Hinweis: Startplatz: Platz %d (%d, %d) steht neben der Brücke.") % (i, *pts[i - 1]))
     if entries:
         p0 = entries[0]
         d = math.hypot(p0["x"] - s["x"], p0["y"] - s["y"])
         if d > NEAR:
-            hints.append("Hinweis: Der Start liegt %d Einheiten von Punkt 0 der Fahrlinie entfernt; "
-                         "die Rundenzählung beginnt dort." % d)
+            hints.append(T("Hinweis: Der Start liegt %d Einheiten von Punkt 0 der Fahrlinie entfernt; "
+                           "die Rundenzählung beginnt dort.") % d)
         count = _behind(s, pts, entries, faces, ground) if d <= NEAR and len(entries) > 1 else 0
         if count:
-            hints.append("Hinweis: Bei %d von %d bekannten Startplätzen ist es zu Punkt 1 der Fahrlinie näher als von "
-                         "Punkt 0 aus; Rivalen dort können schon beim Start eine Runde gutgeschrieben bekommen. "
-                         "Start vor Punkt 0 setzen oder Punkt 0 in Fahrtrichtung weiter nach vorn legen." % (count, len(pts)))
+            hints.append(T("Hinweis: Bei %d von %d bekannten Startplätzen ist es zu Punkt 1 der Fahrlinie näher als "
+                           "von Punkt 0 aus; Rivalen dort können schon beim Start eine Runde gutgeschrieben bekommen. "
+                           "Start vor Punkt 0 setzen oder Punkt 0 in Fahrtrichtung weiter nach vorn legen.")
+                               % (count, len(pts)))
         if len(entries) > 1:
             p1 = entries[1]
             want = _angle(p1["x"] - p0["x"], p1["y"] - p0["y"])
             diff = (s["angle"] - want) % 360
             if min(diff, 360 - diff) > 90:
-                hints.append("Hinweis: Die Startrichtung weicht %d° von der Richtung der Fahrlinie "
-                             "(Punkt 0 → 1) ab." % round(min(diff, 360 - diff)))
+                hints.append(T("Hinweis: Die Startrichtung weicht %d° von der Richtung der Fahrlinie "
+                               "(Punkt 0 → 1) ab.") % round(min(diff, 360 - diff)))
     return errors, hints
 
 

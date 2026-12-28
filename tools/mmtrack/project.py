@@ -17,6 +17,7 @@ import re
 from . import (base, blocks, course, curve, drive, images, menu, obstacles, road, schmuck, sicht, stand,
                start, trackdir, visual)
 from .line import _in_ring
+from .sprache import T, Text
 
 FORMAT = 1
 KINDS = "AUTO", "ALIGNED", "FREE", "VECTOR"
@@ -25,15 +26,15 @@ MOST_POINTS = 1000
 MOST_WIDTH = 32767
 LONGEST_NAME = 200          # for the track selection, before it is cleaned
 MOD_ID = re.compile(r"[a-z0-9]+([._-][a-z0-9]+)*")          # it becomes the name of a folder
-REBUILT = {True: "Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden.",
-           False: "editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden."}
-BROKEN_STATE = "Die Angaben zur Straße sind unvollständig oder ungültig (%s)."
-BROKEN_LINE = "Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu."
-GONE = "Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisch“ wählen."
-ON_THE_GRID = "%s: steht auf Startplatz %d; verschieben."
-CROWDED = "Die Deko hat %d Flächen, höchstens %d gehen; Teile löschen oder große Bodenflächen kleiner machen."
-NO_PICTURE = "%s: Das Bild „%s“ gibt es in dieser Strecke nicht; ein anderes wählen."
-OUTSIDE = "Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen."
+REBUILT = {True: T("Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden."),
+           False: T("editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden.")}
+BROKEN_STATE = T("Die Angaben zur Straße sind unvollständig oder ungültig (%s).")
+BROKEN_LINE = T("Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu.")
+GONE = T("Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisch“ wählen.")
+ON_THE_GRID = T("%s: steht auf Startplatz %d; verschieben.")
+CROWDED = T("Die Deko hat %d Flächen, höchstens %d gehen; Teile löschen oder große Bodenflächen kleiner machen.")
+NO_PICTURE = T("%s: Das Bild „%s“ gibt es in dieser Strecke nicht; ein anderes wählen.")
+OUTSIDE = T("Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen.")
 
 
 class ProjectError(Exception):
@@ -57,15 +58,15 @@ def _need(ok, what):
 
 def _place(p):
     """[x, y, z] as floats, never -0.0: a page gives them back like that."""
-    _need(curve._numbers(p, 3) and max(map(abs, p)) <= FARTHEST, "Ort %r" % (p,))
+    _need(curve._numbers(p, 3) and max(map(abs, p)) <= FARTHEST, "ort %r" % (p,))
     return [float(c) + 0.0 for c in p]
 
 
 def _anchor(e):
-    _need(isinstance(e, dict), "Punkt %r" % (e,))
+    _need(isinstance(e, dict), "stuetzen %r" % (e,))
     kinds, radius = e.get("art"), e.get("radius")
-    _need(isinstance(kinds, list) and len(kinds) == 2 and all(k in KINDS for k in kinds), "Art %r" % (kinds,))
-    _need(curve._numbers([radius], 1) and 0 < radius <= FARTHEST, "Breite %r" % (radius,))
+    _need(isinstance(kinds, list) and len(kinds) == 2 and all(k in KINDS for k in kinds), "art %r" % (kinds,))
+    _need(curve._numbers([radius], 1) and 0 < radius <= FARTHEST, "radius %r" % (radius,))
     return _place(e.get("ort")), _place(e.get("links")), _place(e.get("rechts")), float(radius), tuple(kinds)
 
 
@@ -93,7 +94,7 @@ def _entries(anchors, surfaces=None):
 
 
 def _game(co):
-    return curve._place(co, "Ort", [])
+    return curve._place(co, "ort", [])
 
 
 def with_new(before, surfaces, anchors):
@@ -139,7 +140,7 @@ def _pictures(entries, own):
             continue
         file = e.get("file") if isinstance(e, dict) else None
         _need(images.NAME_RE.match(name) and isinstance(file, str) and images._size_ok(e.get("size"))
-              and not re.search(r"^[/\\]|:|\0|(^|[/\\])\.\.([/\\]|$)", file), "Bild %r" % (name,))
+              and not re.search(r"^[/\\]|:|\0|(^|[/\\])\.\.([/\\]|$)", file), "bilder %r" % (name,))
     return entries
 
 
@@ -300,14 +301,12 @@ class _Drawn(Things):
 
     def problem(self, p):
         """A road.Problem as a message: its cross-sections become the anchors nearest to them."""
-        near, text = [self.nearest[i] for i in p.places], p.text
-        for i, k in zip(p.places, near):
-            text = re.sub(r"\bPunkt %d bei \(-?\d+, -?\d+\)" % (i + 1), "Punkt\0%d" % (k + 1), text)
-        text = text.replace("\0", " ")
+        near, places = [self.nearest[i] for i in p.places], self.places
+        text = p.text.swapped({road.NAME % (i + 1, places[i]["x"], places[i]["y"]): T("Punkt %d") % (k + 1)
+                               for i, k in zip(p.places, near)})
         if "{" in text and near:
             text = OUTSIDE % (near[0] + 1)
-        text = re.sub(r"\bZwischen (Punkt \d+) und \1\b", r"Bei \1", text)
-        text = re.sub(r"\b(Punkt \d+) und \1\b", r"\1", text)
+        text = road.at_one(text)
         return {"text": text, "orte": [_view((q["x"], q["y"]) + (0,))[:2] for q in (self.places[i] for i in p.places)],
                 "stuetzen": list(dict.fromkeys(near))}
 
@@ -337,9 +336,9 @@ class Project:
     def __init__(self, j, side):
         """j: track.json, side: editor.json or None; ProjectError for a track that cannot be edited here."""
         if not isinstance(j, dict):
-            raise ProjectError(["track.json muss ein Objekt sein."])
+            raise ProjectError([T("track.json muss ein Objekt sein.")])
         if j.get("track") not in base.TEMPLATES:
-            raise ProjectError(["Vorlage %s gibt es nicht; als Vorlage gehen %s." % (
+            raise ProjectError([T("Vorlage %s gibt es nicht; als Vorlage gehen %s.") % (
                 j.get("track"), ", ".join(base.TEMPLATES))])
         self.j, self.notes, self._drawn, self._lying = j, [], None, {}
         strasse = j["strasse"]
@@ -349,7 +348,7 @@ class Project:
         if problems:
             raise ProjectError([p.text for p in problems])
         if not points:
-            raise ProjectError(["strasse: punkte ist leer."])
+            raise ProjectError([T("strasse: punkte ist leer.")])
         side_there, side = side is not None, side if isinstance(side, dict) else {}
         self._stands(j, side)
         width = None
@@ -367,7 +366,7 @@ class Project:
                 self.notes.append(REBUILT[False])
         if width is None:
             if len(points) < 3:
-                raise ProjectError(["Die Straße hat %d Punkte, das ist zu wenig zum Bearbeiten." % len(points)])
+                raise ProjectError([T("Die Straße hat %d Punkte, das ist zu wenig zum Bearbeiten.") % len(points)])
             fit = curve.fit_curve(strasse)
             anchors = _anchors(_entries([(*p, kinds) for _, p, kinds in fit]))
             known = curve.curve_marks(strasse, [i for i, _, _ in fit], [a[:4] for a in anchors])
@@ -429,7 +428,7 @@ class Project:
 
     def _strasse(self, anchors, settings, surfaces):
         old = self.j["strasse"]
-        for key, what in ("linie", "Fahrlinie oder Start"), ("teile", "Sammelteile"):
+        for key, what in ("linie", T("Fahrlinie oder Start")), ("teile", T("Sammelteile")):
             if settings[key] == "eigen" and not self.by_hand[key]:
                 raise ProjectError([GONE % what])
         line = curve.sample_line([a[:4] for a in anchors], True, self._known)
@@ -515,7 +514,7 @@ class Project:
             "angle": math.degrees(math.atan2(-begin["richtung"][1], begin["richtung"][0]))})
         lying, lowest = {}, max(p["z"] for p in d.places)
         for i, (e, number) in enumerate(zip(d.obstacles, d.numbers)):
-            b, name, said = d.blocks[number - 1], "Hindernis %d" % number, []
+            b, name, said = d.blocks[number - 1], T("Hindernis %d") % number, []
             got = blocks._read(b, name, said)
             seen = got[0] if got else [tuple(p) for p in b["polygon"]]
             body, spot = blocks.grown(seen, blocks.HOLD) if got else seen, None
@@ -524,7 +523,7 @@ class Project:
                 key = json.dumps([seen, near, below])
                 spot = lying[key] = self._lying[key] if key in self._lying else stand.lie(body, seen, near, below)
                 if spot is None:
-                    said.append("%s: %s" % (name, stand.BESIDE % stand.THE_ROAD))
+                    said.append(T("%s: %s") % (name, stand.BESIDE % stand.THE_ROAD))
                 elif begin is not None and abs(spot[0] + 1000 * begin["ort"][2]) <= start.HEIGHT:
                     said += [ON_THE_GRID % (name, n) for n, p in enumerate(grid, 1)
                              if p in body or _in_ring(body, p)][:1]
@@ -551,7 +550,7 @@ class Project:
                 out.append({"umriss": [_view((*p, 0))[:2] for p in b.outline], "ort": _view(b.place), "drehung": b.angle,
                             "flaechen": faces})
             else:
-                said += [title + got[0][got[0].index(":"):]] if got else []
+                said += [Text(got[0].key, (title, *got[0].args[1:]))] if got else []
                 x, y = e["mitte"]
                 out.append({"umriss": [[x + a, y + b] for a, b in ((-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2))],
                             "ort": [x, y, -lowest / 1000], "drehung": e["drehung"], "flaechen": []})
@@ -746,8 +745,11 @@ class Project:
         """A line that the build prints: its places are the "(x, y)" in it, named by the anchors nearest to them."""
         d, near = self._draw(state), []
         parts = list(dict.fromkeys(d.names.index(n) for n in re.findall(r"\bDeko (\w+)", text) if n in d.names))
-        for i in parts:
-            text = re.sub(r"\bDeko %s\b" % d.names[i], schmuck.title(d.parts[i]["art"], d.names[i]), text)
+        if isinstance(text, Text):
+            text = text.swapped({"Deko " + d.names[i]: schmuck.title(d.parts[i]["art"], d.names[i]) for i in parts})
+        else:                                           # what some other program said
+            for i in parts:
+                text = re.sub(r"\bDeko %s\b" % d.names[i], schmuck.title(d.parts[i]["art"], d.names[i]), text)
         places = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+), (-?\d+)\)", text)]
         for x, y in places if d.places else ():
             i = min(range(len(d.places)), key=lambda i: math.hypot(d.places[i]["x"] - x, d.places[i]["y"] - y))

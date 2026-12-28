@@ -8,6 +8,7 @@ import math
 import re
 
 from . import curve, project, road
+from .sprache import T
 
 WANTED = 800                # from road to road, a little more than needed
 EXACT = 2                   # so near to it is good enough
@@ -18,11 +19,11 @@ SHORTEST = 1.0              # of a ramp, however small the lift
 STEPS = 32                  # places looked at for every piece of the curve
 SAME_PLACE = 1000           # as near as that a message is about the same as before
 
-SHORT = "Für die Rampen fehlen %d Länge. Die Straße vor oder hinter der Kreuzung verlängern."
-OTHER = "Die Rampe käme einer anderen Kreuzung in die Quere. Zuerst dort Platz schaffen."
-HIGH = "Hier geht es nicht höher hinauf. Zuerst die ganze Straße tiefer legen."
-GONE = "Diese Kreuzung gibt es nicht mehr."
-FAILED = "Hier gelingt die Brücke nicht. Die Straße an der Kreuzung gerader oder schmaler machen."
+SHORT = T("Für die Rampen fehlen %d Länge. Die Straße vor oder hinter der Kreuzung verlängern.")
+OTHER = T("Die Rampe käme einer anderen Kreuzung in die Quere. Zuerst dort Platz schaffen.")
+HIGH = T("Hier geht es nicht höher hinauf. Zuerst die ganze Straße tiefer legen.")
+GONE = T("Diese Kreuzung gibt es nicht mehr.")
+FAILED = T("Hier gelingt die Brücke nicht. Die Straße an der Kreuzung gerader oder schmaler machen.")
 
 
 class BridgeError(project.ProjectError):

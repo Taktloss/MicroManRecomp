@@ -17,13 +17,14 @@ from .drive import _overlap, _pieces
 from .line import _int
 from .limit import GAP, JUMP
 from .sections import _all, _edge, _normal, _plane, _turn
+from .sprache import T
 
 MIN_WIDTH, MAX_WIDTH = 400, 3000
 START_WIDTH, START_RUN = 700, 900       # the start line lies in the middle of a stretch at least so wide and so long
 PARTS = "boden", "wand"         # of "aussehen" and "belag"
 WHOLE = "strecke"               # style in "belag": from here on what the whole road has
-NO_SURFACE = ("strasse: belag: Eintrag %d braucht ab mit drei ganzen Zahlen (x, y, z) und boden oder wand mit einem "
-              "Stil (%r).")
+NO_SURFACE = T("strasse: belag: Eintrag %d braucht ab mit drei ganzen Zahlen (x, y, z) und boden oder wand mit einem "
+               "Stil (%r).")
 MIN_XY, MAX_XY, MIN_Z = 500, 32000, -20000
 MIN_LAP, MAX_LAP = 12000, 160000
 MAX_SPACING, FEWEST = 1024, 8
@@ -40,26 +41,28 @@ UNIT = 256                              # lengths are whole numbers of 1/UNIT
 STRAIGHT = 64                           # of 4096: a stretch that turns less (about 1 degree) counts as straight
 SIDES = "links", "rechts"
 
-NARROW = "Die Straße ist hier %d breit, nötig sind mindestens %d; breiter machen."
-WIDE = "Die Straße ist hier %d breit, erlaubt sind höchstens %d; schmaler machen."
-OUTSIDE = "%s ist %d, erlaubt ist %d bis %d; den Punkt dorthin verschieben."
-SAME = "%s und %s liegen im Grundriss an derselben Stelle; einen davon löschen oder verschieben."
-FAR = "Von %s bis %s sind es im Grundriss %d, erlaubt sind höchstens %d; Punkte dazwischen einfügen."
-START = ("%s: Der Start braucht ein Stück von %d Länge, das überall mindestens %d breit ist; hier, auf dem geradesten "
-         "Stück, sind es nur %d. Die Straße hier breiter machen.")
-TIGHT = ("Die Kurve ist zu eng für die Breite %d, der Innenrand überschlägt sich. Die Kurve weiter und runder "
-         "ziehen oder die Straße hier schmaler machen.")
-STEEP = ("Zwischen %s und %s ist die Straße zu steil, erlaubt sind höchstens 45° (in Kurven zählt der Innenrand). "
-         "Den Höhenunterschied verringern oder über eine längere Strecke verteilen.")
-NEAR = "%s und %s: Die Straße kreuzt sich hier. Damit eine über die andere führt, fehlen %d Höhe."
-BESIDE = "%s und %s: Zwei Teile der Straße kommen sich hier zu nah. Sie weiter auseinanderziehen oder schmaler machen."
-THREE = ("%s, %s und %s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen.")
-UNSEEN = ("%s: Unter der Brücke sieht man die Figuren hier etwa %s Sekunden lang nicht. Schmaler machen oder steiler "
-          "kreuzen.")
-OPEN = "%s: Die Brücke hat keine Wand. Wer hinunterfällt, wird zurückgesetzt."
-RIM = "Der Rand der Straße reicht hier bis (%d, %d), das Spiel kennt nur Orte bis 32767; Punkt nach innen verschieben."
-SHORT = "Die Runde ist %d lang, nötig sind mindestens %d; die Straße größer ziehen."
-LONG = "Die Runde ist %d lang, erlaubt sind höchstens %d; die Straße kleiner ziehen."
+NARROW = T("Die Straße ist hier %d breit, nötig sind mindestens %d; breiter machen.")
+WIDE = T("Die Straße ist hier %d breit, erlaubt sind höchstens %d; schmaler machen.")
+OUTSIDE = T("%s ist %d, erlaubt ist %d bis %d; den Punkt dorthin verschieben.")
+SAME = T("%s und %s liegen im Grundriss an derselben Stelle; einen davon löschen oder verschieben.")
+FAR = T("Von %s bis %s sind es im Grundriss %d, erlaubt sind höchstens %d; Punkte dazwischen einfügen.")
+START = T("%s: Der Start braucht ein Stück von %d Länge, das überall mindestens %d breit ist; hier, auf dem geradesten "
+          "Stück, sind es nur %d. Die Straße hier breiter machen.")
+TIGHT = T("Die Kurve ist zu eng für die Breite %d, der Innenrand überschlägt sich. Die Kurve weiter und runder "
+          "ziehen oder die Straße hier schmaler machen.")
+STEEP = T("Zwischen %s und %s ist die Straße zu steil, erlaubt sind höchstens 45° (in Kurven zählt der Innenrand). "
+          "Den Höhenunterschied verringern oder über eine längere Strecke verteilen.")
+NEAR = T("%s und %s: Die Straße kreuzt sich hier. Damit eine über die andere führt, fehlen %d Höhe.")
+BESIDE = T("%s und %s: Zwei Teile der Straße kommen sich hier zu nah. Sie weiter auseinanderziehen oder schmaler "
+           "machen.")
+THREE = T("%s, %s und %s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen.")
+UNSEEN = T("%s: Unter der Brücke sieht man die Figuren hier etwa %s Sekunden lang nicht. Schmaler machen oder steiler "
+           "kreuzen.")
+OPEN = T("%s: Die Brücke hat keine Wand. Wer hinunterfällt, wird zurückgesetzt.")
+RIM = T("Der Rand der Straße reicht hier bis (%d, %d), das Spiel kennt nur Orte bis 32767; Punkt nach innen "
+        "verschieben.")
+SHORT = T("Die Runde ist %d lang, nötig sind mindestens %d; die Straße größer ziehen.")
+LONG = T("Die Runde ist %d lang, erlaubt sind höchstens %d; die Straße kleiner ziehen.")
 SQUARE = 1024               # of the map, for height
 
 
@@ -67,6 +70,30 @@ class RoadError(Exception):
     def __init__(self, messages):
         super().__init__("; ".join(messages))
         self.messages = messages
+
+
+# where both points are the same one to the user
+AT_ONE = (
+    (STEEP, T("Bei %s ist die Straße zu steil, erlaubt sind höchstens 45° (in Kurven zählt der Innenrand). Den "
+              "Höhenunterschied verringern oder über eine längere Strecke verteilen.")),
+    (NEAR, T("%s: Die Straße kreuzt sich hier. Damit eine über die andere führt, fehlen %d Höhe.")),
+    (BESIDE, T("%s: Zwei Teile der Straße kommen sich hier zu nah. Sie weiter auseinanderziehen oder schmaler "
+               "machen.")),
+    (SAME, T("%s: Zwei Punkte liegen im Grundriss an derselben Stelle; einen davon löschen oder verschieben.")),
+    (THREE, T("%s und %s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen.")),
+    (T("%s und %s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen."),
+     T("%s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen.")))
+NAME = T("Punkt %d bei (%d, %d)")
+
+
+def at_one(text):
+    """A message that names the same point twice in a row names it once."""
+    for two, one in AT_ONE:
+        if text.key == two.key:
+            for i in range(two.key.count("%s") - 1):
+                if text.args[i] == text.args[i + 1]:
+                    return at_one(one % (text.args[:i] + text.args[i + 1:]))
+    return text
 
 
 class Problem(NamedTuple):
@@ -178,7 +205,7 @@ class Road:
             below, above = ([min(ways, key=lambda i: math.dist(self.points[i][:2], c.place))] for ways in (c.lower, c.upper))
             if c.way >= HIDDEN:
                 tenths = (10 * c.way + HIDDEN // 2) // HIDDEN
-                out.append(Problem(UNSEEN % (_name(self.points, below[0]), "%d,%d" % divmod(tenths, 10)), below))
+                out.append(Problem(UNSEEN % (_name(self.points, below[0]), T("%d,%d") % divmod(tenths, 10)), below))
             if len(self.sides) < 2:
                 out.append(Problem(OPEN % _name(self.points, above[0]), above))
         return out
@@ -293,13 +320,13 @@ def survey(strasse):
     for i, (x, y, z, width) in enumerate(points):
         for name, v, low, high in (("x", x, MIN_XY, MAX_XY), ("y", y, MIN_XY, MAX_XY), ("z", z, MIN_Z, 0)):
             if not low <= v <= high:
-                problems.append(Problem("%s: %s" % (_name(points, i), OUTSIDE % (name, v, low, high)), [i]))
+                problems.append(Problem(T("%s: %s") % (_name(points, i), OUTSIDE % (name, v, low, high)), [i]))
         if width < MIN_WIDTH:
-            problems.append(Problem("%s: %s" % (_name(points, i), NARROW % (width, MIN_WIDTH)), [i]))
+            problems.append(Problem(T("%s: %s") % (_name(points, i), NARROW % (width, MIN_WIDTH)), [i]))
         if width > MAX_WIDTH:
-            problems.append(Problem("%s: %s" % (_name(points, i), WIDE % (width, MAX_WIDTH)), [i]))
+            problems.append(Problem(T("%s: %s") % (_name(points, i), WIDE % (width, MAX_WIDTH)), [i]))
     if n < FEWEST:
-        return None, problems + [Problem("Die Straße hat %d Punkte, nötig sind mindestens %d; Punkte hinzufügen." % (
+        return None, problems + [Problem(T("Die Straße hat %d Punkte, nötig sind mindestens %d; Punkte hinzufügen.") % (
             n, FEWEST), [])]
     same = [i for i, p in enumerate(points) if p[:2] == points[(i + 1) % n][:2]]
     if same:
@@ -330,7 +357,7 @@ def belag(strasse):
     """What is wrong with the surfaces, but for the styles themselves."""
     entries = strasse.get("belag", [])
     if not isinstance(entries, list):
-        return ["strasse: belag muss eine Liste sein (%r)." % (entries,)]
+        return [T("strasse: belag muss eine Liste sein (%r).") % (entries,)]
     return [NO_SURFACE % (n, e) for n, e in enumerate(entries, 1) if not (
         isinstance(e, dict) and isinstance(e.get("ab"), list) and len(e["ab"]) == 3
         and all(_int(v, -32768, 32767) for v in e["ab"]) and any(p in e for p in PARTS)
@@ -354,25 +381,25 @@ def oval():
 def _parse(strasse):
     """(points, wall, [Problem])"""
     if not isinstance(strasse, dict):
-        return [], None, [Problem("strasse muss ein Objekt mit punkte und wand sein.", [])]
+        return [], None, [Problem(T("strasse muss ein Objekt mit punkte und wand sein."), [])]
     errors, points = [], []
     entries, wall = strasse.get("punkte"), strasse.get("wand")
     if not isinstance(entries, list):
-        errors.append(Problem("strasse: punkte muss eine Liste von Punkten sein.", []))
+        errors.append(Problem(T("strasse: punkte muss eine Liste von Punkten sein."), []))
         entries = []
     for i, e in enumerate(entries, 1):
         p = tuple(e.get(k) for k in ("x", "y", "z", "breite")) if isinstance(e, dict) else (None,)
         if not all(_int(v, -32768, 32767) for v in p):
-            errors.append(Problem("Punkt %d: x, y, z und breite müssen ganze Zahlen von -32768 bis 32767 sein (%r)."
+            errors.append(Problem(T("Punkt %d: x, y, z und breite müssen ganze Zahlen von -32768 bis 32767 sein (%r).")
                                   % (i, e), [i - 1]))
         points.append(p)
     if not isinstance(wall, dict):
-        errors.append(Problem("strasse: wand muss ein Objekt mit hoehe, links und rechts sein.", []))
+        errors.append(Problem(T("strasse: wand muss ein Objekt mit hoehe, links und rechts sein."), []))
     else:
         if not _int(wall.get("hoehe"), 1, MAX_VISIBLE_HEIGHT):
-            errors.append(Problem("strasse: wand: hoehe muss eine ganze Zahl von 1 bis %d sein (%r)." % (
+            errors.append(Problem(T("strasse: wand: hoehe muss eine ganze Zahl von 1 bis %d sein (%r).") % (
                 MAX_VISIBLE_HEIGHT, wall.get("hoehe")), []))
-        errors += [Problem("strasse: wand: %s muss true oder false sein (%r)." % (side, wall.get(side)), [])
+        errors += [Problem(T("strasse: wand: %s muss true oder false sein (%r).") % (side, wall.get(side)), [])
                    for side in SIDES if not isinstance(wall.get(side), bool)]
     return points, wall, errors
 
@@ -409,11 +436,11 @@ def _check(road):
 
     for run in _runs(road, tight):
         i = min((k % n for i in run for k in (i, i + 1)), key=lambda k: (_straightness(road, k), k))
-        errors.append(Problem("%s: %s" % (name(i), TIGHT % points[i][3]), [i]))
+        errors.append(Problem(T("%s: %s") % (name(i), TIGHT % points[i][3]), [i]))
     for i in range(n):
         out = [p for p in (rims[0][i], rims[1][i]) if not all(-32768 <= v <= 32767 for v in p)]
         if out and not tight & {i, (i - 1) % n} and max(points[i][:2]) <= MAX_XY:
-            errors.append(Problem("%s: %s" % (name(i), RIM % out[0][:2]), [i]))
+            errors.append(Problem(T("%s: %s") % (name(i), RIM % out[0][:2]), [i]))
     steep = set()
     for i, ring in road.floors():
         x, y, z = _normal(*ring[:3])
@@ -597,7 +624,7 @@ def _straightness(road, i):
 
 def _name(points, i):
     i %= len(points)
-    return "Punkt %d bei (%d, %d)" % (i + 1, *points[i][:2])
+    return NAME % (i + 1, *points[i][:2])
 
 
 def _per(v, n2):

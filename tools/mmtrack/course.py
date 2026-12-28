@@ -12,6 +12,7 @@ from .line import _in_ring, _int, _segment_d2
 from .respawn import ENTRY, FORMATIONS, PACE, PAIR
 from .road import RoadError, _name
 from .sections import CLEAR, STEP_WARN, _inside, _normal, _plane
+from .sprache import T
 
 BEHIND = 185                    # racing line point 0, behind the start line as on RATMAZE1
 FEWEST, MOST = 14, 120          # points of the racing line
@@ -30,12 +31,12 @@ KEY = struct.Struct("<34h")     # eye and goal: place, then the factors of t, t^
 ITEM = struct.Struct("<3hH8x")  # place, kind
 ITEMS, MOST_ITEMS = 10, 30      # without the field teile; no stock track has more than 30
 
-TOO_TIGHT = ("%s: Die Kurve ist zu eng für die Fahrlinie, sie käme zu nah an den Rand. Die Kurve weiter und "
-             "runder ziehen.")
-TOO_MANY = ("Die Straße hat zu viele enge Kurven: Die Fahrlinie bräuchte %d Punkte, erlaubt sind %d. Kurven weiter "
-            "ziehen oder die Runde kürzen.")
-NO_ROOM = ("%s: Die acht Startplätze passen hier nicht auf die Straße, sie brauchen 560 in der Breite und 240 gerades "
-           "Stück hinter der Startlinie. Die Straße hier gerader ziehen oder breiter machen.")
+TOO_TIGHT = T("%s: Die Kurve ist zu eng für die Fahrlinie, sie käme zu nah an den Rand. Die Kurve weiter und "
+              "runder ziehen.")
+TOO_MANY = T("Die Straße hat zu viele enge Kurven: Die Fahrlinie bräuchte %d Punkte, erlaubt sind %d. Kurven weiter "
+             "ziehen oder die Runde kürzen.")
+NO_ROOM = T("%s: Die acht Startplätze passen hier nicht auf die Straße, sie brauchen 560 in der Breite und 240 gerades "
+            "Stück hinter der Startlinie. Die Straße hier gerader ziehen oder breiter machen.")
 
 
 def line(road):
@@ -145,21 +146,21 @@ def items(road, strasse, stock, rings=()):
     template has for an item: the kind in the low byte, bit 15 for one that is not there at first."""
     teile = strasse["teile"] if "teile" in strasse else default_items(road, stock, rings)
     if not isinstance(teile, list):
-        raise RoadError(["strasse: teile muss eine Liste von Sammelteilen sein."])
+        raise RoadError([T("strasse: teile muss eine Liste von Sammelteilen sein.")])
     if not teile:
         return None
     kinds = sorted({v[3] for v in ITEM.iter_unpack(stock)})
     if not kinds:
-        raise RoadError(["strasse: Die Vorlage hat keine Sammelteile; teile leer lassen oder eine andere Vorlage "
-                         "wählen."])
+        raise RoadError([T("strasse: Die Vorlage hat keine Sammelteile; teile leer lassen oder eine andere Vorlage "
+                           "wählen.")])
     errors = []
     if len(teile) > MOST_ITEMS:
-        errors.append("strasse: %d Sammelteile sind zu viele, erlaubt sind höchstens %d." % (len(teile), MOST_ITEMS))
+        errors.append(T("strasse: %d Sammelteile sind zu viele, erlaubt sind höchstens %d.") % (len(teile), MOST_ITEMS))
     for i, e in enumerate(teile, 1):
         if not isinstance(e, dict) or not all(_int(e.get(k), -32768, 32767) for k in ("x", "y", "z")):
-            errors.append("Sammelteil %d: x, y und z müssen ganze Zahlen von -32768 bis 32767 sein (%r)." % (i, e))
+            errors.append(T("Sammelteil %d: x, y und z müssen ganze Zahlen von -32768 bis 32767 sein (%r).") % (i, e))
         elif not _int(e.get("art"), 0, 0xFFFF) or e["art"] not in kinds:
-            errors.append("Sammelteil %d: art %r gibt es in der Vorlage nicht, möglich sind %s." % (
+            errors.append(T("Sammelteil %d: art %r gibt es in der Vorlage nicht, möglich sind %s.") % (
                 i, e.get("art"), ", ".join(map(str, kinds))))
     if errors:
         raise RoadError(errors)

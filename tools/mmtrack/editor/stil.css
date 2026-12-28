@@ -55,7 +55,7 @@ canvas:focus-visible { outline-offset: -3px; }
 #massstab, #raum-hinweis { position: absolute; left: 12px; bottom: 10px; margin: 0; padding: 2px 8px; border-radius: 3px; background: var(--leiste); font-size: 13px; pointer-events: none; }
 #massstab { max-width: calc(100% - 130px); }
 #raum-hinweis { bottom: auto; top: 10px; max-width: calc(100% - 24px); }
-#setzen { position: absolute; left: 12px; top: 10px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
+#setzen { position: absolute; z-index: 2; left: 12px; top: 10px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
 #setzen button { pointer-events: auto; }
 #setzen button[aria-pressed=true] { background: var(--griff); border-color: var(--griff); color: var(--griff-text); }
 #deko-menue { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px; max-width: 420px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--linie); border-radius: 4px; background: var(--leiste); pointer-events: auto; }
@@ -92,7 +92,7 @@ canvas.probe { flex: none; width: 28px; height: 28px; border-radius: 3px; backgr
 /* the blue of the game's menu, which the pictures end in */
 #menuebild { height: auto; aspect-ratio: 2; border-radius: 4px 4px 0 0; background: #0080e8; image-rendering: pixelated; }
 #panel #menue-name { min-height: 34px; padding: 4px 8px 8px; border-radius: 0 0 4px 4px; background: #0080e8; color: #fff; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-#menuname { width: 180px; }
+#menuname { width: 170px; }
 #menue-meldung { white-space: pre-line; }
 #panel p.schlecht { color: var(--fehler); }
 
@@ -137,20 +137,32 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 8px 3px 3px; }
 .kachel { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 13px; }
 .kachel canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
-.kachel span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kachel span { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; text-align: center; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .texturen { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); max-height: 260px; padding: 3px; overflow-y: auto; }
 #textur canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
 .texturen .kachel { position: relative; padding: 3px; }
 .texturen .kachel canvas.probe { width: 48px; height: 48px; }
 .kacheln:not(.texturen) > .kachel { position: relative; }
-.kachel .hd { position: absolute; right: 4px; top: 4px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 11px; font-weight: 600; }
+.kachel .hd { display: block; position: absolute; right: 4px; top: 4px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 11px; font-weight: 600; }
 label.haken { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
 .kachel.fest { opacity: 0.55; }
-.kachel .ersetzt { position: absolute; right: 2px; top: 2px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 12px; }
+.kachel .ersetzt { display: block; position: absolute; right: 2px; top: 2px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 12px; }
 .kachel[aria-pressed=true] { border-color: var(--griff); box-shadow: inset 0 0 0 2px var(--griff); }
 [role=tab][aria-selected=true] { background: var(--matte); border-color: var(--matte); color: #fff; z-index: 1; }
 #auswahl-platz { margin: 0 auto 0 0; align-self: center; }
 
+/* until the language is known, so that no other one flashes by */
+body.stumm { visibility: hidden; }
+#sprache { max-width: 9em; }
+dialog #sprache-dialog { float: right; width: auto; margin-left: 12px; }
+
+@media (max-width: 1240px) {
+  header { gap: 8px; }
+  header h1 { min-width: 14em; }
+  header button:not(.nur-zeichen), header select { padding: 4px 8px; font-size: 14px; }
+  header .gruppe { gap: 4px; }
+  header .verbunden { gap: 0; }
+}
 @media (max-width: 1100px) { #ansichten { grid-auto-flow: row; } }
 @media (max-width: 760px) {
   body { height: auto; }
@@ -158,3 +170,9 @@ label.haken { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
   main[data-art=umbau] { grid-template-rows: 62vh 140px auto; grid-template-areas: "matte" "meldungen" "panel"; }
   #panel { border-left: 0; border-top: 1px solid var(--linie); }
 }
+
+dialog h3 { margin: 18px 0 2px; font-size: 16px; font-weight: 600; }
+dialog p.leise { margin: 0; color: var(--leise); font-size: 14px; }
+#beispiele { max-height: 38vh; }
+#beispiele button { justify-content: flex-start; align-items: center; padding: 8px; }
+#beispiele img { flex: none; width: 128px; height: 80px; border-radius: 4px; object-fit: cover; background: var(--flaeche); }

@@ -1,0 +1,5 @@
+Anzeigen im Rennen in achtfacher Größe: Namen, Ziffern, Rufe, Energie und Punkte.
+Alles selbst gezeichnet mit tools/anzeigen, nichts davon stammt aus dem Spiel. Die Buchstaben
+sind aus der freien Schrift Noto Sans (SIL Open Font License, siehe tools/anzeigen/OFL.txt).
+Neu bauen: python3 -m tools.anzeigen <disc.cue> mods/preloaded/textures/SLES-01921
+Eigene Bilder in mods/texture-packs/SLES-01921/replacements haben Vorrang.

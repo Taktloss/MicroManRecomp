@@ -8,6 +8,7 @@ import os
 import struct
 
 from . import curve, images, mdec, png, visual
+from .sprache import T
 
 SIZE = mdec.SIZE
 BLUE = (0, 128, 232)            # of the menu, where the pictures of the game end in too
@@ -148,11 +149,12 @@ def own(path):
         if head[:8] == png.SIG and len(head) == 24:
             w, h = struct.unpack(">II", head[16:])
             if w * h > MOST:
-                raise PortraitError("menue: %s ist mit %d × %d zu groß; höchstens so viele Bildpunkte wie 2048 × 2048."
+                raise PortraitError(T("menue: %s ist mit %d × %d zu groß; höchstens so viele Bildpunkte wie 2048 × "
+                                      "2048.")
                                     % (name, w, h))
         w, h, rows = png.read(path)
     except (OSError, ValueError, png.PngError) as e:
-        raise PortraitError("menue: %s nicht lesbar (%s)." % (name, e))
+        raise PortraitError(T("menue: %s nicht lesbar (%s).") % (name, e))
     cw, ch = min(w, 2 * h), min(h, max(1, w // 2))
     return _smaller(rows, (w - cw) // 2, (h - ch) // 2, cw, ch)
 
