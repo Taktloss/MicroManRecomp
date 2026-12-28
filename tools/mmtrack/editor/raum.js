@@ -131,8 +131,8 @@ function bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, { boden }) {
   }
 }
 
-/** A wall with a picture: both its sides and its top; the ends stay plain. */
-function bildAufWand(aus, glatt, ring, unten, hoehe, stil, farbe, { wand, hinten, hintenhoch }) {
+/** A wall with a picture: both its sides and its top; the ends stay plain. innen: the side towards the road, 0 or 2. */
+function bildAufWand(aus, glatt, ring, innen, unten, hoehe, stil, farbe, { wand, hinten, hintenhoch }) {
   const fuss = ring.map((p, i) => [...p, unten[i]]), kopf = ring.map((p, i) => [...p, unten[i] + hoehe[i]]);
   const viereck = (liste, [p, q, r, s], aussen, uv) => {
     dreieck(liste, p, q, r, aussen, farbe, uv && [uv[0], uv[1], uv[2]]);
@@ -144,7 +144,7 @@ function bildAufWand(aus, glatt, ring, unten, hoehe, stil, farbe, { wand, hinten
     const k = (i + 1) % 4, q = ring[k], ecken = [fuss[i], fuss[k], kopf[k], kopf[i]], aussen = [um * (q[1] - p[1]), um * (p[0] - q[0]), 0];
     if (i % 2) return viereck(glatt, ecken, aussen);
     // the side of the road that the camera of the game sees comes in smaller tiles (base._back)
-    const sieht = aussen[0] - aussen[1] < 0 && i === (um > 0 ? 0 : 2), n = kacheln(stil, weit(fuss[i], fuss[k]), sieht ? hinten : wand);
+    const sieht = aussen[0] + aussen[1] < 0 && i === innen, n = kacheln(stil, weit(fuss[i], fuss[k]), sieht ? hinten : wand);
     const m = kacheln(stil, Math.max(hoehe[i], hoehe[k]), sieht ? hintenhoch : wand), [l, r] = um > 0 ? [0, n] : [n, 0];
     vorn ||= sieht;
     viereck(aus, ecken, aussen, [[l, m], [r, m], [r, 0], [l, 0]]);
@@ -178,7 +178,7 @@ export function strasse(form, { boden, wand, links, rechts }, farben, masse) {
   form.waende.forEach((ring, j) => {
     const i = Math.floor(j / seiten), stil = wand[i % wand.length], [aus, farbe, bild] = alle.zu(stil, ["#b0b0b0", "#d0d0d0"][i % 2], farben);
     const [unten, hoehe] = [ecken(form.hoehen[j]), ecken(form.wandhoehen[j])];
-    if (bild && masse) bildAufWand(aus, alle.glatt, ring, unten, hoehe, stil, farbe, masse);
+    if (bild && masse) bildAufWand(aus, alle.glatt, ring, links && j % seiten === 0 ? 0 : 2, unten, hoehe, stil, farbe, masse);
     else koerperAuf(aus, ring, unten, hoehe, farbe);
   });
   return alle.fertig();

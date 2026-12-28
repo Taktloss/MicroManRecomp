@@ -112,14 +112,14 @@ def texture_rects(stock):
 
 
 def stock_textures(stock):
-    """[(style, width, height, rows)] of the textures that the faces of a circuit show, clear where none does; the ones
-    that look like something come first. Without those that shine through (shadows, cracks): a wall of them can hardly be
+    """[(style, width, height, rows)] of the textures that the faces of a circuit show, whole, as a new face shows them; the
+    ones that look like something come first. Without those that shine through (shadows, cracks): a wall of them can hardly be
     seen. They belong to the game: to look at, never to be written anywhere."""
     v, out, polys = vram.Vram.from_track(stock), [], list(stock.geometry(0).polys())
     through = {vram.texture_key(p) for p in polys if visual._semi(p)}
-    for key, (rect, cov) in _textures(polys).items():
+    for key, (rect, _) in _textures(polys).items():
         if key not in through and v.editable(key, rect):
-            out.append((_key_name(key), rect[2], rect[3], _shown(v, key, rect, cov)))
+            out.append((_key_name(key), rect[2], rect[3], v.read_texture(key, rect)))
     return sorted(out, key=lambda t: (-min(t[1:3]), -t[1] * t[2], t[0]))
 
 

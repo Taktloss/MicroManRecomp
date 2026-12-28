@@ -264,6 +264,20 @@ test("strasse: einfarbig nur eine Gruppe, mit Bildern je Stil eine", () => {
   }
 });
 
+test("strasse: feine Kacheln nur an der Wandseite, die die Kamera des Spiels sieht", () => {
+  // it looks towards +x and +y of the page (base._faces_camera), so it sees what looks towards -x or -y
+  for (const [[x, y], links, rechts] of [[[1, 0], true, false], [[0, 1], false, true], [[-1, 0], false, true], [[0, -1], true, false]]) {
+    for (const [seite, sieht] of [[1, links], [-1, rechts]]) {
+      const quer = [-y * seite, x * seite], ort = (l, q) => [10 + x * l + quer[0] * q, -10 + y * l + quer[1] * q];
+      const nah_ = [ort(0, 0.5), ort(1, 0.5)], fern = [ort(1, 0.6), ort(0, 0.6)];
+      const f = { ...form(), waende: [seite > 0 ? [...nah_, ...fern] : [fern[1], fern[0], nah_[1], nah_[0]]], hoehen: [[4, 4]], wandhoehen: [[0.35, 0.35]] };
+      const e = ecken(r.strasse(f, { ...schau, wand: ["0008_1"], links: seite > 0, rechts: seite < 0 }, {}, MASSE).get("0008_1"));
+      const innen = e.filter((q) => q.normale[0] * quer[0] + q.normale[1] * quer[1] < -0.9), max = (l, k) => Math.max(...l.map((q) => q.uv[k]));
+      assert.deepEqual([max(innen, 0), max(innen, 1)], sieht ? [3, 4] : [1, 1], `${[x, y]} ${seite}`);
+    }
+  }
+});
+
 test("strasse: ein eigenes Bild einmal je Stück, eine Textur je Kachel, beide in Fahrtrichtung", () => {
   const bei = (stil) => ecken(r.strasse(form([1, 0, 0, 0]), { ...schau, boden: [stil, "farbe:000000"] }, {}, MASSE).get(stil));
   const f = form(), [a, b, d] = [f.links[0], f.links[1], f.rechts[0]];

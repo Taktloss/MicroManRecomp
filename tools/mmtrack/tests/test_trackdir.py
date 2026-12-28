@@ -59,16 +59,17 @@ class StockTest(unittest.TestCase):
         geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 1: [wall], 2: [tri(4200, 100)]})
         return gt.read(synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)], vram=own_tile(), tiles=[0x410]))
 
-    def test_textures_are_those_of_the_export(self):
+    def test_textures_come_whole(self):
+        # also what no face of the original shows: on a new wall the game shows it
         track, got = self.track(), trackdir.stock_textures(self.track())
         with tempfile.TemporaryDirectory() as tmp:
             trackdir.export(track, "RATMAZE1", SHA, tmp)
             with open(os.path.join(tmp, "track.json"), encoding="utf-8") as fh:
                 named = json.load(fh)["textures"]
-            self.assertEqual(len(named), 2)
-            self.assertEqual({t[0] for t in got}, set(named))
-            for style, w, h, rows in got:
-                self.assertEqual((w, h, rows), png.read(os.path.join(tmp, named[style]["file"])))
+        self.assertEqual({t[0] for t in got}, set(named))
+        rows = {t[0]: t[3] for t in got}["%04x_%04x" % (TPAGE, CLUT)]
+        red, green, blue, clear = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (0, 0, 0, 0)
+        self.assertEqual(rows, [[red, red, green, blue], [red, clear, clear, red]])
         self.assertEqual([-min(t[1:3]) for t in got], sorted(-min(t[1:3]) for t in got))
 
     def test_tiles_are_the_textures_an_obstacle_can_have(self):

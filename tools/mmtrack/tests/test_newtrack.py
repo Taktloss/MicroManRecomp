@@ -252,6 +252,25 @@ class BuildTest(FolderTest):
         self.assertGreater(len({(p.kind, p.textured) for p in polys}), 1)
         self.assertEqual({p.raw[0x16] & 0x9F for p in polys}, {0x80 | 20})
 
+    def test_a_texture_of_the_game_is_as_bright_as_in_the_choice(self):
+        t = gt.read(STOCK)
+        geo = t.geometry(0)
+        for p in geo.polys():                                   # dark, as nearly all of them on Blade Runners
+            if p.textured:
+                p.colors = [(40, 50, 60)] * len(p.colors)
+        for entry in t.entries:
+            for k, c in enumerate(entry):
+                if c.type == 0:
+                    entry[k] = gt.Chunk(0, c.count, geo.encode())
+        style = "0015_7fc0"
+        j = self.track(dict(FLAT, aussehen={"boden": ["farbe:112233"], "wand": [style]}),
+                       blocks=[rect(12000, 19350, 12200, 19450, style=style)],
+                       decor=[{"name": "d", "faces": [{"v": [[9000, 19000, -5000], [9400, 19000, -5000], [9400, 19300, -5000]], "style": style}]}])
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc and p.textured]
+        self.assertGreater(len(polys), 10)
+        self.assertEqual({c for p in polys for c in p.colors}, {(128, 128, 128)})
+
     def test_decor_changes_nothing_but_what_is_drawn(self):
         r = road.read(FLAT)
         decor = []
