@@ -16,6 +16,7 @@ Beim Fahren wechselt eine Taste sofort zwischen HD und Original.
 - Schrift (A–Z, 0–9), Namensschilder, große Ziffern, „GO“, Energiepunkte, Symbole und Porträts sind feste kleine Bilder. Das vorhandene Verfahren kann
   sie ersetzen: Dateiname = Prüfsumme von Bild und Farbtabelle.
 - Dasselbe Bild kommt mit mehreren Farbtabellen vor (bisher 1 bis 5 gesehen). Jede braucht eine eigene Datei.
+- Alle liegen unverpackt in einer Datei der Disc (`OSD.MNG`), auch die zwölf Namen. Die Dateinamen lassen sich also ausrechnen.
 - Die Bilder sind in Kacheln geschnitten, 32 Zeilen hoch. Buchstabenreihen und Porträts laufen über Kachelgrenzen.
 - HD lässt sich im laufenden Spiel schon umstellen, bisher nur über einen Befehl zum Testen.
 
