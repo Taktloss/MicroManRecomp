@@ -272,7 +272,8 @@ def _built(p, state, drawn, number, swap):
             if not steep:
                 break
             factor *= 1.1
-        out = dict(copy.deepcopy(state), stuetzen=project._entries(anchors))
+        out = dict(copy.deepcopy(state), stuetzen=project._entries(anchors, project.with_new(
+            drawn.anchors, drawn.surfaces, anchors)))
         new = p._draw(out)
         found = [c for c in new.road.crossings if math.dist(c.place, crossing.place) < SAME_PLACE] if new.road else []
         if not found:

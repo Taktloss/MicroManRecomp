@@ -285,6 +285,48 @@ class ProjectTest(unittest.TestCase):
         third = project.Project(*through_json(again.result(there)))
         self.assertEqual(third.result(back)[0]["strasse"]["punkte"], j["strasse"]["punkte"])
 
+    def test_surface_from_a_point_on(self):
+        for s in (road.oval(), doubled(road.oval())):
+            p = project.Project(track(copy.deepcopy(s)), None)
+            state = through_json(p.state())
+            state["stuetzen"][3]["belag"] = {"boden": "farbe:ABCDEF"}
+            state["stuetzen"][4]["belag"] = {"boden": "strecke", "wand": "bild:holz"}
+            self.assertTrue(p.changed(state))
+            j, side = through_json(p.result(state))
+            for e, anchor in zip(j["strasse"]["belag"], state["stuetzen"][3:]):
+                self.assertLess(math.dist(curve.to_view(e["ab"]), anchor["ort"]), .002)
+                self.assertLess(min(math.dist(e["ab"], [q[k] for k in "xyz"]) for q in j["strasse"]["punkte"]), 6)
+            self.assertEqual([set(e) for e in j["strasse"]["belag"]], [{"ab", "boden"}, {"ab", "boden", "wand"}])
+            styles = p.shape(state)["stile"]
+            self.assertEqual({k: len(v) for k, v in styles.items()}, dict.fromkeys(("boden", "wand"), len(j["strasse"]["punkte"])))
+            self.assertEqual(styles, road.styles(j["strasse"]))
+            self.assertIn("farbe:abcdef", styles["boden"])
+            again = project.Project(copy.deepcopy(j), side)
+            self.assertEqual([e.get("belag") for e in again.state()["stuetzen"][3:5]],
+                             [{"boden": "farbe:abcdef"}, {"boden": "strecke", "wand": "bild:holz"}])
+            self.assertEqual(through_json(again.result(through_json(again.state()))), [j, side])
+            self.assertFalse(again.changed(through_json(again.state())))
+            back = through_json(again.state())
+            for e in back["stuetzen"]:
+                e.pop("belag", None)
+            self.assertNotIn("belag", again.result(back)[0]["strasse"])
+
+    def test_surface_from_a_file_by_hand(self):
+        """One far from every point goes to the nearest, but only when the road is changed."""
+        s = road.oval()
+        s["belag"] = [{"ab": [11686, 24600, -4194], "boden": "farbe:000001"}, {"ab": [10086, 19400, -4194], "boden": "strecke"}]
+        p = project.Project(track(copy.deepcopy(s)), None)
+        self.assertEqual(sum("belag" in e for e in p.state()["stuetzen"]), 2)
+        self.assertEqual(p.result(through_json(p.state()))[0]["strasse"], s)
+        for belag in (5, [5], [{"ab": [1, 2, 3]}]):
+            with self.assertRaises(project.ProjectError):
+                project.Project(track(dict(s, belag=belag)), None)
+        for bad in (5, {"boden": 5}, {"boden": ""}, {"dach": "x"}):
+            state = through_json(p.state())
+            state["stuetzen"][0]["belag"] = bad
+            with self.assertRaises(project.ProjectError):
+                p.shape(state)
+
     def test_blender_changed_the_road(self):
         p = self.opened()
         p.name, p.mod_id = "Mein Oval", "mmtrack.meinoval"

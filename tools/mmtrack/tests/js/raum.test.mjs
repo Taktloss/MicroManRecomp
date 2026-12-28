@@ -320,3 +320,10 @@ test("trifftDing: Deko, und den Boden nur neben der Straße", () => {
   const m = r.blickMatrix([12, -30, 14], [12, -12, 3], Math.PI / 3, 1), bei = (o) => r.trifftDing(m, HAUS, TEILE, ...r.aufBild(m, o, 600, 600), 600, 600);
   assert.deepEqual([bei([9.5, -9, 4.5]), bei([12, -12, 3]), bei(HAUS.mitte[2]), bei([12, -28, 3])], [{ art: "deko", nummer: 0 }, { art: "deko", nummer: 1 }, null, null]);
 });
+
+test("jedes Stück der Straße hat seinen eigenen Belag", () => {
+  const boden = ["bild:holz", "farbe:000000", "farbe:000000", "farbe:000000"];
+  const g = r.strasse(form(), { ...schau, boden, wand: ["farbe:112233"] }, { "bild:holz": "#00ff00" }, MASSE);
+  assert.ok(ecken(g.get("bild:holz")).length > 0);
+  assert.deepEqual(ecken(g.get("bild:holz")).length, ecken(r.strasse(form(), { ...schau, boden: ["bild:holz"], wand: ["farbe:112233"] }, {}, MASSE).get("bild:holz")).length / 4);
+});

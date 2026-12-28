@@ -1,6 +1,7 @@
 // The ready-made decor beside the road, edited. As in modell.js a state is never changed, every function gives a new one.
 // A part has its middle, its turn in degrees, sizes, looks and options as schmuck.py lists them. What it looks like comes
 // from the server; between two answers it is moved along.
+import { GANZ } from "./modell.js";
 import { istFarbe, lage, naechste, ortVon, winkel } from "./hindernisse.js";
 
 const ABSTAND = 300;                // of a copy, at least
@@ -118,6 +119,7 @@ export function trifft(form, zustand, x, y, umkreis, boden) {
 }
 
 /** The styles of a state that are own pictures or textures of the game, each once. */
-export function stile({ einstellungen: { boden = [], wand = [] }, hindernisse, deko }) {
-  return [...new Set([...boden, ...wand, ...hindernisse.map((h) => h.stil), ...deko.flatMap((e) => Object.values(e.stile))])].filter((s) => s && !istFarbe(s));
+export function stile({ stuetzen = [], einstellungen: { boden = [], wand = [] }, hindernisse, deko }) {
+  const belag = stuetzen.flatMap((p) => Object.values(p.belag ?? {})).filter((s) => s !== GANZ);
+  return [...new Set([...boden, ...wand, ...belag, ...hindernisse.map((h) => h.stil), ...deko.flatMap((e) => Object.values(e.stile))])].filter((s) => s && !istFarbe(s));
 }

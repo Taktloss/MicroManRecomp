@@ -128,3 +128,70 @@ test("Verlauf", () => {
   while (v.zurueck()) n++;
   assert.equal(n, 200);
 });
+
+// ---- surfaces that change along the road
+
+const mitBelag = (...belag) => einfrieren({ ...quadrat(), stuetzen: belag.map((b, i) => ({ ...punkt(8 + i, -8), ...(b ? { belag: b } : {}) })) });
+const belaege = (zustand) => zustand.stuetzen.map((p) => p.belag ?? null);
+/** What lies on every piece, named by its two ends. */
+const lagen = (zustand, teil) => {
+  const alle = zustand.stuetzen, letzter = alle.findLast((p) => p.belag?.[teil])?.belag[teil] ?? "strecke", aus = {};
+  let jetzt = letzter;
+  alle.forEach((p, i) => {
+    jetzt = p.belag?.[teil] ?? jetzt;
+    aus[[p.ort[0], alle[(i + 1) % alle.length].ort[0]].sort((a, b) => a - b)] = jetzt;
+  });
+  return aus;
+};
+
+test("setzeBelag: beim ersten Mal nur das gewählte Stück", () => {
+  const eins = m.setzeBelag(mitBelag(null, null, null, null, null), [1, 2], "boden", "bild:a");
+  assert.deepEqual(belaege(eins), [null, { boden: "bild:a" }, { boden: "bild:a" }, { boden: "strecke" }, null]);
+  const wand = m.setzeBelag(eins, [4], "wand", "bild:b");
+  assert.deepEqual(belaege(wand), [{ wand: "strecke" }, { boden: "bild:a" }, { boden: "bild:a" }, { boden: "strecke" }, { wand: "bild:b" }]);
+  const zwei = m.setzeBelag(eins, [2], "boden", "bild:b");
+  assert.deepEqual(belaege(zwei), [null, { boden: "bild:a" }, { boden: "bild:b" }, { boden: "strecke" }, null]);
+});
+
+test("setzeBelag: wegnehmen räumt auf", () => {
+  const eins = m.setzeBelag(mitBelag(null, null, null, null), [1], "boden", "bild:a");
+  assert.deepEqual(belaege(m.setzeBelag(eins, [1], "boden", null)), [null, null, null, null]);
+  assert.ok(!("belag" in m.setzeBelag(eins, [1], "boden", null).stuetzen[1]));
+  assert.deepEqual(belaege(m.setzeBelag(eins, [2], "boden", null)), [null, { boden: "bild:a" }, null, null]);
+  const ganz = m.setzeBelag(mitBelag(null, null, null), [0, 1, 2], "boden", "bild:a");
+  assert.deepEqual(belaege(ganz), [{ boden: "bild:a" }, { boden: "bild:a" }, { boden: "bild:a" }]);
+});
+
+test("belagBei nennt, was am Punkt gilt", () => {
+  const s = mitBelag(null, { boden: "bild:a" }, null, { boden: "strecke", wand: "bild:w" });
+  assert.deepEqual([0, 1, 2, 3].map((i) => m.belagBei(s, i, "boden")), ["strecke", "bild:a", "bild:a", "strecke"]);
+  assert.deepEqual([0, 3].map((i) => m.belagBei(s, i, "wand")), ["bild:w", "bild:w"]);
+  assert.equal(m.belagBei(mitBelag(null, null, null), 1, "wand"), "strecke");
+});
+
+test("umdrehen lässt jedes Stück, wie es ist", () => {
+  for (const s of [mitBelag(null, { boden: "bild:a" }, null, { boden: "strecke", wand: "bild:w" }, { boden: "bild:b" }),
+    mitBelag({ boden: "bild:a" }, null, null, null), mitBelag(null, null, { boden: "bild:a" }, { boden: "strecke" })]) {
+    const um = m.umdrehen(s);
+    for (const teil of ["boden", "wand"]) {
+      assert.deepEqual(lagen(um, teil), lagen(s, teil));
+      assert.deepEqual(lagen(m.umdrehen(um), teil), lagen(s, teil));
+    }
+  }
+  assert.ok(m.umdrehen(mitBelag(null, null, null)).stuetzen.every((p) => !("belag" in p)));
+});
+
+test("loesche gibt den Belag weiter", () => {
+  const s = mitBelag({ boden: "bild:a" }, null, { boden: "strecke", wand: "bild:w" }, null, { boden: "bild:b" });
+  assert.deepEqual(belaege(m.loesche(s, [0])), [{ boden: "bild:a" }, { boden: "strecke", wand: "bild:w" }, null, { boden: "bild:b" }]);
+  assert.deepEqual(belaege(m.loesche(s, [2])), [{ boden: "bild:a" }, null, { boden: "strecke", wand: "bild:w" }, { boden: "bild:b" }]);
+  assert.deepEqual(belaege(m.loesche(s, [4])), [{ boden: "bild:a" }, null, { boden: "strecke", wand: "bild:w" }, null]);
+  assert.deepEqual(belaege(m.loesche(s, [0, 1])), [{ boden: "strecke", wand: "bild:w" }, null, { boden: "bild:b" }]);
+  assert.deepEqual(belaege(m.loesche(mitBelag(null, null, null, { wand: "bild:w" }), [3])), [{ wand: "bild:w" }, null, null]);
+});
+
+test("ein neuer Punkt ändert den Belag nicht", () => {
+  const s = einfrieren({ ...quadrat(), stuetzen: quadrat().stuetzen.map((p, i) => (i === 1 ? { ...p, belag: { boden: "bild:a" } } : p)) });
+  const neu = m.fuegeEin(s, 1, 0.5);
+  assert.deepEqual(belaege(neu), [null, { boden: "bild:a" }, null, null, null]);
+});

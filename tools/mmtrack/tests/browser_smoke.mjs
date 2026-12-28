@@ -985,6 +985,30 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
   await s.bild("4-geformt");
 
+  // another surface from a point on: seen in both views, one step to undo, the first change only for its piece
+  await s.klick(...await s.punkt(5));
+  const ohneBelag = await z();
+  await s.auf("#belag-boden");
+  await s.bis("document.querySelector('#reiter-muster')");
+  await s.auf("#reiter-muster");
+  await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 10");
+  await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Holz').click()");
+  await s.bis("!document.querySelector('dialog').open");
+  await s.ruhig();
+  const mitBelag = await z(), stile = await s.js("editor.form().stile.boden");
+  assert.equal(mitBelag.stuetzen[5].belag.boden, "bild:muster_holz");
+  assert.equal(mitBelag.stuetzen[6 % mitBelag.stuetzen.length].belag.boden, "strecke");
+  assert.ok(stile.includes("bild:muster_holz") && stile.some((x) => x !== "bild:muster_holz"));
+  await s.bild("4b-belag");
+  await s.taste("z", 2, 90); await s.ruhig();
+  assert.deepEqual(await z(), ohneBelag);
+  await s.taste("Z", 10, 90); await s.ruhig();
+  assert.deepEqual(await z(), mitBelag);
+  await s.auf("#belag-boden-davor"); await s.ruhig();
+  assert.ok((await z()).stuetzen.every((p) => !p.belag));
+  await s.taste("z", 2, 90); await s.ruhig();
+  assert.deepEqual(await z(), mitBelag);
+
   // the track selection: name, own picture, the drawn one again
   await s.bis("editor.menue()?.bild && editor.menue().name === 'KUECHENTISCH'", "Streckenauswahl");
   const gezeichnet = await s.js("editor.menue().bild"), vorher = await z();
@@ -1044,7 +1068,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
   jetzt = await z();
-  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "track.json"]);
+  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "textures", "track.json"]);
   await s.auf("#ansicht-3d");
   await s.ruf("Page.reload");
   await titel("Strecke öffnen");
@@ -1265,7 +1289,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.ruhig();
   assert.deepEqual(await z(), vorName);
   const j = JSON.parse(readFileSync(join(ordner, "track.json")));
-  j.strasse.punkte = lang();
+  j.strasse.punkte = lang(); delete j.strasse.belag;       // its picture is not copied
   j.blocks = Array.from({ length: 30 }, (_, i) => {   // on the rows, at the edge
     const p = j.strasse.punkte, q = p.filter((e, n) => e.y === p[(n + 1) % p.length].y && e.y === p.at(n - 1).y && e.x > 5000), { x, y } = q[Math.floor((i + 1) * q.length / 31)];
     return { polygon: [[x - 60, y + 180], [x + 60, y + 180], [x + 60, y + 300], [x - 60, y + 300]], height: 200 };

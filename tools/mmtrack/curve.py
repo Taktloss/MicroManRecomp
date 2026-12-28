@@ -437,8 +437,10 @@ def fit_curve(strasse):
     return out
 
 
-def _joined(points):
-    """The cross-sections without those on a straight between two others at most 1024 apart in plan view."""
+def _joined(points, keep=()):
+    """The cross-sections without those on a straight between two others at most 1024 apart in plan view. keep: places
+    (x, y) of some that stay."""
+    keep = {tuple(p[:2]) for p in keep}
 
     def straight(i, k):
         a, b = points[i], points[k % len(points)]
@@ -447,6 +449,8 @@ def _joined(points):
         if not 0 < d2 <= road.MAX_SPACING ** 2:
             return False
         for p in points[i + 1:k]:
+            if p[:2] in keep:
+                return False
             t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / d2
             if not 0 < t < 1 or any(abs(v + t * w - q) > 1 for v, w, q in zip(a, d, p)):
                 return False
@@ -461,10 +465,11 @@ def _joined(points):
     return out
 
 
-def road_from_curve(samples, props, errors, old=None, pair=False):
+def road_from_curve(samples, props, errors, old=None, pair=False, keep=()):
     """"strasse" (without "teile") from samples = [(object name, closed, [(co, radius)])], one for every line of every
     road in the scene, and props as from road_props (with the same pair). old: "strasse" so far; what the props say no different about
-    stays as it is there. Problems go into errors, the result is of use only without any."""
+    stays as it is there. keep: places where a
+    cross-section stays. Problems go into errors, the result is of use only without any."""
     out = {k: v for k, v in (old or {}).items() if k != "teile"}
     if len(samples) != 1:
         errors.append("Die Szene hat %d Straßen (%s), eine neue Strecke hat genau eine Linie. Die anderen löschen."
@@ -488,7 +493,7 @@ def road_from_curve(samples, props, errors, old=None, pair=False):
     if thin:
         errors.append("%s: Der Radius ist bei (%d, %d) nicht größer als 0, die Straße hätte dort keine Breite. Den Punkt "
                       "auswählen und den Radius größer machen (Alt+S; 1 = eingestellte Breite)." % (name, *thin[0]))
-    out["punkte"] = [dict(zip(("x", "y", "z", "breite"), p)) for p in _joined(points)]
+    out["punkte"] = [dict(zip(("x", "y", "z", "breite"), p)) for p in _joined(points, keep)]
     was = road_props(old, pair) if old else {}
 
     def put(key, value, *names):

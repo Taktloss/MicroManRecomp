@@ -88,6 +88,11 @@ test("trifft: Griffe nur bei einem, Böden für sich, oben liegt das letzte", ()
   assert.deepEqual(d.griffe(zustand.deko[3]), {});
 });
 
+test("stile nennt auch den Belag an Punkten", () => {
+  const s = { ...z(neu("haus")), stuetzen: [{ belag: { boden: "bild:holz", wand: "strecke" } }, { belag: { boden: "farbe:000000" } }, {}] };
+  assert.ok(d.stile(s).includes("bild:holz") && !d.stile(s).includes("strecke") && !d.stile(s).includes("farbe:000000"));
+});
+
 test("stile nennt Bilder und Texturen einmal", () => {
   assert.deepEqual(d.stile(z(neu("haus"))), ["bild:a", "disc:1", "bild:muster_ziegel"]);
 });

@@ -74,9 +74,35 @@ def _anchors(entries):
     return [_anchor(e) for e in entries]
 
 
-def _entries(anchors):
-    return [{"ort": list(co), "links": list(left), "rechts": list(right), "radius": radius, "art": list(kinds)}
-            for co, left, right, radius, kinds in anchors]
+def _surfaces(entries):
+    """[{"boden", "wand": style} or None] of the points: what the road has from there on."""
+    out = [e.get("belag") for e in entries]
+    for b in out:
+        _need(b is None or isinstance(b, dict) and set(b) <= set(road.PARTS) and all(
+            isinstance(v, str) and v for v in b.values()), "belag")
+    return [{k: v.lower() if curve._color(v) else v for k, v in b.items()} if b else None for b in out]
+
+
+def _entries(anchors, surfaces=None):
+    out = [{"ort": list(co), "links": list(left), "rechts": list(right), "radius": radius, "art": list(kinds)}
+           for co, left, right, radius, kinds in anchors]
+    for e, b in zip(out, surfaces or ()):
+        if b:
+            e["belag"] = dict(b)
+    return out
+
+
+def _game(co):
+    return curve._place(co, "Ort", [])
+
+
+def with_new(before, surfaces, anchors):
+    """The surfaces for anchors, which are those before with new ones in between."""
+    rest, out = list(zip(before, surfaces)), []
+    for a in anchors:
+        same = rest and tuple(a[0][:2]) == tuple(rest[0][0][0][:2])
+        out.append(rest.pop(0)[1] if same else None)
+    return out
 
 
 def _whole(v, low, high):
@@ -206,7 +232,8 @@ class _Drawn(Things):
         self.anchors = [(list(co), [c + 0.0 for c in left], [c + 0.0 for c in right], radius, kinds)
                         for co, left, right, radius, kinds in self.anchors]
         self.settings = _settings(state.get("einstellungen"))
-        self.strasse = project._strasse(self.anchors, self.settings)
+        self.surfaces = _surfaces(state["stuetzen"])
+        self.strasse = project._strasse(self.anchors, self.settings, self.surfaces)
         self.road, self.problems = road.survey(self.strasse)
         self.places = self.strasse["punkte"]
         self._assign(project)
@@ -344,7 +371,14 @@ class Project:
             fit = curve.fit_curve(strasse)
             anchors = _anchors(_entries([(*p, kinds) for _, p, kinds in fit]))
             known = curve.curve_marks(strasse, [i for i, _, _ in fit], [a[:4] for a in anchors])
-        self._anchors, self._known = anchors, known
+        self._anchors, self._known, self._surfaces = anchors, known, [None] * len(anchors)
+        wrong = road.belag(strasse)
+        if wrong:
+            raise ProjectError(wrong)
+        for e in strasse.get("belag", []):
+            k = min(range(len(anchors)), key=lambda i: math.dist(_game(anchors[i][0]), e["ab"]))
+            self._surfaces[k] = {**(self._surfaces[k] or {}), **{part: e[part] for part in road.PARTS if part in e}}
+        self._surfaces = _surfaces([{"belag": b} for b in self._surfaces])
         try:
             props = curve.road_props(strasse, pair=True)
         except curve.CurveError as e:
@@ -385,23 +419,29 @@ class Project:
     art = "neu"
 
     def state(self):
-        return copy.deepcopy({"stuetzen": _entries(self._anchors), "einstellungen": self._props,
+        return copy.deepcopy({"stuetzen": _entries(self._anchors, self._surfaces), "einstellungen": self._props,
                               "hindernisse": self._obstacles, "deko": self._parts, "bilder": self._images})
 
     def changed(self, state):
         d = self._draw(state)
-        return d.anchors != self._anchors or d.settings != self._props or d.blocks != self.j.get("blocks") \
+        return d.anchors != self._anchors or d.surfaces != self._surfaces or d.settings != self._props or d.blocks != self.j.get("blocks") \
             or d.decor != self.j.get("decor")
 
-    def _strasse(self, anchors, settings):
+    def _strasse(self, anchors, settings, surfaces):
         old = self.j["strasse"]
         for key, what in ("linie", "Fahrlinie oder Start"), ("teile", "Sammelteile"):
             if settings[key] == "eigen" and not self.by_hand[key]:
                 raise ProjectError([GONE % what])
         line = curve.sample_line([a[:4] for a in anchors], True, self._known)
-        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old, pair=True)
-        if anchors == self._anchors and settings["breite"] == self._props["breite"]:
+        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old, pair=True,
+                                    keep=[_game(a[0]) for a, b in zip(anchors, surfaces) if b])
+        same = anchors == self._anchors and settings["breite"] == self._props["breite"]
+        if same and (surfaces == self._surfaces or not any(surfaces)):
             out["punkte"] = old["punkte"]
+        if not same or surfaces != self._surfaces:
+            out["belag"] = [{"ab": _game(a[0]), **b} for a, b in zip(anchors, surfaces) if b]
+            if not out["belag"]:
+                del out["belag"]
         if settings["teile"] == "aus":
             out["teile"] = []
         elif settings["teile"] == "eigen":
@@ -440,7 +480,7 @@ class Project:
         parts, more = self._decorated(d)
         faults += more
         walls = [] if r is None else r.seen_walls()
-        return {"stuetzen": _entries(d.anchors), "gueltig": r is not None and not d.problems and not faults,
+        return {"stuetzen": _entries(d.anchors, d.surfaces), "stile": road.styles(d.strasse), "gueltig": r is not None and not d.problems and not faults,
                 "laenge": None if r is None else int(r.length),
                 "mitte": [_view((p["x"], p["y"], p["z"])) for p in d.places], "breiten": [p["breite"] for p in d.places],
                 # as far as it is drawn: up to the walls, which stand a little behind the edges
@@ -685,7 +725,7 @@ class Project:
             j.update(copy.deepcopy(self.by_hand["linie"]))
         self._shown(j, d.settings)
         side = {"format": FORMAT, "name": self.name, "mod_id": self.mod_id, "breite": d.settings["breite"],
-                "stuetzen": _entries(d.anchors), "herkunft": copy.deepcopy(self._known),
+                "stuetzen": _entries(d.anchors, d.surfaces), "herkunft": copy.deepcopy(self._known),
                 "punkte_sha256": _hash(j["strasse"]["punkte"])}
         if d.obstacles:
             side["hindernisse"] = obstacles.for_side(d.obstacles)

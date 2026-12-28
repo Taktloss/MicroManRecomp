@@ -1,5 +1,5 @@
 // The fields beside the track: of the chosen points, and of the whole road.
-import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen } from "./modell.js";
+import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen, belagBei, setzeBelag, GANZ } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import { knopf, probe } from "./auswahl.js";
@@ -39,7 +39,7 @@ export class Panel {
     const lagen = gewaehlt.map((n) => this.h.form?.hindernisse[n] ?? {}), kreuzung = this.h.form && kreuzungBei(this.h.form, this.h.kreuzung);
     const schmuck = [...dekowahl].filter((n) => n < zustand.deko.length), titel = this.h.form?.deko[schmuck[0]]?.titel;
     const bild = JSON.stringify([schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens, l.darunter]), koerper.map((h) => h.unten), this.h.textur, zustand.tausch,
-      kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
+      kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art, p.belag]), nummern.map((n) => ["boden", "wand"].map((t) => belagBei(zustand, n, t))), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
     if (bild === this.bild && this.h.bilder === this.bilder && this.h.kulisse === this.kulisse || ((aktiv?.id === "menuname") && !erzwingen)) return;
     Object.assign(this, { bild, bilder: this.h.bilder, kulisse: this.h.kulisse });
@@ -122,8 +122,22 @@ export class Panel {
     (v) => { if (v && v !== "frei") setze(nummern.reduce((z, n) => setzeArt(z, n, v), this.h.zustand)); }));
     const weg = el("button", { textContent: eins ? "Punkt löschen" : "Punkte löschen", title: "Entf",
       disabled: zustand.stuetzen.length - nummern.length < 3, onclick: () => this.loesche() });
-    kasten.append(weg);
+    kasten.append(weg, ...this.#belag(zustand, nummern));
     return kasten;
+  }
+
+  /** What the road looks like from the chosen points on. */
+  #belag(zustand, nummern) {
+    const teile = Object.entries({ boden: "Boden", wand: "Wände" }).map(([teil, text]) => {
+      const hier = nummern.map((n) => belagBei(zustand, n, teil)), stil = gleich(hier), eigen = nummern.some((n) => zustand.stuetzen[n].belag?.[teil]);
+      const nimm = (neu) => { this.h.setze(setzeBelag(this.h.zustand, nummern, teil, neu), true); this.zeige(true); };
+      const gezeigt = stil === GANZ ? zustand.einstellungen[teil][0] : stil;
+      return [this.#aussehen("belag-" + teil, text, `${text} ab hier`, gezeigt, (z, neu) => setzeBelag(z, nummern, teil, neu)),
+        el("div", { className: "farben belag" },
+          el("button", { id: `belag-${teil}-davor`, textContent: "Wie davor", title: `${text}: kein Wechsel an dieser Stelle`, disabled: !eigen, onclick: () => nimm(null) }),
+          el("button", { id: `belag-${teil}-ganz`, textContent: "Wie ganze Strecke", title: `${text}: ab hier wieder wie die ganze Strecke`, disabled: stil === GANZ, onclick: () => nimm(GANZ) }))];
+    });
+    return [el("h3", { textContent: "Ab hier" }), el("p", { textContent: "Gilt in Fahrtrichtung bis zum nächsten Wechsel." }), ...teile.flat()];
   }
 
   /** Where the road crosses itself: how much room there is, and the button for it. */
