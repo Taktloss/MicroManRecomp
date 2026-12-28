@@ -147,10 +147,11 @@ class Things:
     """What stands on a track, of a state: obstacles, parts, images. Those who have it give road, lowest (z of what stands
     beside everything)."""
     strasse, tausch = None, {}          # each of one kind of track only
+    unten = False                       # of an obstacle that does not say which of two storeys it stands on
 
     def _things(self, project, state):
         try:
-            self.obstacles = obstacles.checked(state.get("hindernisse", project._obstacles))
+            self.obstacles = obstacles.checked(state.get("hindernisse", project._obstacles), self.unten)
             self.parts = schmuck.checked(state.get("deko", project._parts))
         except ValueError as e:
             raise ProjectError([BROKEN_STATE % e])

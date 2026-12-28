@@ -29,6 +29,8 @@ DEEP = "Hindernis %d steht tief unter der Straße. Einmal verschieben, dann steh
 
 
 class _Drawn(Things):
+    unten = None                        # on the floor at the line
+
     def __init__(self, project, state):
         _need(isinstance(state, dict), "zustand")
         s = state.get("einstellungen")

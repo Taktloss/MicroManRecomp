@@ -24,6 +24,12 @@ test("setze richtet nach der Straße aus und nimmt die letzte Farbe", () => {
   assert.deepEqual([zwei.nummer, zwei.zustand.hindernisse[2].drehung, zwei.zustand.hindernisse[2].stil], [2, 90, "farbe:102030"]);
 });
 
+test("fuerDieLinie: worauf es steht, zählt; die Farbe nicht", () => {
+  const wert = (mehr) => JSON.stringify(h.fuerDieLinie(kasten(mehr)));
+  assert.equal(wert({}), wert({ unten: null, stil: "farbe:102030" }));
+  assert.equal(new Set([wert({}), wert({ unten: false }), wert({ unten: true }), wert({ hoehe: 300 })]).size, 4);
+});
+
 test("schiebe, stelle, loesche lassen den Rest", () => {
   const vorher = z(kasten(), kasten(), kasten());
   const nachher = h.schiebe(vorher, [0, 2], 0.5, -1).hindernisse;

@@ -105,6 +105,10 @@ class UmbauTest(unittest.TestCase):
             moved = q.state()
             moved["hindernisse"][0]["mitte"][0] += .5
             self.assertEqual(q.result(moved)[0]["blocks"][0]["bodenhoehe"], z)
+        fresh = box(3000, 1000)                                         # as the page sets one: it does not say which
+        del fresh["unten"]
+        body, = p.shape(self.with_things(p, fresh))["hindernisse"]
+        self.assertEqual((body["unten"], body["darunter"]), (.3, True))
         one = self.opened(circuit(payload))
         self.assertEqual(one.shape(self.with_things(one, box(3000, 1000)))["hindernisse"][0]["ebenen"], 1)
 

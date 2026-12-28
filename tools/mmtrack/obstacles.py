@@ -83,8 +83,8 @@ def _checked_place(e):
             "laenge": e["laenge"], "form": form and [[v + 0.0 for v in p] for p in form]}
 
 
-def checked(entries):
-    """The entries of a state; ValueError with what is wrong."""
+def checked(entries, unten=False):
+    """The entries of a state, unten: what a new one gets that does not say; ValueError with what is wrong."""
     _need(isinstance(entries, list) and len(entries) <= MOST, "Liste")
     out = []
     for e in entries:
@@ -97,7 +97,7 @@ def checked(entries):
         if style is not None and curve._color(style) and style != (old or {}).get("style"):
             style = style.lower()
         _need(e.get("unten") is None or isinstance(e["unten"], bool), "unten")
-        out.append({**new, "hoehe": e["hoehe"], "stil": style, "unten": e.get("unten", False), "eintrag": old})
+        out.append({**new, "hoehe": e["hoehe"], "stil": style, "unten": e.get("unten", unten), "eintrag": old})
     return out
 
 

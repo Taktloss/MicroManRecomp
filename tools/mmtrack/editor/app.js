@@ -80,7 +80,7 @@ function schluessel(zustand) {
     const { menuname, menubild, boden, wand, hintergrund, zielzeit, ...rest } = zustand.einstellungen;
     s = JSON.stringify([rest, zustand.stuetzen.map(({ ort, links, rechts, radius, art }) => (
       [ort, radius, art, art[0] === "ALIGNED" || art[0] === "FREE" ? links : 0, art[1] === "ALIGNED" || art[1] === "FREE" ? rechts : 0])),
-    zustand.hindernisse.map((h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe, !!h.unten])]);
+    zustand.hindernisse.map(hindernisse.fuerDieLinie)]);
     schluessel.alle.set(zustand, s);
   }
   return s;

@@ -166,6 +166,15 @@ class CircuitTest(ServerCase):
         with mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
             self.assertEqual(self.api("originale"), {"strecken": [{"id": "RATMAZE1", "name": "Eleven Long"}]})
 
+    def test_the_way_names_what_the_game_shows(self):
+        self.files.update({"RATMAZE1.GT": test_umbau.circuit(), server.menu.EXE: test_menu.exe(),
+                           server.menu.MNG: test_menu.mng()})
+        folder = self.made("RATMAZE1", "Wiese")["ordner"]
+        p = self.server.editor._open[folder][0]
+        with mock.patch.object(play, "WAYS", {}), mock.patch.object(server, "NAMES", {}), \
+                mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
+            self.assertTrue(self.server.editor._way(folder, p).endswith("dann WIESE (umgebaut: Eleven Long)."))
+
     def test_scenery(self):
         got = self.api("kulisse", ordner=self.made()["ordner"])
         self.assertEqual(set(got), {"stuecke", "texturen", "blicke"})
