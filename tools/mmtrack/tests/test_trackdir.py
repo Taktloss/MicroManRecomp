@@ -12,6 +12,7 @@ from mmtrack import (bridge, decor, drive, ground, gt, images, insert, objects, 
                      respawn, sections, spatial, stand, start, trackdir, visual, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
+from test_visual import poly12  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
 SHA = "ab" * 32
@@ -49,6 +50,36 @@ def walled(bbox=(100, 200, -400, 300, 900, -10)):
     return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
 
 
+class StockTest(unittest.TestCase):
+    """What a circuit has to choose from: a textured triangle and a wall with a picture."""
+    WALL = [(300, 200, 0), (300, 200, -400), (300, 700, 0), (300, 700, -400)]
+
+    def track(self, code=0x2C):
+        wall = poly12(self.WALL, ((0, 130), (0, 129), (3, 130), (3, 129)), code, clut=CLUT + 1, tpage=TPAGE)
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 1: [wall], 2: [tri(4200, 100)]})
+        return gt.read(synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)], vram=own_tile(), tiles=[0x410]))
+
+    def test_textures_are_those_of_the_export(self):
+        track, got = self.track(), trackdir.stock_textures(self.track())
+        with tempfile.TemporaryDirectory() as tmp:
+            trackdir.export(track, "RATMAZE1", SHA, tmp)
+            with open(os.path.join(tmp, "track.json"), encoding="utf-8") as fh:
+                named = json.load(fh)["textures"]
+            self.assertEqual(len(named), 2)
+            self.assertEqual({t[0] for t in got}, set(named))
+            for style, w, h, rows in got:
+                self.assertEqual((w, h, rows), png.read(os.path.join(tmp, named[style]["file"])))
+        self.assertEqual([-min(t[1:3]) for t in got], sorted(-min(t[1:3]) for t in got))
+
+    def test_tiles_are_the_textures_an_obstacle_can_have(self):
+        self.assertEqual(trackdir.stock_tiles(self.track()),
+                         {"%04x_%04x" % (TPAGE, CLUT + 1): {"groesse": [.5, .4], "ecken": [[0, 1], [1, 1], [0, 0], [1, 0]]}})
+
+    def test_what_the_game_lets_shine_through_is_not_offered(self):
+        # shadows and cracks of the original: taken off what is behind them, a wall of them is as good as invisible
+        self.assertEqual([t[0] for t in trackdir.stock_textures(self.track(0x2E))], ["%04x_%04x" % (TPAGE, CLUT)])
+
+
 class WallsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -67,25 +98,6 @@ class WallsTest(unittest.TestCase):
 
     def objs(self, data):
         return objects.read(gt.read(data).geometry(1).encode())      # second entry too
-
-    def test_stock_tiles_are_the_textures_an_obstacle_can_have(self):
-        track = gt.read(self.orig)
-        got, known = trackdir.stock_tiles(track), {t[0] for t in trackdir.stock_textures(track)}
-        styles = visual.wall_styles(track.geometry(0))
-        self.assertEqual(set(got), {n for n, t in styles.items() if t.uv is not None and n in known})
-        for name, t in got.items():
-            self.assertEqual(t["groesse"], [v / 1000 for v in styles[name].size])
-            self.assertEqual(len(t["ecken"]), 4)
-            self.assertTrue(all(0 <= c <= 1 for e in t["ecken"] for c in e))
-
-    def test_stock_textures_are_those_of_the_export(self):
-        got = trackdir.stock_textures(gt.read(self.orig))
-        with open(os.path.join(self.dir, "track.json"), encoding="utf-8") as fh:
-            named = json.load(fh)["textures"]
-        self.assertEqual({t[0] for t in got}, set(named))
-        for style, w, h, rows in got:
-            self.assertEqual((w, h, rows), png.read(os.path.join(self.dir, named[style]["file"])))
-        self.assertEqual([-min(t[1:3]) for t in got], sorted(-min(t[1:3]) for t in got))
 
     def test_export_lists_floors_and_identity(self):
         j = json.load(open(os.path.join(self.dir, "track.json")))
