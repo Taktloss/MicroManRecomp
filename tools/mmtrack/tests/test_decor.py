@@ -10,6 +10,7 @@ import synth  # noqa: E402
 from test_visual import FLAT20, UV12, WALL4, WALL12, poly12, poly20  # noqa: E402
 
 Z = -100
+FLAT20_2 = [(v[0] + 4096, v[1], v[2]) for v in FLAT20]
 TRI8 = [(6200, 100, Z), (6300, 100, Z), (6200, 200, Z)]
 
 
@@ -41,6 +42,27 @@ def new_polys(before, after):
 class FixtureTest(unittest.TestCase):
     def test_fixture_consistent(self):
         self.assertEqual(spatial.build(gt.Geometry(payload())), payload())
+
+
+class AnywhereTest(unittest.TestCase):
+    def test_beside_every_grid(self):
+        """Sections at x 0 and 20480: what lies between them goes to the one that is nearer."""
+        two = synth.section((5, 1, 1), {0: [synth.poly4(WALL4)], 2: [(20, poly20(FLAT20_2))]},
+                                            translation=(0, 0, 2048))
+        two += synth.section((5, 1, 1), {0: [synth.poly4([(v[0] + 20480, *v[1:]) for v in WALL4])]}, translation=(-20480, 0, 2048))
+        count = [len(gt.Geometry(two).polys())]
+        ends = [s.end for s in spatial.sections(two)]
+        for x, where in ((12000, 0), (18000, 1), (32000, 1), (-5000, 0)):
+            face = [{"name": "d", "faces": [{"v": sq(x, 500), "style": "farbe:ff0000"}]}]
+            errors = []
+            self.assertEqual(decor.apply(two, face, {}, errors), two)
+            self.assertIn("liegt in keiner Sektion", errors[0])
+            errors = []
+            out = decor.apply(two, face, {}, errors, anywhere=True)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(gt.Geometry(out).polys()), count[0] + 2)
+            grown = [a.end - a.offset > b.end - b.offset for a, b in zip(spatial.sections(out), spatial.sections(two))]
+            self.assertEqual(grown, [where == 0, where == 1], x)
 
 
 class ShadeNormalTest(unittest.TestCase):

@@ -887,7 +887,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
                 through += [m for m in more if m not in through]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), rects, errors, images=slots,
-                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
+                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count,
+                                  anywhere="strasse" in j)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break
