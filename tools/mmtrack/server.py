@@ -216,8 +216,8 @@ class Editor:
     @staticmethod
     def _colours(folder, j):
         """{style: "#rrggbb"} of the own pictures on road, walls and obstacles."""
-        looks, files = (j.get("strasse") or {}).get("aussehen", {}), j.get("images")
-        used = {s for part in curve.ROAD_PARTS for s in looks.get(part, [])}
+        files = j.get("images")
+        used = {images.STYLE + n for n in trackdir._road_images(j.get("strasse"))}
         used |= {b["style"] for b in j.get("blocks") or [] if obstacles.own(b) and isinstance(b.get("style"), str)}
         out = {}
         for style in (s for s in used if s.startswith(images.STYLE)):

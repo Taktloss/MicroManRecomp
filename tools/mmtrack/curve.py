@@ -11,7 +11,7 @@ import re
 
 from . import road
 
-ROAD_PARTS = "boden", "wand"            # of "aussehen": the road and its walls
+ROAD_PARTS = road.PARTS            # of "aussehen": the road and its walls
 PIECE, PIECE_TURN = 800, math.radians(16)   # what one piece of the road spans at most, by a quarter more where that
 SPARE = 0.25                                # saves a point: 1000 long, turning 20 degrees
 PIECE_RISE = math.radians(8)            # so far its slope may change, or a quarter more: the build warns from 15 on

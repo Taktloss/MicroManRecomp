@@ -223,7 +223,7 @@ def picture(folder, own, road=None, j=None):
     """The rows of the picture: the own PNG, or the road of the track.json j, drawn."""
     if own is not None:
         return portrait.soften(portrait.own(os.path.join(folder, own)))
-    looks = dict(roads.oval()["aussehen"], **j["strasse"].get("aussehen", {}))
+    looks = roads.styles(j["strasse"])
     used = {s[len(images.STYLE):] for styles in looks.values() for s in styles if s.startswith(images.STYLE)}
     files = {n: e["file"] for n, e in (j.get("images") or {}).items() if n in used}
     return portrait.soften(portrait.draw(road, looks, {n: portrait.mean(os.path.join(folder, f))

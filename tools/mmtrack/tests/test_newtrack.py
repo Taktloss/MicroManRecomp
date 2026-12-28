@@ -100,6 +100,17 @@ class OriginalTest(FolderTest):
         self.assertIs(trackdir.original(STOCK, self.track(json.loads(json.dumps(FLAT)), blocks=[1])), got)
         self.assertNotEqual(trackdir.original(STOCK, {"strasse": HILL}), got)
 
+    def test_coarse_faces_where_fine_ones_would_need_more_memory(self):
+        j, fine, coarse = self.track(), base.build(STOCK, FLAT), base.build(STOCK, FLAT, tile=base.COARSE)
+        size = {b: max(len(d) for _, _, d in gt.read(b).container["blocks"]) for b in (STOCK, fine, coarse)}
+        self.assertLess(size[coarse], size[fine])
+        for room, want, said in ((size[fine], fine, False), (size[coarse], coarse, True), (size[coarse] - 1, fine, False)):
+            hints = []
+            with mock.patch.object(trackdir.limits, "max_data_growth", return_value=room - size[STOCK]):
+                self.assertEqual(self.build(j, hints), want)
+                self.assertEqual(self.build(j), want)
+            self.assertEqual(hints.count(trackdir.COARSE_NOTE), said)
+
     def test_errors(self):
         for strasse, text in ((bent(100), "breite"), (None, "strasse muss"), (dict(FLAT, material=True), "material")):
             with self.assertRaises(trackdir.BuildError) as e:
@@ -157,7 +168,7 @@ class BuildTest(FolderTest):
             box, = self.boxes(new)
             self.assertEqual(box.bbox, (SEAM - 360, 19290, high - 300, SEAM + 360, 19510, low))
             top = {v for p in gt.Geometry(gt.read(new).chunk(0, 0).payload).polys() for v in p.vertices
-                   if v[2] == high - 300 and p.kind == 20}
+                   if p.kind == 20 and {q[2] for q in p.vertices} == {high - 300}}
             self.assertEqual({(x, y) for x, y, _ in top if x in (SEAM - 300, SEAM + 300) and y in (19350, 19450)},
                              {(x, y) for x in (SEAM - 300, SEAM + 300) for y in (19350, 19450)})
             self.assertEqual([v for v in top if not (SEAM - 300 <= v[0] <= SEAM + 300 and 19350 <= v[1] <= 19450)], [])
