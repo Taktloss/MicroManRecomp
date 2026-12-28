@@ -112,7 +112,7 @@ export function trifft(zustand, x, y, umkreis, gewaehlt = [], unten = []) {
     if (seite) return { art: "kante", nummer, seite };
   }
   const lagen = alle.map((h) => lage(umriss(h), x, y));
-  const folge = [...unten.filter((n) => n < alle.length), ...alle.keys().filter((n) => !unten.includes(n))];
+  const folge = [...unten.filter((n) => n < alle.length), ...[...alle.keys()].filter((n) => !unten.includes(n))];
   const nummer = folge.findLast((n) => lagen[n].innen) ?? folge.findLast((n) => lagen[n].weit <= umkreis);
   return nummer === undefined ? null : { art: "hindernis", nummer };
 }

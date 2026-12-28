@@ -186,6 +186,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: im Browser-Test ok)
 - [ ] Strecke mit Hügel und fünf Hindernissen fahren: Rivalen fahren vorbei, Figur an vorderer Wand und an Hindernissen zu sehen, auch im Zweikampf
       (2026-12-27: ein Rennen mit 5 Figuren und ein Match ok, unsichtbar gefahren)
+- [ ] Brücken (Teil 22): Straße über sich selbst ziehen, „Brücke bauen“, Kreuzung anklicken, tauschen, Hindernis oben und unten, Strg+Z bis zum Anfang, speichern und neu öffnen
+      (2026-12-28: im Browser-Test ok; Reaktion auf der Acht 38 / 41 ms, bei Länge 133 374 mit drei Kreuzungen 50 / 74 ms; ohne Grafikkarte gemessen)
+- [ ] Acht mit je einem Hindernis oben und unten und Strecke mit zwei Kreuzungen fahren: niemand scheidet an der Brücke aus, jede Runde zählt
+      (2026-12-28: je ein Rennen von 75 s mit 5 Figuren ok, unsichtbar gefahren)
+- [ ] Netplay auf der Acht: beide fahren über und unter der Brücke, kein Desync
+      (2026-12-28: zwei Teilnehmer auf einem Rechner, 60 s Zweikampf, je zweimal oben und unten, desync 0)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
       (nicht geprüft)
 

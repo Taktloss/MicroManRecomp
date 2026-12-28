@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 22: Die Straße führt über sich selbst – Entwurf
 
-Stand 2026-12-28, vom Nutzer freigegeben.
+Stand 2026-12-28, vom Nutzer freigegeben und gebaut (Zweig `teil22-bruecken`).
 
 ## Absicht
 

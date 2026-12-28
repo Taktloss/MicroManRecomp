@@ -133,6 +133,9 @@ des Spiels. `project.shape` liefert Wandhöhen und Teilung des Bodens, `follow` 
 Strecken-Editor Teil 21 (Zweig teil21-hindernisse, 2026-12-27): Hindernisse im eigenen Editor (`editor/hindernisse.js`, `obstacles.py`), Fahrlinie weicht auf neuen
 Strecken von selbst aus (`trackdir.complete`), im Editor in einem Nebenprozess (`aside.py`). Vordere Wand niedrig gezeichnet, Hindernisse mit Sperre 60 (`blocks.HOLD`).
 
+Strecken-Editor Teil 22 (Zweig teil22-bruecken, 2026-12-28): Die Straße darf über sich selbst führen (`road.Crossing`, mindestens 710 von Straße zu Straße). Obere und untere Stücke sind
+getrennte Abschnitte (`base.py`, `cells.py`), Hindernisse stehen oben oder unten (`stand.py`, Feld `ebene`). `bruecke.py` hebt eine Straße an oder tauscht beide, im Editor `editor/kreuzungen.js`.
+
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -2235,6 +2238,10 @@ Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
 - **Spitzer Winkel (30°, die untere Straße 5100 lang verdeckt oder daneben), 75 s, 5 Figuren:** niemand ausgeschieden, 2/2/2/2/1 Runden, alle zählen.
 - **Zweikampf:** einer auf der Brücke, der andere genau darunter, 3 mal 3 s gehalten: kein Punkt, kein Zurücksetzen. Der untere ist nicht zu sehen.
 - **Angehaltene Rivalen** kommen auch auf einem Ring ohne Kreuzung vor (0,5 s, `fl` 0x18808E9; auf der Acht 2,2 s, 0x18008C9). Mit der Kreuzung hat es nichts zu tun.
+- **Strecken aus dem Editor:** Acht (Länge 57 376) mit je einem Hindernis oben und unten und eine Strecke mit zwei Kreuzungen (75 078), je 75 s mit 5 Figuren: niemand ausgeschieden, Runden 2/2/2/1/1 und 1/1/1/1/0
+  (der letzte fuhr höchstens 958 und braucht so 78 s je Runde, siehe „Langsamer Rivale“). Niemand steckte an den Hindernissen fest.
+- **Netplay:** zwei Teilnehmer auf einem Rechner, Zweikampf auf der Acht, 60 s, beide je zweimal über und unter der Brücke: `desync` 0, keine abweichenden Prüfsummen.
+- **Editor:** Ziehen auf der Acht 38 / 41 ms bis zum Bild (Median / 95 %), bei Länge 133 374 mit drei Kreuzungen 50 / 74 ms.
 ### HD-Texturen beim Spielen (2026-12-27)
 - Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
   5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
@@ -2251,6 +2258,7 @@ Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor Teil 22:** Netplay mit mehr als zwei Teilnehmern und über echtes Netz nicht gefahren; ebenso keine Brücke auf der längsten Strecke (152 200). Eine 25° spitze Kreuzung nur gerechnet, gefahren mit 30°.
 - **Strecken-Editor Teil 21:** Hindernisse mit Texturen aus dem Spiel und auf Texturböden sind nicht auf Kerben am Fuß geprüft. Netplay mit so einer Strecke nicht gefahren.
   Das 8-MB-Paket der langen Strecke mit 30 Hindernissen ist gebaut, nicht gefahren.
 - **Strecken-Editor Teil 20:** Vorschau nur in Chromium ohne Grafikkarte geprüft, nicht in Firefox, nicht unter Windows.
