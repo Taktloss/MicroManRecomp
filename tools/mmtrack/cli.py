@@ -26,6 +26,7 @@ import sys
 import os
 
 from . import base, disc, ghost, gt, images, job, line, menu, pack, stand, start, trackdir, vram
+from .sprache import T, say
 
 
 STOCK_CIRCUITS = 41
@@ -101,7 +102,7 @@ def cmd_new(a):
         trackdir.new(template, f and disc.read_file(a.cue, f), disc.image_sha256(a.cue), a.dir)
     except trackdir.BuildError as e:
         for m in e.messages:
-            print("Fehler: %s" % m, file=sys.stderr)
+            say(T("Fehler: %s") % m, sys.stderr)
         return 2
     print("%s -> %s" % (template, a.dir))
     return 0
@@ -113,8 +114,8 @@ def _build(cue, folder, hints):
     j = trackdir.read_json(folder)
     sha = disc.image_sha256(cue)
     if j.get("disc_sha256") != sha:
-        raise trackdir.BuildError(["Der Ordner wurde von einer anderen Disc exportiert "
-                                   "(sha256 %s, diese Disc %s)." % (j.get("disc_sha256"), sha)])
+        raise trackdir.BuildError([T("Der Ordner wurde von einer anderen Disc exportiert "
+                                     "(sha256 %s, diese Disc %s).") % (j.get("disc_sha256"), sha)])
     f = _track(cue, str(j.get("track")))
     orig = disc.read_file(cue, f)
     return f, orig, trackdir.build(orig, folder, hints)
@@ -126,7 +127,7 @@ def cmd_build(a):
         _, orig, new = _build(a.cue, a.dir, hints)
     except trackdir.BuildError as e:
         for m in e.messages:
-            print("Fehler: %s" % m, file=sys.stderr)
+            say(T("Fehler: %s") % m, sys.stderr)
         return 2
     with open(a.out, "wb") as fh:
         fh.write(new)
@@ -135,8 +136,8 @@ def cmd_build(a):
     return 0
 
 
-BLOCK_HINT = ("Bilder mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben "
-              "ohne Blöcke verwenden.")
+BLOCK_HINT = T("Bilder mit Blöcken brauchen viele Flächen; weniger Blockbilder, kleinere Bilder oder 16 Farben "
+               "ohne Blöcke verwenden.")
 
 
 def _has_block_images(folder):
@@ -157,11 +158,11 @@ def _hints(folder, orig, floors):
         orig = trackdir.original(orig, j)
         j = trackdir.complete(orig, j)
     for m in line.crossings(j.get("racing_line", []), j.get("blocks", []), stand.read(orig, j)):
-        print(m)
+        say(m)
     for m in start.problems(orig, j)[1]:
-        print(m)
+        say(m)
     for m in floors:
-        print(m)
+        say(m)
 
 
 def cmd_line(a):
@@ -173,9 +174,9 @@ def cmd_line(a):
         except trackdir.BuildError as e:
             raise line.LineError(e.messages)
         if not isinstance(j, dict):
-            raise line.LineError(["track.json muss ein Objekt sein."])
+            raise line.LineError([T("track.json muss ein Objekt sein.")])
         if j.get("disc_sha256") != sha:
-            raise line.LineError(["Der Ordner wurde von einer anderen Disc exportiert."])
+            raise line.LineError([T("Der Ordner wurde von einer anderen Disc exportiert.")])
         orig = disc.read_file(a.cue, _track(a.cue, str(j.get("track"))))
         hints, before = [], j.get("racing_line")
         if "strasse" in j:
@@ -188,7 +189,7 @@ def cmd_line(a):
         entries, new = line.rerouted(orig, built, hints)
     except line.LineError as e:
         for m in e.messages:
-            print("Fehler: %s" % m, file=sys.stderr)
+            say(T("Fehler: %s") % m, sys.stderr)
         return 2
     added = sum("id" not in e for e in new) - sum("id" not in e for e in entries)
     removed = len(entries) + added - len(new)
@@ -196,8 +197,8 @@ def cmd_line(a):
         j["racing_line"] = new
         trackdir.write_json(os.path.join(a.dir, "track.json"), j)
     for m in hints:
-        print(m)
-    print("%d Umweg-Punkte eingefügt, %d entfernt" % (added, removed))
+        say(m)
+    say(T("%d Umweg-Punkte eingefügt, %d entfernt") % (added, removed))
     return 0
 
 
@@ -212,7 +213,7 @@ def _ghost(cue, folder, name, gt_bytes):
     if time is None:
         time = ghost.target(nodes[0].distance, name)
     elif isinstance(time, bool) or not isinstance(time, int):
-        raise ghost.GhostError("strasse: zielzeit muss eine ganze Zahl sein, in Hundertstelsekunden (%r)." % (time,))
+        raise ghost.GhostError(T("strasse: zielzeit muss eine ganze Zahl sein, in Hundertstelsekunden (%r).") % (time,))
     return f, stock, ghost.build(stock, nodes, time)
 
 
@@ -226,7 +227,7 @@ def _menu(cue, folder, name, title):
     data = disc.read_file(cue, mng)
     shown, hints = menu.entry(folder, j, menu.read(disc.read_file(cue, exe), data, name), data, mng.lba * 2048, title)
     for m in hints:
-        print(m)
+        say(m)
     return shown
 
 
@@ -247,7 +248,7 @@ def _large_pictures(orig, folder, out):
     if n:
         with open(os.path.join(out, "LIESMICH.txt"), "w", encoding="utf-8") as fh:
             fh.write(HD_README % (os.path.basename(out)[:-len(job.HD)], pack.GAME_ID))
-        print("Bilder in HD: %d Dateien in %s" % (n, out))
+        say(T("Bilder in HD: %d Dateien in %s") % (n, out))
     elif os.path.isdir(out):
         if os.path.exists(os.path.join(out, "LIESMICH.txt")):
             os.unlink(os.path.join(out, "LIESMICH.txt"))
@@ -268,7 +269,7 @@ def cmd_pack(a):
             built, orig, new = _build(a.cue, a.file, hints)
         except trackdir.BuildError as e:
             for m in e.messages:
-                print("Fehler: %s" % m, file=sys.stderr)
+                say(T("Fehler: %s") % m, sys.stderr)
             return 2
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
@@ -276,7 +277,7 @@ def cmd_pack(a):
         try:
             driven = _ghost(a.cue, a.file, _bare(f), new)
         except ghost.GhostError as e:
-            print("Fehler: %s" % e, file=sys.stderr)
+            say(T("Fehler: %s") % e, sys.stderr)
             return 2
         if driven:
             more["ghost"] = driven
@@ -284,7 +285,7 @@ def cmd_pack(a):
             shown = _menu(a.cue, a.file, _bare(f), a.name)
         except menu.MenuError as e:
             for m in e.messages:
-                print("Fehler: %s" % m, file=sys.stderr)
+                say(T("Fehler: %s") % m, sys.stderr)
             return 2
         if shown:
             more["menu"] = shown
@@ -298,19 +299,19 @@ def cmd_pack(a):
         folder = pack.pack(new, f, disc.read_file(a.cue, f), sha, a.out, a.id, a.version,
                            a.name or "Circuit %s" % os.path.basename(f.name), **more)
     except pack.PackError as e:
-        print("error: %s" % e, file=sys.stderr)
+        say(T("error: %s") % e, sys.stderr)
         if blocky:
-            print(BLOCK_HINT, file=sys.stderr)
+            say(BLOCK_HINT, sys.stderr)
         return 2
     if os.path.isdir(a.file):
         _large_pictures(orig, a.file, os.path.join(a.out, a.id + job.HD))
     print("%s -> %s" % (a.file, folder))
     with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
         if "[[requirement]]" in fh.read():
-            print("Hinweis: die Strecke ist größer als mit 2 MB RAM möglich; das Paket verlangt 8 MB RAM "
-                  "(%s). Im Netplay brauchen es alle Spieler." % pack.RAM8_PACKAGE)
+            say(T("Hinweis: die Strecke ist größer als mit 2 MB RAM möglich; das Paket verlangt 8 MB RAM "
+                    "(%s). Im Netplay brauchen es alle Spieler.") % pack.RAM8_PACKAGE)
             if blocky:
-                print(BLOCK_HINT)
+                say(BLOCK_HINT)
     return 0
 
 

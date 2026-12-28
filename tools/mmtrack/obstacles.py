@@ -64,7 +64,7 @@ def _entry(b, known=()):
 
 def _need(ok, what):
     if not ok:
-        raise ValueError("hindernisse: %s" % what)
+        raise ValueError(what)
 
 
 def _whole(v, most):
@@ -72,10 +72,10 @@ def _whole(v, most):
 
 
 def _checked_place(e):
-    _need(isinstance(e, dict), "Eintrag")
+    _need(isinstance(e, dict), "hindernisse")
     _need(curve._numbers(e.get("mitte"), 2) and max(map(abs, e["mitte"])) <= FARTHEST, "mitte")
     _need(curve._numbers([e.get("drehung")], 1) and abs(e["drehung"]) <= MOST_TURN, "drehung")
-    _need(_whole(e.get("breite"), LARGEST) and _whole(e.get("laenge"), LARGEST), "breite oder laenge")
+    _need(_whole(e.get("breite"), LARGEST) and _whole(e.get("laenge"), LARGEST), "breite, laenge")
     form = e.get("form")
     _need(form is None or isinstance(form, list) and 3 <= len(form) <= MOST and all(
         curve._numbers(p, 2) and max(map(abs, p)) <= FARTHEST for p in form), "form")
@@ -85,7 +85,7 @@ def _checked_place(e):
 
 def checked(entries, unten=False):
     """The entries of a state, unten: what a new one gets that does not say; ValueError with what is wrong."""
-    _need(isinstance(entries, list) and len(entries) <= MOST, "Liste")
+    _need(isinstance(entries, list) and len(entries) <= MOST, "hindernisse")
     out = []
     for e in entries:
         new, old = _checked_place(e), e.get("eintrag")

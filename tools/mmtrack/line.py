@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from . import blocks as blockmod, bridge, derive, gt, headroom, objects, spatial
 from .sections import CLEAR, STEP_WARN, _all, _edge, _normal as _normal3, _outline, _plane
+from .sprache import T, listed
 
 MIN_POINTS, MAX_POINTS = 3, 255      # grid cells hold the node number in one byte, 0xFF = none
 HEIGHT = 500            # a line higher over an obstacle's floor stays at its height on the way round (FROZENPO)
@@ -30,20 +31,31 @@ AROUND = 50                # the ground is looked at in steps so far apart for t
 WAYS = [(round(4096 * math.cos(k * math.pi / 8)), round(4096 * math.sin(k * math.pi / 8))) for k in range(16)]
 NO_NODE = 0xFF
 ROAD = -1               # stands for the section of an obstacle on the road of a new track, which goes over many
-DOWN = "geht es bei (%d, %d) von der Straße hinunter"
-FALLS = ("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
-         "bitte im Spiel prüfen.")
-CLOSE = ("Hinweis: Der Umweg um Hindernis %s führt bei (%d, %d) dicht an einer Kante entlang, dort können Computerfahrer "
-         "hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
-SHARP = ("Hinweis: Der Umweg um Hindernis %s macht bei (%d, %d) eine scharfe Kurve vor einer Kante, dort können "
-         "Computerfahrer hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
-UNDER = ("Hinweis: Die Fahrlinie führt unter Hindernis %s durch, darum wird sie nicht umgelegt. Soll sie auf dem "
-         "Boden des Hindernisses fahren, zuerst ihre Punkte von Hand dort hinauf heben, dann noch einmal umlegen.")
-OVER = ("Hinweis: Die Fahrlinie führt über Hindernis %s hinweg; es sperrt dort nicht, darum wird sie nicht umgelegt. "
-        "Soll es sperren, höher machen, bis es durch die Straße der Fahrlinie ragt.")
-WALL = "steht bei (%d, %d) eine Wand"
-FORK = ("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
-        "geht hier nicht.")
+DOWN = T("Daneben geht es bei (%d, %d) von der Straße hinunter.")
+FALLS = T("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
+          "bitte im Spiel prüfen.")
+CLOSE = T("Hinweis: Der Umweg um Hindernis %s führt bei (%d, %d) dicht an einer Kante entlang, dort können "
+          "Computerfahrer hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
+SHARP = T("Hinweis: Der Umweg um Hindernis %s macht bei (%d, %d) eine scharfe Kurve vor einer Kante, dort können "
+          "Computerfahrer hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
+UNDER = T("Hinweis: Die Fahrlinie führt unter Hindernis %s durch, darum wird sie nicht umgelegt. Soll sie auf dem "
+          "Boden des Hindernisses fahren, zuerst ihre Punkte von Hand dort hinauf heben, dann noch einmal umlegen.")
+OVER = T("Hinweis: Die Fahrlinie führt über Hindernis %s hinweg; es sperrt dort nicht, darum wird sie nicht umgelegt. "
+         "Soll es sperren, höher machen, bis es durch die Straße der Fahrlinie ragt.")
+WALL = T("Daneben steht bei (%d, %d) eine Wand.")
+INTO = T("Hindernis %s: Die Fahrlinie läuft bei (%d, %d) durch %s; erst dort die Fahrlinie über die Brücke oder weiter "
+         "an ihr vorbei legen oder die Brücke schließen, vorher gibt es keinen Umweg.")
+OVER_EDGE = T("Hindernis %s: Die Fahrlinie läuft bei (%d, %d) über die Kante von %s; erst dort die Fahrlinie über die "
+              "Brücke oder weiter an ihr vorbei legen oder die Brücke schließen, vorher gibt es keinen Umweg.")
+ON_BRIDGE = T("Neben Hindernis %s ist auf %s kein Platz für die Fahrlinie; Hindernis schmaler oder Brücke breiter "
+              "bauen.")
+AT_FOOT = T("Neben Hindernis %s ist auf %s kein Platz für die Fahrlinie; Hindernis vom Fuß der Auffahrt weg "
+            "verschieben, schmaler oder Brücke breiter bauen.")
+AT_RAMP = T("Hindernis %s blockiert die Fahrlinie an der Auffahrt von %s, kein Platz zum Ausweichen; Hindernis vom Fuß "
+            "der Auffahrt weg verschieben.")
+BLOCKED = T("Hindernis %s blockiert die Fahrlinie, kein Platz zum Ausweichen.")
+FORK = T("Die Linie dieser Strecke hat eine Abzweigung; Punkte hinzufügen, löschen oder umsortieren "
+         "geht hier nicht.")
 
 
 class LineError(Exception):
@@ -97,12 +109,12 @@ def _coords(entries, errors):
     out = []
     for i, e in enumerate(entries, 1):
         if not isinstance(e, dict):
-            errors.append("Punkt %d: Eintrag muss ein Objekt mit x, y, z sein." % i)
+            errors.append(T("Punkt %d: Eintrag muss ein Objekt mit x, y, z sein.") % i)
             out.append(None)
             continue
         xyz = [e.get(k) for k in ("x", "y", "z")]
         if not all(_int(v, -32768, 32767) for v in xyz):
-            errors.append("Punkt %d: x, y, z müssen ganze Zahlen von -32768 bis 32767 sein (%r)." % (i, xyz))
+            errors.append(T("Punkt %d: x, y, z müssen ganze Zahlen von -32768 bis 32767 sein (%r).") % (i, xyz))
             out.append(None)
         else:
             out.append(tuple(xyz))
@@ -122,9 +134,9 @@ def _old(entries, orig):
     if len(entries) != len(orig) and any(n.b != -1 for n in orig):
         raise LineError([FORK])
     if len(entries) != len(orig):
-        raise LineError(["Die Linie steht im alten Format (mit next) und hat %d Punkte statt %d. "
-                         "Punkte hinzufügen oder löschen geht nur im neuen Format: die Strecke neu "
-                         "exportieren oder in Blender neu importieren." % (len(entries), len(orig))])
+        raise LineError([T("Die Linie steht im alten Format (mit next) und hat %d Punkte statt %d. "
+                           "Punkte hinzufügen oder löschen geht nur im neuen Format: die Strecke neu "
+                           "exportieren oder in Blender neu importieren.") % (len(entries), len(orig))])
     xyz = _coords(entries, errors)
     nodes = [gt.RacingNode(**vars(n)) for n in orig]
     changed = False
@@ -133,7 +145,7 @@ def _old(entries, orig):
             continue
         nxt = e.get("next")
         if not _int(nxt, 0, len(nodes) - 1):
-            errors.append("Punkt %d: next muss eine Punktnummer von 0 bis %d sein (%r)." % (i, len(nodes) - 1, nxt))
+            errors.append(T("Punkt %d: next muss eine Punktnummer von 0 bis %d sein (%r).") % (i, len(nodes) - 1, nxt))
             continue
         if (n.x, n.y, n.z, n.next) != (*p, nxt):
             n.x, n.y, n.z, n.next = *p, nxt
@@ -165,31 +177,32 @@ def nodes(entries, orig):
     """(nodes, ids) for track.json entries, ids[i] = original number of node i (None = new);
     None when the line is unchanged. LineError lists every problem."""
     if not isinstance(entries, list):
-        raise LineError(["racing_line muss eine Liste sein."])
+        raise LineError([T("racing_line muss eine Liste sein.")])
     if entries == to_json(orig):
         return None
     if _old_format(entries):
         return _old(entries, orig)
     errors = []
     if not MIN_POINTS <= len(entries) <= MAX_POINTS:
-        errors.append("Die Linie braucht mindestens %d und höchstens %d Punkte (%d)."
+        errors.append(T("Die Linie braucht mindestens %d und höchstens %d Punkte (%d).")
                       % (MIN_POINTS, MAX_POINTS, len(entries)))
     xyz = _coords(entries, errors)
     ids, seen = [], set()
     for i, e in enumerate(entries, 1):
         v = e.get("id") if isinstance(e, dict) else None
         if v is not None and not _int(v, 0, len(orig) - 1):
-            errors.append("Punkt %d: id %r gibt es in der Strecke nicht (0 bis %d)." % (i, v, len(orig) - 1))
+            errors.append(T("Punkt %d: id %r gibt es in der Strecke nicht (0 bis %d).") % (i, v, len(orig) - 1))
             v = None
         elif v is not None and v in seen:
-            errors.append("Punkt %d: id %d kommt doppelt vor." % (i, v))
+            errors.append(T("Punkt %d: id %d kommt doppelt vor.") % (i, v))
             v = None
         if v is not None:
             seen.add(v)
         ids.append(v)
     if entries and ids[0] != 0:
-        errors.append("Punkt 0 (id 0, Start der Rundenzählung) muss als erster Punkt in der Liste stehen."
-                      if 0 in ids else "Punkt 0 (id 0, Start der Rundenzählung) fehlt; er darf nicht gelöscht werden.")
+        errors.append(T("Punkt 0 (id 0, Start der Rundenzählung) muss als erster Punkt in der Liste stehen.")
+                      if 0 in ids else
+                      T("Punkt 0 (id 0, Start der Rundenzählung) fehlt; er darf nicht gelöscht werden."))
     if errors:
         raise LineError(errors)
     try:
@@ -545,7 +558,7 @@ def crossings(entries, blocks, stands=None):
             p, q = pts[i], pts[(i + 1) % len(pts)]
             if any(n not in known or known[n].touches(_height(p, q, t0), _height(p, q, t1))
                    for t0, t1 in _crossed(ring, p, q)):
-                out.append("Hinweis: Die Fahrlinie läuft durch Hindernis %d (zwischen Punkt %d und %d)."
+                out.append(T("Hinweis: Die Fahrlinie läuft durch Hindernis %d (zwischen Punkt %d und %d).")
                            % (n, i + 1, (i + 1) % len(pts) + 1))
     return out
 
@@ -930,7 +943,7 @@ class _Obstacle:
         self.close = []                                # [(point before, point after, place)] of ways nearer to one
 
     def __repr__(self):
-        return "Hindernis %d" % self.names[0]
+        return T("Hindernis %d") % self.names[0]
 
     def meets(self, p, q, t0=0, t1=1):
         """True when the obstacle matters to the part t0..t1 of the line piece p->q, which lies within the margin.
@@ -1011,8 +1024,9 @@ class _Obstacle:
         """LineError when the own face at the height z lies above the floor of the obstacle s."""
         from . import drive, limit                              # here: they need this module
         if face and (s.low if s.on is None else s.on.at(*at)) - z > STEP_WARN:
-            raise LineError([limit.THROUGH % (s.number, drive._name(face.where)) + " Die Fahrlinie kann dort nicht "
-                             "automatisch umgelegt werden; Hindernis niedriger machen oder verschieben."])
+            raise LineError([listed([limit.THROUGH % (s.number, drive._name(face.where)), T(
+                "Die Fahrlinie kann dort nicht automatisch umgelegt werden; Hindernis niedriger machen oder "
+                "verschieben.")], " ")])
 
     def _foot(self):
         """The name of a bridge with a way up within the margin, or None: hardly any way round leads onto a ramp."""
@@ -1032,19 +1046,13 @@ class _Obstacle:
         names, foot, broken = ", ".join(map(str, self.names)), self._foot(), self.floors.broken(line)
         if broken:                                              # then no place beside the obstacle would help
             x, y, face, edge = broken
-            return LineError(["Hindernis %s: Die Fahrlinie läuft bei (%d, %d) %s %s; erst dort die Fahrlinie über die "
-                              "Brücke oder weiter an ihr vorbei legen oder die Brücke schließen, vorher gibt es keinen "
-                              "Umweg." % (names, x, y, "über die Kante von" if edge else "durch",
-                                          drive._name(face.where))], self)
-        why = " Daneben %s." % (self.fault[2] % self.fault[:2]) if self.fault else ""
+            return LineError([(OVER_EDGE if edge else INTO) % (names, x, y, drive._name(face.where))], self)
         if self.own:
-            return LineError(["Neben Hindernis %s ist auf %s kein Platz für die Fahrlinie; Hindernis %sschmaler oder "
-                              "Brücke breiter bauen.%s" % (names, self.stands[0].on.name, "vom Fuß der Auffahrt weg "
-                                                           "verschieben, " if foot else "", why)], self)
-        if foot:
-            return LineError(["Hindernis %s blockiert die Fahrlinie an der Auffahrt von %s, kein Platz zum Ausweichen; "
-                              "Hindernis vom Fuß der Auffahrt weg verschieben.%s" % (names, foot, why)], self)
-        return LineError(["Hindernis %s blockiert die Fahrlinie, kein Platz zum Ausweichen.%s" % (names, why)], self)
+            text = (AT_FOOT if foot else ON_BRIDGE) % (names, self.stands[0].on.name)
+        else:
+            text = AT_RAMP % (names, foot) if foot else BLOCKED % names
+        why = [self.fault[2] % self.fault[:2]] if self.fault else []
+        return LineError([listed([text, *why], " ")], self)
 
 
 def _nearest(ring, p):
@@ -1069,15 +1077,15 @@ def _place(n, ring, b, floors):
         return f[2] <= p[0] <= f[4] and f[3] <= p[1] <= f[5]
     full = [f for f in floors if (want is None or f[0] == want) and all(on(f, p) for p in ring)]
     if len(full) != 1:
-        raise LineError(["Hindernis %d liegt nicht auf genau einer waagrechten Bodenebene; die Fahrlinie "
-                         "kann nicht automatisch umgelegt werden." % n])
+        raise LineError([T("Hindernis %d liegt nicht auf genau einer waagrechten Bodenebene; die Fahrlinie "
+                           "kann nicht automatisch umgelegt werden.") % n])
     return full[0][0], full[0][1]
 
 
 def _obstacles(blocks, floors, margin, stands, own, over):
     from .stand import Stand                        # here: it needs this module
     if not isinstance(blocks, list):
-        raise LineError(["blocks muss eine Liste sein."])
+        raise LineError([T("blocks muss eine Liste sein.")])
     known = {s.number: s for s in stands or ()}
     # obstacles whose grown outlines overlap on one floor become one (detour around both)
     groups = []                                     # [[stands], points, (section or ROAD, None) or (None, bridge), z]
@@ -1085,7 +1093,7 @@ def _obstacles(blocks, floors, margin, stands, own, over):
         ring, s = _ring(b) if isinstance(b, dict) else None, known.get(n)
         boden = ring is not None and b.get("boden") is not None
         if ring is None or stands is not None and s is None or boden and (s is None or s.on is None):
-            raise LineError(["Hindernis %d ist ungültig; erst mit build prüfen." % n])
+            raise LineError([T("Hindernis %d ist ungültig; erst mit build prüfen.") % n])
         if s is not None and s.on is not None and not boden:
             key, z = (ROAD, None), None
         elif boden:
@@ -1430,7 +1438,7 @@ def _detour(ob, p, q, obs, walls, floors, flat):
             raise ob.no_room([p, q])
         return _rejoin(ob, [p, q], flat, walls, floors)     # an end lies just at the margin
     if c is None or c[2] is None or c[3] is None:
-        raise LineError(["%r: die Fahrlinie läuft am Hindernis entlang; bitte von Hand umlegen." % ob], ob)
+        raise LineError([T("%s: die Fahrlinie läuft am Hindernis entlang; bitte von Hand umlegen.") % repr(ob)], ob)
     e0, e1 = c[2], c[3]
     ccw = [ob.corners[(e0 + 1 + k) % n] for k in range((e1 - e0) % n)]
     cw = [ob.corners[(e0 - k) % n] for k in range((e0 - e1) % n)]
@@ -1529,13 +1537,14 @@ def _routed(entries, obs, floors, walls, margin):
         for i, e in enumerate(out):
             if _in_the_way(ob, out[i - 1], e, out[(i + 1) % len(out)]):
                 if e.get("id") == 0:
-                    raise LineError(["Punkt 0 (Start der Rundenzählung) liegt im Hindernis %s oder näher "
-                                     "als %d daran; Hindernis oder Punkt 0 verschieben." % (ob.names[0], margin)], ob)
+                    raise LineError([T("Punkt 0 (Start der Rundenzählung) liegt im Hindernis %s oder näher "
+                                       "als %d daran; Hindernis oder Punkt 0 verschieben.")
+                                           % (ob.names[0], margin)], ob)
                 gap.setdefault(len(keep), []).append(_at(e))
                 continue
             keep.append(e)
         if len(keep) < MIN_POINTS:
-            raise LineError(["Hindernis %d verdeckt fast die ganze Fahrlinie." % ob.names[0]], ob)
+            raise LineError([T("Hindernis %d verdeckt fast die ganze Fahrlinie.") % ob.names[0]], ob)
         gap[0] = gap.pop(len(keep), []) + gap.get(0, [])
         out = []
         for k, e in enumerate(keep):                  # a removed point leaves a gap: check or bridge it
@@ -1558,9 +1567,9 @@ def _routed(entries, obs, floors, walls, margin):
         if not changed:
             break
     else:
-        raise LineError(["Der Umweg um die Hindernisse findet kein Ende; die Linie bitte von Hand umlegen."])
+        raise LineError([T("Der Umweg um die Hindernisse findet kein Ende; die Linie bitte von Hand umlegen.")])
     if len(out) > MAX_POINTS:
-        raise LineError(["Mit Umweg hätte die Linie %d Punkte (höchstens %d)." % (len(out), MAX_POINTS)])
+        raise LineError([T("Mit Umweg hätte die Linie %d Punkte (höchstens %d).") % (len(out), MAX_POINTS)])
     return out if out != entries else entries
 
 

@@ -9,6 +9,7 @@ import struct
 from dataclasses import dataclass
 
 from . import gt, png, visual, vram
+from .sprache import T
 
 NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
@@ -276,44 +277,45 @@ def prepare(track_dir, images_json, errors):
     if not images_json:
         return []
     if not isinstance(images_json, dict):
-        errors.append("images muss eine Zuordnung Name → {file, size} sein.")
+        errors.append(T("images muss eine Zuordnung Name → {file, size} sein."))
         return []
     out = []
     for name, im in sorted(images_json.items()):
-        where = "Bild %s: " % name
+        where = T("Bild %s") % name
         if not NAME_RE.match(name):
-            errors.append(where + "Name nur aus a-z, 0-9 und _ (1 bis 32 Zeichen).")
+            errors.append(T("%s: %s") % (where, T("Name nur aus a-z, 0-9 und _ (1 bis 32 Zeichen).")))
             continue
         if not isinstance(im, dict) or not isinstance(im.get("file"), str) or not _size_ok(im.get("size")):
-            errors.append(where + "braucht file (Pfad zum PNG) und size [Breite, Höhe] bis %d." % MAX_SIDE)
+            errors.append(T("%s: %s") % (where, T("braucht file (Pfad zum PNG) und size [Breite, Höhe] bis %d.")
+                    % MAX_SIDE))
             continue
         try:
             w, h, rows = png.read(os.path.join(track_dir, im["file"]))
         except (OSError, ValueError, png.PngError) as e:
-            errors.append(where + "%s nicht lesbar (%s)." % (im["file"], e))
+            errors.append(T("%s: %s") % (where, T("%s nicht lesbar (%s).") % (im["file"], e)))
             continue
         side = im.get("seite", MAX_SIDE)
         if isinstance(side, bool) or side not in SIDES:
-            errors.append(where + "seite muss 64, 128 oder 256 sein.")
+            errors.append(T("%s: %s") % (where, T("seite muss 64, 128 oder 256 sein.")))
             continue
         tw, th = target_size(w, h, side)
         if [tw, th] != im["size"]:
-            errors.append(where + "hat jetzt %d × %d, exportiert war %d × %d; neu exportieren."
-                          % (tw, th, im["size"][0], im["size"][1]))
+            errors.append(T("%s: %s") % (where, T("hat jetzt %d × %d, exportiert war %d × %d; neu exportieren.")
+                          % (tw, th, im["size"][0], im["size"][1])))
             continue
         farben, raster = im.get("farben", 16), im.get("raster", False)
         if isinstance(farben, bool) or farben not in (16, 256):
-            errors.append(where + "farben muss 16 oder 256 sein.")
+            errors.append(T("%s: %s") % (where, T("farben muss 16 oder 256 sein.")))
             continue
         if not isinstance(raster, bool):
-            errors.append(where + "raster muss true oder false sein.")
+            errors.append(T("%s: %s") % (where, T("raster muss true oder false sein.")))
             continue
         bloecke = im.get("bloecke", False)
         if not isinstance(bloecke, bool):
-            errors.append(where + "bloecke muss true oder false sein.")
+            errors.append(T("%s: %s") % (where, T("bloecke muss true oder false sein.")))
             continue
         if bloecke and farben == 256:
-            errors.append(where + "bloecke geht nur mit 16 Farben.")
+            errors.append(T("%s: %s") % (where, T("bloecke geht nur mit 16 Farben.")))
             continue
         w, h, rows = shrink(w, h, rows, side)
         if bloecke:
@@ -394,8 +396,8 @@ def _plan(prepared, free, errors):
     order = sorted((p for p in prepared if p.bits != 8), key=key)
     placed8, stuck8 = _place(order8, free, left)
     if stuck8 is not None:
-        errors.append("Bild %s (256 Farben, %d × %d) findet keinen Platz; auf 16 Farben stellen oder kleiner "
-                      "machen." % (stuck8.name, stuck8.w, stuck8.h))
+        errors.append(T("Bild %s (256 Farben, %d × %d) findet keinen Platz; auf 16 Farben stellen oder kleiner "
+                        "machen.") % (stuck8.name, stuck8.w, stuck8.h))
         return None
     strips = []
     for _ in range(-(-len(order8) // 32)):
@@ -405,8 +407,8 @@ def _plan(prepared, free, errors):
                 strips.append(t)
                 break
         else:
-            errors.append("Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; Bilder auf "
-                          "16 Farben stellen.")
+            errors.append(T("Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; Bilder auf "
+                            "16 Farben stellen."))
             return None
     avail = len(left)
     rest = [t for t in free if t in left]
@@ -415,14 +417,14 @@ def _plan(prepared, free, errors):
     placed, stuck = _place(order, rest, left)
     pal_tiles = [t for t in rest if t in left][:-(-npal // PALETTES_PER_TILE)]
     if stuck is not None and need <= avail:
-        errors.append("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
-                      "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
-                      "breit belegt nur eine Kachelspalte)."
+        errors.append(T("Bild %s (%d × %d) findet keinen zusammenhängenden Platz: es braucht %d × %d Kacheln "
+                        "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
+                        "breit belegt nur eine Kachelspalte).")
                       % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, avail))
         return None
     if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < npal:
-        errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
-                      "verwenden." % (max(1, need - avail), avail, need))
+        errors.append(T("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
+                        "verwenden.") % (max(1, need - avail), avail, need))
         return None
     return placed8, strips, placed, pal_tiles
 

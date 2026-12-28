@@ -10,6 +10,7 @@ import math
 import re
 
 from . import road
+from .sprache import T
 
 ROAD_PARTS = road.PARTS            # of "aussehen": the road and its walls
 PIECE, PIECE_TURN = 800, math.radians(16)   # what one piece of the road spans at most, by a quarter more where that
@@ -44,7 +45,7 @@ def _place(p, what, errors):
     out = []
     for c in p:
         if not isinstance(c, (int, float)) or not math.isfinite(c):
-            errors.append("%s: ungültige Zahl %r" % (what, c))
+            errors.append(T("%s: ungültige Zahl %r") % (what, c))
             c = 0
         out.append(int(round(c * SCALE)))
     return [out[0], -out[1], -out[2]]
@@ -52,7 +53,7 @@ def _place(p, what, errors):
 
 def from_view(p):
     errors = []
-    out = _place(p, "Ort", errors)
+    out = _place(p, T("Ort"), errors)
     if errors:
         raise CurveError(errors)
     return out
@@ -75,17 +76,19 @@ def road_props(strasse, pair=False):
     for key, low, high in (("material", 0, MOST), ("zielzeit", 1, LONGEST)):
         v = strasse.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high):
-            errors.append("strasse: %s muss eine ganze Zahl von %d bis %d sein oder fehlen (%r)." % (key, low, high, v))
+            errors.append(T("strasse: %s muss eine ganze Zahl von %d bis %d sein oder fehlen (%r).")
+                    % (key, low, high, v))
     if not isinstance(strasse.get("hintergrund", True), bool):
-        errors.append("strasse: hintergrund muss true oder false sein (%r)." % (strasse["hintergrund"],))
+        errors.append(T("strasse: hintergrund muss true oder false sein (%r).") % (strasse["hintergrund"],))
     if not isinstance(looks, dict):
-        errors.append("strasse: aussehen muss ein Objekt mit boden und wand sein (%r)." % (looks,))
+        errors.append(T("strasse: aussehen muss ein Objekt mit boden und wand sein (%r).") % (looks,))
         looks = {}
     shown = {}
     for part in ROAD_PARTS:
         styles = looks.get(part, road.oval()["aussehen"][part])
         if not isinstance(styles, list) or not styles or not all(isinstance(s, str) and s for s in styles):
-            errors.append("strasse: aussehen: %s muss eine Liste von Farben oder Bildern sein (%r)." % (part, styles))
+            errors.append(T("strasse: aussehen: %s muss eine Liste von Farben oder Bildern sein (%r).")
+                    % (part, styles))
         elif pair:
             shown[part] = [s.lower() if _color(s) else s for s in styles[:2]]
             shown[part] *= 2 if len(styles) == 1 and _color(styles[0]) else 1
@@ -97,7 +100,7 @@ def road_props(strasse, pair=False):
     items = strasse.get("teile", [])
     if not isinstance(items, list) or not all(isinstance(t, dict) and _numbers([t.get(k) for k in (
             "x", "y", "z", "art")], 4) for t in items):
-        errors.append("strasse: teile muss eine Liste von Teilen mit x, y, z und art (ganze Zahlen) sein.")
+        errors.append(T("strasse: teile muss eine Liste von Teilen mit x, y, z und art (ganze Zahlen) sein."))
     if errors:
         raise CurveError(errors)
     return {"breite": _usual_width(strasse["punkte"]), "hoehe": wall["hoehe"], "links": wall["links"],
@@ -472,14 +475,14 @@ def road_from_curve(samples, props, errors, old=None, pair=False, keep=()):
     cross-section stays. Problems go into errors, the result is of use only without any."""
     out = {k: v for k, v in (old or {}).items() if k != "teile"}
     if len(samples) != 1:
-        errors.append("Die Szene hat %d Straßen (%s), eine neue Strecke hat genau eine Linie. Die anderen löschen."
+        errors.append(T("Die Szene hat %d Straßen (%s), eine neue Strecke hat genau eine Linie. Die anderen löschen.")
                       % (len(samples), ", ".join(n for n, _, _ in samples)) if samples else
-                      "Die Straße hat keine Punkte mehr. Rückgängig machen oder die Strecke neu importieren.")
+                      T("Die Straße hat keine Punkte mehr. Rückgängig machen oder die Strecke neu importieren."))
         return out
     name, closed, line = samples[0]
     if not closed:
-        errors.append("%s: Die Linie ist nicht geschlossen. Im Bearbeitungsmodus alle Punkte auswählen und "
-                      "Alt+C drücken (Kurve > Zyklisch umschalten)." % name)
+        errors.append(T("%s: Die Linie ist nicht geschlossen. Im Bearbeitungsmodus alle Punkte auswählen und "
+                        "Alt+C drücken (Kurve > Zyklisch umschalten).") % name)
     points, thin = [], []
     for co, radius in line:
         x, y, z = _place(co, name, errors)
@@ -491,8 +494,9 @@ def road_from_curve(samples, props, errors, old=None, pair=False, keep=()):
     if len(points) > 1 and points[-1][:2] == points[0][:2]:
         points.pop()
     if thin:
-        errors.append("%s: Der Radius ist bei (%d, %d) nicht größer als 0, die Straße hätte dort keine Breite. Den Punkt "
-                      "auswählen und den Radius größer machen (Alt+S; 1 = eingestellte Breite)." % (name, *thin[0]))
+        errors.append(T("%s: Der Radius ist bei (%d, %d) nicht größer als 0, die Straße hätte dort keine Breite. Den "
+                        "Punkt auswählen und den Radius größer machen (Alt+S; 1 = eingestellte Breite).")
+                                % (name, *thin[0]))
     out["punkte"] = [dict(zip(("x", "y", "z", "breite"), p)) for p in _joined(points, keep)]
     was = road_props(old, pair) if old else {}
 

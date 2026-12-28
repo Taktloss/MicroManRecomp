@@ -23,6 +23,7 @@ from . import spatial
 from .line import NO_NODE
 from .sections import ABYSS, SHORTCUT, _grids, _Track, _spot
 from .spatial import far
+from .sprache import T, listed
 
 STEP = 10                   # between the places looked at along the line
 STRIDE = 80 + STEP          # the fastest figures drive just under 80 per picture: a shorter stretch may be missed. Its
@@ -39,14 +40,19 @@ CROWD, ALIKE = 1000, 20    # so many ways are followed at a time, else so many t
 MARGIN = LAG + 1            # pieces around a changed one that show whether a figure gets on
 SPAN = 100                  # between the points that show which cells lie side by side; the cells are 4 times as wide
 FEW = 5                     # so many hints of a kind stand alone, more go into one
-ON = "Das Spiel erkennt %s beim Fahren entlang der Linie nicht, die Runden des Spielers zählen dann nicht. "
-BESIDE = ("Das Spiel erkennt %s nicht überall, wenn man bis zu 100 neben der Linie fährt; die Runden des Spielers "
-          "zählen dann nicht. ")
-OTHER = ("Das Spiel erkennt %s vielleicht nicht, wenn man weiter neben der Linie fährt, etwa auf der anderen Seite des "
-         "Hindernisses; die Runden des Spielers zählen dann nicht. ")
-ONE = "Hinweis: Fahrlinie, Punkt %d (%d, %d): %sPunkte dort weiter auseinander setzen oder den Punkt löschen."
-MANY = ("Hinweis: Fahrlinie, %d Punkte: %sPunkte dort weiter auseinander setzen oder welche löschen. Es sind die "
-        "Punkte %s.")
+ON = T("Das Spiel erkennt diesen Punkt beim Fahren entlang der Linie nicht, die Runden des Spielers zählen dann nicht.")
+ALL_ON = T("Das Spiel erkennt sie beim Fahren entlang der Linie nicht, die Runden des Spielers zählen dann nicht.")
+BESIDE = T("Das Spiel erkennt diesen Punkt nicht überall, wenn man bis zu 100 neben der Linie fährt; die Runden des "
+           "Spielers zählen dann nicht.")
+ALL_BESIDE = T("Das Spiel erkennt sie nicht überall, wenn man bis zu 100 neben der Linie fährt; die Runden des "
+               "Spielers zählen dann nicht.")
+OTHER = T("Das Spiel erkennt diesen Punkt vielleicht nicht, wenn man weiter neben der Linie fährt, etwa auf der "
+          "anderen Seite des Hindernisses; die Runden des Spielers zählen dann nicht.")
+ALL_OTHER = T("Das Spiel erkennt sie vielleicht nicht, wenn man weiter neben der Linie fährt, etwa auf der anderen "
+              "Seite des Hindernisses; die Runden des Spielers zählen dann nicht.")
+ONE = T("Hinweis: Fahrlinie, Punkt %d (%d, %d): %s Punkte dort weiter auseinander setzen oder den Punkt löschen.")
+MANY = T("Hinweis: Fahrlinie, %d Punkte: %s Punkte dort weiter auseinander setzen oder welche löschen. Es sind die "
+         "Punkte %s.")
 
 
 def _square(v):
@@ -764,12 +770,12 @@ def hints(payload, nodes, change):
     lacks = _lacking(lap, change, _ways(lap, change, NARROW))
     beside = set().union(*lacks.values()) - lacks[0]
     out = []
-    for text, places in (ON, sorted(lacks[0])), (BESIDE, sorted(beside)), \
-            (OTHER, _aside(lap, change)):
+    for one, many, places in (ON, ALL_ON, sorted(lacks[0])), (BESIDE, ALL_BESIDE, sorted(beside)), \
+            (OTHER, ALL_OTHER, _aside(lap, change)):
         if len(places) <= FEW:
-            out += [ONE % (p + 1, *lap.at(p)[:2], text % "diesen Punkt") for p in places]
+            out += [ONE % (p + 1, *lap.at(p)[:2], one) for p in places]
         else:
-            out.append(MANY % (len(places), text % "sie", ", ".join(_runs(lap, places))))
+            out.append(MANY % (len(places), many, listed(_runs(lap, places))))
     return out
 
 
@@ -781,4 +787,5 @@ def _runs(lap, places):
             runs[-1][1] = p
         else:
             runs.append([p, p])
-    return ["%d%s (%d, %d)" % (a + 1, " bis %d ab" % (b + 1) if b > a else "", *lap.at(a)[:2]) for a, b in runs]
+    return [T("%d bis %d ab (%d, %d)") % (a + 1, b + 1, *lap.at(a)[:2]) if b > a else "%d (%d, %d)" % (
+        a + 1, *lap.at(a)[:2]) for a, b in runs]

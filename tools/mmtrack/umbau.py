@@ -17,15 +17,16 @@ from . import (bahn, base, blocks, curve, gt, images, insert, limits, line, menu
 from .ground import Ground
 from .project import (BROKEN_STATE, FORMAT, GONE, NO_PICTURE, ON_THE_GRID, LONGEST_NAME, Project,
                       ProjectError, Things, _need, _view)
+from .sprache import T
 
 LINES = "auto", "aus", "eigen"
 APART = 200                 # floors that lie closer above each other are one to choose
 PASSES = 1000               # so far beside a floor the line makes it a road
 OBSTACLE, FACE = 1000, 105  # bytes that the build needs for one, measured on six circuits (up to 3000 for an obstacle)
 LOW = 500                   # so far below the line an old obstacle does not stand on the road
-NO_DISC = ("Die Strecke lässt sich nicht von der Disc lesen. Höhen sind nur geschätzt, gebaut werden kann so nicht. "
-           "Unter „Einstellungen“ die Disc prüfen.")
-DEEP = "Hindernis %d steht tief unter der Straße. Einmal verschieben, dann steht es darauf."
+NO_DISC = T("Die Strecke lässt sich nicht von der Disc lesen. Höhen sind nur geschätzt, gebaut werden kann so nicht. "
+            "Unter „Ordner“ die Disc prüfen.")
+DEEP = T("Hindernis %d steht tief unter der Straße. Einmal verschieben, dann steht es darauf.")
 
 
 class _Drawn(Things):
@@ -36,7 +37,7 @@ class _Drawn(Things):
         s = state.get("einstellungen")
         _need(isinstance(s, dict) and s.get("linie") in LINES, "linie")
         if s["linie"] == "eigen" and project._props["linie"] != "eigen":
-            raise ProjectError([GONE % "Fahrlinie"])
+            raise ProjectError([GONE % T("Fahrlinie")])
         name = s.get("menuname")
         _need(name is None or isinstance(name, str) and len(name) <= LONGEST_NAME, "menuname")
         try:
@@ -63,9 +64,9 @@ class Umbau(Project):
     def __init__(self, j, side, stock=None):
         """stock: (name of the track) -> its .GT, None where the disc cannot be read."""
         if not isinstance(j, dict):
-            raise ProjectError(["track.json muss ein Objekt sein."])
+            raise ProjectError([T("track.json muss ein Objekt sein.")])
         if not isinstance(j.get("track"), str) or not re.fullmatch("[A-Z0-9_]+", j["track"]):
-            raise ProjectError(["track.json nennt keine Strecke des Spiels (%r)." % (j.get("track"),)])
+            raise ProjectError([T("track.json nennt keine Strecke des Spiels (%r).") % (j.get("track"),)])
         self.j, self.notes, self._drawn, self._spots, self._chosen = j, [], None, {}, {}
         data = stock and stock(j["track"])
         self.track = track = gt.read(data) if data else None
@@ -269,13 +270,13 @@ class Umbau(Project):
             "x": 1000 * begin["ort"][0], "y": -1000 * begin["ort"][1],
             "angle": math.degrees(math.atan2(-begin["richtung"][1], begin["richtung"][0]))})
         for i, (e, number) in enumerate(zip(d.obstacles, d.numbers)):
-            b, name, said = d.blocks[number - 1], "Hindernis %d" % number, []
+            b, name, said = d.blocks[number - 1], T("Hindernis %d") % number, []
             got = blocks._read(b, name, said)
             ring = got[0] if got else [tuple(p) for p in b["polygon"]]
             spot, wrong = self._spot(b) if got else (None, None)
             wrong = wrong or got and self._no_style(b)
             if wrong:
-                said.append("%s: %s" % (name, wrong))
+                said.append(T("%s: %s") % (name, wrong))
             elif spot and begin is not None and abs(spot[0] + 1000 * begin["ort"][2]) <= start.HEIGHT:
                 said += [ON_THE_GRID % (name, n) for n, p in enumerate(grid, 1) if p in ring or line._in_ring(ring, p)][:1]
             own, other = self._pair(ring) if got else (b.get("bodenhoehe", 0), None)
@@ -296,7 +297,7 @@ class Umbau(Project):
             own = style[len(images.STYLE):]
             wrong = trackdir.no_exchange(name, *self.textures()) if self.track else None
             if wrong is None and own not in d.images:
-                wrong = NO_PICTURE % ("Textur " + name, own)
+                wrong = NO_PICTURE % (T("Textur %s") % name, own)
             elif wrong is None and isinstance(d.images[own], dict) and d.images[own].get("bloecke"):
                 wrong = trackdir.IN_BLOCKS % (name, own)
             said += [{"text": wrong, "orte": [], "stuetzen": [], "textur": name}] if wrong else []

@@ -22,6 +22,7 @@ import os
 import struct
 
 from . import gt, images, limits, vram
+from .sprache import T
 
 GAME_ID = "SLES-01921"
 PAL_DISC_SHA256 = "ddfdbf86e1c7b001ff6a9188ce11725a9555678861d488e420ecaa27d0a62166"   # data track
@@ -168,11 +169,11 @@ def _check_vram(name, new_container, old_container):
     for i, tiles in enumerate(vram._entry_tiles(new_container)):
         o = old[min(i, len(old) - 1)]
         if list(tiles[:len(o)]) != list(o):
-            raise PackError("%s: die VRAM-Kacheln von Eintrag %d weichen vom Original ab" % (name, i))
+            raise PackError(T("%s: die VRAM-Kacheln von Eintrag %d weichen vom Original ab") % (name, i))
         bad = [t for t in tiles[len(o):] if t not in free]
         if bad:
-            raise PackError("%s: der VRAM-Teil von Eintrag %d hat Kacheln an Stellen, die keine Strecke "
-                            "nutzt oder diese Strecke schon belegt (%s)"
+            raise PackError(T("%s: der VRAM-Teil von Eintrag %d hat Kacheln an Stellen, die keine Strecke "
+                              "nutzt oder diese Strecke schon belegt (%s)")
                             % (name, i, ", ".join("%04x" % t for t in bad)))
 
 
@@ -185,13 +186,13 @@ def _check_blocks(name, new, old, growth, ram8=False):
     for i, (v, s, d) in enumerate(new.container["blocks"]):
         _, os_, _ = old[min(i, len(old) - 1)]
         if len(s) > os_:
-            raise PackError("%s: der Klang-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)"
+            raise PackError(T("%s: der Klang-Teil von Eintrag %d ist größer als das Original (%d > %d Bytes)")
                             % (name, i, len(s), os_))
         if len(d) > limit:
-            raise PackError("%s: die Strecke ist zu groß: Datenblock %d Bytes, %d Bytes über der Grenze "
-                            "(Original %d + erlaubt %d = %d Bytes%s, gemessen im ungünstigsten Modus)"
+            raise PackError(T("%s: die Strecke ist zu groß: Datenblock %d Bytes, %d Bytes über der Grenze "
+                              "(Original %d + erlaubt %d = %d Bytes%s, gemessen im ungünstigsten Modus)")
                             % (name, len(d), len(d) - limit, old_data, growth, limit,
-                               " mit 8 MB RAM" if ram8 else ""))
+                               T(" mit 8 MB RAM") if ram8 else ""))
     return max(len(d) for _, _, d in new.container["blocks"]) - old_data
 
 
@@ -200,11 +201,11 @@ def _ghost_overlay(track, ghost):
     f, stock, new = ghost
     name = os.path.basename(f.name).upper()
     if name != track + ".TT":
-        raise PackError("%s gehört nicht zur Strecke %s" % (f.name, track))
+        raise PackError(T("%s gehört nicht zur Strecke %s") % (f.name, track))
     if len(stock) != f.size:
         raise PackError("%s: stock bytes are %d, the directory says %d" % (f.name, len(stock), f.size))
     if len(new) != f.size:
-        raise PackError("%s: die neue Datei muss so groß sein wie das Original (%d statt %d Bytes)"
+        raise PackError(T("%s: die neue Datei muss so groß sein wie das Original (%d statt %d Bytes)")
                         % (f.name, len(new), f.size))
     asset = "assets/" + name
     lines = _overlay("circuit-" + track.lower(), asset, f.lba * 2048, hashlib.sha256(new).hexdigest(),
@@ -236,7 +237,7 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
         if growth8 is None:
             growth8 = limits.max_data_growth_8mb(track)
     except KeyError:
-        raise PackError("%s: keine gemessene Grenze für diese Strecke" % original.name)
+        raise PackError(T("%s: keine gemessene Grenze für diese Strecke") % original.name)
     grown = _check_blocks(original.name, new, old, max(growth, growth8), ram8=growth8 > growth)
     needs8 = grown > growth
     asset = "assets/%s.GT" % track

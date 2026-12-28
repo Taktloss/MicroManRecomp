@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from . import gt, headroom, line, objects
 from .sections import ABYSS, CLEAR, DEADLY, STEP_WARN, _cell, _inside, _plane
 from .spatial import far
+from .sprache import T
 
 ENTRY = struct.Struct("<6hIhH")
 FAR = 0xFFFFFF              # the bits of the distance
@@ -30,15 +31,15 @@ PAIR = ((80, 0), (-80, 0))  # (beside, ahead) of the first two figures in the fo
 # formations for eight figures, the wide one first; the rows as far back as for the longest figures (1.5)
 FORMATIONS = ((3, PAIR + ((240, 0), (-240, 0), (80, -240), (-80, -240), (240, -240), (-240, -240))),
               (1, tuple((x, y) for y in (0, -240, -482, -722) for x in (-80, 80))))
-NO_PLACE = ("Hinweis: Rücksetzort %d: An der Fahrlinie um (%d, %d) ist kein sicherer Platz (tödlicher Boden, "
-            "Hindernis, Lücke oder fremde Straße); wer dort ausscheidet, kommt beim Rücksetzort davor zurück.")
-NO_TRIAL = ("Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz; "
-            "er bleibt, wo er war.")
+NO_PLACE = T("Hinweis: Rücksetzort %d: An der Fahrlinie um (%d, %d) ist kein sicherer Platz (tödlicher Boden, "
+             "Hindernis, Lücke oder fremde Straße); wer dort ausscheidet, kommt beim Rücksetzort davor zurück.")
+NO_TRIAL = T("Hinweis: Für den fliegenden Start im Zeitfahren ist an der neuen Fahrlinie kein sicherer Platz; "
+             "er bleibt, wo er war.")
 
-COVERED = ("Hinweis: Rücksetzort %d (%d, %d): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden, ein Hindernis, "
-           "ein massiver Körper, eine Lücke oder der Boden einer anderen Straße; wer dort zurückkommt, kann gleich "
-           "wieder ausscheiden oder festhängen. "
-           "Hindernis oder Fläche verschieben.")
+COVERED = T("Hinweis: Rücksetzort %d (%d, %d): Dort oder ein Stück dahinter liegt jetzt tödlicher Boden, ein "
+            "Hindernis, ein massiver Körper, eine Lücke oder der Boden einer anderen Straße; wer dort zurückkommt, "
+            "kann gleich wieder ausscheiden oder festhängen. "
+            "Hindernis oder Fläche verschieben.")
 
 
 @dataclass

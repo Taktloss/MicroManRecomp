@@ -12,6 +12,7 @@ import math
 from typing import NamedTuple
 
 from . import curve, decor
+from .sprache import T
 
 FARTHEST = 1000             # of a place in the state, as in project.py
 MOST = 500                  # parts
@@ -23,7 +24,7 @@ LOW = 160                   # pieces of the posts of an arch: a higher one, pain
 BESIDE = 60                 # so far its posts stand from the walls
 POST = 160
 SUNK = 600                  # so far a ground with "ueber" 0 lies below the lowest road; at 200 it shows through (driven)
-FAR = "%s: ragt über den Rand der Karte hinaus; näher zur Strecke schieben."
+FAR = T("%s: ragt über den Rand der Karte hinaus; näher zur Strecke schieben.")
 BROWN = "farbe:6b4526"
 
 
@@ -36,22 +37,22 @@ class Part(NamedTuple):
 
 
 PARTS = {
-    "laubbaum": Part("Laubbaum", {"groesse": (200, 3000, 900)}, {"bild": "bild:muster_laub"}, turn=0.0),
-    "busch": Part("Busch", {"groesse": (100, 1500, 350)}, {"bild": "bild:muster_busch"}, turn=0.0),
-    "nadelbaum": Part("Nadelbaum", {"breite": (100, 2000, 600), "hoehe": (200, 4000, 900)},
+    "laubbaum": Part(T("Laubbaum"), {"groesse": (200, 3000, 900)}, {"bild": "bild:muster_laub"}, turn=0.0),
+    "busch": Part(T("Busch"), {"groesse": (100, 1500, 350)}, {"bild": "bild:muster_busch"}, turn=0.0),
+    "nadelbaum": Part(T("Nadelbaum"), {"breite": (100, 2000, 600), "hoehe": (200, 4000, 900)},
                       {"nadeln": "farbe:2f8f3a", "stamm": BROWN}, turn=0.0),
-    "haus": Part("Haus", {"breite": (200, 6000, 1200), "laenge": (200, 6000, 1200), "hoehe": (200, 4000, 900)},
+    "haus": Part(T("Haus"), {"breite": (200, 6000, 1200), "laenge": (200, 6000, 1200), "hoehe": (200, 4000, 900)},
                  {"wand": "bild:muster_ziegel", "dach": "farbe:a03020"}, {"dach": ("spitz", "flach")}),
-    "kiste": Part("Kiste", {"breite": (50, 6000, 400), "laenge": (50, 6000, 400), "hoehe": (50, 6000, 400)},
+    "kiste": Part(T("Kiste"), {"breite": (50, 6000, 400), "laenge": (50, 6000, 400), "hoehe": (50, 6000, 400)},
                   {"seiten": "bild:muster_holz", "oben": "bild:muster_holz"}),
-    "saeule": Part("Säule", {"breite": (50, 2000, 300), "hoehe": (50, 4000, 900)},
+    "saeule": Part(T("Säule"), {"breite": (50, 2000, 300), "hoehe": (50, 4000, 900)},
                    {"seiten": "farbe:c8c0b0", "oben": "farbe:c8c0b0"}, turn=0.0),
-    "schild": Part("Schild", {"breite": (100, 3000, 800), "hoehe": (100, 2000, 400)},
+    "schild": Part(T("Schild"), {"breite": (100, 3000, 800), "hoehe": (100, 2000, 400)},
                    {"bild": "bild:muster_karo", "pfosten": BROWN}, {"pfosten": ("mit", "ohne")}, -45.0),   # to the camera
-    "bogen": Part("Bogen", {"hoehe": (800, 3000, 1100), "balken": (50, 1000, 300)},
+    "bogen": Part(T("Bogen"), {"hoehe": (800, 3000, 1100), "balken": (50, 1000, 300)},
                   {"balken": "bild:muster_karo", "pfosten": "farbe:3060c0"}),
-    "zaun": Part("Zaun", {"laenge": (100, 8000, 1000), "hoehe": (50, 1000, 250)}, {"bild": "farbe:967850"}),
-    "boden": Part("Bodenfläche", {"breite": (500, 30000, 4000), "laenge": (500, 30000, 4000)},
+    "zaun": Part(T("Zaun"), {"laenge": (100, 8000, 1000), "hoehe": (50, 1000, 250)}, {"bild": "farbe:967850"}),
+    "boden": Part(T("Bodenfläche"), {"breite": (500, 30000, 4000), "laenge": (500, 30000, 4000)},
                   {"bild": "bild:muster_gras"}, turn=0.0),
 }
 
@@ -65,7 +66,7 @@ class Built(NamedTuple):
 
 def _need(ok, what):
     if not ok:
-        raise ValueError("deko: %s" % what)
+        raise ValueError(what)
 
 
 def _int(v, low, high):
@@ -80,7 +81,7 @@ def style(v):
 
 def checked(entries):
     """The entries of a state; ValueError with what is wrong."""
-    _need(isinstance(entries, list) and len(entries) <= MOST, "Liste")
+    _need(isinstance(entries, list) and len(entries) <= MOST, "deko")
     out = []
     for e in entries:
         _need(isinstance(e, dict) and isinstance(e.get("art"), str) and e["art"] in PARTS, "art")
@@ -405,4 +406,4 @@ def for_side(parts, made):
 def title(art, name):
     """What a message calls a part."""
     number = name.rsplit("_", 1)[-1]
-    return "%s %s" % (PARTS[art].label, number if number.isdigit() else name)
+    return T("%s %s") % (PARTS[art].label, number if number.isdigit() else name)

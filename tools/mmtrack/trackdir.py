@@ -18,20 +18,22 @@ from typing import NamedTuple
 
 from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
                objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
+from .sprache import T, listed, without_hint
 
-COARSE_NOTE = ("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
-               "stellenweise verdeckt sein.")
+COARSE_NOTE = T("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
+                "stellenweise verdeckt sein.")
 FORMAT = 1
-SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
-TWO_POINTS = ("verbinden Punkt %d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die "
-              "Brücke legen oder die Brücke auf die eigene Straße zurückführen.")
-ONE_POINT = ("gehören beide zu Punkt %d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. "
-             "Fahrlinie über die Brücke legen oder die Brücke verschieben.")
-ONE_FOOT = " Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen."
-NOT_EMPTY = ("Bei einer neuen Strecke (strasse) muss %s leer sein: Die Flächen der Vorlage gibt es dort nicht. Eigene "
-             "Flächen gehören in decor oder befahrbar.")
+TWO_POINTS = T("%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) verbinden Punkt %d und "
+               "Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die Brücke legen oder die "
+               "Brücke auf die eigene Straße zurückführen.")
+ONE_POINT = T("%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) gehören beide zu Punkt "
+              "%d der Fahrlinie, aber über die Brücke ist der Weg viel kürzer als auf der Linie. Fahrlinie über die "
+              "Brücke legen oder die Brücke verschieben.")
+ONE_FOOT = T("Beide Stellen liegen am selben Fuß: Fuß verschieben oder schmaler bauen.")
+NOT_EMPTY = T("Bei einer neuen Strecke (strasse) muss %s leer sein: Die Flächen der Vorlage gibt es dort nicht. Eigene "
+              "Flächen gehören in decor oder befahrbar.")
 OF_THE_TEMPLATE = "lists", "floors", "textures"          # fields of track.json that change what the original has
-GRAZES = " Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen."
+GRAZES = T("Streift die Brücke dort nur eine erhöhte Fläche, höher oder daneben bauen.")
 
 
 class BuildError(Exception):
@@ -82,8 +84,8 @@ def list_problems(j):
     """Messages about "lists" that write_json cannot write."""
     lists = j.get("lists", [])
     if not isinstance(lists, list):
-        return ["lists muss eine Liste sein."]
-    return ["Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}." % n for n, v in enumerate(lists, 1)
+        return [T("lists muss eine Liste sein.")]
+    return [T("Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}.") % n for n, v in enumerate(lists, 1)
             if not isinstance(v, dict) or not isinstance(v.get("polys"), list) or type(v.get("start")) is not int]
 
 
@@ -154,14 +156,14 @@ def exchangeable(stock):
     return {_key_name(k): (*rects[_key_name(k)][2:], count[k]) for k in sorted(area, key=lambda k: (-area[k], k))}
 
 
-IN_BLOCKS = "Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht."
+IN_BLOCKS = T("Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht.")
 
 
 def no_exchange(name, there, can):
     """Why a texture cannot be exchanged, or None. there: the names of those of the circuit, can: exchangeable."""
     if name not in there:
-        return "Textur %s gibt es auf dieser Strecke nicht." % name
-    return None if name in can else "Textur %s scheint durch und lässt sich nicht ersetzen." % name
+        return T("Textur %s gibt es auf dieser Strecke nicht.") % name
+    return None if name in can else T("Textur %s scheint durch und lässt sich nicht ersetzen.") % name
 
 
 def _exchanged(j, stock, slots, errors):
@@ -182,7 +184,7 @@ def _exchanged(j, stock, slots, errors):
         if wrong:
             errors.append(wrong)
         elif slot is None:
-            errors.append("Textur %s: Bild %s gibt es nicht." % (name, style[len(images.STYLE):]))
+            errors.append(T("Textur %s: Bild %s gibt es nicht.") % (name, style[len(images.STYLE):]))
         elif slot.block:
             errors.append(IN_BLOCKS % (name, slot.name))
         else:
@@ -299,15 +301,19 @@ def complete(orig, j, hints=None, detour=True):
         except line.LineError as e:
             if e.ob is None:
                 raise
-            raise line.LineError([TOO_NEAR % (e.ob.names[0], line.MARGIN) if m.startswith("Punkt 0 ") else m + HELPS
+            raise line.LineError([TOO_NEAR % (e.ob.names[0], line.MARGIN) if m.startswith("Punkt 0 ") else
+                                  listed([m, HELPS], " ")
                                   for m in e.messages], e.ob) from None
     return new
 
 
 AUTO = "auto"
-EXCHANGE = "tausch muss eine Zuordnung Textur → bild:<Name> sein."
-FORKED = ("Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst "
-          "aus.")
+EXCHANGE = T("tausch muss eine Zuordnung Textur → bild:<Name> sein.")
+FORKED = T("Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst "
+           "aus.")
+
+
+HINT = T("Hinweis: %s")
 
 
 def _circuit(orig, j, hints=None):
@@ -321,7 +327,7 @@ def _circuit(orig, j, hints=None):
     except line.LineError as e:
         new, left = j, [FORKED if m == line.FORK else m for m in e.messages]
     if hints is not None:
-        hints += ["Hinweis: " + m for m in left] + more
+        hints += [HINT % m for m in left] + more
     return new, left
 
 
@@ -335,7 +341,7 @@ def detour(stock, j):
         if j.get("linie") == AUTO:
             hints = []
             new = _circuit(stock, j, hints)[0]
-            out["fehler"] = [m.removeprefix("Hinweis: ") for m in hints]
+            out["fehler"] = [without_hint(m) for m in hints]
             out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in new["racing_line"]]
         return out
     try:
@@ -362,13 +368,18 @@ def _items(j, entries, stock):
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
-OFF_ROAD = "Entweder die Straße zurückformen oder den Knopf „Fahrlinie und Start automatisch“ drücken."
+LINE_OFF = T("Die Fahrlinie liegt mit 1 Punkt neben der Straße, zuerst bei (%d, %d).")
+LINE_OFFS = T("Die Fahrlinie liegt mit %d Punkten neben der Straße, zuerst bei (%d, %d).")
+ITEM_OFF = T("1 Sammelteil liegt neben der Straße, zuerst bei (%d, %d).")
+ITEMS_OFF = T("%d Sammelteile liegen neben der Straße, zuerst bei (%d, %d).")
+DEAL_AGAIN = T("Verschieben, oder „Sammelteile“ aus- und wieder einschalten, dann werden sie neu verteilt.")
+OFF_ROAD = T("Entweder die Straße zurückformen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
 
 
-AGAINST = ("Die Fahrlinie läuft gegen die Fahrtrichtung der Straße, so zählt keine Runde. Die Richtung der Straße "
-           "wieder umdrehen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
-NOT_ROUND = ("Die Fahrlinie führt nicht genau einmal um die Straße herum, so zählen die Runden nicht. Ihre Punkte der "
-             "Reihe nach auf die Straße legen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
+AGAINST = T("Die Fahrlinie läuft gegen die Fahrtrichtung der Straße, so zählt keine Runde. Die Richtung der Straße "
+            "wieder umdrehen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
+NOT_ROUND = T("Die Fahrlinie führt nicht genau einmal um die Straße herum, so zählen die Runden nicht. Ihre Punkte der "
+              "Reihe nach auf die Straße legen oder den Knopf „Fahrlinie und Start automatisch“ drücken.")
 
 
 def _against(way, points):
@@ -395,16 +406,16 @@ def off_road(way, j, manual):
         if wrong and (wrong == AGAINST or not off):
             out.append(wrong)
         if off:
-            out.append("Die Fahrlinie liegt mit %s neben der Straße, zuerst bei (%d, %d). %s" % (
-                "1 Punkt" if len(off) == 1 else "%d Punkten" % len(off), off[0]["x"], off[0]["y"], OFF_ROAD))
+            place = off[0]["x"], off[0]["y"]
+            out.append(listed([LINE_OFF % place if len(off) == 1 else LINE_OFFS % (len(off), *place), OFF_ROAD], " "))
     if "start" in manual and not lies(j["start"]):
-        out.append("Der Start liegt bei (%d, %d) neben der Straße. %s" % (j["start"]["x"], j["start"]["y"], OFF_ROAD))
+        out.append(listed([T("Der Start liegt bei (%d, %d) neben der Straße.")
+                % (j["start"]["x"], j["start"]["y"]), OFF_ROAD],
+                          " "))
     off = [e for e in j.get("strasse", {}).get("teile", []) if way.height(e["x"], e["y"]) is None and not lies(e)]
     if off:
-        out.append("%s neben der Straße, zuerst bei (%d, %d). Verschieben, oder „Sammelteile“ aus- und wieder "
-                   "einschalten, dann werden sie neu verteilt." % (
-                       "1 Sammelteil liegt" if len(off) == 1 else "%d Sammelteile liegen" % len(off),
-                       off[0]["x"], off[0]["y"]))
+        place = off[0]["x"], off[0]["y"]
+        out.append(listed([ITEM_OFF % place if len(off) == 1 else ITEMS_OFF % (len(off), *place), DEAL_AGAIN], " "))
     return out
 
 
@@ -412,10 +423,10 @@ def new(template, stock, disc_sha256, out_dir):
     """A folder with a new track on the place of a template (base.TEMPLATES): an oval to go on from. stock: the .GT of
     the template."""
     if template not in base.TEMPLATES:
-        raise BuildError(["Vorlage %s gibt es nicht; als Vorlage gehen %s." % (template, ", ".join(base.TEMPLATES))])
+        raise BuildError([T("Vorlage %s gibt es nicht; als Vorlage gehen %s.") % (template, ", ".join(base.TEMPLATES))])
     path = os.path.join(out_dir, "track.json")
     if os.path.exists(path):
-        raise BuildError(["In %s liegt schon eine Strecke. Einen anderen Ordner wählen." % out_dir])
+        raise BuildError([T("In %s liegt schon eine Strecke. Einen anderen Ordner wählen.") % out_dir])
     j = {"format": FORMAT, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
          "blocks": [], "decor": [], "strasse": road.oval()}
     original(stock, j)                              # the template is one that carries a road
@@ -454,9 +465,9 @@ def read_json(track_dir):
         with open(path, encoding="utf-8") as fh:
             j = json.load(fh)
     except (OSError, ValueError) as e:
-        raise BuildError(["%s lässt sich nicht lesen: %s" % (path, e)])
+        raise BuildError([T("%s lässt sich nicht lesen: %s") % (path, e)])
     if not isinstance(j, dict):
-        raise BuildError(["%s: erwartet ein JSON-Objekt { … }, nicht %s." % (path, type(j).__name__)])
+        raise BuildError([T("%s: erwartet ein JSON-Objekt { … }, nicht %s.") % (path, type(j).__name__)])
     return j
 
 
@@ -464,17 +475,17 @@ def _ints(x, lo, hi, what, errors, n=None):
     try:
         vals = [int(a) for a in x]
     except (TypeError, ValueError, OverflowError):
-        errors.append("%s: keine ganzen Zahlen (%r)" % (what, x))
+        errors.append(T("%s: keine ganzen Zahlen (%r)") % (what, x))
         return None
     if n is not None and len(vals) != n:
-        errors.append("%s: %d Werte statt %d (%r)" % (what, len(vals), n, x))
+        errors.append(T("%s: %d Werte statt %d (%r)") % (what, len(vals), n, x))
         return None
     if any(a != b for a, b in zip(vals, x)):
-        errors.append("%s: keine ganzen Zahlen (%r)" % (what, x))
+        errors.append(T("%s: keine ganzen Zahlen (%r)") % (what, x))
         return None
     bad = [a for a in vals if not lo <= a <= hi]
     if bad:
-        errors.append("%s: Wert %d liegt außerhalb %d..%d" % (what, bad[0], lo, hi))
+        errors.append(T("%s: Wert %d liegt außerhalb %d..%d") % (what, bad[0], lo, hi))
         return None
     return vals
 
@@ -482,36 +493,36 @@ def _ints(x, lo, hi, what, errors, n=None):
 def _apply_polys(geo, j, errors):
     lists = geo.lists()
     if not isinstance(j.get("lists", []), list):
-        errors.append("lists muss eine Liste sein.")
+        errors.append(T("lists muss eine Liste sein."))
         return
     if len(j.get("lists", [])) != len(lists):
-        errors.append("Die Strecke hat %d Polygonlisten, der Ordner %d. Listen hinzufügen oder "
-                      "entfernen geht noch nicht." % (len(lists), len(j.get("lists", []))))
+        errors.append(T("Die Strecke hat %d Polygonlisten, der Ordner %d. Listen hinzufügen oder "
+                        "entfernen geht noch nicht.") % (len(lists), len(j.get("lists", []))))
         return
     for li, (pl, jl) in enumerate(zip(lists, j["lists"]), 1):
         polys = [p for _, g in pl.groups for p in g]
         jp = jl.get("polys", []) if isinstance(jl, dict) else None
         if not isinstance(jp, list):
-            errors.append("Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}." % li)
+            errors.append(T("Liste %d: erwartet {\"start\": …, \"polys\": [ … ]}.") % li)
             continue
         if jl.get("start") != pl.start or len(jp) != len(polys):
-            errors.append("Liste %d: %d Polygone im Ordner, %d in der Strecke. Polygone hinzufügen "
-                          "oder entfernen geht noch nicht." % (li, len(jp), len(polys)))
+            errors.append(T("Liste %d: %d Polygone im Ordner, %d in der Strecke. Polygone hinzufügen "
+                            "oder entfernen geht noch nicht.") % (li, len(jp), len(polys)))
             continue
         for pi, (p, q) in enumerate(zip(polys, jp), 1):
-            where = "Liste %d, Polygon %d" % (li, pi)
+            where = T("Liste %d, Polygon %d") % (li, pi)
             if not isinstance(q, dict) or any(q.get(k) is not None and not isinstance(q[k], list)
                                               for k in ("v", "uv", "rgb")):
-                errors.append("%s: erwartet {\"kind\": …, \"v\": [ … ], \"uv\": [ … ], \"rgb\": [ … ]}." % where)
+                errors.append(T("%s: erwartet {\"kind\": …, \"v\": [ … ], \"uv\": [ … ], \"rgb\": [ … ]}.") % where)
                 continue
             if q.get("kind") != p.kind:
-                errors.append("%s: Art %r statt %d" % (where, q.get("kind"), p.kind))
+                errors.append(T("%s: Art %r statt %d") % (where, q.get("kind"), p.kind))
                 continue
             verts = q.get("v") or []
             if len(verts) != p.nv:
-                errors.append("%s: %d Ecken statt %d" % (where, len(verts), p.nv))
+                errors.append(T("%s: %d Ecken statt %d") % (where, len(verts), p.nv))
                 continue
-            new = [_ints(v, -32768, 32767, where + " Ecke %d" % (k + 1), errors, 3) for k, v in enumerate(verts)]
+            new = [_ints(v, -32768, 32767, where + T(" Ecke %d") % (k + 1), errors, 3) for k, v in enumerate(verts)]
             if None in new:
                 continue
             new = [tuple(v) for v in new]
@@ -520,7 +531,7 @@ def _apply_polys(geo, j, errors):
                 try:
                     n = derive.update_normal(old, new, p.normal)
                 except ValueError:
-                    errors.append("%s: die Ecken liegen auf einer Linie (keine Fläche)" % where)
+                    errors.append(T("%s: die Ecken liegen auf einer Linie (keine Fläche)") % where)
                     continue
                 p.vertices, p.normal = new, n
             if p.uv is not None and q.get("uv") is not None:
@@ -528,13 +539,13 @@ def _apply_polys(geo, j, errors):
                 if None not in uv and len(uv) == p.nv:
                     p.uv = [tuple(u) for u in uv]
                 elif None not in uv:
-                    errors.append("%s: %d UVs statt %d" % (where, len(uv), p.nv))
+                    errors.append(T("%s: %d UVs statt %d") % (where, len(uv), p.nv))
             if p.colors and q.get("rgb") is not None:
                 rgb = [_ints(c, 0, 255, where + " Farbe", errors, 3) for c in q["rgb"]]
                 if None not in rgb and len(rgb) == len(p.colors):
                     p.colors = [tuple(c) for c in rgb]
                 elif None not in rgb:
-                    errors.append("%s: %d Farben statt %d" % (where, len(rgb), len(p.colors)))
+                    errors.append(T("%s: %d Farben statt %d") % (where, len(rgb), len(p.colors)))
 
 
 def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
@@ -546,7 +557,7 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
     try:
         got = line.nodes(j.get("racing_line", []), old)
     except line.LineError as e:
-        errors.extend("Ideallinie: %s" % m for m in e.messages)
+        errors.extend(T("Ideallinie: %s") % m for m in e.messages)
         return None, []
     if got is None:
         return lambda e, payload: payload, []
@@ -619,8 +630,8 @@ def _more(t, j, floors, relabel, crossings, lost, errors):
 def _shortcut(where, nodes, a, b):
     """The error for a bridge that is a shortcut between the ways up a and b."""
     m, n = crossing.numbers(nodes, a, b)
-    points = ONE_POINT % m if m == n else TWO_POINTS % (m, n)
-    return SHORTCUT % (where, *a.point, *b.point) + points + GRAZES + (ONE_FOOT if a.place == b.place else "")
+    text = ONE_POINT % (where, *a.point, *b.point, m) if m == n else TWO_POINTS % (where, *a.point, *b.point, m, n)
+    return listed([text, GRAZES] + [ONE_FOOT] * (a.place == b.place), " ")
 
 
 def _label(t, every, floors, relabel, crossings, errors):
@@ -676,7 +687,7 @@ def _apply_start(t, j, original_bytes, errors):
     if "start" not in j:
         return
     if len([c for c in t.entries[0] if c.type == 11]) != 1:
-        errors.append("Startplatz: Diese Strecke hat keine Startdaten (Chunk 11).")
+        errors.append(T("Startplatz: Diese Strecke hat keine Startdaten (Chunk 11)."))
         return
     errs, _ = start.problems(original_bytes, j)
     if errs:
@@ -717,17 +728,17 @@ def _check_textures(j, errors):
     """track.json "textures" as export writes it: {"tttt_cccc": {"file": str, "rect": [u, v, w, h]}}."""
     tex = j.get("textures", {})
     if not isinstance(tex, dict):
-        errors.append("textures muss eine Zuordnung Name → {file, rect} sein.")
+        errors.append(T("textures muss eine Zuordnung Name → {file, rect} sein."))
         return
     for name, e in sorted(tex.items()):
         if not TEX_NAME.match(name):
-            errors.append("Textur %s: Name muss wie beim Export tttt_cccc sein (4 + 4 Hex-Ziffern, klein)." % name)
+            errors.append(T("Textur %s: Name muss wie beim Export tttt_cccc sein (4 + 4 Hex-Ziffern, klein).") % name)
         elif not isinstance(e, dict) or not isinstance(e.get("file"), str):
-            errors.append("Textur %s: braucht file (Pfad zum PNG) und rect." % name)
+            errors.append(T("Textur %s: braucht file (Pfad zum PNG) und rect.") % name)
         elif not (isinstance(e.get("rect"), list) and len(e["rect"]) == 4
                   and all(isinstance(x, int) and not isinstance(x, bool) for x in e["rect"])
                   and min(e["rect"][2:]) >= 1):
-            errors.append("Textur %s: rect muss [u, v, Breite, Höhe] aus ganzen Zahlen sein; neu exportieren."
+            errors.append(T("Textur %s: rect muss [u, v, Breite, Höhe] aus ganzen Zahlen sein; neu exportieren.")
                           % name)
 
 
@@ -775,10 +786,10 @@ def _apply_textures(t, j, track_dir, errors, exported):
             rect = tuple(tex["rect"])
             w, h, rows = png.read(os.path.join(track_dir, tex["file"]))
         except (OSError, ValueError, KeyError, png.PngError) as e:
-            errors.append("Textur %s: %s" % (name, e))
+            errors.append(T("Textur %s: %s") % (name, e))
             continue
         if (w, h) != rect[2:]:
-            errors.append("Textur %s: Bild ist %dx%d, erwartet %dx%d" % (name, w, h, rect[2], rect[3]))
+            errors.append(T("Textur %s: Bild ist %dx%d, erwartet %dx%d") % (name, w, h, rect[2], rect[3]))
             continue
         base_cov = exported.get(key, (None, set()))[1]
         cur = v.read_texture(key, rect)
@@ -795,14 +806,15 @@ def _apply_textures(t, j, track_dir, errors, exported):
             continue
         clash = sorted({o for uvp in edits for o in owners.get(v.halfword_of(key, *uvp), ()) if o != key})
         if clash:
-            errors.append("Textur %s: geänderte Pixel werden auch von Textur %s (andere Palette) "
-                          "genutzt; dort würden sie sich mitändern." % (name, ", ".join(_key_name(c) for c in clash)))
+            errors.append(T("Textur %s: geänderte Pixel werden auch von Textur %s (andere Palette) "
+                            "genutzt; dort würden sie sich mitändern.")
+                                % (name, ", ".join(_key_name(c) for c in clash)))
             continue
         try:
             v.write_texture(key, rect, rows, covered=edits)
             changed = True
         except ValueError as e:
-            errors.append("Textur %s: %s" % (name, e))
+            errors.append(T("Textur %s: %s") % (name, e))
     if changed:
         v.to_track(t)
 
@@ -823,24 +835,32 @@ def _image_names(j):
 
 CREST = 15                  # degrees: over a sharper one figures fly more than 0.2 s (driven, part 17)
 TAN_CREST = 0.2679491924
-CRESTS = ("Hinweis: Die Straße hat %s mit einem Knick von mehr als %d°: %s. Figuren heben dort ab und lassen sich kurz "
-          "nicht lenken. Die Kuppe runder ziehen (mehr Punkte) oder flacher machen.")
+ONE_CREST = T("Hinweis: Die Straße hat eine Kuppe mit einem Knick von mehr als %d°: %s. Figuren heben dort ab und "
+              "lassen sich kurz nicht lenken. Die Kuppe runder ziehen (mehr Punkte) oder flacher machen.")
+CRESTS = T("Hinweis: Die Straße hat %d Kuppen mit einem Knick von mehr als %d°: %s. Figuren heben dort ab und lassen "
+           "sich kurz nicht lenken. Die Kuppen runder ziehen (mehr Punkte) oder flacher machen.")
 STEEP = 30                  # degrees
-STEEPS = ("Hinweis: Steiler als %d° ist die Straße %s. So steil ist nicht erprobt; flacher ziehen oder dort zur Probe "
-          "fahren.")
-LOST = ("Hinweis: Bei %s kann das Spiel je nach Spur einen Punkt der Fahrlinie auslassen, dann zählt die Runde nicht. "
-        "Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen.")
-CIRCLES = ("Hinweis: Bei %s finden die Computerfahrer vielleicht nicht den richtigen Weg. Die Kurve dort weiter ziehen "
-           "oder die Straße schmaler machen.")
-BLOCKED = ("Hinweis: Neben einem Hindernis, bei %s, finden die Computerfahrer vielleicht nicht den richtigen Weg. Das "
-           "Hindernis dort verschieben oder kleiner machen und einmal zur Probe fahren.")
-TOO_NEAR = "Hindernis %s steht zu nah an der Startlinie; mindestens %d davon weg rücken."
-HELPS = " Das Hindernis verschieben oder schmaler machen oder die Straße verbreitern."
-CROWDED = ("Hinweis: Um %s liegen die Punkte der Fahrlinie zu dicht. Die Runden zählen, aber die Computerfahrer "
-           "steuern dort vielleicht einen zu fernen Punkt an. Punkte weiter auseinander setzen oder welche löschen.")
+STEEPS = T("Hinweis: Steiler als %d° ist die Straße %s. So steil ist nicht erprobt; flacher ziehen oder dort zur Probe "
+           "fahren.")
+LOST = T("Hinweis: Bei %s kann das Spiel je nach Spur einen Punkt der Fahrlinie auslassen, dann zählt die Runde nicht. "
+         "Die Kurve dort weiter ziehen, die Straße schmaler machen oder Punkte der Fahrlinie löschen.")
+CIRCLES = T("Hinweis: Bei %s finden die Computerfahrer vielleicht nicht den richtigen Weg. Die Kurve dort weiter "
+            "ziehen oder die Straße schmaler machen.")
+BLOCKED = T("Hinweis: Neben einem Hindernis, bei %s, finden die Computerfahrer vielleicht nicht den richtigen Weg. Das "
+            "Hindernis dort verschieben oder kleiner machen und einmal zur Probe fahren.")
+TOO_NEAR = T("Hindernis %s steht zu nah an der Startlinie; mindestens %d davon weg rücken.")
+HELPS = T("Das Hindernis verschieben oder schmaler machen oder die Straße verbreitern.")
+CROWDED = T("Hinweis: Um %s liegen die Punkte der Fahrlinie zu dicht. Die Runden zählen, aber die Computerfahrer "
+            "steuern dort vielleicht einen zu fernen Punkt an. Punkte weiter auseinander setzen oder welche löschen.")
 FEW, APART = 3, 1500        # so many places in a hint, and what lies closer together is one
-RECORDS = ("Hinweis: Rekorde und Turnier dieser Strecke zählt das Spiel für %s, deren Platz sie hat. Für neue Strecken "
-           "am besten eine eigene Speicherkarte benutzen.")
+RECORDS = T("Hinweis: Rekorde und Turnier dieser Strecke zählt das Spiel für %s, deren Platz sie hat. Für neue "
+            "Strecken am besten eine eigene Speicherkarte benutzen.")
+
+
+def _and_more(places, more):
+    """The first few places of a list; more: how a text goes on where there are others."""
+    out = listed(places[:FEW])
+    return more % out if len(places) > FEW else out
 
 
 def _places(points):
@@ -849,7 +869,7 @@ def _places(points):
     for p in points:
         if all(spatial.far(p, q) > APART for q in found):
             found.append(p)
-    return ", ".join("(%d, %d)" % p for p in found[:FEW]) + (" und weiteren Stellen" if len(found) > FEW else "")
+    return _and_more(["(%d, %d)" % p for p in found], T("%s und weiteren Stellen"))
 
 
 def _astray_hints(wrong, entries, by_hand):
@@ -887,23 +907,23 @@ def _lane_hints(way, t, j, manual, missed):
 def _road_hints(j, manual, t, missed):
     """Hints about a new track that was built (t). manual: see off_road, missed: laps.hints."""
     way = road.read(j["strasse"])
-    out = ["Hinweis: " + m for m in off_road(way, j, manual) + [p.text for p in way.remarks()]]
+    out = [HINT % m for m in off_road(way, j, manual) + [p.text for p in way.remarks()]]
     out += _lane_hints(way, t, j, manual, missed)
     steep = sorted({i for i, ring in way.floors() for x, y, z in [sections._normal(*ring[:3])]
                     if 3 * (x * x + y * y) > z * z})                # tan 30 degrees, squared, is 1/3
     if steep:
         runs = [(way.points[r[0]][:2], way.points[(r[-1] + 1) % len(way.points)][:2]) for r in road._runs(way, steep)]
-        out.append(STEEPS % (STEEP, ", ".join("von (%d, %d) bis (%d, %d)" % (*a, *b) for a, b in runs[:FEW]) + (
-            " und an weiteren Stellen" if len(runs) > FEW else "")))
+        out.append(STEEPS % (STEEP, _and_more([T("von (%d, %d) bis (%d, %d)") % (*a, *b) for a, b in runs],
+                                              T("%s und an weiteren Stellen"))))
     points = [tuple(p[k] for k in ("x", "y", "z")) for p in j["strasse"]["punkte"]]
     steps = [(math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), a[2] - b[2])          # length, up
              for a, b in zip(points, points[1:] + points[:1])]
     sharp = [i for i, (v, w) in enumerate(zip(steps[-1:] + steps, steps))
              if v[1] * w[0] - w[1] * v[0] > TAN_CREST * (v[0] * w[0] + v[1] * w[1])]
     if sharp:
-        where = ", ".join("Punkt %d bei (%d, %d)" % (i + 1, *points[i][:2]) for i in sharp[:3])
-        out.append(CRESTS % ("eine Kuppe" if len(sharp) == 1 else "%d Kuppen" % len(sharp), CREST,
-                             where + (" und weitere" if len(sharp) > 3 else "")))
+        where = [T("Punkt %d bei (%d, %d)") % (i + 1, *points[i][:2]) for i in sharp]
+        where = _and_more(where, T("%s und weitere"))
+        out.append(ONE_CREST % (CREST, where) if len(sharp) == 1 else CRESTS % (len(sharp), CREST, where))
     return out + [RECORDS % j["track"]]
 
 
@@ -1001,7 +1021,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks, tile):
     walks: what laps keeps."""
     j = read_json(track_dir)
     if j.get("format") != FORMAT:
-        raise BuildError(["track.json hat Format %r, dieses Werkzeug kann Format %d"
+        raise BuildError([T("track.json hat Format %r, dieses Werkzeug kann Format %d")
                           % (j.get("format"), FORMAT)])
     t = gt.read(original_bytes)
     errors = []
@@ -1013,7 +1033,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks, tile):
     if "strasse" in j:
         errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
     elif j.get("linie", AUTO) != AUTO:
-        errors.append("linie kann nur \"auto\" sein (%r)." % (j["linie"],))
+        errors.append(T("linie kann nur \"auto\" sein (%r).") % (j["linie"],))
     if errors:
         raise BuildError(errors)
     if "strasse" in j:
@@ -1045,8 +1065,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks, tile):
     for e in range(len(t.entries)):
         geo = t.geometry(e)
         if [p.raw for p in geo.polys()] != [p.raw for p in stock.polys()]:
-            errors.append("Eintrag %d hat andere Polygone als Eintrag 0; diese Strecke lässt sich "
-                          "so noch nicht bearbeiten." % e)
+            errors.append(T("Eintrag %d hat andere Polygone als Eintrag 0; diese Strecke lässt sich "
+                            "so noch nicht bearbeiten.") % e)
             break
         before = t.chunk(e, 0).payload
         if "strasse" not in j:
@@ -1058,8 +1078,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks, tile):
         try:
             new = spatial.build(gt.Geometry(t.chunk(e, 0).payload))
         except gt.FormatError as ex:
-            errors.append("Räumlicher Index: %s. Zwei Polygonlisten liegen jetzt in derselben "
-                          "Zelle (2048 Einheiten) oder eine Liste wurde zu weit verschoben." % ex)
+            errors.append(T("Räumlicher Index: %s. Zwei Polygonlisten liegen jetzt in derselben "
+                            "Zelle (2048 Einheiten) oder eine Liste wurde zu weit verschoben.") % ex)
             break
         errors.extend(objects.check(before, new))       # walls follow their footprint polygons
         if errors:
@@ -1103,7 +1123,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks, tile):
                 if exchanged and not errors:
                     new = _exchange(new, exchanged, swaps)
         except gt.FormatError as ex:
-            errors.append("Wände/Boden: %s" % ex)
+            errors.append(T("Wände/Boden: %s") % ex)
             break
         t.chunk(e, 0).payload = new
     if no_way:

@@ -17,6 +17,7 @@ import struct
 from . import insert, spatial
 from .gt import FormatError, Poly
 from .line import NO_NODE
+from .sprache import T
 
 CELL = 512                  # of the second grid
 MARGIN = 300                # of the second grid around the faces
@@ -85,7 +86,7 @@ def append(payload, rings, template):
     first polygon list (see above). FormatError when there would be more than MOST sections."""
     secs = spatial.sections(payload)
     if len(secs) >= MOST:
-        raise FormatError("Die Strecke hätte mehr als %d Abschnitte; weniger Kreuzungen bauen." % MOST)
+        raise FormatError(T("Die Strecke hätte mehr als %d Abschnitte; weniger Kreuzungen bauen.") % MOST)
     out = bytearray(payload)
     struct.pack_into("<I", out, secs[-1].offset, secs[-1].end - secs[-1].offset)
     return bytes(out) + alone(rings, template), len(secs)

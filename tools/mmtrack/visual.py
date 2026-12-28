@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from . import blocks, gt, spatial, vram
+from .sprache import T
 
 LIT = "beleuchtet"
 STYLE_KINDS = (4, 12, 28)
@@ -112,7 +113,7 @@ def parse_color(style):
         return None
     h = style[len(COLOR):]
     if len(h) != 6 or any(c not in "0123456789abcdefABCDEF" for c in h):
-        raise ValueError("Stil %r: Farbe als farbe:RRGGBB angeben (6 Hex-Ziffern)." % style)
+        raise ValueError(T("Stil %r: Farbe als farbe:RRGGBB angeben (6 Hex-Ziffern).") % style)
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 

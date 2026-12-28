@@ -4,6 +4,8 @@ import os
 import signal
 import threading
 
+from .sprache import T
+
 
 class Gone(Exception):
     """The process ended before it had an answer, twice, or was closed."""
@@ -45,12 +47,12 @@ class Aside:
                 if not fine:
                     raise RuntimeError(answer)
                 return answer
-        raise Gone("Der Rechenprozess ist abgebrochen.")
+        raise Gone(T("Der Rechenprozess ist abgebrochen."))
 
     def _started(self):
         with self._state:
             if self._closed:
-                raise Gone("Der Editor ist zu.")
+                raise Gone(T("Der Editor ist zu."))
             if self._process is None:
                 spawn = multiprocessing.get_context("spawn")
                 self._pipe, there = spawn.Pipe()

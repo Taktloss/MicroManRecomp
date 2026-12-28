@@ -30,6 +30,7 @@ from . import bridge, decor, gt, headroom, insert, objects, ownsection, sections
 from .gt import FormatError
 from .sections import (CLEAR, EDGE, OUTSIDE, STEP_WARN, _all, _centre, _corner_z, _deadly_beside, _edge, _ground,
                        _normal, _outline, _place, _plane, _points, _strays, _Track, _turn)
+from .sprache import T, both
 
 SPEZIAL = {"normal": 0, "schanze": 45, "schanze2": 46, "schanze3": 47, "toedlich": 1}
 MAX_SLOPE = 60              # degrees; steeper faces are walls
@@ -38,32 +39,34 @@ CORNER_RESERVE = 200
 THICK_MIN, THICK_MAX, THICK = 20, 1000, 100     # "dicke": limits and default, as in Blender's convert.py
 
 
-SHORT_CUT = ("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
-             "Fläche verschieben%s.")
-OTHER_ROAD = ("Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie "
-              "über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
-STRAYS = ("Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie dort zu "
-          "viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher zusammen. Sonst "
-          "stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
-NO_ROOM = ("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
-           "verringern.")
-THIN = "dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen."
-LONELY = ("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
-          "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
-BLIND = ("Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle "
-         "von dieser Seite zur Probe fahren.")
-LOW = ("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt %d Einheiten oder weniger über der Fläche, die "
-       "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
-IN_THE_WAY = "Auf der Brücke steht ein Hindernis im Weg."
-BY_HAND = "Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen."
-SOLID_RAMP = "Auf %s scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten offen sein."
-CROSSING = ("Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf die "
-            "fremde Straße fällt, scheidet aus.")
-NO_TEMPLATE = "Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage."
-NARROW = "Über %s sind nur %d Einheiten Platz, nötig sind %d; höher legen oder dicke verringern."
-STANDS_ON = "steht massiv auf %s; Rampe neben der Fläche beginnen lassen oder unten offen setzen."
-STACKED = "mehr als zwei eigene Böden übereinander gehen nicht."
-MISSED = "Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft."
+SHORT_CUT = T("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
+              "Fläche verschieben oder teilen.")
+SHORT_CUT_ELSE = T("Das Spiel kann die Fahrt über diese Fläche als Abkürzung werten, die Figur scheidet dann aus; "
+                   "Fläche verschieben, teilen oder andere section angeben.")
+OTHER_ROAD = T("Das Spiel wertet die Fahrt über diese Brücke als Abkürzung und die Figur scheidet aus; meist führt sie "
+               "über einen anderen Teil der Strecke. Brücke verschieben oder Rampen feiner teilen.")
+STRAYS = T("Die Figur scheidet auf dieser Brücke trotz eigenem Abschnitt aus. Meist hat die Fahrlinie dort zu "
+           "viele Punkte: weiter auseinander setzen oder einige löschen; bei einem Umweg die Füße näher zusammen. "
+           "Sonst stoßen an einem Fuß zwei Straßen aneinander: Fuß verschieben oder schmaler bauen.")
+NO_ROOM = T("Unter keiner Fläche sind %d Einheiten Platz; alles bleibt massiv. Brücke höher legen oder dicke "
+            "verringern.")
+THIN = T("dicke unter %d; nach einem Sturz aus großer Höhe kann die Figur durchfallen.")
+LONELY = T("Die Brücke hat keine Auffahrt; ob das Spiel sie als Abkürzung wertet, ist nicht geprüft. Lücke zwischen "
+           "Rampe und Platte schließen oder die Stelle zur Probe fahren.")
+BLIND = T("Von einer Seite konnte der Build die Auffahrt nicht prüfen; dort kann die Figur ausscheiden. Die Stelle "
+          "von dieser Seite zur Probe fahren.")
+LOW = T("Über der Brücke ist zu wenig Platz; ein Teil der Strecke hängt %d Einheiten oder weniger über der Fläche, die "
+        "Figur bleibt hängen oder scheidet aus. Brücke verschieben oder niedriger bauen.")
+IN_THE_WAY = T("Auf der Brücke steht ein Hindernis im Weg.")
+BY_HAND = T("Diese Brücke braucht einen eigenen Streckenabschnitt; dafür section weglassen.")
+SOLID_RAMP = T("Auf %s scheidet die Figur aus; für eine Kreuzung müssen auch die Rampen unten offen sein.")
+CROSSING = T("Die Brücke kreuzt einen anderen Teil der Strecke und bekommt einen eigenen Abschnitt. Wer von ihr auf "
+             "die fremde Straße fällt, scheidet aus.")
+NO_TEMPLATE = T("Befahrbar: Die Strecke hat kein unsichtbares Dreieck als Vorlage.")
+NARROW = T("Über %s sind nur %d Einheiten Platz, nötig sind %d; höher legen oder dicke verringern.")
+STANDS_ON = T("steht massiv auf %s; Rampe neben der Fläche beginnen lassen oder unten offen setzen.")
+STACKED = T("mehr als zwei eigene Böden übereinander gehen nicht.")
+MISSED = T("Vor dieser Brücke kann die Figur auf %s ausscheiden; die Flächen dahinter sind nicht geprüft.")
 
 
 class Floor(NamedTuple):
@@ -158,21 +161,21 @@ def drivable_faces(entry, where, errors):
     for i, f in enumerate(entry["faces"], 1):
         v = _corners(f)
         if v is None:
-            errors.append("%s, Fläche %d: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben." % (where, i))
+            errors.append(T("%s, Fläche %d: v muss 3 oder 4 Ecken [x, y, z] mit ganzen Zahlen haben.") % (where, i))
             continue
         pieces, crossed = _pieces(v)
         rings = [r[:1] + r[:0:-1] for r in pieces if _drivable(r)]
         if rings and crossed:
-            errors.append("%s, Fläche %d: Die Kanten kreuzen sich." % (where, i))
+            errors.append(T("%s, Fläche %d: Die Kanten kreuzen sich.") % (where, i))
         out += rings
     if not out and len(errors) == first:
-        errors.append("%s: keine Fläche ist befahrbar (flacher als %d° und nach oben)" % (where, MAX_SLOPE))
+        errors.append(T("%s: keine Fläche ist befahrbar (flacher als %d° und nach oben)") % (where, MAX_SLOPE))
     return out
 
 
 def _where(n, d):
     """How messages name entry d, the n-th of "befahrbar"."""
-    return "Befahrbar %s" % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n)
+    return T("Befahrbar %s") % (d["name"] if isinstance(d, dict) and isinstance(d.get("name"), str) else n)
 
 
 def drawn(drive):
@@ -187,27 +190,27 @@ def _entries(drive, errors):
     if drive is None:
         return []
     if not isinstance(drive, list):
-        errors.append("befahrbar muss eine Liste sein.")
+        errors.append(T("befahrbar muss eine Liste sein."))
         return []
     out = []
     for n, d in enumerate(drive, 1):
         where = _where(n, d)
         if not isinstance(d, dict) or not isinstance(d.get("faces"), list):
-            errors.append("%s: Feld faces (Liste von Flächen) fehlt." % where)
+            errors.append(T("%s: Feld faces (Liste von Flächen) fehlt.") % where)
             continue
         want, vis = d.get("section"), d.get("visible", True)
         if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
-            errors.append("%s: section muss eine ganze Zahl sein (%r)." % (where, want))
+            errors.append(T("%s: section muss eine ganze Zahl sein (%r).") % (where, want))
             continue
         if not isinstance(vis, bool):
-            errors.append("%s: visible muss true oder false sein (%r)." % (where, vis))
+            errors.append(T("%s: visible muss true oder false sein (%r).") % (where, vis))
             continue
         is_open, thick = d.get("offen", False), d.get("dicke", THICK)
         good = isinstance(thick, int) and not isinstance(thick, bool) and THICK_MIN <= thick <= THICK_MAX
         if not isinstance(is_open, bool):
-            errors.append("%s: offen muss true oder false sein." % where)
+            errors.append(T("%s: offen muss true oder false sein.") % where)
         if not good:
-            errors.append("%s: dicke muss eine ganze Zahl von %d bis %d sein." % (where, THICK_MIN, THICK_MAX))
+            errors.append(T("%s: dicke muss eine ganze Zahl von %d bis %d sein.") % (where, THICK_MIN, THICK_MAX))
         if not isinstance(is_open, bool) or not good:
             continue
         out.append((where, d, drivable_faces(d, where, errors)))
@@ -230,7 +233,7 @@ def bridges(drive, numbers):
             continue
         own = [i for i in group if every[i].open and not every[i].deadly]
         by_hand = any(every[i].section is not None for i in own)
-        out.append((group, own, "%s: %s" % (every[own[0]].where, BY_HAND) if by_hand else None))
+        out.append((group, own, T("%s: %s") % (every[own[0]].where, BY_HAND) if by_hand else None))
     return out
 
 
@@ -245,7 +248,7 @@ def own_sections(payload, every, crossings, errors):
         try:
             payload, section = ownsection.append(payload, [every[i].ring for i in own], template)
         except FormatError as e:
-            errors.append("%s: %s" % (every[own[0]].where, e))
+            errors.append(T("%s: %s") % (every[own[0]].where, e))
             return None
         out.update(dict.fromkeys(own, section))
     return Own(payload, out)
@@ -316,9 +319,9 @@ def _check_overlaps(floors, thickness, errors):
                     stacks.add(every[top][0].where)
             shared[i].add(k)
     for (hollow, room), up, low in pairs.values():
-        errors.append("%s: %s" % (up, NARROW % (_name(low), max(0, math.floor(room)), CLEAR) if hollow else
+        errors.append(T("%s: %s") % (up, NARROW % (_name(low), max(0, math.floor(room)), CLEAR) if hollow else
                                   STANDS_ON % _name(low)))
-    errors += ["%s: %s" % (where, STACKED) for where in sorted(stacks)]
+    errors += [T("%s: %s") % (where, STACKED) for where in sorted(stacks)]
 
 
 def _bottom(ring, thickness):
@@ -432,31 +435,31 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
         end = numbers.stop
         spezial, material, want = d.get("spezial", "normal"), d.get("material", 0), d.get("section")
         if not isinstance(spezial, str) or spezial not in SPEZIAL:
-            errors.append("%s: spezial muss normal, schanze, schanze2, schanze3 oder toedlich sein." % where)
+            errors.append(T("%s: spezial muss normal, schanze, schanze2, schanze3 oder toedlich sein.") % where)
             continue
         if isinstance(material, bool) or not isinstance(material, int):
-            errors.append("%s: material muss eine ganze Zahl sein (%r)." % (where, material))
+            errors.append(T("%s: material muss eine ganze Zahl sein (%r).") % (where, material))
             continue
         if not 0 <= material <= top:
-            errors.append("%s: material %d gibt es nicht (Strecke hat 0 bis %d)." % (where, material, top))
+            errors.append(T("%s: material %d gibt es nicht (Strecke hat 0 bis %d).") % (where, material, top))
             continue
         if want is not None and (not 0 <= want < len(secs) or not any(secs[want].cells)):
-            errors.append("%s: Sektion %d gibt es nicht oder sie hat keine Polygone." % (where, want))
+            errors.append(T("%s: Sektion %d gibt es nicht oder sie hat keine Polygone.") % (where, want))
             continue
         is_open, thick = d.get("offen", False), d.get("dicke", THICK)
         found = [(settled[i], None, None) if i in settled else
                  _place(track, r, want, spezial == "toedlich") for i, r in zip(numbers, rings)]
         problems = list(dict.fromkeys(p for _, _, p in found if p))
         if lost is not None and is_open and want is None and spezial != "toedlich":
-            gone.update((i, "%s: %s" % (where, p)) for i, (_, _, p) in zip(numbers, found) if p and p != OUTSIDE)
-            errors.extend("%s: %s" % (where, p) for p in problems if p == OUTSIDE)
+            gone.update((i, T("%s: %s") % (where, p)) for i, (_, _, p) in zip(numbers, found) if p and p != OUTSIDE)
+            errors.extend(T("%s: %s") % (where, p) for p in problems if p == OUTSIDE)
         else:
-            errors.extend("%s: %s" % (where, p) for p in problems)
+            errors.extend(T("%s: %s") % (where, p) for p in problems)
         if problems:
             continue
         over = [bodies.over(r) if is_open else None for r in rings]
         if headroom.HANGS in over:
-            errors.append("%s: %s" % (where, LOW % headroom.HEAD))
+            errors.append(T("%s: %s") % (where, LOW % headroom.HEAD))
             continue
         for i, (sec, ground, _), ring, body in zip(numbers, found, rings, over):
             below = None
@@ -465,8 +468,8 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                 if room is None or room >= CLEAR:
                     below = _bottom(ring, thick)
                     if below > 32767:
-                        errors.append("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
-                                      "legen oder dicke verringern." % (where, below))
+                        errors.append(T("%s: Die Unterseite läge mit z %d außerhalb -32768..32767; Fläche höher "
+                                        "legen oder dicke verringern.") % (where, below))
                         break
             deadly, slab = spezial == "toedlich", below is not None
             if i in settled and not slab:
@@ -503,7 +506,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                      for t in ([r] if len(r) == 3 else [r[:3], [r[0], r[2], r[3]]])]
         count = counts[sec]
         if count + len(faces) > objects.MAX_OBJECTS:
-            errors.append("%s: Sektion %d hätte %d Objekte (Grenze %d)."
+            errors.append(T("%s: Sektion %d hätte %d Objekte (Grenze %d).")
                           % (faces[objects.MAX_OBJECTS - count][0] if count < objects.MAX_OBJECTS else faces[0][0],
                              sec, count + len(faces), objects.MAX_OBJECTS))
             continue
@@ -530,7 +533,7 @@ def apply(payload, drive, materials, errors, patterns, nodes, chosen=None, own=N
                     chain += objects._chain_tree([(under, kind, k) for k in range(len(ring))], base)
                 out = objects.add_object(out, sec, head, chain)
         except FormatError as e:
-            errors.append("Befahrbar: %s" % e)
+            errors.append(T("Befahrbar: %s") % e)
             return payload
         buf = bytearray(out)
         want = min(v[2] for _, r, *_ in faces for v in r) + CORNER_REACH - CORNER_RESERVE
@@ -570,13 +573,13 @@ def check_bridges(before, chosen, patterns, nodes, errors, own=(), lost=None):
     for i in sorted(found[0]):
         f = chosen[i]
         if f.open:
-            text = "%s: %s" % (f.where, STRAYS if i in own else OTHER_ROAD)
+            text = T("%s: %s") % (f.where, STRAYS if i in own else OTHER_ROAD)
             if i in own or lost is None:
                 said.append(text)
             else:
                 lost[i] = text
         elif i in own:
-            said.append("%s: %s" % (names[i], SOLID_RAMP % f.where))
+            said.append(T("%s: %s") % (names[i], SOLID_RAMP % f.where))
     errors += dict.fromkeys(said)
     return found
 
@@ -605,10 +608,10 @@ def step_hints(before, drive, chosen, patterns, nodes, found, crossed=()):
         numbers, own = range(first, end), chosen[first:end]
 
         def hint(kind, text):
-            out[n, kind] = "%s: %s" % (where, text)
+            out[n, kind] = T("%s: %s") % (where, text)
         for k, f in enumerate(d["faces"], 1):
             if _partly(f):
-                hint(("partly", k), "Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°)."
+                hint(("partly", k), T("Fläche %d ist nur zum Teil befahrbar (ein Teil ist steiler als %d°).")
                      % (k, MAX_SLOPE))
         if d.get("offen"):
             if any(i in crossed for i in numbers):
@@ -625,17 +628,17 @@ def step_hints(before, drive, chosen, patterns, nodes, found, crossed=()):
                 hint("blind", BLIND)
             stops = sorted({k for i in numbers for k in missed.get(i, ())})
             if stops:
-                hint("missed", MISSED % " und ".join(dict.fromkeys(chosen[k].where for k in stops)))
+                hint("missed", MISSED % both(dict.fromkeys(chosen[k].where for k in stops)))
         elif d.get("spezial") != "toedlich":
             short = [f.ring for f in own if _strays(track, f.section, f.ring)[0]]
             if short or killed.intersection(numbers):
                 # the automatic choice takes such a section only when there is no better one
                 best = [_place(track, r, None)[0] for r in short] if d.get("section") is not None else []
                 other = any(s is not None and not _strays(track, s, r)[0] for s, r in zip(best, short))
-                hint("shortcut", SHORT_CUT % (", teilen oder andere section angeben" if other else " oder teilen"))
+                hint("shortcut", SHORT_CUT_ELSE if other else SHORT_CUT)
         if d.get("spezial") != "toedlich" and any(_deadly_beside(track, f.section, f.ring, faces) for f in own):
-            hint("beside", "Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
-                           "ausscheiden.")
+            hint("beside", T("Neben der Fläche ist der Untergrund tödlich; die Figur kann beim Herunterfahren "
+                             "ausscheiden."))
         for face, i in ((f, i) for f in own if not f.slab for i in range(len(f.ring))):
             a, b = face.ring[i - 1], face.ring[i]
             x, y, low = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2, max(a[2], b[2])
@@ -645,6 +648,6 @@ def step_hints(before, drive, chosen, patterns, nodes, found, crossed=()):
             if any(bridge.common(a, b, f.ring[k - 1], f.ring[k], bridge.JOIN if face.open or f.open else 0, True)
                    for f in chosen if f is not face for k in range(len(f.ring))):
                 continue
-            hint("edge", "Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand." % (x, y, ground[0] - low))
+            hint("edge", T("Kante bei (%d, %d) liegt %d über dem Boden und wirkt als Wand.") % (x, y, ground[0] - low))
             break
     return out

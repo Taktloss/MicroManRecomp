@@ -1,14 +1,17 @@
 """Patterns that come with the editor (part 23): drawn, not stored; whole numbers only, so that every computer draws the
 same. They lie seamless beside each other, but for the two plants (their rims are transparent) and the chequers."""
-NAMES = {"ziegel": "Ziegel", "holz": "Holz", "stein": "Stein", "pflaster": "Pflaster", "gras": "Gras", "sand": "Sand",
-         "blech": "Blech", "karo": "Karo", "laub": "Laub", "busch": "Busch",
-         "rennstrecke": "Rennstrecke", "landstrasse": "Landstraße",
-         "asphalt": "Asphalt", "fliesen": "Fliesen", "parkett": "Parkett", "dachziegel": "Dachziegel", "kies": "Kies",
-         "schnee": "Schnee", "erde": "Erde", "lava": "Lava", "wasser": "Wasser", "eis": "Eis", "schokolade": "Schokolade",
-         "kaese": "Käse", "waffel": "Waffel", "regenbogen": "Regenbogen", "sterne": "Sternenhimmel", "platine": "Platine",
-         "noppen": "Noppensteine", "teppich": "Teppich", "zeitung": "Zeitung", "bonbons": "Bonbons", "leopard": "Leopard",
-         "honigwabe": "Honigwabe", "neon": "Neon-Gitter", "warnstreifen": "Warnstreifen", "schienen": "Schienen",
-         "tastatur": "Tastatur"}
+from .sprache import T
+
+NAMES = {"ziegel": T("Ziegel"), "holz": T("Holz"), "stein": T("Stein"), "pflaster": T("Pflaster"), "gras": T("Gras"),
+         "sand": T("Sand"), "blech": T("Blech"), "karo": T("Karo"), "laub": T("Laub"), "busch": T("Busch"),
+         "rennstrecke": T("Rennstrecke"), "landstrasse": T("Landstraße"), "asphalt": T("Asphalt"),
+         "fliesen": T("Fliesen"), "parkett": T("Parkett"), "dachziegel": T("Dachziegel"), "kies": T("Kies"),
+         "schnee": T("Schnee"), "erde": T("Erde"), "lava": T("Lava"), "wasser": T("Wasser"), "eis": T("Eis"),
+         "schokolade": T("Schokolade"), "kaese": T("Käse"), "waffel": T("Waffel"), "regenbogen": T("Regenbogen"),
+         "sterne": T("Sternenhimmel"), "platine": T("Platine"), "noppen": T("Noppensteine"), "teppich": T("Teppich"),
+         "zeitung": T("Zeitung"), "bonbons": T("Bonbons"), "leopard": T("Leopard"), "honigwabe": T("Honigwabe"),
+         "neon": T("Neon-Gitter"), "warnstreifen": T("Warnstreifen"), "schienen": T("Schienen"),
+         "tastatur": T("Tastatur")}
 SIDE = 128
 CLEAR = (0, 0, 0, 0)
 

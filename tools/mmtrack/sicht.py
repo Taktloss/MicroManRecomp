@@ -6,6 +6,7 @@ are compared in the plane. On a circuit of the game every place has one of sever
 import math
 
 from . import bahn, base
+from .sprache import T
 
 STEP = 200                  # of the places on the road where a figure is thought to stand
 HEAD = 100                  # over the road: the place of it that is looked at
@@ -15,9 +16,9 @@ ACROSS = UP * 4 / 3
 LONG = 700                  # of the road hidden in one go: a hint
 CLEAR = 700                 # over the road: a figure goes through below, as in schmuck.FREE
 BUCKET = 512
-HIDES = "%s verdeckt die Figuren auf %d Länge der Straße. Niedriger machen oder auf die andere Seite stellen."
-UNSEEN = "%s ist im Spiel nie zu sehen. Näher an die Straße rücken."
-THROUGH = "%s ragt in die Fahrbahn. Man fährt hindurch; fest sind nur Hindernisse."
+HIDES = T("%s verdeckt die Figuren auf %d Länge der Straße. Niedriger machen oder auf die andere Seite stellen.")
+UNSEEN = T("%s ist im Spiel nie zu sehen. Näher an die Straße rücken.")
+THROUGH = T("%s ragt in die Fahrbahn. Man fährt hindurch; fest sind nur Hindernisse.")
 
 
 class _View:

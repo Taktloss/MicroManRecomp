@@ -12,6 +12,7 @@ import struct
 
 from . import blockcut, gt, images as imgs, insert, objects, spatial, visual
 from .gt import FormatError, Poly
+from .sprache import T
 
 
 def _area2(r):
@@ -59,22 +60,22 @@ def problems(ring):
     try:
         pts = clean(ring)
     except (TypeError, ValueError):
-        return ["Die Punkte müssen ganze Zahlen [x, y] sein."]
+        return [T("Die Punkte müssen ganze Zahlen [x, y] sein.")]
     bad = [v for p in pts for v in p if not -32768 <= v <= 32767]
     if bad:
-        out.append("Wert %d liegt außerhalb -32768..32767." % bad[0])
+        out.append(T("Wert %d liegt außerhalb -32768..32767.") % bad[0])
     if len(pts) < 3:
-        out.append("Weniger als 3 Ecken (nach dem Entfernen doppelter Punkte und gerader Zwischenpunkte).")
+        out.append(T("Weniger als 3 Ecken (nach dem Entfernen doppelter Punkte und gerader Zwischenpunkte)."))
         return out
     if _area2(pts) == 0:
-        out.append("Die Fläche ist 0.")
+        out.append(T("Die Fläche ist 0."))
     n = len(pts)
     for i in range(n):
         for j in range(i + 1, n):
             if j == i + 1 or (i == 0 and j == n - 1):
                 continue
             if _segments_touch(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]):
-                out.append("Der Umriss schneidet oder berührt sich selbst (Kanten %d und %d)." % (i + 1, j + 1))
+                out.append(T("Der Umriss schneidet oder berührt sich selbst (Kanten %d und %d).") % (i + 1, j + 1))
                 return out
     return out
 
@@ -271,52 +272,52 @@ def _read(b, name, errors):
     """(clean ring, height, section, visible, style) of an entry of blocks; None with messages in errors when
     something is wrong with it whatever the track looks like."""
     if not isinstance(b, dict) or not isinstance(b.get("polygon"), list):
-        errors.append("%s: Feld polygon (Liste von [x, y]) fehlt." % name)
+        errors.append(T("%s: Feld polygon (Liste von [x, y]) fehlt.") % name)
         return None
     try:
         ring = [(p[0], p[1]) for p in b["polygon"]]
         if any(isinstance(v, bool) or not isinstance(v, int) for p in ring for v in p):
             raise TypeError
     except (TypeError, IndexError, KeyError):
-        errors.append("%s: polygon braucht ganze Zahlen [x, y]." % name)
+        errors.append(T("%s: polygon braucht ganze Zahlen [x, y].") % name)
         return None
     h = b.get("height", DEFAULT_HEIGHT)
     if isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 32767:
-        errors.append("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r)." % (name, h))
+        errors.append(T("%s: height muss eine ganze Zahl von 1 bis 32767 sein (%r).") % (name, h))
         return None
     want = b.get("section")
     if want is not None and (isinstance(want, bool) or not isinstance(want, int)):
-        errors.append("%s: section muss eine ganze Zahl sein (%r)." % (name, want))
+        errors.append(T("%s: section muss eine ganze Zahl sein (%r).") % (name, want))
         return None
     if b.get("boden") is not None and want is not None:
-        errors.append("%s: boden und section gehen nicht zusammen; section weglassen." % name)
+        errors.append(T("%s: boden und section gehen nicht zusammen; section weglassen.") % name)
         return None
     if b.get("ebene", BELOW) != BELOW:
-        errors.append('%s: ebene kann nur "unten" sein (%r).' % (name, b["ebene"]))
+        errors.append(T('%s: ebene kann nur "unten" sein (%r).') % (name, b["ebene"]))
         return None
     if "bodenhoehe" in b:
         z = b["bodenhoehe"]
         if isinstance(z, bool) or not isinstance(z, int) or not -32768 <= z <= 32767:
-            errors.append("%s: bodenhoehe muss eine ganze Zahl von -32768 bis 32767 sein (%r)." % (name, z))
+            errors.append(T("%s: bodenhoehe muss eine ganze Zahl von -32768 bis 32767 sein (%r).") % (name, z))
             return None
         if any(b.get(k) is not None for k in ("boden", "section", "ebene")):
-            errors.append("%s: bodenhoehe geht nicht zusammen mit boden, section oder ebene." % name)
+            errors.append(T("%s: bodenhoehe geht nicht zusammen mit boden, section oder ebene.") % name)
             return None
     vis = b.get("visible", True)
     if not isinstance(vis, bool):
-        errors.append("%s: visible muss true oder false sein (%r)." % (name, vis))
+        errors.append(T("%s: visible muss true oder false sein (%r).") % (name, vis))
         return None
     style = b.get("style")
     if style is not None and not isinstance(style, str):
-        errors.append("%s: style muss ein Name sein (%r)." % (name, style))
+        errors.append(T("%s: style muss ein Name sein (%r).") % (name, style))
         return None
     if vis and h > MAX_VISIBLE_HEIGHT:
-        errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
-                      "bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h))
+        errors.append(T("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d); niedriger "
+                        "bauen oder visible: false.") % (name, MAX_VISIBLE_HEIGHT, h))
         return None
     probs = problems(ring)
     if probs:
-        errors.extend("%s: %s" % (name, p) for p in probs)
+        errors.extend(T("%s: %s") % (name, p) for p in probs)
         return None
     return clean(ring), h, want, vis, style
 
@@ -327,10 +328,10 @@ def check(blocks, drive_entries):
     from . import stand                             # see apply
     errors = []
     for n, b in enumerate(blocks if isinstance(blocks, list) else [], 1):
-        if isinstance(b, dict) and b.get("boden") is not None and _read(b, "Hindernis %d" % n, errors):
+        if isinstance(b, dict) and b.get("boden") is not None and _read(b, T("Hindernis %d") % n, errors):
             problem = stand.problem(b, drive_entries)
             if problem is not None:
-                errors.append("Hindernis %d: %s" % (n, problem))
+                errors.append(T("Hindernis %d: %s") % (n, problem))
     return errors
 
 
@@ -345,13 +346,13 @@ def _ground_under(planes, pts, want):
         return full[0][0], full[0][1], None
     part = sorted({f[0] for f in cand if any(on(f, p) for p in pts)})
     if want is not None and not full:
-        return None, None, "liegt nicht ganz auf der Bodenebene von Sektion %d." % want
+        return None, None, T("liegt nicht ganz auf der Bodenebene von Sektion %d.") % want
     if len(part) > 1 and not full:
-        return None, None, ("liegt über mehreren Sektionen (%s). Ein Hindernis muss ganz auf einem Boden liegen; an "
-                            "der Grenze teilen." % ", ".join(map(str, part)))
+        return None, None, (T("liegt über mehreren Sektionen (%s). Ein Hindernis muss ganz auf einem Boden liegen; an "
+                              "der Grenze teilen.") % ", ".join(map(str, part)))
     if not full:
-        return None, None, "liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand)."
-    return None, None, ("liegt auf mehreren Bodenebenen (Sektionen %s); section angeben."
+        return None, None, T("liegt auf keiner waagrechten Bodenebene (oder ragt über ihren Rand).")
+    return None, None, (T("liegt auf mehreren Bodenebenen (Sektionen %s); section angeben.")
                         % ", ".join(str(f[0]) for f in full))
 
 
@@ -360,14 +361,14 @@ def no_style(key, styles, colour):
     styles, colour: visual.wall_styles and color_template of the track."""
     from . import images, visual
     if key is None:
-        return ("Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; ein Muster oder eigenes Bild wählen "
-                "oder visible: false setzen.")
+        return T("Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; ein Muster oder eigenes Bild "
+                 "wählen oder visible: false setzen.")
     if key.startswith(images.STYLE):
         return None
     if key.startswith(visual.COLOR):
-        return None if colour else ("Die Strecke hat keine Vorlage für farbige Wände; ein Muster oder eigenes Bild wählen "
-                                    "oder visible: false setzen.")
-    return None if key in styles else "Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)." % (
+        return None if colour else T("Die Strecke hat keine Vorlage für farbige Wände; ein Muster oder eigenes Bild "
+                                     "wählen oder visible: false setzen.")
+    return None if key in styles else T("Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s).") % (
         key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour)))
 
 
@@ -382,7 +383,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
     from .ground import Ground
     images = images or {}
     if not isinstance(blocks, list):
-        errors.append("blocks muss eine Liste sein.")
+        errors.append(T("blocks muss eine Liste sein."))
         return payload
     planes = floors_xy(payload) if floors is None else []
     new = stand.new_track(payload)
@@ -392,7 +393,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
     for n, b in enumerate(blocks, 1):
         if (isinstance(b, dict) and b.get("boden") is not None) == (floors is None):
             continue
-        name = "Hindernis %d" % n
+        name = T("Hindernis %d") % n
         got = _read(b, name, errors)
         if got is None:
             continue
@@ -417,23 +418,23 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             if on is not None:
                 sec, z, high = min(floors[i].section for i in on.faces), on.low, on.high
         if problem is not None:
-            errors.append("%s: %s" % (name, problem))
+            errors.append(T("%s: %s") % (name, problem))
             continue
         top = high - h
         if vis and z - top > MAX_VISIBLE_HEIGHT:
-            errors.append("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d, an der tiefsten Stelle %d); "
-                          "niedriger bauen oder visible: false." % (name, MAX_VISIBLE_HEIGHT, h, z - top))
+            errors.append(T("%s: sichtbare Hindernisse sind höchstens %d hoch (height %d, an der tiefsten Stelle %d); "
+                            "niedriger bauen oder visible: false.") % (name, MAX_VISIBLE_HEIGHT, h, z - top))
             continue
         pieces = boxes or [(sec, p) for p in decompose(pts)]
         held = {i: struct.unpack_from("<H", payload, spatial.sections(payload)[i].offset + 0x9E)[0]
                 + sum(k == i for k, _ in pieces) for i, _ in pieces}
         full = next((i for i in held if held[i] > objects.MAX_OBJECTS), None)
         if full is not None:
-            errors.append("%s: Sektion %d hätte %d Objekte (Grenze %d)."
+            errors.append(T("%s: Sektion %d hätte %d Objekte (Grenze %d).")
                           % (name, full, held[full], objects.MAX_OBJECTS))
             continue
         if not -32768 <= top:
-            errors.append("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen."
+            errors.append(T("%s: Oberkante z %d liegt außerhalb -32768..32767; height kleiner wählen.")
                           % (name, top))
             continue
         tmpl = rgb = None
@@ -449,24 +450,24 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                        else visual.DEFAULT_COLOR if colour else None)
             wrong = no_style(key, styles, colour)
             if wrong:
-                errors.append("%s: %s" % (name, wrong))
+                errors.append(T("%s: %s") % (name, wrong))
                 continue
             if key.startswith(imgs.STYLE):
                 slot = images.get(key[len(imgs.STYLE):])
                 if slot is None:
-                    errors.append("%s: Bild %s gibt es nicht (vorhanden: %s)."
-                                  % (name, key[len(imgs.STYLE):], ", ".join(sorted(images)) or "keine"))
+                    errors.append(T("%s: Bild %s gibt es nicht (vorhanden: %s).")
+                                  % (name, key[len(imgs.STYLE):], ", ".join(sorted(images)) or T("keine")))
                     continue
                 tmpl = imgs.wall_template(orig, slot, z - top)
                 if tmpl is None:
-                    errors.append("%s: Die Strecke hat keine deckende texturierte Vorlage (Viereck) für "
-                                  "Bilder; anderen Stil wählen." % name)
+                    errors.append(T("%s: Die Strecke hat keine deckende texturierte Vorlage (Viereck) für "
+                                    "Bilder; anderen Stil wählen.") % name)
                     continue
             else:
                 try:
                     rgb = visual.parse_color(key)
                 except ValueError as e:
-                    errors.append("%s: %s" % (name, e))
+                    errors.append(T("%s: %s") % (name, e))
                     continue
                 tmpl = styles[key] if rgb is None else colour
         try:
@@ -487,7 +488,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                         p.raw[visual.ORDER] = p.raw[visual.ORDER] & ~31 | (ORDER_BELOW if below(b) else ORDER)
                 out, _ = insert.add_to_cell(out, sec, polys)
         except FormatError as e:
-            errors.append("%s: %s" % (name, e))
+            errors.append(T("%s: %s") % (name, e))
             continue
         payload = out
         if road is not None:                    # the 34 hits count for every object alone (NOTES.md, part 13)
@@ -499,7 +500,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         rects = [_box_rect(o) for o in objects.read(payload) if o.section == sec and o.type in objects.BOX_TYPES]
         n, at = _max_overlap(rects, new)
         if n > MAX_OVERLAP:
-            errors.append("Sektion %d: Bei (%d, %d) liegen %d Wand-Vorfilter übereinander (Grenze %d). "
-                          "Das Spiel wertet nur 34 Treffer aus; Hindernisse weiter auseinander stellen "
-                          "oder zu größeren Flächen zusammenfassen." % (sec, at[0], at[1], n, MAX_OVERLAP))
+            errors.append(T("Sektion %d: Bei (%d, %d) liegen %d Wand-Vorfilter übereinander (Grenze %d). "
+                            "Das Spiel wertet nur 34 Treffer aus; Hindernisse weiter auseinander stellen "
+                            "oder zu größeren Flächen zusammenfassen.") % (sec, at[0], at[1], n, MAX_OVERLAP))
     return payload

@@ -9,6 +9,7 @@ import tomllib
 
 from . import job, pack
 from .store import PROGRAM
+from .sprache import T
 
 # tried with the game on 2026-12-27: these the game writes, or somebody might want them to stay as they are
 COPIED = {"settings.toml", "input.ini", "keybinds.ini", "launcher-window.ini", "bios.cfg", "disc.cfg"}
@@ -27,19 +28,24 @@ TRACKS = ("BATH", "JETSKI", "DARKROOM", "GREENHOU", "FIGEIGHT", "FLYONBEE", "HAN
           "STUDENT", "LASER", "TRAIN1", "FLUME", "ROLLERCO", "WEBWARS", "WARGAME", "RESTAURA", "NURSERY", "SCALECTR",
           "SCAFFOLD", "BARBEQUE", "RATMAZE1", "JAP", "TURBOTUR", "TRAIN2", "RATMAZE2", "BONUS1", "BONUS2", "BONUS3",
           "BONUS4")
-WAY = "Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann "
+WAY = T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann %s.")
 WAYS = {
-    "RATMAZE1": WAY + "MICE N EASY (ist schon ausgewählt).",
-    "SLICDICE": WAY + "BLADE RUNNERS (dritte Reihe über MICE N EASY, ganz links).",
-    "TOYSWEEP": WAY + "ALL OVER THE SHOP (dritte Reihe über MICE N EASY, zweite von links).",
-    "DIY": WAY + "BLUEPRINT SPRINT (dritte Reihe über MICE N EASY, ganz rechts).",
-    "SK8BOARD": WAY + "HALF PIPE DREAM (oberste Reihe, zweite von links).",
+    "RATMAZE1": T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann MICE N EASY (ist "
+                  "schon ausgewählt)."),
+    "SLICDICE": T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann BLADE RUNNERS "
+                  "(dritte Reihe über MICE N EASY, ganz links)."),
+    "TOYSWEEP": T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann ALL OVER THE SHOP "
+                  "(dritte Reihe über MICE N EASY, zweite von links)."),
+    "DIY": T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann BLUEPRINT SPRINT (dritte "
+             "Reihe über MICE N EASY, ganz rechts)."),
+    "SK8BOARD": T("Im Spiel: TIME-TRIAL, Figur wählen, beim zweiten Spieler NO, TT FREE PLAY, dann HALF PIPE DREAM "
+                  "(oberste Reihe, zweite von links)."),
 }
 
 
 def way(track, name):
     """How to get to a circuit in the menu of the game. name: the one it has there."""
-    return WAYS.get(track) or WAY + "%s." % name
+    return WAYS.get(track) or WAY % name
 
 
 _games = []                 # subprocess.Popen
@@ -181,7 +187,7 @@ def prepare(game_dir, package_dir, run_dir, track=None, hd=None):
     hd: the folder with the pictures of the track in full size."""
     game, run = os.path.realpath(game_dir), os.path.realpath(run_dir)
     if os.path.commonpath([game, run]) in (game, run):
-        raise PlayError("Der Testordner darf nicht im Spielordner liegen und ihn nicht enthalten: %s" % run)
+        raise PlayError(T("Der Testordner darf nicht im Spielordner liegen und ihn nicht enthalten: %s") % run)
     mod_id, version = package_dir.split(os.sep)[-2:]
     with open(os.path.join(package_dir, "manifest.toml"), "rb") as fh:
         manifest = tomllib.load(fh)
@@ -233,7 +239,7 @@ def running(run_dir):
 def start(game_dir, cue, package_dir, run_dir, track=None, hd=None):
     """Prepares the folder and starts the game in it. It goes on when the editor ends."""
     if running(run_dir):
-        raise PlayError("Das Spiel läuft noch. Erst schließen, dann neu fahren.")
+        raise PlayError(T("Das Spiel läuft noch. Erst schließen, dann neu fahren."))
     prepare(game_dir, package_dir, run_dir, track, hd)
     with open(os.path.join(run_dir, LOG), "wb") as log:
         p = subprocess.Popen(
