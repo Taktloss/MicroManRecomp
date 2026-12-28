@@ -2360,6 +2360,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - Weitere Stellen mit der Zahl 41, Bedeutung ungeprüft: TRACKSEL `0x80086580`, `0x80086E5C`, `0x80087CEC`, `0x80087D44`, `0x80087FA0`, `0x8008C924`; GAME `0x80085A4C`,
     `0x800A1D64`; FRONTEND `0x80086C90`, `0x80086CD8`; CHARSEL `0x800863EC`; TOURNSEL `0x80086DF4`.
   - Umrisse und Bilder in `TRACKSEL.MNG` sind ebenfalls je 41.
+  - Versuch 2026-12-29: Zeile der Tabelle mitten in der Streckenwahl umgebogen (32 auf Name und Datei von 13): Name wechselt, andere Strecke lädt, Rennen läuft;
+    danach zurückgestellt, Original lädt wieder. Bild und Umriss bleiben die alten. Vorschlag statt Nummer 42: `docs/superpowers/specs/2026-12-29-zusatzstrecken-design.md`.
+  - Zugriff in der EXE: `0x8002FCA0` aktuelle Nummer, `0x8002FD28` Name, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung; `0x80046DCC` sucht die Datei.
+    Listen der Welten: TRACKSEL `0x80090810`, 14 Bytes je Welt, höchstens 7 belegt. In der Nummer (6 Bits) heißt 41 „nichts gewählt“.
   - Offen: Freischaltung und Bestzeiten je Strecke (auch auf der Speicherkarte), Turniere, Zufallswahl und wie Netplay eine 42. Strecke nennt.
 - Teil 26: „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
