@@ -380,14 +380,9 @@ def _place(group, free, left):
     return placed, None
 
 
-def layout(prepared, free, errors):
-    """({name: Slot}, {tile id: 2048 bytes}): 8-bit images by size (largest first, then name) at
-    the first free anchor in `free` order whose tiles are all free and in one texture page, then
-    their 256-colour palettes in strips of 8 free tiles in one tile row (32 palettes a strip);
-    then the 4-bit images the same way and their palettes in the next free tile(s). Not enough
-    room: one error and ({}, {})."""
-    if not prepared:
-        return {}, {}
+def _plan(prepared, free, errors):
+    """Where layout puts what: ([8-bit (p, x, y, span)], strips for their palettes, [4-bit (p, x, y, span)], tiles for
+    theirs); without enough room one error and None."""
     left = set(free)
     key = lambda p: (-len(_tiles_of(0, 0, p.w, p.h, p.bits)), p.name)  # noqa: E731
     order8 = sorted((p for p in prepared if p.bits == 8), key=key)
@@ -396,7 +391,7 @@ def layout(prepared, free, errors):
     if stuck8 is not None:
         errors.append("Bild %s (256 Farben, %d × %d) findet keinen Platz; auf 16 Farben stellen oder kleiner "
                       "machen." % (stuck8.name, stuck8.w, stuck8.h))
-        return {}, {}
+        return None
     strips = []
     for _ in range(-(-len(order8) // 32)):
         for t in free:
@@ -407,7 +402,7 @@ def layout(prepared, free, errors):
         else:
             errors.append("Bilder: keine 8 freien Kacheln nebeneinander für die 256-Farben-Palette; Bilder auf "
                           "16 Farben stellen.")
-            return {}, {}
+            return None
     avail = len(left)
     rest = [t for t in free if t in left]
     npal = sum(len(p.palettes) if p.block else 1 for p in order)
@@ -419,11 +414,26 @@ def layout(prepared, free, errors):
                       "in einer Texturseite, frei sind %d Kacheln, aber verstreut; kleiner machen (bis 128 "
                       "breit belegt nur eine Kachelspalte)."
                       % (stuck.name, stuck.w, stuck.h, (stuck.w + 127) // 128, (stuck.h + 31) // 32, avail))
-        return {}, {}
+        return None
     if len(placed) < len(order) or len(pal_tiles) * PALETTES_PER_TILE < npal:
         errors.append("Bilder: %d Kacheln fehlen (frei %d, gebraucht %d); kleinere oder weniger Bilder "
                       "verwenden." % (max(1, need - avail), avail, need))
+        return None
+    return placed8, strips, placed, pal_tiles
+
+
+def layout(prepared, free, errors):
+    """({name: Slot}, {tile id: 2048 bytes}): 8-bit images by size (largest first, then name) at
+    the first free anchor in `free` order whose tiles are all free and in one texture page, then
+    their 256-colour palettes in strips of 8 free tiles in one tile row (32 palettes a strip);
+    then the 4-bit images the same way and their palettes in the next free tile(s). Not enough
+    room: one error and ({}, {})."""
+    if not prepared:
         return {}, {}
+    plan = _plan(prepared, free, errors)
+    if plan is None:
+        return {}, {}
+    placed8, strips, placed, pal_tiles = plan
     tiles = {}
     slots = {}
     for k, (p, x, y, span) in enumerate(placed8):
@@ -461,6 +471,26 @@ def layout(prepared, free, errors):
         slots[p.name] = Slot(p.name, p.w, p.h, (x // 64) | ((y // 256) << 4), cluts[0],
                              (x % 64) * 4, y % 256, 0, tuple(cluts) if p.block else (), p.block)
     return slots, {t: bytes(b) for t, b in sorted(tiles.items())}
+
+
+def room(container, entries, used):
+    """(tiles that are taken, tiles that are still free, [message]) with the images named in used, by the rules of layout
+    but without looking at a picture. Entries that prepare refuses do not count here."""
+    free, errors, prepared = free_tiles(container), [], []
+    for name in sorted(used):
+        im = entries.get(name)
+        if not isinstance(im, dict) or not _size_ok(im.get("size")):
+            continue
+        w, h = im["size"]
+        block = BLOCK if im.get("bloecke") is True else 0
+        prepared.append(Prepared(name, w, h, None, None, 8 if im.get("farben") == 256 else 4,
+                                 [None] * (-(-w // BLOCK) * -(-h // BLOCK)) if block else None, block))
+    plan = _plan(prepared, free, errors) if prepared else ([], [], [], [])
+    if plan is None:
+        return len(free), 0, errors
+    placed8, strips, placed, pal_tiles = plan
+    taken = sum(len(q[3]) for q in placed8 + placed) + STRIP * len(strips) + len(pal_tiles)
+    return taken, len(free) - taken, errors
 
 
 def poly_template(geo, quad_only=False):

@@ -101,6 +101,21 @@ def _textures(polys):
     return {k: (vram.rect_for(uvs), vram.coverage(uvs)) for k, uvs in sorted(groups.items())}
 
 
+def stock_textures(stock):
+    """[(style, width, height, rows)] of the textures that the faces of a circuit show, clear where none does; the ones
+    that look like something come first. They belong to the game: to look at, never to be written anywhere."""
+    v, out = vram.Vram.from_track(stock), []
+    for key, (rect, cov) in _textures(stock.geometry(0).polys()).items():
+        if v.editable(key, rect):
+            out.append((_key_name(key), rect[2], rect[3], _shown(v, key, rect, cov)))
+    return sorted(out, key=lambda t: (-min(t[1:3]), -t[1] * t[2], t[0]))
+
+
+def _shown(v, key, rect, cov):
+    return [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
+            for y, r in enumerate(v.read_texture(key, rect))]
+
+
 def export(track, name, disc_sha256, out_dir):
     geo = track.geometry(0)
     v = vram.Vram.from_track(track)
@@ -110,10 +125,7 @@ def export(track, name, disc_sha256, out_dir):
         if not v.editable(key, rect):
             continue
         f = "textures/%s.png" % _key_name(key)
-        rows = v.read_texture(key, rect)
-        rows = [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
-                for y, r in enumerate(rows)]
-        png.write(os.path.join(out_dir, f), rect[2], rect[3], rows)
+        png.write(os.path.join(out_dir, f), rect[2], rect[3], _shown(v, key, rect, cov))
         textures[_key_name(key)] = {"file": f, "rect": list(rect)}
     j = {"format": FORMAT, "track": name, "disc_sha256": disc_sha256,
          "lists": [{"start": pl.start, "polys": [_poly_json(p) for _, g in pl.groups for p in g]}

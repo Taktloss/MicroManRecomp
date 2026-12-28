@@ -13,12 +13,13 @@ from . import curve, decor
 
 FARTHEST = 1000             # of a place in the state, as in project.py
 MOST = 500                  # parts
+MOST_FACES = 2000           # of all parts; in one picture they cost the game no speed (driven)
 OVER = 5000
 PIECE = 1000                # edges of the faces, at most; decor.MAX_EDGE leaves room for rounding
 FREE = 700                  # below the beam of an arch
 BESIDE = 60                 # so far its posts stand from the walls
 POST = 160
-SUNK = 400                  # so far a ground with "ueber" 0 lies below the lowest road
+SUNK = 600                  # so far a ground with "ueber" 0 lies below the lowest road; at 200 it shows through (driven)
 FAR = "%s: ragt über den Rand der Karte hinaus; näher zur Strecke schieben."
 BROWN = "farbe:6b4526"
 

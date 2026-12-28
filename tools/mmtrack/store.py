@@ -7,9 +7,10 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unicodedata
 
-from . import disc, obstacles, pack, portrait, trackdir
+from . import disc, images, muster, obstacles, pack, png, portrait, trackdir
 from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
@@ -120,11 +121,15 @@ def folder_name(name):
     return name
 
 
-def mod_id(name):
-    short = unicodedata.normalize("NFC", name).lower()
+def _plain(name):
+    name = unicodedata.normalize("NFC", name).lower()
     for a, b in ("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"):
-        short = short.replace(a, b)
-    short = re.sub("[^a-z0-9]", "", short)
+        name = name.replace(a, b)
+    return name
+
+
+def mod_id(name):
+    short = re.sub("[^a-z0-9]", "", _plain(name))
     if not short:
         raise ProjectError(["Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer."])
     return "mmtrack." + short
@@ -245,6 +250,59 @@ def add_picture(folder, data):
         os.remove(path)
         raise ProjectError([str(e)])
     return name
+
+
+PICTURES = "textures/eigene"
+LARGEST = 2048              # pixels of a side; read in Python, larger ones would take minutes
+
+
+def add_image(folder, name, data, taken=()):
+    """Puts a PNG for roads, walls and decor into the folder; (name, its entry in "images"). Nothing that is there is
+    written over: the same picture keeps its name, another one gets a number. taken: {name: entry} that are in use,
+    wherever their files are."""
+    name = re.sub(r"\.(png|jpe?g|webp|gif|bmp)$", "", _plain(name))
+    name = re.sub("[^a-z0-9]+", "_", name).strip("_")[:32].strip("_") or "bild"
+    if data[:8] != png.SIG or len(data) < 24:
+        raise ProjectError(["Das Bild ist kein PNG."])
+    w, h = (int.from_bytes(data[k:k + 4], "big") for k in (16, 20))
+    if max(w, h) > LARGEST:
+        raise ProjectError(["Das Bild ist %d × %d groß; höchstens %d × %d." % (w, h, LARGEST, LARGEST)])
+    taken = dict(taken)
+    os.makedirs(os.path.join(folder, PICTURES), exist_ok=True)
+    n = 1
+    while True:
+        tail = "_%d" % n if n > 1 else ""
+        own = name[:32 - len(tail)] + tail
+        file = "%s/%s.png" % (PICTURES, own)
+        path = os.path.join(folder, file)
+        n += 1
+        if own in taken and (not isinstance(taken[own], dict) or taken[own].get("file") != file):
+            continue
+        try:
+            with open(path, "xb") as fh:
+                fh.write(data)
+            fresh = True
+        except FileExistsError:
+            with open(path, "rb") as fh:
+                if fh.read() != data:
+                    continue
+            fresh = False
+        try:
+            w, h, _ = png.read(path)
+        except (OSError, ValueError, png.PngError):
+            if fresh:
+                os.remove(path)
+            raise ProjectError(["Das Bild lässt sich nicht lesen; vielleicht ist die Datei beschädigt."])
+        return own, {"file": file, "size": list(images.target_size(w, h))}
+
+
+def add_pattern(folder, name, taken=()):
+    """The same for one of muster.NAMES."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "muster.png")
+        png.write(path, *muster.draw(name))
+        with open(path, "rb") as fh:
+            return add_image(folder, "muster_" + name, fh.read(), taken)
 
 
 # ---- backups of what is not saved yet

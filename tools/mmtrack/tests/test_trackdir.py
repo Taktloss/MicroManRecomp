@@ -68,6 +68,15 @@ class WallsTest(unittest.TestCase):
     def objs(self, data):
         return objects.read(gt.read(data).geometry(1).encode())      # second entry too
 
+    def test_stock_textures_are_those_of_the_export(self):
+        got = trackdir.stock_textures(gt.read(self.orig))
+        with open(os.path.join(self.dir, "track.json"), encoding="utf-8") as fh:
+            named = json.load(fh)["textures"]
+        self.assertEqual({t[0] for t in got}, set(named))
+        for style, w, h, rows in got:
+            self.assertEqual((w, h, rows), png.read(os.path.join(self.dir, named[style]["file"])))
+        self.assertEqual([-min(t[1:3]) for t in got], sorted(-min(t[1:3]) for t in got))
+
     def test_export_lists_floors_and_identity(self):
         j = json.load(open(os.path.join(self.dir, "track.json")))
         self.assertEqual(j["floors"], [{"index": 0, "section": 0, "z": -50}])

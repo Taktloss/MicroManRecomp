@@ -7,6 +7,7 @@ import tempfile  # noqa: E402
 
 import struct  # noqa: E402
 import time  # noqa: E402
+from unittest import mock  # noqa: E402
 
 from mmtrack import gt, images, png, vram  # noqa: E402
 import synth  # noqa: E402
@@ -435,6 +436,35 @@ class Layout(unittest.TestCase):
         self.assertEqual(images.layout([prep("a", 8, 8)], [], errors), ({}, {}))
         self.assertIn("Kacheln fehlen", errors[0])
         self.assertEqual(images.layout([], [], errors), ({}, {}))
+
+
+class Room(unittest.TestCase):
+    def both(self, entries):
+        """The same from room and from layout with real pictures of these sizes."""
+        prepared = [prepb(n, *e["size"]) if e.get("bloecke") else prep(n, *e["size"], bits=8 if e.get("farben") == 256 else 4)
+                    for n, e in sorted(entries.items())]
+        errors, container = [], {"tiles": RAT_OWN, "blocks": [(b"", b"", b"")]}
+        with mock.patch.object(vram, "_entry_tiles", return_value=[RAT_OWN]):
+            free = images.free_tiles(container)
+            _, tiles = images.layout(prepared, free, errors)
+            t = time.perf_counter()
+            taken, left, messages = images.room(container, entries, set(entries))
+            self.assertLess(time.perf_counter() - t, .05)
+        self.assertEqual(messages, errors)
+        self.assertEqual((taken, left), (len(free), 0) if errors else (len(tiles), len(free) - len(tiles)))
+        return errors
+
+    def test_the_same_as_layout(self):
+        for n in 0, 1, 12, 42, 43:
+            got = self.both({"b%02d" % i: {"file": "", "size": [128, 128]} for i in range(n)})
+            self.assertEqual(bool(got), n == 43)
+        self.assertFalse(self.both({"a": {"size": [256, 256], "farben": 256}, "b": {"size": [200, 70], "bloecke": True},
+                                    "c": {"size": [1, 1]}}))
+
+    def test_only_what_is_used(self):
+        with mock.patch.object(vram, "_entry_tiles", return_value=[RAT_OWN]):
+            self.assertEqual(images.room({}, {"a": {"size": [128, 128]}, "b": {"size": [128, 128]}, "c": {}}, {"a", "c", "d"}),
+                             (5, 167, []))
 
 
 class Layout8(unittest.TestCase):

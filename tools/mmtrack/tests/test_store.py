@@ -151,6 +151,38 @@ class StoreTest(unittest.TestCase):
             store.add_picture(self.folder, b"kein Bild")
         self.assertFalse(os.path.exists(os.path.join(self.folder, "menue-4.png")))
 
+    def png(self, w, h, c=9):
+        path = os.path.join(self.folder, "quelle")
+        png.write(path, w, h, [[(c, 0, 0, 255)] * w] * h)
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def test_add_image(self):
+        def add(name, data=self.png(4, 4), **more):
+            return store.add_image(self.folder, name, data, **more)
+        self.assertEqual(add("Müllers Ziegel!.png"), ("muellers_ziegel", {
+            "file": "textures/eigene/muellers_ziegel.png", "size": [4, 4]}))
+        self.assertEqual([add(n)[0] for n in ("ä ö", "!!!", "", "x" * 40, "Foto.JPG", "../../etc")],
+                         ["ae_oe", "bild", "bild", "x" * 32, "foto", "etc"])
+        other = self.png(5, 5)
+        self.assertEqual([add("bild", other)[0], add("bild", other)[0], add("bild")[0], add("x" * 32, other)[0]],
+                         ["bild_2", "bild_2", "bild", "x" * 30 + "_2"])
+        self.assertEqual(add("lang", self.png(300, 10))[1]["size"], [256, 9])
+        self.assertEqual(add("mauer", taken={"mauer": {"file": "textures/mauer.png", "size": [4, 4]}})[0], "mauer_2")
+
+    def test_add_image_that_is_none(self):
+        good = self.png(4, 4)
+        for data in (b"", b"\xff\xd8\xff\xe0" + bytes(100), good[:40], good[:16] + b"\0\0\x13\x88" * 2 + good[24:]):
+            with self.assertRaises(store.ProjectError):
+                store.add_image(self.folder, "bild", data)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "textures", "eigene", "bild.png")))
+
+    def test_add_pattern(self):
+        got = store.add_pattern(self.folder, "karo")
+        self.assertEqual(got, ("muster_karo", {"file": "textures/eigene/muster_karo.png", "size": [128, 32]}))
+        self.assertEqual(store.add_pattern(self.folder, "karo"), got)
+        self.assertEqual(os.listdir(os.path.join(self.folder, "textures", "eigene")), ["muster_karo.png"])
+
     def test_deleted_or_broken_on_the_disk(self):
         p, stamp = store.load(self.folder)
         for text in (None, b"{"):
