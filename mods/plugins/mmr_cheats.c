@@ -2,7 +2,7 @@
  *
  * Package: mods/preloaded/packages/mmr.cheats. Each feature is a guest-VBlank
  * write, the same effect as the corresponding Action Replay constant-write
- * code. Both addresses lie in the EXE's resident data and were verified on the
+ * code. All addresses lie in the EXE's resident data and were verified on the
  * running game (NOTES.md, Phase 3 cheats):
  *   0x80065A22 u8  player 1 Challenge lives (30065A22 nn)
  *   0x80065DA0 u16 secret-options unlock mask (80065DA0 FFFF)

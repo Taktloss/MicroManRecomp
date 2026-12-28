@@ -11,7 +11,7 @@ für die Anzeigen im Rennen.
 2. Unter **Mods → HD Textures** steht **Enlarge while playing**:
    - **4x**: am schärfsten (Vorgabe)
    - **2x**: weniger Grafikspeicher
-   - **Off**: nur eigene Bilder verwenden, nichts vergrößern
+   - **Off**: nichts vergrößern, nur die mitgelieferten und deine eigenen Bilder zeigen (**Load replacements** aus: auch die nicht)
 3. Der Renderer muss **OpenGL** sein (Vorgabe). Dann **Play**.
 
 Die Wahl gilt ab dem nächsten Start des Spiels.
@@ -30,7 +30,7 @@ Namen, Ziffern, Uhr, Energie, Plätze und Ausrufe wie „GO!“ sind für alle F
 Die Schriften der Menüs werden weiter nur vergrößert.
 
 **Scharfe Porträts** zeigen Figuren des Spiels und werden deshalb nicht mitgeliefert. Du machst sie einmal aus deiner eigenen Disc, im Ordner des Projekts
-(braucht nur Python 3):
+von GitHub (braucht nur Python 3; im fertigen Release-Paket fehlt das Werkzeug noch):
 
 ```bash
 python3 -m tools.anzeigen.eigene "Pfad/zur/Disc.cue" "Ordner/des/Spiels"

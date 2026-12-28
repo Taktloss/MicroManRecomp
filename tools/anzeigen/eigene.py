@@ -71,7 +71,8 @@ def main(argv=None):
     p.add_argument("cue")
     p.add_argument("game")
     a = p.parse_args(argv)
-    if not os.path.isdir(os.path.join(a.game, "mods")):
+    # "bundled" only exists beside a built game: the project folder has "mods" too, and these pictures must not end up in Git.
+    if not os.path.isdir(os.path.join(a.game, "mods", "bundled")):
         sys.exit("Das ist kein Spielordner: %s" % a.game)
     folder = os.path.join(a.game, FOLDER)
     os.makedirs(folder, exist_ok=True)

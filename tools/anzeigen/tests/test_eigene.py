@@ -17,6 +17,14 @@ class Folder(unittest.TestCase):
                 eigene.main(["x.cue", d])
             self.assertEqual(os.listdir(d), [])
 
+    def test_refuses_the_project_folder(self):
+        """It has a folder "mods" too, but what lands there could be committed."""
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "mods", "preloaded"))
+            with self.assertRaises(SystemExit) as e:
+                eigene.main(["x.cue", d])
+            self.assertIn("Spielordner", str(e.exception))
+
 
 @unittest.skipUnless(os.path.exists(CUE), "needs the disc")
 class Disc(unittest.TestCase):
@@ -51,6 +59,7 @@ class Disc(unittest.TestCase):
         with tempfile.TemporaryDirectory() as g:
             folder = os.path.join(g, eigene.FOLDER)
             os.makedirs(folder)
+            os.makedirs(os.path.join(g, "mods", "bundled"))
             open(os.path.join(folder, "mine.png"), "w").close()
             with contextlib.redirect_stdout(io.StringIO()):
                 eigene.main([CUE, g])
