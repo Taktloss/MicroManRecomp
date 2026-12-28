@@ -84,6 +84,8 @@ class StateTest(unittest.TestCase):
 
     def test_a_way_for_every_template(self):
         self.assertEqual(set(play.WAYS), set(base.TEMPLATES))
+        self.assertEqual(play.way("DIY", "X"), play.WAYS["DIY"])
+        self.assertTrue(play.way("BATH", "SOAP DODGERS").endswith("dann SOAP DODGERS."))
 
 
 @unittest.skipIf(sys.platform == "win32", "needs a program without an ending")

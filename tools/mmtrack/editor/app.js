@@ -5,6 +5,7 @@ import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import { waehleAussehen, MUSTER } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
+import { lies, alsForm } from "./kulisse.js";
 import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
@@ -21,6 +22,7 @@ const nichts = () => ({
   setzt: false,                     // the next click puts a new obstacle
   setztDeko: null,                  // every click puts a part of this kind
   kreuzung: null,                   // where the chosen crossing is
+  textur: null,                     // the chosen texture of a circuit of the game
 });
 
 /** What is open; Ansicht, Profil and Panel read it and change it with setze and waehle. */
@@ -29,12 +31,16 @@ const offen = {
   bilder: new Map(),                // {style: {b, h, punkte, farbe} or null} of pictures and textures; a new one with every change
   bildfarben: {},                   // {style: "#rrggbb"} of them
   muster: [], teil: (art) => start.teile.find((t) => t.art === art),
+  umbau: () => offen.strecke?.art === "umbau",      // a circuit of the game, of which the road stays
+  kulisse: null,                    // Kulisse of it, once it is here
+  bildVon: (stil) => offen.bilder.get(offen.zustand.tausch?.[stil]) ?? offen.kulisse.texturen.get(stil),
+  waehleTextur, ersetze, original,
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
   absagen: null,                    // why there is no bridge: {zustand, ort, text}
   absage: () => (offen.absagen?.zustand === offen.zustand ? offen.absagen.text : ""),
   setze, waehle, waehleHindernisse, waehleDeko, waehleKreuzung, setzeDeko, aussehen, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
   linie: () => umweg()?.linie ?? offen.folge?.linie ?? [],
-  fehler: () => [...(offen.form?.fehler ?? []), ...(offen.folge?.fehler ?? []), ...(offen.form?.gueltig ? umweg()?.fehler ?? [] : [])],
+  fehler: () => [...(offen.form?.fehler ?? []), ...(offen.folge?.fehler ?? []), ...(offen.umbau() ? [] : umwegfehler())],
   farben: () => ansicht.flaeche.farben,
   zieht: () => !!profil.zug?.gezogen || (!!ansicht.zug?.gezogen && ansicht.zug.art !== "schieben"),
 };
@@ -48,7 +54,7 @@ let arbeit = "", tot = false, gesichertUm = null, sicherer = null, zeichner = nu
 // ---- the form
 
 const formen = new Neueste((d) => ruf("form", d), (form) => {
-  offen.form = form;
+  offen.form = alsForm(form);
   if (!formen.wartet) {
     offen.zustand = { ...offen.zustand, stuetzen: form.stuetzen };      // with the handles as the server puts them
     formVon = schluessel(offen.zustand);
@@ -74,7 +80,7 @@ function schluessel(zustand) {
     const { menuname, menubild, boden, wand, hintergrund, zielzeit, ...rest } = zustand.einstellungen;
     s = JSON.stringify([rest, zustand.stuetzen.map(({ ort, links, rechts, radius, art }) => (
       [ort, radius, art, art[0] === "ALIGNED" || art[0] === "FREE" ? links : 0, art[1] === "ALIGNED" || art[1] === "FREE" ? rechts : 0])),
-    zustand.hindernisse.map((h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe, !!h.unten])]);
+    zustand.hindernisse.map(hindernisse.fuerDieLinie)]);
     schluessel.alle.set(zustand, s);
   }
   return s;
@@ -98,6 +104,9 @@ const umwege = new Neueste(async (d) => {
 
 /** The answer, if it is of what is open now. */
 const umweg = () => (offen.umweg && offen.zustand && offen.umweg.schluessel === schluessel(offen.zustand) ? offen.umweg : null);
+
+/** Where it finds no way. An own road is not built with that, a circuit of the game is. */
+const umwegfehler = () => (offen.form?.gueltig ? umweg()?.fehler ?? [] : []);
 
 const umwegFehlt = () => !tot && !!offen.folge?.umweg && !!offen.form?.gueltig && !umweg();
 
@@ -292,16 +301,56 @@ async function holeBilder() {
   } catch (e) { if (e.status === 0) aus(); }        // what is missing is grey; the messages say why
 }
 
+// ---- the textures of a circuit of the game
+
+let liest = false;                  // it is under way
+
+/** Fetches the circuit to draw, once for every opening. */
+async function holeKulisse({ ordner }) {
+  liest = true;
+  try {
+    const kulisse = lies(await ruf("kulisse", { ordner }));
+    if (offen.strecke?.ordner !== ordner) return;
+    offen.kulisse = kulisse;
+    ansicht.einpassen();
+    raum.einpassen();
+    panel.zeige(true);
+  } catch (e) { if (offen.strecke?.ordner === ordner) melde(e); }
+  if (offen.strecke?.ordner !== ordner) return;
+  liest = false;
+  zeige();
+}
+
+function waehleTextur(stil) {
+  Object.assign(offen, nichts(), { textur: offen.kulisse?.texturen.has(stil) ? stil : null });
+  zeige();
+}
+
+const mitTausch = (zustand, stil, neu) => {
+  const { [stil]: weg, ...rest } = zustand.tausch;
+  return { ...zustand, tausch: neu ? { ...rest, [stil]: neu } : rest };
+};
+
+/** Lets the user choose the picture that is shown instead of a texture. */
+function ersetze(stil) {
+  return aussehen("Textur ersetzen", offen.zustand.tausch[stil] ?? null, (z, neu) => mitTausch(z, stil, neu), false, true);
+}
+
+function original(stil) {
+  setze(mitTausch(offen.zustand, stil, null), true);
+  panel.zeige(true);
+}
+
 /** Lets the user choose how something looks. wende(state, style) -> state; block: it is an obstacle, on which only some of
- *  the textures can lie. One step, however long one tries colours. */
-async function aussehen(titel, stil, wende, block = false) {
+ *  the textures can lie; nurBilder: only patterns and own pictures. One step, however long one tries colours. */
+async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
   if (tot || $("dialog").open) return;
   await formen.ruhig();
   const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand,
     ...basis.hindernisse.map((h) => [h.stil]), ...basis.deko.map((e) => Object.values(e.stile))].flat();
-  const a = await waehleAussehen({ titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
+  const a = await waehleAussehen({ nurBilder, titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
     farben: [...new Set(benutzt.filter(hindernisse.istFarbe))],
-    eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER)).map((s) => [s, offen.bilder.get(s)]),
+    eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER) && !(nurBilder && basis.bilder[s.slice(5)].bloecke)).map((s) => [s, offen.bilder.get(s)]),
     live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((t) => !block || t.kachel),
     muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
     lade: ({ name, png }) => ruf("bild", { ordner, name, png, bilder: basis.bilder }) });
@@ -371,7 +420,8 @@ function zeige() {
   const s = offen.strecke, da = !!s && !tot, geht = da && !arbeit && baubar();
   const geaendert = da && verlauf.geaendert();
   $("titel").replaceChildren(s ? s.name + (geaendert ? " (nicht gespeichert)" : "") : "Strecken-Editor",
-    ...(s ? [el("small", { textContent: `ersetzt ${start.vorlagen.find((v) => v.id === s.vorlage)?.name}` })] : []));
+    ...(s ? [el("small", { textContent: offen.umbau() ? `umgebaut: ${s.strecke}` : `ersetzt ${start.vorlagen.find((v) => v.id === s.vorlage)?.name}` })] : []));
+  document.querySelector("main").dataset.art = s?.art ?? "neu";
   document.title = s ? `${geaendert ? "* " : ""}${s.name} – Strecken-Editor` : "Strecken-Editor";
   for (const id of ["neu", "oeffnen", "einrichten"]) $(id).disabled = tot || !!arbeit;
   $("speichern").disabled = !da || !!arbeit;
@@ -393,17 +443,23 @@ function zeige() {
 
 const baubar = () => !!offen.form?.gueltig && !offen.fehler().length;
 
+/** What there is to say about the memory of the console, which the more there stands takes the more of. */
+const SPEICHER = { "8mb": "So viel Neues braucht den 8-MB-Modus. Das Paket schaltet ihn von selbst ein.",
+  voll: "So viel Neues passt auch mit 8 MB nicht in den Speicher. Nimm etwas weg." };
+const speicher = () => (SPEICHER[offen.folge?.speicher] ? [{ text: SPEICHER[offen.folge.speicher] }] : []);
+
 let alteListe = "";
 function zeigeMeldungen() {
   const f = offen.form, fehler = offen.fehler(), bau = gebaut?.zeilen ?? [];
   let lage = "";
   if (f && fehler.length) lage = `${fehler.length === 1 ? "Ein Fehler" : fehler.length + " Fehler"}: So lässt sich die Strecke noch nicht bauen.`;
+  else if (f && offen.umbau()) lage = !offen.kulisse && liest ? "Die Strecke wird von der Disc gelesen." : umwegFehlt() ? "Die Fahrlinie wird berechnet." : "Bereit zum Bauen.";
   else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.${umwegFehlt() ? " Die Fahrlinie wird berechnet." : ""}`;
   if (arbeit) lage = arbeit;
   $("lage").textContent = lage;
   $("lage").className = !arbeit && fehler.length ? "schlecht" : "";
   const absage = offen.absage() ? [{ text: offen.absage(), art: "fehler", orte: [offen.absagen.ort] }] : [];
-  const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.folge?.hinweise ?? []), ...notizen, ...bau];
+  const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.umbau() ? umwegfehler() : []), ...(offen.folge?.hinweise ?? []), ...speicher(), ...notizen, ...bau];
   const neu = JSON.stringify(alle);
   if (neu === alteListe) return;
   alteListe = neu;
@@ -420,7 +476,7 @@ function zeigeMeldungen() {
       if (offen.auswahl.size || offen.dekowahl.size) offen.wahl.clear();
       kuerzeWahl(offen.zustand);
       zeigeStelle(m.orte[0]);
-    } }) : m.text);
+    } }) : m.textur ? el("button", { textContent: m.text, onclick: () => waehleTextur(m.textur) }) : m.text);
   }));
 }
 
@@ -452,12 +508,14 @@ function aus() {
 // ---- open, save
 
 function uebernimm(o) {
-  Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
+  Object.assign(offen, { strecke: o, zustand: o.zustand, form: alsForm(o.form), kulisse: null, folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
     bilder: new Map(), bildfarben: o.farben,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
   [formVon, bestellt, vorrat, holtTexturen] = [schluessel(o.zustand), null, {}, false];
   dekoMenue(false);
+  $("deko-boden").parentElement.hidden = offen.umbau();      // it would lie under the ground that is there
+  if (offen.umbau()) holeKulisse(o);
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
   notizen = o.notizen.map((text) => ({ text }));
@@ -517,7 +575,7 @@ async function ordnerWaehlen(muss = false) {
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
   start = await ruf("start");
-  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
+  Object.assign(offen, { strecke: null, zustand: null, form: null, kulisse: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
   dekoMenue(false);
   zeige();
   await auswahl();
@@ -713,6 +771,7 @@ async function beginne() {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
+    kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...t }) => t), blicke: offen.kulisse.blicke.length },
     maleRaum: () => raum.male(),
     deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),
     kreuzung: () => (offen.form && kreuzungBei(offen.form, offen.kreuzung)?.nummer) ?? null,

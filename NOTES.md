@@ -136,6 +136,9 @@ Strecken von selbst aus (`trackdir.complete`), im Editor in einem Nebenprozess (
 Strecken-Editor Teil 22 (Zweig teil22-bruecken, 2026-12-28): Die Straße darf über sich selbst führen (`road.Crossing`, mindestens 710 von Straße zu Straße). Obere und untere Stücke sind
 getrennte Abschnitte (`base.py`, `cells.py`), Hindernisse stehen oben oder unten (`stand.py`, Feld `ebene`). `bruecke.py` hebt eine Straße an oder tauscht beide, im Editor `editor/kreuzungen.js`.
 
+Strecken-Editor Teil 24 (Zweig teil24-originalstrecken, 2026-12-28): Der eigene Editor öffnet alle 41 Strecken des Spiels (`umbau.py`, `kulisse.py`, `bahn.py`, `editor/kulisse.js`): Hindernisse, Deko, ersetzte Texturen
+(`tausch` in `track.json`), Fahrlinie von selbst (`linie: "auto"`).
+
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -2255,6 +2258,28 @@ Gemessen auf Ovalen und zwei Strecken aus den Funktionen des Editors, Figur per 
 - **Rennen, 60 s, 5 Figuren:** Mice N Easy (Länge 63 526, 52 Teile) Runden 1/1/1/1/0, der letzte fuhr höchstens 958; Blade Runners (50 706, 21 Teile) 2/2/2/2/2. Niemand ausgeschieden.
 - **Netplay:** Zweikampf auf der ersten Strecke, 60 s: `desync` 0, keine abweichenden Prüfsummen.
 - **Bytes gegen Teil 22:** umgebaute Originalstrecken gleich. Neue Strecken unterscheiden sich nur in Malreihenfolge und Licht von Flächen, nicht in Körpern, Straße oder Fahrlinie.
+### Strecken des Spiels im eigenen Editor (Teil 24, 2026-12-28)
+Alles an der eigenen Disc gemessen, 41 Strecken.
+- **Unverändert** geöffnet, gespeichert, gebaut: 41 von 41 bytegleich mit dem Original.
+- **Boden:** Drei Arten, alle in `ground.Ground`: einzelne Flächen, waagrechte Ebenen (Art 3), endlose Ebenen (Art 2). Auf 23 Strecken liegt die Fahrlinie kaum auf Art 3; dort ging bisher kein Hindernis.
+  Je 20 Hindernisse auf der Linie: angenommen meist 18 bis 20, SCAFFOLD 17, BONUS3 14, BATHROOM und JAP 13. Höhe der Vorschau überall gleich der gebauten.
+- **JETSKI** hat keine Vorlage für Farben: Hindernisse brauchen dort ein Muster oder eigenes Bild.
+- **Kamera:** Byte 4 einer Zelle des zweiten Rasters = Nummer der Voreinstellung in Chunk 5 (8 Bytes: Abstand u16, Höhe u16, Winkel s16, 0). Blickrichtung = Winkel − 90°. `bahn.cameras`, `bahn.view`.
+- **Weiche Farben:** Bei Flächen der Art 16 und 20 steht die Farbe der letzten Ecke in den Füllbytes: r, g = Byte 6, 7, b = Byte 14.
+- **Chunk 10 (Boden und Wände des Raums):** Je Fläche Länge (u32), bei 44 der Ursprung (3 × i32), bei 92 Schritt und Zahl der Knoten in beide Richtungen (3 × i32 + u32, zweimal, dann 4 Bytes 0), ab 128 je
+  Knoten 12 Bytes: Farbe r, g, b, Code (0x3C, 0 = keine Kachel), u, v, CLUT (u16), Breite − 1, Höhe − 1, Texturseite (u16). Der Knoten hat die Farbe seiner Ecke und das Bild der Kachel, die dort beginnt.
+  Geht auf allen Strecken auf das Byte auf (FROZENPO hat den Chunk nicht). Zeichnen: `kulisse._room`.
+- **Platz für ersetzte Texturen** (128 × 128, 16 Farben): DOMESTIC 0, SCALECTR 1, FLYONBEE 3, RAMPSTEP, STUDENT, WARGAME 5, OPERATIN, ROLLERCO 7, sonst mindestens 9. Manche Texturen des Originals sind bis 14-fach gestreckt.
+- **Zuwachs:** rund 1000 Bytes je Hindernis (höchstens 3000), 105 je Dekofläche. Ohne 8 MB frei: CROQUET, GREENHOU, SCALECTR 0, RESTAURA 1200, CONSOLE 1760, FROZENPO 3292.
+- **FLYONBEE** hat 564 Flächen, deren Texturen nicht in der Datei der Strecke liegen. Die Vorschau zeigt sie einfarbig.
+- **Kulisse:** höchstens 2,3 s zu lesen und 7,3 MB, höchstens 14 673 Dreiecke.
+- **Umweg und Kanten:** 150 bis 275 neben einer Tischkante stürzten die Computerfahrer (SLICDICE 9, WEBWARS 0 Stürze, dort aber 5 Rücksetzungen in 60 s, Original 0). `line.EDGE` 400: Der Umweg nimmt die Seite weiter weg
+  von der Kante, sonst kommt ein Hinweis. An einer Kurve von 74° mit Boden für nur 700 Radius dahinter stürzten alle vier dauernd (42-mal). Von den Kurven der Originallinien zwischen 40 und 70° haben rund 90 % mindestens 900.
+  `line._sharp` meldet neue Kurven ab 40° mit weniger als 800. Eine Faustregel, keine Zusage.
+- **Rennen, 60 s, 5 Figuren**, je 6 Hindernisse und 15 Teile Deko ohne Hinweis zur Linie: SLICDICE drei von vier Rivalen ohne Sturz, einer einmal aus, Runden 30 bis 39 s (Original 29 bis 38). WEBWARS (schmale Balken): alle fuhren
+  eine Runde, zwei schieden je einmal aus, sechs Rücksetzungen (Original keine).
+- **Vorschau gegen Spiel:** fünf von sechs Stellen verglichen, Kamera, Farben, Deko und Bilder gleich. Die sechste ließ sich mit dem Debug-Server nicht anfahren.
+- **Netplay:** Zweikampf auf umgebautem RATMAZE1, 60 s: `desync` 0, keine abweichenden Prüfsummen. **8 MB:** CROQUET mit 4 Hindernissen startet und lädt, gefahren ist es nicht.
 ### HD-Texturen beim Spielen (2026-12-27)
 - Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
   5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
@@ -2272,6 +2297,8 @@ Gemessen auf Ovalen und zwei Strecken aus den Funktionen des Editors, Figur per 
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor Teil 24, klein:** Ohne Disc geöffnet und die Disc kommt währenddessen zurück: Ein Hindernis auf „oben“ wechselt nach zweimal Speichern still nach unten. „Weichen aus“ ohne Hindernis ausgeschaltet wird nicht gemerkt.
+- **Strecken-Editor Teil 24:** Auf schmalen Balken stürzen oder hängen Computerfahrer an Hindernissen vereinzelt, obwohl kein Hinweis kommt. JETSKI-Raum (Chunk 10, 2 × 2 Knoten) wiederholt das Spiel vermutlich endlos, die Vorschau nicht. Umbau mit 8 MB nicht gefahren.
 - **Strecken-Editor Teil 22:** Netplay mit mehr als zwei Teilnehmern und über echtes Netz nicht gefahren; ebenso keine Brücke auf der längsten Strecke (152 200). Eine 25° spitze Kreuzung nur gerechnet, gefahren mit 30°.
 - **Strecken-Editor Teil 21:** Hindernisse mit Texturen aus dem Spiel und auf Texturböden sind nicht auf Kerben am Fuß geprüft. Netplay mit so einer Strecke nicht gefahren.
   Das 8-MB-Paket der langen Strecke mit 30 Hindernissen ist gebaut, nicht gefahren.

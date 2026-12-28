@@ -3,7 +3,7 @@
 An entry of the state is a box or another outline with its middle, turn and size:
 {"mitte": [x, y], "drehung": degrees, "breite": across, "laenge": along drehung, "form": None or [[dx, dy]] of an
 outline that is no box, "hoehe", "stil", "unten": whether it stands on the lower way
-where the road leads over itself, "eintrag": the entry of "blocks" that it came from, or None}. mitte and form are
+where the road leads over itself, None on a circuit of the game for that of the line (umbau.py), "eintrag": the entry of "blocks" that it came from, or None}. mitte and form are
 as on the page (1 = 1000 units, y upwards), the rest in units of the game. What nobody changed goes back as it was."""
 import copy
 import json
@@ -83,8 +83,8 @@ def _checked_place(e):
             "laenge": e["laenge"], "form": form and [[v + 0.0 for v in p] for p in form]}
 
 
-def checked(entries):
-    """The entries of a state; ValueError with what is wrong."""
+def checked(entries, unten=False):
+    """The entries of a state, unten: what a new one gets that does not say; ValueError with what is wrong."""
     _need(isinstance(entries, list) and len(entries) <= MOST, "Liste")
     out = []
     for e in entries:
@@ -96,8 +96,8 @@ def checked(entries):
         _need(style is None or isinstance(style, str) and 0 < len(style) <= 200, "stil")
         if style is not None and curve._color(style) and style != (old or {}).get("style"):
             style = style.lower()
-        _need(isinstance(e.get("unten", False), bool), "unten")
-        out.append({**new, "hoehe": e["hoehe"], "stil": style, "unten": e.get("unten", False), "eintrag": old})
+        _need(e.get("unten") is None or isinstance(e["unten"], bool), "unten")
+        out.append({**new, "hoehe": e["hoehe"], "stil": style, "unten": e.get("unten", unten), "eintrag": old})
     return out
 
 

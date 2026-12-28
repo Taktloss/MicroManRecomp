@@ -137,6 +137,11 @@ class Road:
         return min(found, key=lambda v: v if z is None else abs(v - z), default=None)
 
     @staticmethod
+    def beside(x, y, z):
+        """z of what a part of decor beside the road hangs on. z: of the road next to it."""
+        return z
+
+    @staticmethod
     def _in(ring, x, y):
         return min(_turn(a, b, (x, y)) for a, b in zip(ring, ring[1:] + ring[:1])) >= 0
 

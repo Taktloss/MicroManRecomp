@@ -186,7 +186,17 @@ class Vram:
 
     def read_texture(self, key, rect):
         u0, v0, w, h = rect
-        return [[_to_rgba(self._colour(key, u0 + x, v0 + y)) for x in range(w)] for y in range(h)]
+        bx, by, mode, cx, cy = self._page(key)
+        if mode > 1:
+            return [[_to_rgba(self._colour(key, u0 + x, v0 + y)) for x in range(w)] for y in range(h)]
+        bits, per = (4, 4) if mode == 0 else (8, 2)             # of a texel, texels in a halfword
+        colours, first = [_to_rgba(self._hw(cx + i, cy)) for i in range(1 << bits)], u0 // per
+        places = [(u // per - first, u % per * bits) for u in range(u0, u0 + w)]
+        out, last = [], (1 << bits) - 1
+        for v in range(v0, v0 + h):
+            row = [self._hw(bx + first + i, by + v) for i in range(places[-1][0] + 1)]
+            out.append([colours[row[i] >> shift & last] for i, shift in places])
+        return out
 
     def _in_tiles(self, x0, y0, x1, y1):
         """Halfword rectangle [x0,x1) x [y0,y1) lies fully in tiles of this circuit."""

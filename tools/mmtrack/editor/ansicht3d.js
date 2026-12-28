@@ -1,5 +1,6 @@
 // The track in space: WebGL and mouse. What is shown is worked out in raum.js; nothing is edited here.
-import { strasse, koerper, hindernisse, schmuck, kanten, dekoKanten, trifftDing, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, runde, fahrt, winkel, TEMPO, BREITE, Kamera } from "./raum.js";
+import { Kulissenbild } from "./kulisse.js";
+import { strasse, koerper, hindernisse, schmuck, kanten, dekoKanten, trifftDing, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, strahl, runde, fahrt, winkel, TEMPO, BREITE, Kamera } from "./raum.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
 const OHNE = "Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.";
@@ -29,7 +30,8 @@ void main() {
 const vier = (hex) => [1, 3, 5, 7].map((i) => (hex.length > i ? parseInt(hex.slice(i, i + 2), 16) / 255 : 1));
 
 export class Raumansicht {
-  /** halter as for Ansicht, with farben() of the page's colours, and zieht(): whether the road is being dragged. */
+  /** halter as for Ansicht, with farben() of the page's colours, and zieht(): whether the road is being dragged; kulisse, textur,
+   *  bildVon(style) and waehleTextur(style) for a circuit of the game. */
   constructor(canvas, halter, grenzen) {
     Object.assign(this, { canvas, h: halter, kamera: new Kamera(), zug: null, gemalt: 0, dreiecke: 0, fehlt: false });
     const [von, bis] = grenzen.xy.map((v) => v / 1000);
@@ -124,6 +126,7 @@ export class Raumansicht {
     };
     this.flaechen = programm(FLAECHEN);
     this.einfach = programm(EINFACH);
+    this.hinten = new Kulissenbild(gl);
     this.lager = {};                // name: {puffer, stuecke: [[style of a picture or "", from, how many]], aus: what it was made of}
     this.karten = new Map();        // {picture from the server: texture}
   }
@@ -215,7 +218,10 @@ export class Raumansicht {
   aufBild(ort) { return aufBild(this.#blick(), ort, this.canvas.clientWidth, this.canvas.clientHeight); }
 
   /** Where the drive is, null with the free camera. */
-  #unterwegs() { return this.fahrt.an && this.h.form ? fahrt(this.h.form, this.fahrt.anteil, this.spiel) : null; }
+  #unterwegs() {
+    const { form, kulisse } = this.h, blicke = kulisse?.blicke;
+    return this.fahrt.an && form ? fahrt(form, this.fahrt.anteil, blicke?.length === form.mitte.length ? blicke : this.spiel) : null;
+  }
 
   #blick(dort = this.#unterwegs()) {
     this.#passe();
@@ -238,18 +244,20 @@ export class Raumansicht {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.gemalt++;
     this.dreiecke = 0;
-    this.#matte(t, blick, form ? matte(form).z : 0);
+    const { kulisse, textur } = this.h, umbau = form?.art === "umbau";
+    if (kulisse) this.dreiecke += this.hinten.male(kulisse, blick, { bild: this.h.bildVon, betont: textur && { stil: textur, ton: vier(t.griff).slice(0, 3) } });
+    else if (!umbau) this.#matte(t, blick, form ? matte(form).z : 0);
     if (!form) return;
     gl.useProgram(this.flaechen.p);
     gl.uniformMatrix4fv(this.flaechen.u.blick, false, blick);
     gl.uniform3fv(this.flaechen.u.auge, dort?.auge ?? this.kamera.auge());
     const { einstellungen } = zustand, still = folge && !this.h.zieht();
     if (folge) this.#flaechen(this.#haben("koerper", [folge], () => koerper(folge.koerper)), 0);
-    this.#flaechen(this.#haben("strasse", [form, einstellungen, bildfarben], () => strasse(form, einstellungen, bildfarben, this.masse)), 0);
+    if (!umbau) this.#flaechen(this.#haben("strasse", [form, einstellungen, bildfarben], () => strasse(form, einstellungen, bildfarben, this.masse)), 0);
     this.#flaechen(this.#haben("hindernisse", [form, zustand.hindernisse, bildfarben], () => hindernisse(form, zustand, bildfarben, this.masse, (stil) => bilder.get(stil)?.kachel)), 0);
     this.#flaechen(this.#haben("schmuck", [form, zustand.deko, bildfarben], () => schmuck(form, zustand, bildfarben)), 0);
     this.#flaechen(this.#haben("start", [form], () => startlinie(form)), 0.1);
-    if (still) this.#flaechen(this.#haben("linie", [linie], () => band(linie, 0.06, "#ffffff")), 0.1);
+    if (still) this.#flaechen(this.#haben("linie", [linie], () => band(linie, 0.06, "#ffffff")), umbau ? 0.3 : 0.1);     // of the game it runs a little below the floor
     if (still) this.#flaechen(this.#haben("teile", [folge], () => teile(folge.teile)), 0);
 
     // seen through walls as well
@@ -343,6 +351,12 @@ export class Raumansicht {
     return form ? trifftDing(this.#blick(), form, zustand, x, y, c.clientWidth, c.clientHeight) : null;
   }
 
+  /** What the circuit of the game shows at a place of the screen: the style of the face there, "" for a plain one, or null. */
+  #textur([x, y]) {
+    const c = this.canvas, dort = this.#unterwegs(), hier = strahl(this.#blick(dort), x, y, c.clientWidth, c.clientHeight);
+    return this.h.kulisse.trifft(dort?.auge ?? this.kamera.auge(), hier)?.stil ?? null;
+  }
+
   #runter(e) {
     if (this.fehlt || this.zug || !this.h.form) return;
     if (e.button === 1) e.preventDefault();             // no scrolling by itself
@@ -371,7 +385,7 @@ export class Raumansicht {
     this.zug = null;
     if (!z || z.gezogen || !z.waehlt || e.type !== "pointerup") return;
     const punkt = this.#punkt(z.anfang), ding = punkt === null ? this.#ding(z.anfang) : { art: "punkt", nummer: punkt };
-    if (!ding) return this.h.waehle([]);
+    if (!ding) return this.h.kulisse ? this.h.waehleTextur(this.#textur(z.anfang)) : this.h.waehle([]);
     const n = ding.nummer, [alt, waehle] = { punkt: [this.h.wahl, this.h.waehle], hindernis: [this.h.auswahl, this.h.waehleHindernisse], deko: [this.h.dekowahl, this.h.waehleDeko] }[ding.art];
     if (!e.shiftKey) return waehle([n]);
     const wahl = new Set(alt);

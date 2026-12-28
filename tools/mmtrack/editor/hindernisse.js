@@ -46,6 +46,9 @@ export function naechste(mitte, [x, y]) {
   return { drehung, ort };
 }
 
+/** What the line round them depends on. unten: null is the floor at the line, false the upper one. */
+export const fuerDieLinie = (h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe, h.unten ?? null];
+
 /** A new one, along the road. */
 export function setze(zustand, form, [x, y]) {
   const { drehung } = naechste(form.mitte, [x, y]);

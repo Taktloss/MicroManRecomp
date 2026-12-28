@@ -6,6 +6,7 @@ import { istFarbe } from "./hindernisse.js";
 const SEITE = 256;                  // most pixels of an own picture across; the server makes the rest fit
 export const MUSTER = "bild:muster_";
 const KEIN_BILD = "Diese Datei ist kein Bild, das der Browser öffnen kann.";
+/** All kinds of looks; faces of a circuit of the game only show pictures. */
 const NAMEN = [["farbe", "Farbe"], ["muster", "Muster"], ["bild", "Eigenes Bild"], ["spiel", "Aus dem Spiel"]];
 
 const gemalt = new WeakMap();       // {b, h, punkte} from the server: the canvas with it
@@ -22,7 +23,7 @@ export function leinwand(bild) {
 }
 
 /** A small picture of a style; bild: what the server gave of it, nothing for a colour or while it is not here. */
-function probe(stil, bild, seite) {
+export function probe(stil, bild, seite) {
   const c = el("canvas", { className: "probe", width: seite, height: seite }), g = c.getContext("2d");
   c.setAttribute("aria-hidden", "true");
   if (istFarbe(stil)) {
@@ -67,11 +68,13 @@ async function lies(datei) {
 /** Gives {stil, eintrag: of "bilder", if it is a new picture} or null.
  *  stil: the one now, null for different ones. farben: colours in use. live(stil): shows a colour at once.
  *  eigene: [[stil, picture]] of the track. muster() -> [{id, name, b, h, punkte}], texturen() -> [{stil, b, h, punkte}],
- *  nimmMuster(id) and lade({name, png}) -> {stil, eintrag}: from the server. platz: {belegt, frei} or null, voll: too much. */
-export function waehleAussehen({ titel, stil, farben, eigene, platz, voll, live, muster, texturen, nimmMuster, lade }) {
+ *  nimmMuster(id) and lade({name, png}) -> {stil, eintrag}: from the server. platz: {belegt, frei} or null, voll: too much. nurBilder: patterns and
+ *  own pictures only. */
+export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene, platz, voll, live, muster, texturen, nimmMuster, lade }) {
   return zeige((fertig) => {
     const flaeche = el("div", { id: "auswahl-flaeche", role: "tabpanel" }), fehler = el("p", { className: "fehler", role: "alert" });
-    const jetzt = istFarbe(stil) || !stil ? "farbe" : stil.startsWith(MUSTER) ? "muster" : stil.startsWith("bild:") ? "bild" : "spiel";
+    const namen = nurBilder ? NAMEN.filter(([id]) => id === "muster" || id === "bild") : NAMEN;
+    const jetzt = nurBilder && !stil ? "muster" : istFarbe(stil) || !stil ? "farbe" : stil.startsWith(MUSTER) ? "muster" : stil.startsWith("bild:") ? "bild" : "spiel";
     let offen = null, beschaeftigt = false;
     /** One thing at a time; what goes wrong is said and the window stays open. */
     const tu = async (was) => {
@@ -113,7 +116,7 @@ export function waehleAussehen({ titel, stil, farben, eigene, platz, voll, live,
         return [el("div", { className: "kacheln" }, ...da.map((t) => kachel(t.stil, `${t.b} × ${t.h}`, t, () => fertig({ stil: t.stil }))))];
       },
     };
-    const reiter = NAMEN.map(([id, text]) => {
+    const reiter = namen.map(([id, text]) => {
       const b = el("button", { type: "button", id: "reiter-" + id, role: "tab", textContent: text, onclick: () => oeffne(id) });
       b.setAttribute("aria-controls", "auswahl-flaeche");
       return b;
@@ -135,9 +138,9 @@ export function waehleAussehen({ titel, stil, farben, eigene, platz, voll, live,
       const um = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!um) return;
       e.preventDefault();
-      const i = (NAMEN.findIndex(([id]) => id === offen) + um + NAMEN.length) % NAMEN.length;
+      const i = (namen.findIndex(([id]) => id === offen) + um + namen.length) % namen.length;
       reiter[i].focus();
-      oeffne(NAMEN[i][0]);
+      oeffne(namen[i][0]);
     };
     oeffne(jetzt);
     return [el("h2", { textContent: titel }), leiste, flaeche, fehler, el("div", { className: "fuss" },

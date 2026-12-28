@@ -230,25 +230,30 @@ def picture(folder, own, road=None, j=None):
                                                        for n, f in files.items()}))
 
 
+def own(j, folder):
+    """The track has a name of its own: a new one, and a circuit of the game changed in the editor."""
+    return "strasse" in j or os.path.isfile(os.path.join(folder, "editor.json"))
+
+
 def entry(folder, j, places, mng, mng_at, name):
     """(Entry or None, hints) for the package of a track folder. j: its track.json; mng: the bytes of the file on the
     disc, which begins at mng_at; name: that of the package, if it has one. A changed circuit of the game only gets
-    what "menue" names, a new track gets everything."""
-    text, own = wanted(j)
+    what "menue" names, and its name from the editor (own); a new track gets everything."""
+    text, shown = wanted(j)
     new, hints, out = "strasse" in j, [], Entry([], [])
     road = roads.read(j["strasse"]) if new else None
 
     def replace(asset, at, data):
         out.overlays.append((asset, mng_at + at, mng[at:at + len(data)], data))
-    if text is not None or new:
+    if text is not None or own(j, folder):
         text, hints = choose(text, places, name or "", os.path.basename(os.path.abspath(folder)))
         out.patches.extend(patches(places, text))
     if new:
         replace("assets/umriss.bin", places.outline_at, outline(road, places.points))
-    if own is not None or new:
+    if shown is not None or new:
         try:
             replace("assets/bild.bin", places.picture_at,
-                    mdec.encode(picture(folder, own, road, j), places.picture_room))
+                    mdec.encode(picture(folder, shown, road, j), places.picture_room))
         except (portrait.PortraitError, mdec.MdecError) as e:
             raise MenuError([str(e)])
     return (out if out.patches or out.overlays else None), hints

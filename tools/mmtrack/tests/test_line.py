@@ -988,7 +988,7 @@ class GroundTest(unittest.TestCase):
     """Without anything of the project's own: the heights come from the ground of the track."""
     LOW = (0, 0, 0, 10000, 6000)
 
-    def route(self, pts, b, *planes, walls=(), hints=None):
+    def route(self, pts, b, *planes, walls=(), hints=None, edge=0):
         """The line pts around the obstacle b on the first of the level planes (z, x0, y0, x1, y1), each in a section."""
         pay = b"".join(synth.section((1, 1, 1), {0: [synth.poly0([(1, 2, 0), (4, 5, 0), (7, 8, 0)])]}, objects=[
             synth.plane(z, (x0, y0, x1 - x0, y1 - y0))]) for z, x0, y0, x1, y1 in planes)
@@ -996,7 +996,7 @@ class GroundTest(unittest.TestCase):
         entries = [{"id": i, "x": x, "y": y, "z": z} for i, (x, y, z) in enumerate(pts)]
         stands = [s for s, _ in stand.on_track(pay, [b], [])]
         return entries, line.route(entries, [b], blocks.floors_xy(pay), list(walls), stands=stands,
-                                   ground=ground.Ground(pay), hints=hints)
+                                   ground=ground.Ground(pay), hints=hints, edge=edge)
 
     ROAD = [(1000, 1000, -600), (9000, 1000, -600), (9000, 5000, 0), (1000, 5000, 0)]
 
@@ -1013,6 +1013,41 @@ class GroundTest(unittest.TestCase):
             self.route(self.ROAD, b, self.LOW, (-600, 0, 700, 10000, 1300))
         self.assertRegex(c.exception.messages[0], r"^Hindernis 1 blockiert die Fahrlinie, kein Platz zum Ausweichen\. "
                                                   r"Daneben geht es bei \(\d+, \d+\) von der Straße hinunter\.$")
+
+    def test_way_round_away_from_the_edge(self):
+        # SLICDICE: the shorter way led 150 beside the edge of the table, and the drivers fell off it
+        b = dict(block(4800, 900, 5200, 1150), height=754)
+        table, hints = (-600, 0, 400, 10000, 3000), []
+        for edge, y in ((0, 600), (line.EDGE, 1450)):
+            entries, out = self.route(self.ROAD, b, self.LOW, table, hints=hints, edge=edge)
+            self.assertEqual({e["y"] for e in LevelsTest.new(out)}, {y})
+        self.assertEqual(hints, [])
+        # only the way along the edge is left: it is taken, and said
+        entries, out = self.route(self.ROAD, b, self.LOW, (-600, 0, 400, 10000, 1300), hints=hints, edge=line.EDGE)
+        self.assertEqual({e["y"] for e in LevelsTest.new(out)}, {600})
+        self.assertEqual(len(hints), 1)
+        self.assertRegex(hints[0], r"^Hinweis: Der Umweg um Hindernis 1 führt bei \(\d+, 600\) dicht an einer Kante ")
+        # a step up or a wide road is no edge, and a line that runs as near to it itself is no reason either
+        for planes in ((self.LOW, table, (-800, 0, 0, 10000, 400)), (self.LOW, (-600, 0, -3000, 10000, 3000))):
+            entries, out = self.route(self.ROAD, b, *planes, edge=line.EDGE)
+            self.assertEqual({e["y"] for e in LevelsTest.new(out)}, {600})
+        near = [(x, 1250 if y == 1000 else y, z) for x, y, z in self.ROAD]
+        entries, out = self.route(near, dict(block(4800, 1150, 5200, 1500), height=754), self.LOW,
+                                  (-600, 0, 1050, 10000, 3000), hints=hints, edge=line.EDGE)
+        self.assertEqual({e["y"] for e in LevelsTest.new(out)}, {1800})
+        self.assertEqual(len(hints), 1)
+
+    def test_no_sharp_turn_before_an_edge(self):
+        # SLICDICE: a turn of 74 degrees with 700 of table behind it, and every driver went straight on, over the edge
+        pts = [(1000, 5000, -600), (5000, 5000, -600), (5000, 1000, -600), (1000, 1000, -600)]
+        b = dict(block(4900, 4000, 5400, 4300), height=754)
+        for x1, y1, said in ((9000, 9000, 0), (5700, 9000, 1)):
+            hints = []
+            entries, out = self.route(pts, b, (0, 0, 0, 10000, 10000), (-600, 0, 0, x1, y1), hints=hints, edge=line.EDGE)
+            new = LevelsTest.new(out)
+            self.assertEqual([(e["x"], e["y"]) for e in new], [(4600, 4600), (4600, 3700)])
+            self.assertEqual(len(hints), said, hints)
+        self.assertRegex(hints[0], r"^Hinweis: Der Umweg um Hindernis 1 macht bei \(\d+, \d+\) eine scharfe Kurve vor einer Kante")
 
     def test_no_more_than_the_line_itself(self):
         # it drops from a road to the ground right there: the way round as well, and never silently

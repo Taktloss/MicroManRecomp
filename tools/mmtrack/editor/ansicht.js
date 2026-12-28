@@ -2,6 +2,7 @@
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import { trifftKreuzung, kreuzungBei, reihenfolge, stueck, oben } from "./kreuzungen.js";
+import { Draufsicht } from "./kulisse.js";
 import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin } from "./modell.js";
 
 const FANG = 9, RUCK = 3;           // pixels: how near counts as hit, how far a click may move
@@ -9,6 +10,7 @@ const FELD = { x0: 0.5, y0: -32, x1: 32, y1: -0.5 };        // set from the limi
 export const HELL = "#a0a0a0";       // an obstacle without a style, as visual.DEFAULT_COLOR
 const farbe = (stil, sonst) => (/^farbe:[0-9a-f]{6}$/i.test(stil ?? "") ? "#" + stil.slice(6) : sonst);
 
+const GEDAEMPFT = 0.45;              // how much of a circuit of the game goes into the ground, so that the rest stands out
 const imFeld = (v) => Math.max(-100, Math.min(100, v));
 
 /** Draws at most once per picture of the screen, sharp at every scaling. */
@@ -63,6 +65,7 @@ export class Ansicht {
     this.blick = null;              // {s: pixels per unit, x, y: place in the middle}
     this.zug = null;
     this.flaeche = new Flaeche(canvas, (...a) => this.#male(...a));
+    this.hinten = null;             // Draufsicht, once there is a circuit of the game
     canvas.addEventListener("pointerdown", (e) => this.#runter(e));
     canvas.addEventListener("pointermove", (e) => this.#weiter(e));
     canvas.addEventListener("pointerup", (e) => this.#los(e));
@@ -98,7 +101,8 @@ export class Ansicht {
     let [x0, y0, x1, y1] = [FELD.x0, FELD.y0, FELD.x1, FELD.y1];
     if (orte.length) {
       const xs = orte.map((o) => o[0]), ys = orte.map((o) => o[1]);
-      [x0, y0, x1, y1] = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
+      const rand = f.art === "umbau" ? 2.5 : 1;     // the line alone, and what lies round it
+      [x0, y0, x1, y1] = [Math.min(...xs) - rand, Math.min(...ys) - rand, Math.max(...xs) + rand, Math.max(...ys) + rand];
     }
     this.gross = `${c.clientWidth} ${c.clientHeight}`;
     const s = Math.min(c.clientWidth / (x1 - x0), c.clientHeight / (y1 - y0));
@@ -119,7 +123,7 @@ export class Ansicht {
   #treffer(e) {
     const { form, zustand, wahl, auswahl } = this.h;
     if (!form) return null;
-    const passt = form.stuetzen.length === zustand.stuetzen.length;
+    const umbau = form.art === "umbau", passt = !umbau && form.stuetzen.length === zustand.stuetzen.length;
     const jetzt = { ...form, stuetzen: zustand.stuetzen, ...(passt ? {} : { mitte: [], links: [], rechts: [] }) };
     const [x, y] = this.#vomBild(this.flaeche.ort(e)), umkreis = FANG / this.#sicher().s;
     const was = trifft(jetzt, x, y, umkreis, this.#griffe(zustand, wahl));
@@ -132,7 +136,7 @@ export class Ansicht {
     if (teil) return teil;
     const nummer = passt ? trifftKreuzung(form, x, y) : null;
     if (nummer !== null) return { ...was, art: "kreuzung", ort: form.kreuzungen[nummer - 1].ort };
-    return was ?? deko.trifft(form, zustand, x, y, umkreis, true);
+    return (umbau ? null : was) ?? deko.trifft(form, zustand, x, y, umkreis, true);
   }
 
   /** A ground lies nearly everywhere: only the chosen one is dragged, else one could not move the picture any more. */
@@ -279,14 +283,15 @@ export class Ansicht {
     if (this.gross !== "frei" && this.gross !== `${b} ${h}` && !this.zug) this.einpassen();
     g.fillStyle = t.tisch;
     g.fillRect(0, 0, b, h);
-    this.#matte(g, t);
+    if (this.h.kulisse) this.#kulisse(g, b, h, t);
+    else this.#matte(g, t);
     const { form, zustand, folge, fremd, wahl, stelle } = this.h;
     if (!form) return;
     const folgen = reihenfolge(form), koerper = folgen.oben.filter((n) => n < zustand.hindernisse.length);
     const neue = zustand.hindernisse.map((_, n) => n).slice(form.hindernisse.length);       // the form is not here yet
     const ringe = deko.umrisse(form, zustand);
     this.#deko(g, t, form, zustand, ringe, true);
-    this.#strasse(g, t, form, zustand);
+    if (form.art !== "umbau") this.#strasse(g, t, form, zustand);
     this.#hindernisse(g, t, form, zustand, folgen.unten, false);
     this.#bruecken(g, t, form, zustand);
     this.#pfeile(g, form);
@@ -330,6 +335,20 @@ export class Ansicht {
     g.strokeStyle = t.druck;
     g.lineWidth = 1.5;
     g.strokeRect(l, o, r - l, u - o);
+  }
+
+  /** The circuit of the game, dimmed. */
+  #kulisse(g, b, h, t) {
+    const { kulisse, zustand, textur, bilder } = this.h, zahlen = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    this.hinten ??= new Draufsicht(() => this.bitte());
+    const bild = this.hinten.male(kulisse, this.#sicher(), b, h, devicePixelRatio || 1, zahlen(t.tisch), [zustand.tausch, bilder, textur],
+      { bild: this.h.bildVon, betont: textur && { stil: textur, ton: zahlen(t.griff) } });
+    if (!bild) return this.#matte(g, t);
+    g.drawImage(bild, 0, 0, b, h);
+    g.globalAlpha = GEDAEMPFT;
+    g.fillStyle = t.tisch;
+    g.fillRect(0, 0, b, h);
+    g.globalAlpha = 1;
   }
 
   #zug(g, orte, zu) {
@@ -487,6 +506,7 @@ export class Ansicht {
     const linie = this.h.linie();
     if (linie.length) {
       this.#zug(g, linie, true);
+      if (this.h.kulisse) g.strokeStyle = "#12201cb0", g.lineWidth = 4, g.stroke();     // on any texture
       g.strokeStyle = t.fahrlinie;
       g.lineWidth = 1.5;
       g.setLineDash([7, 6]);

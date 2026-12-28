@@ -137,6 +137,74 @@ def stock_tiles(stock):
     return out
 
 
+def exchangeable(stock):
+    """{style: (width, height, number of faces)} of the textures of a circuit that "tausch" can exchange, the one with
+    the largest area first: all but those that shine through somewhere."""
+    polys, area, count = list(stock.geometry(0).polys()), {}, {}
+    through = {vram.texture_key(p) for p in polys if visual._semi(p)}
+    for p in polys:
+        key = vram.texture_key(p)
+        if key and key not in through:
+            v = p.vertices
+            area[key] = area.get(key, 0) + sum(math.hypot(*sections._normal(*t)) for t in ([v[:3]] if p.nv == 3 else [v[:3], v[1:]]))
+            count[key] = count.get(key, 0) + 1
+    rects = texture_rects(stock)
+    return {_key_name(k): (*rects[_key_name(k)][2:], count[k]) for k in sorted(area, key=lambda k: (-area[k], k))}
+
+
+IN_BLOCKS = "Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht."
+
+
+def no_exchange(name, there, can):
+    """Why a texture cannot be exchanged, or None. there: the names of those of the circuit, can: exchangeable."""
+    if name not in there:
+        return "Textur %s gibt es auf dieser Strecke nicht." % name
+    return None if name in can else "Textur %s scheint durch und lässt sich nicht ersetzen." % name
+
+
+def _exchanged(j, stock, slots, errors):
+    """{key: (rect, images.Slot)} of "tausch": the textures of the circuit whose faces show an own picture."""
+    want = j.get("tausch")
+    if not want:
+        if want not in (None, {}):
+            errors.append(EXCHANGE)
+        return {}
+    if not isinstance(want, dict) or not all(isinstance(v, str) and v.startswith(images.STYLE) for v in want.values()):
+        errors.append(EXCHANGE)
+        return {}
+    can, rects, out = exchangeable(stock), _textures(stock.geometry(0).polys()), {}
+    there = {_key_name(k): k for k in rects}
+    for name, style in sorted(want.items()):
+        slot = slots.get(style[len(images.STYLE):])
+        wrong = no_exchange(name, there, can)
+        if wrong:
+            errors.append(wrong)
+        elif slot is None:
+            errors.append("Textur %s: Bild %s gibt es nicht." % (name, style[len(images.STYLE):]))
+        elif slot.block:
+            errors.append(IN_BLOCKS % (name, slot.name))
+        else:
+            out[there[name]] = rects[there[name]][0], slot
+    return out
+
+
+def _exchange(payload, own, swaps):
+    """payload, in which the faces that own (their bytes) names show the own pictures of swaps (_exchanged). Anything
+    built with the same texture has other corners and keeps it."""
+    geo = gt.Geometry(payload)
+    for p in geo.polys():
+        if bytes(p.raw) not in own:
+            continue
+        (u0, v0, w, h), slot = swaps[vram.texture_key(p)]
+        uv = [tuple(at + min(size - 1, max(0, round((c - c0) * (size - 1) / max(1, was - 1))))
+                    for c, c0, was, at, size in ((u, u0, w, slot.u0, slot.w), (v, v0, h, slot.v0, slot.h))) for u, v in p.uv]
+        o = p._tex()
+        struct.pack_into("<H", p.raw, o + 2, slot.clut)
+        struct.pack_into("<H", p.raw, o + 6, (p.tpage & ~0x019F & 0xFFFF) | slot.page | (slot.mode << 7))
+        p.uv = uv
+    return geo.encode()
+
+
 def _shown(v, key, rect, cov):
     return [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
             for y, r in enumerate(v.read_texture(key, rect))]
@@ -215,9 +283,11 @@ def whole(track, j):
 def complete(orig, j, hints=None, detour=True):
     """track.json j as it is built on orig (original): a new track with what it gets by itself (whole), its obstacles
     as the game tests them (blocks.bodies), and its line, where it has none of its own, round them (detour).
-    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route."""
+    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route.
+    A circuit of the game with "linie": "auto" gets its line round the obstacles as well; those without a way round stay
+    in the way, which is a hint."""
     if "strasse" not in j:
-        return j
+        return _circuit(orig, j, hints)[0] if detour and j.get("linie") == AUTO else j
     new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
     if detour and new["blocks"] and "racing_line" not in j:
         try:
@@ -230,11 +300,39 @@ def complete(orig, j, hints=None, detour=True):
     return new
 
 
+AUTO = "auto"
+EXCHANGE = "tausch muss eine Zuordnung Textur → bild:<Name> sein."
+FORKED = ("Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst "
+          "aus.")
+
+
+def _circuit(orig, j, hints=None):
+    """(j with the line round its obstacles, what is wrong with it) for a circuit of the game. hints: gets both that and
+    what line.route says about the ways round."""
+    if not j.get("blocks"):
+        return j, []
+    left, more = [], []
+    try:
+        new = dict(j, racing_line=line.rerouted(orig, j, more, left)[1])
+    except line.LineError as e:
+        new, left = j, [FORKED if m == line.FORK else m for m in e.messages]
+    if hints is not None:
+        hints += ["Hinweis: " + m for m in left] + more
+    return new, left
+
+
 def detour(stock, j):
-    """What a new track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
+    """What a track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
     [what is in the way]}, places as on the page (curve.to_view). stock: the .GT of the template, None without it."""
     out = {"linie": [], "teile": [], "fehler": []}
     if stock is None:
+        return out
+    if "strasse" not in j:
+        if j.get("linie") == AUTO:
+            hints = []
+            new = _circuit(stock, j, hints)[0]
+            out["fehler"] = [m.removeprefix("Hinweis: ") for m in hints]
+            out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in new["racing_line"]]
         return out
     try:
         orig = original(stock, j)
@@ -715,6 +813,7 @@ def _image_names(j):
         if isinstance(d, dict) and isinstance(d.get("faces"), list):
             styles += [f.get("style") for f in d["faces"] if isinstance(f, dict)]
     styles += [b.get("style") for b in blocks_ if isinstance(b, dict)]
+    styles += j["tausch"].values() if isinstance(j.get("tausch"), dict) else []
     return _road_images(j.get("strasse")) | _named(styles)
 
 
@@ -847,6 +946,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     round_, no_way = [], []                     # about the way of the automatic line round the obstacles
     if "strasse" in j:
         errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
+    elif j.get("linie", AUTO) != AUTO:
+        errors.append("linie kann nur \"auto\" sein (%r)." % (j["linie"],))
     if errors:
         raise BuildError(errors)
     if "strasse" in j:
@@ -861,6 +962,11 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             got = _items(j, j["blocks"], t.chunk(0, 6).payload)
             for e in range(len(t.entries)):
                 t.chunk(e, 6).payload = got
+    else:
+        j = complete(original_bytes, j, round_)
+    swaps = {} if "strasse" in j else _exchanged(j, t, slots, errors)
+    if errors:
+        raise BuildError(errors)
     stock = t.geometry(0)
     exported = _textures(stock.polys())
     # a new track has no textures of its own to paint, but its decor may use those of the template
@@ -882,6 +988,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
         if errors:
             break
         t.set_geometry(e, geo)
+        exchanged = {bytes(p.raw) for p in geo.polys() if vram.texture_key(p) in swaps} if swaps else ()
         try:
             new = spatial.build(gt.Geometry(t.chunk(e, 0).payload))
         except gt.FormatError as ex:
@@ -927,6 +1034,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
                 new = decor.apply(new, j.get("decor", []), rects, errors, images=slots,
                                   drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count,
                                   anywhere="strasse" in j)
+                if exchanged and not errors:
+                    new = _exchange(new, exchanged, swaps)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break

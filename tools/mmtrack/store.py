@@ -11,7 +11,7 @@ import tempfile
 import unicodedata
 
 from . import disc, images, muster, obstacles, pack, png, portrait, schmuck, trackdir
-from .project import MOD_ID, Project, ProjectError
+from .project import MOD_ID, Project, ProjectError, opened as _project
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
 TRACK, SIDE = "track.json", "editor.json"
@@ -51,7 +51,7 @@ def _write(path, j, write=None):
             os.remove(beside)
 
 
-def _opened(folder):
+def _file(folder):
     """(track.json, its stamp); ProjectError."""
     path = os.path.join(folder, TRACK)
     try:
@@ -138,7 +138,7 @@ def mod_id(name):
 # ---- tracks
 
 def tracks(root):
-    """The track folders right below root; "neu": whether the editor can open it."""
+    """The track folders right below root; "art": "neu", or "umbau" for a circuit of the game."""
     try:
         folders = sorted(e.path for e in os.scandir(root) if e.is_dir())
     except OSError:
@@ -149,7 +149,7 @@ def tracks(root):
         if isinstance(j, dict):
             name = side.get("name") if isinstance(side, dict) else None
             out.append({"ordner": folder, "name": name if isinstance(name, str) and name else os.path.basename(folder),
-                        "vorlage": j.get("track"), "neu": "strasse" in j})
+                        "vorlage": j.get("track"), "art": "neu" if "strasse" in j else "umbau"})
     return out
 
 
@@ -160,17 +160,17 @@ def stored_id(folder):
     return got if isinstance(got, str) and MOD_ID.fullmatch(got) else None
 
 
-def load(folder):
-    """(Project, stamp of track.json); ProjectError."""
-    j, stamp = _opened(folder)
+def load(folder, stock=None):
+    """(Project or umbau.Umbau, stamp of track.json); ProjectError. stock: see project.opened."""
+    j, stamp = _file(folder)
     side = os.path.join(folder, SIDE)
     got = _read(side)
     if got is None and os.path.exists(side):
         got = UNREADABLE
-    project = Project(j, got)
-    problems = trackdir.list_problems(j)
+    problems = trackdir.list_problems(j) if isinstance(j, dict) else []
     if problems:
         raise ProjectError(problems)
+    project = _project(j, got, stock)
     return project, stamp
 
 
@@ -215,18 +215,18 @@ def _decor(opened, mine, there, project, side):
 
 
 def save(folder, project, state, stamp, force=False):
-    """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state
+    """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state, or what stands on a circuit,
     goes into the file that is there now, with everything that the state changes; what else changed in it stays. After it the track has to be loaded again:
     project still holds the file as it was opened."""
     j, side = project.result(state)
     try:
-        there, now = _opened(folder)
+        there, now = _file(folder)
     except ProjectError:
         there, now = None, None
     if now != stamp:
         if not force:
             raise Conflict("Die Strecke wurde inzwischen außerhalb des Editors geändert.")
-        if isinstance(there, dict) and "strasse" in there and there.get("track") == j["track"] and \
+        if isinstance(there, dict) and ("strasse" in there) == ("strasse" in j) and there.get("track") == j["track"] and \
                 not trackdir.list_problems(there):
             line, opened = ("racing_line", "start"), project.j
             j, mine = dict(there), j
@@ -235,21 +235,24 @@ def save(folder, project, state, stamp, force=False):
             if opened.get("blocks") != mine.get("blocks"):              # those from here, and what is not edited here
                 j["blocks"] = obstacles.merged(there.get("blocks"), [b for b in mine["blocks"] if obstacles.own(b)])[0]
             j.update(_decor(opened, mine, there, project, side))
-            strasse, shown = mine["strasse"], [f.get("menue", {}) for f in (opened, mine, there)]
+            shown = [f.get("menue", {}) for f in (opened, mine, there)]
             shown = _merge(*shown) if isinstance(shown[2], dict) else shown[1]
             j = {**{k: v for k, v in j.items() if k != "menue"}, **({"menue": shown} if shown else {})}
-            if isinstance(there["strasse"], dict):
-                j["strasse"] = dict(_merge(opened["strasse"], strasse, there["strasse"]), punkte=strasse["punkte"])
-            try:
-                Project(j, side)
-            except ProjectError:                    # a road there that nobody can read
-                j["strasse"] = strasse
+            j = _merge(*({k: f[k] for k in ("linie", "tausch") if k in f} for f in (opened, mine)), j, ("tausch",))
+            strasse = mine.get("strasse")
+            if strasse is not None:
+                if isinstance(there["strasse"], dict):
+                    j["strasse"] = dict(_merge(opened["strasse"], strasse, there["strasse"]), punkte=strasse["punkte"])
+                try:
+                    Project(j, side)
+                except ProjectError:                # a road there that nobody can read
+                    j["strasse"] = strasse
     if j != there:
         try:
             _write(os.path.join(folder, TRACK), j, trackdir.write_json)
         except (KeyError, TypeError) as e:
             raise ProjectError(["track.json enthält Felder, die sich nicht speichern lassen (%r)." % e])
-        now = _opened(folder)[1]
+        now = _file(folder)[1]
     path = os.path.join(folder, SIDE)
     if side != _read(path) and (os.path.exists(path) or project.name or project.mod_id or project.changed(state)):
         _write(path, side)

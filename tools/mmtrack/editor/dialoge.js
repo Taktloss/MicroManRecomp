@@ -89,21 +89,31 @@ export function einrichten(start, abbrechen) {
   });
 }
 
-/** Gives the opened new track. */
-export function neueStrecke(vorlagen) {
+/** An own road, or a circuit of the game to change: gives the opened new track. */
+export async function neueStrecke(vorlagen) {
+  const art = await zeige((fertig) => {
+    const wahl = (id, titel, text) => el("li", {}, el("button", { type: "button", id: "neu-" + id, onclick: () => fertig(id) },
+      el("span", {}, el("b", { textContent: titel }), el("small", { textContent: text }))));
+    return [el("h2", { textContent: "Neue Strecke" }), el("ul", { className: "auswahl" },
+      wahl("eigen", "Eigene Straße zeichnen", "Du zeichnest Straße, Höhen und Wände selbst."),
+      wahl("umbau", "Strecke des Spiels umbauen", "Hindernisse, Deko und andere Texturen auf einer der 41 Strecken. Der Verlauf bleibt.")),
+    el("div", { className: "fuss" }, el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }))];
+  });
+  if (!art) return null;
+  const umbau = art === "umbau", alle = umbau ? (await ruf("originale")).strecken : vorlagen;
   return zeige((fertig) => {
     const name = el("input", { type: "text", id: "neu-name", required: true, maxLength: 60, autofocus: true });
-    const vorlage = el("select", { id: "neu-vorlage" }, ...vorlagen.map((v) => el("option", { value: v.id, textContent: v.name })));
+    const vorlage = el("select", { id: "neu-vorlage" }, ...alle.map((v) => el("option", { value: v.id, textContent: v.name })));
     const id = el("input", { type: "text", id: "neu-id", placeholder: "entsteht aus dem Namen", spellcheck: false });
     const fehler = el("p", { className: "fehler" });
-    return [el("h2", { textContent: "Neue Strecke" }), el("form", {
+    return [el("h2", { textContent: umbau ? "Strecke des Spiels umbauen" : "Eigene Straße zeichnen" }), el("form", {
       onsubmit: async (e) => {
         e.preventDefault();
         fehler.textContent = "";
-        try { fertig(await ruf("neu", { name: name.value, vorlage: vorlage.value, mod_id: id.value.trim() })); } catch (err) { fehler.textContent = err.message; }
+        try { fertig(await ruf(umbau ? "umbauen" : "neu", { name: name.value, [umbau ? "track" : "vorlage"]: vorlage.value, mod_id: id.value.trim() })); } catch (err) { fehler.textContent = err.message; }
       },
     }, el("label", { htmlFor: "neu-name", textContent: "Name" }), name,
-    el("label", { htmlFor: "neu-vorlage", textContent: "Ersetzt im Spiel diese Strecke" }), vorlage,
+    el("label", { htmlFor: "neu-vorlage", textContent: umbau ? "Diese Strecke umbauen" : "Ersetzt im Spiel diese Strecke" }), vorlage,
     el("label", { htmlFor: "neu-id", textContent: "Mod-ID (kann leer bleiben)" }), id, fehler,
     el("div", { className: "fuss" }, el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }),
       el("button", { className: "haupt", textContent: "Anlegen" })))];
@@ -114,7 +124,7 @@ export function neueStrecke(vorlagen) {
 export function waehleStrecke(strecken, vorlagen, abbrechen) {
   const name = (id) => vorlagen.find((v) => v.id === id)?.name ?? id ?? "";
   return zeige((fertig) => [el("h2", { textContent: "Strecke öffnen" }), el("ul", { className: "auswahl" },
-    ...strecken.map((s) => eintrag(s.name, s.neu ? name(s.vorlage) : "nur in Blender", () => fertig(s.ordner), !s.neu)),
+    ...strecken.map((s) => eintrag(s.name, s.art === "umbau" ? `umgebaut: ${s.strecke ?? "unbekannt"}` : name(s.vorlage), () => fertig(s.ordner))),
     strecken.length ? null : el("li", {}, el("p", { textContent: "Hier liegt noch keine Strecke. Lege die erste an." }))),
   el("div", { className: "fuss" }, abbrechen ? el("button", { textContent: "Abbrechen", onclick: () => fertig(null) }) : null,
     el("button", { className: "haupt", textContent: "Neue Strecke", onclick: () => fertig("neu") }))]);

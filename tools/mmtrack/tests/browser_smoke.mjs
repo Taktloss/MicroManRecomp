@@ -1,6 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
-// Its three parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko or =rest.
+// Its four parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -64,7 +64,7 @@ class Seite {
       if (await this.js(`(() => { try { return !!(${text}); } catch { return false; } })()`)) return;
       await pause(25);
     }
-    throw new Error("kommt nicht: " + was + "\n" + await this.js("document.body.innerText"));
+    throw new Error(["kommt nicht: " + was, ...this.fehler].join("\n") + "\n" + await this.js("document.body.innerText"));
   }
 
   maus(type, x, y, mehr = {}) { return this.ruf("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...mehr }); }
@@ -162,13 +162,13 @@ if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]");
 if (bilder) mkdirSync(bilder, { recursive: true });
 const teil = process.env.MMTRACK_TEIL;
 if (!teil) {
-  for (const t of ["kreuzung", "deko", "rest"]) {
+  for (const t of ["kreuzung", "deko", "umbau", "rest"]) {
     const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
     if (status) process.exit(status);
   }
   process.exit(0);
 }
-assert.ok(["kreuzung", "deko", "rest"].includes(teil), teil);
+assert.ok(["kreuzung", "deko", "umbau", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
 mkdirSync(join(spiel, "mods"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
@@ -207,6 +207,8 @@ try {
   await titel("Strecke öffnen");
   await knopf("Neue Strecke");
   await titel("Neue Strecke");
+  await knopf("Eigene Straße zeichnen");
+  await titel("Eigene Straße zeichnen");
   await s.tippe("#neu-name", "Küchentisch");
   await s.bild("2-neu");
   await knopf("Anlegen");
@@ -669,6 +671,179 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
       await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
     }
   }
+  /** A circuit of the game with things on it and another floor: MMTRACK_TEIL=umbau. */
+  async function umbau() {
+    const text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`), da = (wahl) => s.js(`!!document.querySelector(${JSON.stringify(wahl)})?.offsetWidth`);
+    const k = () => s.js("editor.kulisse()"), ohne = (l) => l.map(({ eintrag, unten = null, ...rest }) => ({ unten, ...rest }));
+    const WERKZEUG = ["#boden-0", "#wandhoehe", "#umdrehen", "#hoehe"];
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    await s.auf("#neu");
+    await titel("Neue Strecke");
+    await s.bild("14a-art");
+    await knopf("Strecke des Spiels umbauen");
+    await titel("Strecke des Spiels umbauen");
+    assert.equal(await s.js("document.querySelector('#neu-vorlage').options.length"), 41);
+    await s.tippe("#neu-name", "Umbau");
+    const heisst = await s.js("(() => { const f = document.querySelector('#neu-vorlage'); f.value = 'SLICDICE'; return f.selectedOptions[0].textContent; })()");
+    await s.bild("14b-neu");
+    await knopf("Anlegen");
+    await s.bis("!document.querySelector('dialog').open && editor.kulisse()", "Kulisse");
+    await s.ruhig();
+    assert.equal(await text("#titel"), "Umbauumgebaut: " + heisst);
+    assert.equal(await text("#lage"), "Bereit zum Bauen.");
+    for (const w of WERKZEUG) assert.ok(!await da(w), w);
+    assert.ok(!await da("#deko-boden"));
+    const anfang = await z(), form = await s.js("editor.form()"), { texturen, blicke } = await k();
+    assert.deepEqual([anfang.stuetzen, [form.mitte.length === blicke, blicke > 30, texturen.length > 50, (await s.js("editor.raum()")).dreiecke > 5000]], [[], [true, true, true, true]]);
+    await s.bild("14c-strecke");
+    // on the line, turned the way it goes; the others go round it
+    const stelle = Math.round(form.mitte.length / 3), [a, b] = [form.mitte[stelle], form.mitte[stelle + 1]];
+    await s.js(`editor.naeher(${JSON.stringify(a)}, 90)`);
+    await s.taste("h", 0, 72);
+    await s.klick(...await hier(a));
+    await s.ruhig();
+    let [kiste] = await stehen();
+    const grad = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    assert.ok(Math.abs((kiste.drehung - grad + 540) % 360 - 180) < 40, `${kiste.drehung} / ${grad}`);
+    await umwegDa();
+    assert.notDeepEqual((await h()).linie, form.mitte);
+    await s.bild("14d-hindernis");
+    let g = (await h()).griffe;
+    await s.ziehe(g.dreh, [g.dreh[0] - 30, g.dreh[1] + 40]);
+    assert.notEqual((await stehen())[0].drehung, kiste.drehung);
+    const gemalt = (await k()).gemalt;
+    await s.ziehe(await hier(kiste.mitte), await hier([kiste.mitte[0] + 0.2, kiste.mitte[1] + 0.1]));
+    assert.equal((await k()).gemalt, gemalt, "die Strecke wird beim Ziehen nicht neu gemalt");
+    const gezogen = (await stehen())[0];
+    assert.ok(Math.abs(gezogen.mitte[0] - kiste.mitte[0] - 0.2) < 0.02);
+    // the others drive on as they did, or not
+    await s.taste("Escape", 0, 27);
+    await s.auf("#linie-weicht");
+    await s.ruhig();
+    assert.deepEqual([(await z()).einstellungen.linie, (await h()).linie], ["aus", form.mitte]);
+    await s.taste("z", 2, 90);
+    await umwegDa();
+    // a house beside it
+    await s.auf("#deko-neu");
+    await s.auf("#deko-haus");
+    await s.bis("editor.deko().setzt === 'haus'");
+    const [u, v] = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(u, v), neben = [a[0] - v / l * 1.6, a[1] + u / l * 1.6];
+    await s.klick(...await hier(neben));
+    await s.ruhig();
+    await s.taste("Escape", 0, 27);
+    await s.taste("Escape", 0, 27);
+    assert.equal((await z()).deko.length, 1);
+    // the floor: a tile of the list, and what one clicks in space, is the same thing in both views
+    const boden = texturen.find((t) => t.tauschbar).stil;
+    await s.auf(`.texturen [data-stil="${boden}"]`);
+    await s.bis(`document.querySelector('#textur-ersetzen') && document.querySelector('.texturen [data-stil="${boden}"]').ariaPressed === "true"`);
+    assert.equal((await k()).textur, boden);
+    await s.bild("14e-textur");
+    await s.taste("Escape", 0, 27);
+    assert.equal((await k()).textur, null);
+    const flaeche = await s.js("(() => { const r = document.querySelector('#raum canvas').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.6]; })()");
+    await s.klick(...flaeche);
+    const getroffen = (await k()).textur;
+    assert.ok(texturen.some((t) => t.stil === getroffen), "Klick in 3D");
+    await s.auf(`.texturen [data-stil="${boden}"]`);
+    await s.bis(`document.querySelector('#textur-ersetzen') && document.querySelector('.texturen [data-stil="${boden}"]').ariaPressed === "true"`);
+    await s.auf("#textur-ersetzen");
+    await titel("Textur ersetzen");
+    await s.bis("document.querySelectorAll('dialog .kachel').length === 10");
+    assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Eigenes Bild"]);
+    await s.js("[...document.querySelectorAll('dialog .kachel')].find((e) => e.textContent === 'Gras').click()");
+    await zu();
+    assert.deepEqual((await z()).tausch, { [boden]: "bild:muster_gras" });
+    await s.bis("editor.deko().bilder.includes('bild:muster_gras')");
+    await s.taste("Escape", 0, 27);
+    await s.taste("f", 0, 70);
+    await umwegDa();
+    await s.bild("14f-gras");
+    const gruen = await s.js(`new Promise((fertig) => { const c = document.querySelector("#raum canvas"), g = document.createElement("canvas").getContext("2d");
+      Object.assign(g.canvas, { width: c.width, height: c.height }); editor.maleRaum(); g.drawImage(c, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) n += d[i + 1] > 1.25 * d[i] && d[i + 1] > 1.25 * d[i + 2] && d[i + 1] > 40;
+      fertig(n / (d.length / 4)); })`);
+    assert.ok(gruen > 0.03, "grüner Boden: " + gruen);
+    // back to the beginning and forth again: placed, turned, moved, house, floor, and one more
+    await s.auf(`.texturen [data-stil="${boden}"]`);
+    await s.bis(`document.querySelector('#textur-original') && document.querySelector('.texturen [data-stil="${boden}"]').ariaPressed === "true"`);
+    await s.auf("#textur-original");
+    await s.ruhig();
+    assert.deepEqual((await z()).tausch, {});
+    const fertig = await z();
+    for (let i = 0; i < 6; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
+    assert.deepEqual(await z(), anfang);
+    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    assert.deepEqual(await z(), fertig);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    const gras = await z();
+    // saved, opened again, built
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    await s.ruf("Page.reload");
+    await titel("Strecke öffnen");
+    assert.ok((await text("dialog")).includes("umgebaut: " + heisst));
+    await s.bild("14g-oeffnen");
+    await knopf("Umbau");
+    await s.bis("!document.querySelector('dialog').open && editor.kulisse()");
+    await s.ruhig();
+    const wieder = await z();
+    assert.deepEqual([wieder.tausch, wieder.einstellungen, ohne(wieder.hindernisse), ohne(wieder.deko)], [gras.tausch, gras.einstellungen, ohne(gras.hindernisse), ohne(gras.deko)]);
+    await umwegDa();
+    await s.auf("#bauen");
+    await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
+    assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    // how fast with twenty obstacles and fifty parts
+    const { status, stderr } = spawnSync("python3", ["-c", `import sys
+from tools.mmtrack import disc, schmuck, store
+p, stamp = store.load(sys.argv[1], lambda t: disc.read_file(sys.argv[2], disc.find(sys.argv[2], t + ".GT")))
+s, line = p.state(), p.shape(p.state())["linie"]
+arten = [a for a in schmuck.PARTS if a != "boden"]
+def teil(i):
+    q, (x, y, _) = schmuck.PARTS[arten[i % 7]], line[i * len(line) // 50]
+    return {"art": arten[i % 7], "mitte": [x + 1.5, y], "drehung": 0.0, "ueber": 0, "masse": {k: v[2] for k, v in q.sizes.items()},
+            "stile": {k: v if v.startswith("farbe") else "farbe:808080" for k, v in q.looks.items()}, "wahl": {k: v[0] for k, v in q.options.items()}, "eintrag": None}
+s["deko"] = [teil(i) for i in range(50)]
+s["hindernisse"] = [dict(s["hindernisse"][0], mitte=line[(i * 2 + 1) * len(line) // 40][:2], eintrag=None, unten=None) for i in range(20)]
+store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding: "utf8" });
+    assert.equal(status, 0, stderr);
+    await oeffneAndere("Umbau");
+    await s.bis("!document.querySelector('dialog').open && editor.kulisse() && editor.zustand().hindernisse.length === 20");
+    await s.ruhig();
+    const eins = (await stehen())[4].mitte;
+    await s.js(`editor.naeher(${JSON.stringify(eins)}, 60)`);
+    await s.klick(...await hier(eins));
+    assert.deepEqual((await h()).auswahl, [4]);
+    const [x, y] = await hier(eins);
+    await s.maus("mousePressed", x, y);
+    await s.maus("mouseMoved", x + 5, y);
+    await s.ruhig();
+    await s.js(`window.zeiten = []; addEventListener("pointermove", () => {
+      const seit = performance.now(), alt = JSON.stringify(editor.form().hindernisse[4].ring);
+      const schau = () => (JSON.stringify(editor.form().hindernisse[4].ring) !== alt ? requestAnimationFrame(() => zeiten.push(performance.now() - seit)) : setTimeout(schau));
+      setTimeout(schau);
+    }, true)`);
+    for (let i = 0; i < 40; i++) { await s.maus("mouseMoved", x + 6 + i, y + i % 7); await s.bis(`zeiten.length > ${i}`); }
+    await s.maus("mouseReleased", x + 45, y + 4);
+    await s.ruhig();
+    const zeiten = (await s.js("zeiten")).sort((p, q) => p - q);
+    console.log(`Reaktion auf einer Strecke des Spiels mit 20 Hindernissen und 50 Teilen: ${Math.round(zeiten[20])} / ${Math.round(zeiten[37])} ms`);
+    await s.bild("14h-voll");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    // an own road has all its tools again
+    await oeffneAndere("Küchentisch");
+    await s.bis("!document.querySelector('dialog').open && editor.zustand().stuetzen.length");
+    await s.ruhig();
+    for (const w of WERKZEUG) assert.ok(await da(w), w);
+    assert.equal(await k(), null);
+    assert.equal(await s.js("document.querySelector('#deko-boden').parentElement.hidden"), false);
+    await s.bild("14i-eigene");
+  }
+  if (teil === "umbau") await umbau();
   if (teil === "deko") await schmuck();
   if (teil === "kreuzung") await kreuzung();
   if (teil === "rest") {

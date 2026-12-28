@@ -190,6 +190,16 @@ class Folder(unittest.TestCase):
         r, g, b = mdec.decode(got.overlays[0][3])[32][64]
         self.assertTrue(r > 190 and g < 25 and b < 25)
 
+    def test_circuit_changed_in_the_editor(self):
+        """It has a name of its own there, which the page shows as that of the game."""
+        with open(os.path.join(self.folder, "editor.json"), "w") as f:
+            f.write("{}")
+        got, _ = self.entry({}, "Wiesentisch")
+        self.assertEqual((self.name(got), got.overlays), ("WIESENTISCH", []))       # the picture stays
+        self.assertTrue(menu.own({}, self.folder))
+        os.remove(os.path.join(self.folder, "editor.json"))
+        self.assertFalse(menu.own({}, self.folder))
+
     def test_name_from_menue_then_option_then_folder(self):
         new = {"strasse": road.oval()}
         self.assertEqual(self.name(self.entry(dict(new, menue={"name": "Eins"}), "Zwei")[0]), "EINS")

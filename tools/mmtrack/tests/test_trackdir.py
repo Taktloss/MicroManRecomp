@@ -525,6 +525,138 @@ def started():
     return synth.make_gt(geo=geo, nodes=nodes, extra_chunks=[synth.start_chunk()])
 
 
+def around(fork=False):
+    """A circuit whose line goes round a level plane of 10000 by 4000."""
+    geo = synth.section((3, 1, 1), {0: [synth.poly4([(4000, 2000, 0), (4200, 2000, 0), (4000, 2200, 0), (4200, 2200, 0)])]},
+                        objects=[synth.plane(0, rect=(0, 0, 10000, 4000))])
+    geo = bytearray(geo)
+    struct.pack_into("<hh", geo, 0x94, 10000, 4000)
+    out = synth.make_gt(geo=bytes(geo), nodes=[(1000, 1000, 0, 1), (9000, 1000, 0, 2), (9000, 3000, 0, 3), (1000, 3000, 0, 0)])
+    if not fork:
+        return out
+    t = gt.read(out)
+    for e in range(len(t.entries)):
+        c = t.chunk(e, 9)
+        c.payload = c.payload[:10] + struct.pack("<h", 2) + c.payload[12:]
+    return gt.write(t)
+
+
+class AutomaticLineTest(unittest.TestCase):
+    """"linie": "auto" of a circuit of the game: the build lays its line round the obstacles."""
+    def block(self, x0=4900, y0=900, x1=5100, y1=1200):
+        return {"polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "height": 300, "visible": False, "bodenhoehe": 0}
+
+    def build(self, orig, *entries, **more):
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(gt.read(orig), "RATMAZE1", SHA, d)
+            j = trackdir.read_json(d)
+            j.update(blocks=list(entries), **more)
+            trackdir.write_json(os.path.join(d, "track.json"), j)
+            hints = []
+            return gt.read(trackdir.build(orig, d, hints)).racing_line(0), hints, j
+
+    def test_it_goes_round(self):
+        nodes, _, j = self.build(around(), self.block(), linie="auto")
+        self.assertGreater(len(nodes), 4)
+        self.assertFalse(any(4900 <= n.x <= 5100 and 900 <= n.y <= 1200 for n in nodes))
+        self.assertEqual(len(self.build(around(), self.block())[0]), 4)              # without the field as ever
+        got = trackdir.detour(around(), j)
+        self.assertEqual((len(got["linie"]), got["teile"], got["fehler"]), (len(nodes), [], []))
+
+    def test_nothing_in_the_way(self):
+        self.assertEqual([(n.x, n.y) for n in self.build(around(), linie="auto")[0]],
+                         [(n.x, n.y) for n in gt.read(around()).racing_line(0)])
+
+    def test_no_way_is_a_hint_and_the_others_are_still_gone_round(self):
+        wall = self.block(6900, 0, 7100, 4000)
+        nodes, hints, j = self.build(around(), wall, self.block(), linie="auto")
+        self.assertGreater(len(nodes), 4)
+        self.assertTrue(any("Hindernis 1" in h and "Ausweichen" in h for h in hints), hints)
+        self.assertFalse(any("Hindernis 2 " in h for h in hints), hints)
+        self.assertTrue(any("Hindernis 1" in m for m in trackdir.detour(around(), j)["fehler"]))
+        # what the build says about the way round, the editor says as well
+        def rerouted(orig, j, hints=None, left=None):
+            hints.append("Hinweis: Der Umweg")
+            return [], [{"x": 0, "y": 0, "z": 0}]
+        with mock.patch.object(trackdir.line, "rerouted", rerouted):
+            self.assertEqual(trackdir.detour(around(), j)["fehler"], ["Der Umweg"])
+        nodes, hints, _ = self.build(around(), wall, linie="auto")
+        self.assertEqual(len(nodes), 4)
+
+    def test_a_line_with_a_fork_stays(self):
+        nodes, hints, _ = self.build(around(True), self.block(), linie="auto")
+        self.assertEqual(len(nodes), 4)
+        self.assertTrue(any("gegabelte Fahrlinie" in h for h in hints), hints)
+
+    def test_only_auto(self):
+        with self.assertRaises(trackdir.BuildError) as c:
+            self.build(around(), linie="immer")
+        self.assertIn("linie", c.exception.messages[0])
+
+
+class ExchangeTest(unittest.TestCase):
+    """"tausch": a texture of the circuit shows an own picture everywhere, with colours of its own."""
+    NAME = "%04x_%04x" % (TPAGE, CLUT)
+
+    def track(self):
+        # two triangles with the same texture, one with another palette
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100), tri(200, 100)], 2: [tri_clut(4200, 100, CLUT + 1, ((0, 129), (3, 129), (0, 130)))]})
+        return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)],
+                             vram=own_tile(), tiles=[0x410])
+
+    def build(self, **more):
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(gt.read(self.track()), "RATMAZE1", SHA, d)
+            os.makedirs(os.path.join(d, "textures", "eigene"))
+            png.write(os.path.join(d, "textures/eigene/a.png"), 64, 64, [[(x * 4, 200, 0, 255) for x in range(64)]] * 64)
+            j = trackdir.read_json(d)
+            j.update(images={"a": {"file": "textures/eigene/a.png", "size": [64, 64]}}, **more)
+            trackdir.write_json(os.path.join(d, "track.json"), j)
+            return trackdir.build(self.track(), d)
+
+    def test_every_face_of_it_shows_the_picture(self):
+        before, out = gt.read(self.track()), gt.read(self.build(tausch={self.NAME: "bild:a"}))
+        for e in range(2):
+            old, new = list(before.geometry(e).polys()), list(out.geometry(e).polys())
+            self.assertEqual(len(new), 3)
+            for p, q in zip(old[:2], new):
+                self.assertNotEqual((p.tpage, p.clut), (q.tpage, q.clut))
+                self.assertEqual((p.vertices, p.normal, p.colors), (q.vertices, q.normal, q.colors))
+                us, vs = zip(*q.uv)
+                self.assertEqual((max(us) - min(us), max(vs) - min(vs)), (63, 63))          # corner to corner
+                self.assertEqual([u == min(us) for u, _ in q.uv], [u == 0 for u, _ in p.uv])
+            self.assertEqual(old[2].raw, new[2].raw)
+        self.assertGreater(len(out.container["tiles"]), len(before.container["tiles"]))
+
+    def test_nothing_exchanged_nothing_changed(self):
+        self.assertEqual(self.build(tausch={}), self.track())
+        self.assertEqual(self.build(), self.track())
+
+    def test_what_is_built_with_the_texture_keeps_it(self):
+        deco = [{"name": "d", "faces": [{"v": [[300, 100, 0], [600, 100, 0], [600, 400, 0], [300, 400, 0]], "style": self.NAME}]}]
+        keys = [(p.tpage, p.clut) for p in gt.read(self.build(tausch={self.NAME: "bild:a"}, decor=deco)).geometry(0).polys()]
+        self.assertEqual(keys.count((TPAGE, CLUT)), len(keys) - 3)
+        self.assertGreater(keys.count((TPAGE, CLUT)), 0)
+
+    def test_what_does_not_go(self):
+        for tausch, text in (({"0001_0001": "bild:a"}, "Textur 0001_0001 gibt es auf dieser Strecke nicht."),
+                             ({self.NAME: "bild:b"}, "Bild b"), ({self.NAME: "farbe:ff0000"}, "tausch"), ([], "tausch"), ({"x": 5}, "tausch")):
+            with self.assertRaises(trackdir.BuildError) as c:
+                self.build(tausch=tausch)
+            self.assertIn(text, c.exception.messages[0])
+
+    def test_exchangeable(self):
+        got = trackdir.exchangeable(gt.read(self.track()))
+        self.assertEqual({k: v[2] for k, v in got.items()}, {self.NAME: 2, "%04x_%04x" % (TPAGE, CLUT + 1): 1})
+        self.assertEqual(next(iter(got)), self.NAME)                     # the largest area first
+        shining = gt.read(self.track())
+        geo = shining.geometry(0)
+        p = next(iter(geo.polys()))
+        p.raw[8 * p.nv + 8 + 3] |= 2
+        shining.set_geometry(0, geo)
+        self.assertNotIn(self.NAME, trackdir.exchangeable(shining))
+
+
 class GroundPayloadTest(unittest.TestCase):
     """The heights of the original ground as the build will have them, for Blender."""
     def setUp(self):

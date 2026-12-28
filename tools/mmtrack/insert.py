@@ -96,6 +96,9 @@ def _splice(payload, section, at, body, cell=None):
     return bytes(out)
 
 
+NO_ROOM = "Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben."
+
+
 def add_polys(payload, section, polys):
     """(new payload, payload offsets of the inserted records in input order).
     polys: gt.Poly records; one new list without a grid cell (see module docstring)."""
@@ -105,7 +108,7 @@ def add_polys(payload, section, polys):
     s = secs[section]
     base = objects._base(s)
     if base is None:
-        raise FormatError("Abschnitt %d der Strecke kann hier kein Hindernis aufnehmen; Hindernis verschieben." % section)
+        raise FormatError(NO_ROOM % section)
     at = insert_point(payload, section)
     body, rel = _body(polys)
     offs = [at + r for r in rel]

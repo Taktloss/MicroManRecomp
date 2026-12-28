@@ -2,13 +2,14 @@
 import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
-import { knopf } from "./auswahl.js";
+import { knopf, probe } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { el, frage } from "./dialoge.js";
 
 const MASSE = { breite: "Breite", laenge: "Länge", hoehe: "Höhe", groesse: "Größe", balken: "Balken" };
 const STILE = { bild: "Aussehen", nadeln: "Nadeln", stamm: "Stamm", wand: "Wände", dach: "Dach", seiten: "Seiten", oben: "Oben", pfosten: "Pfosten", balken: "Balken" };
 const WAHL = { dach: ["Dachform", { spitz: "spitz", flach: "flach" }], pfosten: ["Pfosten", { mit: "mit", ohne: "ohne" }] };
+const raum = (t) => t.stil.startsWith("raum:");
 const gleich = (werte) => (werte.every((w) => w === werte[0]) ? werte[0] : null);
 
 export class Panel {
@@ -26,7 +27,7 @@ export class Panel {
 
   /** Makes the fields anew where something they show has changed. While one types nothing is taken away. */
   zeige(erzwingen = false) {
-    const { zustand, wahl, auswahl, dekowahl } = this.h;
+    const { zustand, wahl, auswahl, dekowahl } = this.h, umbau = this.h.umbau();
     if (!zustand) return this.ort.replaceChildren();
     if (this.gedrueckt) {
       this.spaeter = true;
@@ -37,15 +38,17 @@ export class Panel {
     const gewaehlt = [...auswahl], nummer = this.h.form?.hindernisse[gewaehlt[0]]?.nummer ?? gewaehlt[0] + 1, koerper = gewaehlt.map((n) => zustand.hindernisse[n]);
     const lagen = gewaehlt.map((n) => this.h.form?.hindernisse[n] ?? {}), kreuzung = this.h.form && kreuzungBei(this.h.form, this.h.kreuzung);
     const schmuck = [...dekowahl].filter((n) => n < zustand.deko.length), titel = this.h.form?.deko[schmuck[0]]?.titel;
-    const bild = JSON.stringify([schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens]), koerper.map((h) => h.unten),
+    const bild = JSON.stringify([schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens, l.darunter]), koerper.map((h) => h.unten), this.h.textur, zustand.tausch,
       kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
-    if (bild === this.bild && this.h.bilder === this.bilder || ((aktiv?.id === "menuname") && !erzwingen)) return;
-    Object.assign(this, { bild, bilder: this.h.bilder });
+    if (bild === this.bild && this.h.bilder === this.bilder && this.h.kulisse === this.kulisse || ((aktiv?.id === "menuname") && !erzwingen)) return;
+    Object.assign(this, { bild, bilder: this.h.bilder, kulisse: this.h.kulisse });
     const id = aktiv?.id, tippt = aktiv?.dataset.neu ? aktiv.value : null;
     const oben = this.ort.scrollTop;
     this.ort.replaceChildren(schmuck.length ? this.#deko(schmuck, zustand, titel) : gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer, lagen)
-      : kreuzung ? this.#kreuzung(kreuzung) : this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
+      : umbau ? this.#textur(zustand) : kreuzung ? this.#kreuzung(kreuzung) : this.#punkt(zustand, nummern, punkte),
+    ...(umbau ? [this.#linie(zustand), this.#texturen(zustand)] : [this.#strecke(zustand)]), this.#auswahl(zustand));
+    this.ort.querySelector(".texturen")?.scrollTo(0, this.gescrollt ?? 0);
     this.zeigeMenue();
     this.ort.scrollTop = oben;
     const wieder = id && document.getElementById(id);
@@ -135,6 +138,53 @@ export class Panel {
     return kasten;
   }
 
+  /** The chosen texture of a circuit of the game, or what one can do there. */
+  #textur(zustand) {
+    const { textur, kulisse } = this.h, t = kulisse?.texturen.get(textur), neu = zustand.tausch[textur];
+    if (!t) {
+      return el("section", {}, el("h2", { textContent: "Nichts gewählt" }),
+        el("p", { textContent: "Mit „Hindernis setzen“ (Taste H) und „Deko setzen“ (Taste D) stellst du etwas auf die Strecke. Klicke in 3D auf eine Fläche, um ihre Textur zu ersetzen." }));
+    }
+    const kasten = el("section", { id: "textur" }, el("h2", { textContent: "Textur" }),
+      el("div", { className: "zeile" }, el("span", { textContent: `${t.b} × ${t.h}, auf ${t.flaechen} ${t.flaechen === 1 ? "Fläche" : "Flächen"}` }), probe(textur, this.h.bildVon(textur), 72)));
+    if (!t.tauschbar && !neu) kasten.append(el("p", { id: "textur-fest", textContent: raum(t) ? "Boden und Wände des Raums lassen sich nicht ersetzen." : "Diese Textur lässt sich nicht ersetzen, sie scheint durch." }));
+    else {
+      kasten.append(el("p", { textContent: "Sie ändert sich überall, wo sie vorkommt; diese Flächen sind hervorgehoben." }),
+        el("button", { id: "textur-ersetzen", textContent: "Ersetzen", disabled: !t.tauschbar, onclick: () => this.h.ersetze(textur) }),
+        el("button", { id: "textur-original", textContent: "Original", disabled: !neu, onclick: () => this.h.original(textur) }));
+    }
+    return kasten;
+  }
+
+  /** Whether the others go round what stands on a circuit of the game. */
+  #linie(zustand) {
+    const { linie } = zustand.einstellungen, fest = linie === "eigen";
+    const zeile = this.#haken("linie-weicht", "Computerfahrer weichen Hindernissen aus", linie === "auto", (v) => this.#stelle({ linie: v ? "auto" : "aus" }));
+    zeile.lastChild.disabled = fest;
+    return el("section", {}, el("h2", { textContent: "Fahrlinie" }), zeile,
+      fest ? el("p", { textContent: "Die Fahrlinie wurde von Hand gesetzt und bleibt so." }) : null);
+  }
+
+  /** All textures of the circuit, those that can be exchanged and cover most first. Made anew only when one looks different. */
+  #texturen(zustand) {
+    const { kulisse, textur, bilder } = this.h, aus = [kulisse, zustand.tausch, bilder];
+    if (!this.kacheln || aus.some((v, i) => v !== this.kacheln.aus[i])) {
+      const alle = [...(kulisse?.texturen.values() ?? [])].filter((t) => !raum(t)).map((t, i) => {
+        const neu = !!zustand.tausch[t.stil], text = `Textur ${i + 1}, ${t.b} × ${t.h}${neu ? ", ersetzt" : t.tauschbar ? "" : ", scheint durch"}`;
+        const k = el("button", { type: "button", className: "kachel" + (t.tauschbar ? "" : " fest"), title: text, onclick: () => this.h.waehleTextur(t.stil) }, probe(t.stil, this.h.bildVon(t.stil), 48));
+        k.dataset.stil = t.stil;
+        k.setAttribute("aria-label", text);
+        if (neu) k.append(el("span", { className: "ersetzt", textContent: "✓" }));
+        return k;
+      });
+      const kacheln = el("div", { className: "kacheln texturen" }, ...alle);
+      kacheln.addEventListener("scroll", () => { if (kacheln.isConnected) this.gescrollt = kacheln.scrollTop; });
+      this.kacheln = { aus, ort: el("section", { id: "texturen" }, el("h2", { textContent: "Texturen der Strecke" }), kulisse ? kacheln : el("p", { textContent: "Wird geladen" })) };
+    }
+    for (const k of this.kacheln.ort.querySelectorAll(".kachel")) k.setAttribute("aria-pressed", k.dataset.stil === textur);
+    return this.kacheln.ort;
+  }
+
   #hindernis(nummern, koerper, nummer, lagen) {
     const kasten = el("section", { id: "hindernis" }), eins = nummern.length === 1;
     const stelle = (felder, fertig = true) => this.h.setze(hindernisse.stelle(this.h.zustand, nummern, felder), fertig);
@@ -148,7 +198,7 @@ export class Panel {
       this.#zahl("hindernis-drehung", "Drehung (°)", gleich(koerper.map((h) => Math.round(h.drehung * 10) / 10)), [-360, 360],
         (v) => this.h.setze(nummern.reduce((z, n) => hindernisse.drehe(z, n, v, false), this.h.zustand), true), 1));
     if (lagen.every((l) => l.ebenen > 1)) {
-      const steht = gleich(koerper.map((h) => (h.unten ? "unten" : "oben")));
+      const steht = gleich(koerper.map((h, i) => (h.unten ?? lagen[i].darunter ? "unten" : "oben")));
       kasten.append(this.#wahl("hindernis-ebene", "Steht", steht ?? "", [...(steht === null ? [["", "gemischt"]] : []),
         ["oben", "oben"], ["unten", "unten"]], (v) => { if (v) stelle({ unten: v === "unten" }); }));
     }
@@ -250,7 +300,7 @@ export class Panel {
       this.#zeile("Name", feld), el("p", { id: "menue-meldung", role: "status" }),
       el("button", { id: "eigenes-bild", textContent: "Eigenes Bild wählen", onclick: () => this.h.eigenesBild() }));
     if (e.menubild !== null) {
-      kasten.append(el("button", { id: "gezeichnet", textContent: "Gezeichnetes Bild nehmen", onclick: () => this.#stelle({ menubild: null }) }));
+      kasten.append(el("button", { id: "gezeichnet", textContent: this.h.umbau() ? "Bild des Originals nehmen" : "Gezeichnetes Bild nehmen", onclick: () => this.#stelle({ menubild: null }) }));
     }
     return kasten;
   }
@@ -261,6 +311,7 @@ export class Panel {
     const bild = document.getElementById("menuebild");
     if (!bild || !menue) return;
     const stift = bild.getContext("2d");
+    bild.hidden = this.h.umbau() && !menue.bild;            // the game goes on showing its own
     if (menue.bild) {
       const roh = atob(menue.bild), punkte = stift.createImageData(128, 64);
       for (let i = 0; i < 128 * 64; i++) {
