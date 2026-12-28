@@ -1,7 +1,14 @@
 """Patterns that come with the editor (part 23): drawn, not stored; whole numbers only, so that every computer draws the
 same. They lie seamless beside each other, but for the two plants (their rims are transparent) and the chequers."""
 NAMES = {"ziegel": "Ziegel", "holz": "Holz", "stein": "Stein", "pflaster": "Pflaster", "gras": "Gras", "sand": "Sand",
-         "blech": "Blech", "karo": "Karo", "laub": "Laub", "busch": "Busch"}
+         "blech": "Blech", "karo": "Karo", "laub": "Laub", "busch": "Busch",
+         "rennstrecke": "Rennstrecke", "landstrasse": "Landstraße",
+         "asphalt": "Asphalt", "fliesen": "Fliesen", "parkett": "Parkett", "dachziegel": "Dachziegel", "kies": "Kies",
+         "schnee": "Schnee", "erde": "Erde", "lava": "Lava", "wasser": "Wasser", "eis": "Eis", "schokolade": "Schokolade",
+         "kaese": "Käse", "waffel": "Waffel", "regenbogen": "Regenbogen", "sterne": "Sternenhimmel", "platine": "Platine",
+         "noppen": "Noppensteine", "teppich": "Teppich", "zeitung": "Zeitung", "bonbons": "Bonbons", "leopard": "Leopard",
+         "honigwabe": "Honigwabe", "neon": "Neon-Gitter", "warnstreifen": "Warnstreifen", "schienen": "Schienen",
+         "tastatur": "Tastatur"}
 SIDE = 128
 CLEAR = (0, 0, 0, 0)
 
@@ -162,6 +169,9 @@ def _busch(x, y):
 
 def draw(name):
     """(width, height, rows of (r, g, b, a)) as png.write takes them."""
+    from . import muster2                       # here, since it uses this module
+    if name in muster2.DRAW:
+        return SIDE, SIDE, [[(*c, 255) for c in row] for row in muster2.DRAW[name]()]
     at = {"ziegel": _ziegel, "holz": _holz, "pflaster": _pflaster, "gras": _gras, "sand": _sand, "blech": _blech,
           "karo": _karo, "laub": _laub, "busch": _busch, "stein": None}[name] or _stein()
     high = 32 if name == "karo" else SIDE

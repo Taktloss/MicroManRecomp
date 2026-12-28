@@ -11,7 +11,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import base, play, store  # noqa: E402
+from mmtrack import base, disc, menu, play, store  # noqa: E402
 from test_job import FEATURE, package  # noqa: E402
 
 STATE = """format_version = 2
@@ -59,6 +59,10 @@ def on(text):
     return {(f["package_id"], f["id"]): f["enabled"] for f in tomllib.loads(text)["feature"]}
 
 
+def options(text):
+    return {(f["package_id"], f["id"]): f.get("values") for f in tomllib.loads(text)["feature"]}
+
+
 class StateTest(unittest.TestCase):
     def test_only_the_own_circuit(self):
         text = play.state_for(STATE, "mmtrack.oval", "circuit-ratmaze1", False)
@@ -81,6 +85,34 @@ class StateTest(unittest.TestCase):
         for text in ("", "kaputt [", "[[feature]]\nid = 5\n", "feature = 5", "[[package]]\nenabled = maybe"):
             got = tomllib.loads(play.state_for(text, "mmtrack.oval", "circuit-diy", False))
             self.assertEqual((got["format_version"], got["feature"][-1]["enabled"]), (2, True), text)
+
+    def test_direct_start(self):
+        text = play.state_for(STATE, "a.b", "circuit-slicdice", False, track="SLICDICE")
+        self.assertTrue(on(text)["mmr.direct", "direct"])
+        self.assertEqual(options(text)["mmr.direct", "direct"], {"track": "8"})
+        self.assertEqual(options(text)["psx.enhancement.cd-speed", "cd-speed"], {"multiplier": "8"})
+        self.assertEqual(options(text)["mmr.cheats", "secret-options"], {"art": "[[feature]]"})
+        self.assertEqual(play.state_for(text, "a.b", "circuit-slicdice", False, track="SLICDICE"), text)
+        # another circuit after it, and what stood there of the own language stays
+        text = text.replace('track = "8"', 'andere = "1"\ntrack = "8"')
+        self.assertEqual(options(play.state_for(text, "a.b", "circuit-diy", False, track="DIY"))["mmr.direct", "direct"],
+                         {"andere": "1", "track": "11"})
+        for text in ("", "kaputt ["):
+            self.assertEqual(options(play.state_for(text, "a.b", "circuit-diy", False, track="DIY"))[
+                "mmr.direct", "direct"], {"track": "11"})
+        self.assertNotIn("mmr.direct", play.state_for("", "a.b", "circuit-slicdice", False))
+
+    def test_the_language_of_the_player_stays(self):
+        mine = ('[[feature]]\npackage_id = "mmr.direct"\nid = "skip-intro"\nenabled = true\n'
+                '[feature.values]\nlanguage = "german"\n')
+        text = play.state_for(mine, "a.b", "circuit-diy", False, track="DIY")
+        self.assertEqual(options(text)["mmr.direct", "skip-intro"], {"language": "german"})
+        self.assertTrue(on(text)["mmr.direct", "skip-intro"])
+
+    @unittest.skipUnless(os.environ.get("CUE"), "needs the disc")
+    def test_the_numbers_of_the_circuits(self):
+        cue = os.environ["CUE"]
+        self.assertEqual(play.TRACKS, tuple(n[3] for n in menu._names(disc.read_file(cue, disc.find(cue, menu.EXE)))))
 
     def test_a_way_for_every_template(self):
         self.assertEqual(set(play.WAYS), set(base.TEMPLATES))
@@ -151,6 +183,50 @@ class PlayTest(unittest.TestCase):
     def test_more_memory_from_the_package(self):
         play.prepare(self.game, package(os.path.join(self.tmp, "gross"), "mmtrack.gross", RAM8), self.run)
         self.assertTrue(on(self.there("mods", "state.toml"))["mmr.ram8", "heap8"])
+
+    def test_a_game_with_the_direct_start(self):
+        self.assertFalse(play.direct(self.game))
+        play.prepare(self.game, self.package, self.run, "RATMAZE1")
+        self.assertNotIn("mmr.direct", self.there("mods", "state.toml"))
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct", "1.0.0"))
+        before = self.sums()
+        self.assertTrue(play.direct(self.game))
+        play.prepare(self.game, self.package, self.run, "RATMAZE1")
+        self.assertEqual(options(self.there("mods", "state.toml"))["mmr.direct", "direct"], {"track": "32"})
+        self.assertEqual(self.sums(), before)
+
+    def test_textures(self):
+        """The large pictures of the track beside those of the player, whose folder stays as it is."""
+        real = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
+        for path in ("replacements/tief/texupload-x.png", "replacements/mmtrack/texupload-a.png", "replacements/texupload-b.png", "config.yaml", "dumps/d.png", "fremd/gross.bin"):
+            os.makedirs(os.path.dirname(os.path.join(real, path)), exist_ok=True)
+            with open(os.path.join(real, path), "w") as fh:
+                fh.write("echt")
+        hd = os.path.join(self.tmp, "hd")
+        os.mkdir(hd)
+        for name in ("texupload-a.png", "texupload-b.png", "LIESMICH.txt"):
+            with open(os.path.join(hd, name), "w") as fh:
+                fh.write("neu")
+        state = os.path.join(self.game, "mods", "state.toml")
+        with open(state, "a") as fh:
+            fh.write('\n[[feature]]\npackage_id = "psx.enhancement.hd-textures"\nid = "hd-textures"\nenabled = true\n'
+                     '[feature.values]\nenlarge = "2x"\n[feature.resources]\npack = "%s"\n' % real)
+        before = self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}
+        for own, want in ((hd, {"tief/texupload-x.png": "echt", "mmtrack/texupload-a.png": "neu", "mmtrack/texupload-b.png": "neu"}),
+                          (None, {"tief/texupload-x.png": "echt", "texupload-b.png": "echt"})):
+            play.prepare(self.game, self.package, self.run, hd=own)
+            there, got = os.path.join(self.run, "mods", "texture-packs", "SLES-01921"), {}
+            for d, _, names in os.walk(os.path.join(there, "replacements")):        # as the game does: not into linked folders
+                for n in names:
+                    with open(os.path.join(d, n)) as fh:
+                        got[os.path.relpath(os.path.join(d, n), os.path.join(there, "replacements"))] = fh.read()
+            self.assertEqual(got, want)
+            self.assertTrue(os.path.exists(os.path.join(there, "config.yaml")))
+            self.assertFalse(os.path.exists(os.path.join(there, "fremd")))          # not everything beside it
+            text = self.there("mods", "state.toml")
+            self.assertEqual(options(text)["psx.enhancement.hd-textures", "hd-textures"], {"enlarge": "2x"})
+            self.assertNotIn("feature.resources", text)
+        self.assertEqual((self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}), before)
 
     def test_without_state(self):
         os.remove(os.path.join(self.game, "mods", "state.toml"))

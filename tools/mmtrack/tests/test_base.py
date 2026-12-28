@@ -1,4 +1,5 @@
 import functools
+import hashlib
 import itertools
 import json
 import math
@@ -301,7 +302,7 @@ class StoreyTest(unittest.TestCase):
     def test_the_slab_is_seen(self):
         r = road.read(synth.eight())
         t = gt.read(stock())
-        looks = base._looks(t.geometry(0), {}, {}, [])
+        looks = base._looks(t.geometry(0), road.oval(), {}, [], True)
         faces = base._rims(r, set(range(len(r.points))), looks)
         self.assertTrue(faces)
         upper = {p[2] for c in r.crossings for i in c.upper for p in (r.points[i], r.points[(i + 1) % len(r.points)])}
@@ -312,12 +313,26 @@ class StoreyTest(unittest.TestCase):
 
 
 class LookTest(unittest.TestCase):
-    def drawn(self, j, images=None, rings=()):
+    def drawn(self, j, images=None, rings=(), tile=base.TILE):
         """Polygons that a cell names, but for those without an area."""
-        payload = gt.read(base.build(stock(), j, images, rings)).chunk(0, 0).payload
+        payload = gt.read(base.build(stock(), j, images, rings, tile)).chunk(0, 0).payload
         starts = {q for s in spatial.sections(payload) for q in s.list_starts()}
         return [p for pl in gt.Geometry(payload).lists() if pl.start in starts
                 for _, g in pl.groups for p in g if len(set(p.vertices)) > 1]
+
+    def test_coarse_faces_are_the_ones_of_before(self):
+        self.assertEqual(hashlib.sha256(base.build(stock(), OVAL, tile=base.COARSE)).hexdigest(),
+                         "c0af5977e4edb1645f3d18c35dbb715e58b986f875ff9ae0fadb98ace80efb68")
+
+    def test_no_face_of_the_road_is_long(self):
+        def longest(tile):
+            wide = dict(OVAL, punkte=[dict(p, breite=1600) for p in OVAL["punkte"]])
+            floor = road.read(wide).floor_left[0][2]            # where the walls stand nothing else is level
+            polys = [p for p in self.drawn(wide, tile=tile) if {v[2] for v in p.vertices} == {floor}]
+            sides = [[math.dist(a, b) for a, b in itertools.combinations(p.vertices, 2)] for p in polys]
+            return max(max(s) for s in sides if min(s) > 2 * base.STRIP)     # the strips at the walls may be long
+        self.assertLessEqual(longest(base.TILE), base.TILE * 1.5)
+        self.assertGreater(longest(base.COARSE), base.TILE * 1.5)
 
     def test_colours_in_turn(self):
         polys = self.drawn(OVAL)
@@ -460,7 +475,7 @@ class LookTest(unittest.TestCase):
 
     def test_texture_and_picture(self):
         slot = images.Slot("a", 64, 32, page=0x19, clut=0x4036, u0=8, v0=32)
-        polys = self.drawn(dict(OVAL, aussehen={"boden": ["bild:a"], "wand": ["0015_7fc0", "0016_7fc0"]}), {"a": slot})
+        polys = self.drawn(dict(OVAL, aussehen={"boden": ["bild:a"], "wand": ["0015_7fc0", "0016_7fc0"]}), {"a": slot}, tile=base.COARSE)
         own = [p for p in polys if p.clut == 0x4036]
         self.assertEqual(len(own), 4 * len(OVAL["punkte"]))
         self.assertEqual(images.vram.rect_for([p.uv for p in own]), (8, 32, 64, 32))

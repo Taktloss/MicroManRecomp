@@ -271,7 +271,7 @@ class DecorTest(ServerCase):
         self.assertRegex(shown["farbe"], "^#[0-9a-f]{6}$")
         self.assertTrue(self.api("folgen", ordner=self.folder, zustand=again["zustand"])["gueltig"])
         self.refused("muster", ordner=self.folder, name="ufo")
-        self.assertEqual(len(self.api("musterbilder")["muster"]), 10)
+        self.assertEqual(len(self.api("musterbilder")["muster"]), len(server.muster.NAMES))
 
     def test_own_pictures(self):
         self.opened()
@@ -403,7 +403,7 @@ class ServerTest(ServerCase):
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
         self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000], "deko": 500,
-                                          "kacheln": {"boden": 512, "wand": 1024, "hinten": 400, "hintenhoch": 90},
+                                          "kacheln": {"boden": 256, "wand": 1024, "hinten": 400, "hintenhoch": 90},
                                           "kamera": [2.457, 3.686, 45.0]})
 
     def test_view_is_remembered(self):
@@ -584,6 +584,28 @@ class ServerTest(ServerCase):
         self.assertIn("bauen", self.refused("installieren", ordner=self.folder, ersetzen=True)[0].lower())
         self.refused("auftrag", auftrag="99")
 
+    def test_large_pictures(self):
+        """Those of the build go along with driving and installing; the page says it when the player cannot see them."""
+        build = BUILD + ("\nhd=os.path.join(sys.argv[2],'paket',sys.argv[4]+'-hd');os.makedirs(hd)\n"
+                         "open(os.path.join(hd,'texupload-a.png'),'w').close()\n")
+        with fake(build):
+            self.assertTrue(self.built()["hd_aus"])
+        self.api("installieren", ordner=self.folder)
+        root = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
+        self.assertEqual(os.listdir(os.path.join(root, "replacements", "mmtrack")), ["texupload-a.png"])
+        with mock.patch.object(play, "start") as start:
+            start.return_value.wait.return_value = 0
+            self.api("fahren", ordner=self.folder)
+            self.assertEqual(start.call_args.args[-1], os.path.join(self.folder, "paket", "mmtrack.oval-hd"))
+        with open(os.path.join(self.game, "mods", "state.toml"), "w") as fh:
+            fh.write('[[feature]]\npackage_id = "psx.enhancement.hd-textures"\nid = "hd-textures"\nenabled = true\n')
+        with fake(build):
+            self.assertFalse(self.built()["hd_aus"])
+        with fake(BUILD):
+            self.assertFalse(self.built()["hd_aus"])
+        self.api("installieren", ordner=self.folder, ersetzen=True)
+        self.assertEqual(os.listdir(os.path.join(root, "replacements", "mmtrack")), [])
+
     def test_drive(self):
         self.refused("fahren", ordner=self.folder)
         with fake(BUILD):
@@ -592,9 +614,11 @@ class ServerTest(ServerCase):
         with mock.patch.object(play, "start") as start:
             start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
             got = self.api("fahren", ordner=self.folder)
-            self.assertEqual(got, {"laeuft": True, "strecke": play.WAYS["RATMAZE1"]})
+            self.assertEqual(got, {"laeuft": True, "strecke": play.WAYS["RATMAZE1"], "direkt": False})
             start.assert_called_once_with(self.game, self.paths["cue"], os.path.join(
-                self.folder, "paket", "mmtrack.oval", job.VERSION), run)
+                self.folder, "paket", "mmtrack.oval", job.VERSION), run, "RATMAZE1", None)
+            os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct"))
+            self.assertTrue(self.api("fahren", ordner=self.folder)["direkt"])
             start.return_value.wait.side_effect = None
             start.return_value.wait.return_value = 1
             self.assertIn("spiel.log", self.refused("fahren", ordner=self.folder)[0])
@@ -685,7 +709,7 @@ class ServerTest(ServerCase):
             self.assertEqual(self.ask("POST", "/api/liste", body)[0], 400, body)
         for size in ("-1", "x", None):
             self.assertEqual(self.ask("POST", "/api/liste", b"{}", Content_Length=size)[0], 400, size)
-        self.assertEqual(self.ask("POST", "/api/liste", b" " * (4 << 20) + b"{}")[0], 413)
+        self.assertEqual(self.ask("POST", "/api/liste", b" " * server.LARGEST + b"{}")[0], 413)
         self.assertEqual(self.raw("gibtesnicht", {})[0], 404)
         self.assertEqual(self.raw("__init__", {})[0], 404)
         self.refused("neu")

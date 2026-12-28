@@ -19,7 +19,7 @@ import test_base  # noqa: E402
 import test_ghost  # noqa: E402
 import test_menu  # noqa: E402
 from mmtrack import (  # noqa: E402
-    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir)
+    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir, vram, xxh3)
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -100,6 +100,17 @@ class OriginalTest(FolderTest):
         self.assertIs(trackdir.original(STOCK, self.track(json.loads(json.dumps(FLAT)), blocks=[1])), got)
         self.assertNotEqual(trackdir.original(STOCK, {"strasse": HILL}), got)
 
+    def test_coarse_faces_where_fine_ones_would_need_more_memory(self):
+        j, fine, coarse = self.track(), base.build(STOCK, FLAT), base.build(STOCK, FLAT, tile=base.COARSE)
+        size = {b: max(len(d) for _, _, d in gt.read(b).container["blocks"]) for b in (STOCK, fine, coarse)}
+        self.assertLess(size[coarse], size[fine])
+        for room, want, said in ((size[fine], fine, False), (size[coarse], coarse, True), (size[coarse] - 1, fine, False)):
+            hints = []
+            with mock.patch.object(trackdir.limits, "max_data_growth", return_value=room - size[STOCK]):
+                self.assertEqual(self.build(j, hints), want)
+                self.assertEqual(self.build(j), want)
+            self.assertEqual(hints.count(trackdir.COARSE_NOTE), said)
+
     def test_errors(self):
         for strasse, text in ((bent(100), "breite"), (None, "strasse muss"), (dict(FLAT, material=True), "material")):
             with self.assertRaises(trackdir.BuildError) as e:
@@ -157,7 +168,7 @@ class BuildTest(FolderTest):
             box, = self.boxes(new)
             self.assertEqual(box.bbox, (SEAM - 360, 19290, high - 300, SEAM + 360, 19510, low))
             top = {v for p in gt.Geometry(gt.read(new).chunk(0, 0).payload).polys() for v in p.vertices
-                   if v[2] == high - 300 and p.kind == 20}
+                   if p.kind == 20 and {q[2] for q in p.vertices} == {high - 300}}
             self.assertEqual({(x, y) for x, y, _ in top if x in (SEAM - 300, SEAM + 300) and y in (19350, 19450)},
                              {(x, y) for x in (SEAM - 300, SEAM + 300) for y in (19350, 19450)})
             self.assertEqual([v for v in top if not (SEAM - 300 <= v[0] <= SEAM + 300 and 19350 <= v[1] <= 19450)], [])
@@ -234,7 +245,7 @@ class BuildTest(FolderTest):
         shown = {p.clut for p in t.geometry(0).polys() if p.textured}
         self.assertEqual(len(shown), 3)                                     # a, b and that of the template
 
-    def test_everything_is_painted_in_the_same_layer(self):
+    def test_the_road_is_painted_before_the_figures_and_obstacles_after_them(self):
         t = gt.read(STOCK)
         geo = t.geometry(0)
         for i, p in enumerate(geo.polys()):                     # as on Toysweep, where the meadow came before the road
@@ -250,7 +261,14 @@ class BuildTest(FolderTest):
         trackdir.write_json(os.path.join(self.dir, "track.json"), j)
         polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc]      # what is drawn
         self.assertGreater(len({(p.kind, p.textured) for p in polys}), 1)
-        self.assertEqual({p.raw[0x16] & 0x9F for p in polys}, {0x80 | 20})
+        def obstacle(p):
+            v = p.vertices
+            return (all(19350 <= q[1] <= 19450 for q in v) and any(all(x <= q[0] <= x + 200 for q in v) for x in (9000, 12000))
+                    and min(q[2] for q in v) < Z - 10)
+        inside = [p for p in polys if obstacle(p)]
+        self.assertTrue(inside)
+        self.assertEqual({p.raw[0x16] & 0x9F for p in inside}, {0x80 | 20})
+        self.assertEqual({p.raw[0x16] & 0x9F for p in polys if p not in inside}, {0x80 | 15})   # 16: as the figures
 
     def test_a_texture_of_the_game_is_as_bright_as_in_the_choice(self):
         t = gt.read(STOCK)
@@ -506,6 +524,30 @@ class CommandTest(FolderTest):
         mods = os.path.join(self.dir, "mods")
         got = self.run_cli("pack", self.cue, "RATMAZE1", self.folder, "--out", mods, "--id", "a.b")
         return got, os.path.join(mods, "a.b", "1.0.0")
+
+    def test_large_pictures_beside_the_package(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        for name, side in (("gross", 1024), ("klein", 64)):
+            png.write(os.path.join(self.folder, name + ".png"), side, side, [
+                [(x * 255 // side, y * 255 // side, (x * x + y * y * 3) // 700 % 256, 255) for x in range(side)] for y in range(side)])
+        images = {n: {"file": n + ".png", "size": [s, s]} for n, s in (("gross", 256), ("klein", 64))}
+        strasse = trackdir.read_json(self.folder)["strasse"]
+        self.change(images=images, strasse=dict(strasse, aussehen={"boden": ["bild:gross", "bild:klein"]}))
+        (code, out, err), folder = self.pack()
+        self.assertEqual(code, 0, err)
+        there = os.path.join(self.dir, "mods", "a.b-hd")
+        names = [n for n in os.listdir(there) if n.startswith("texupload-")]
+        self.assertEqual(len(names), 16)
+        self.assertEqual({png.size(os.path.join(there, n)) for n in names}, {(512, 128)})
+        self.assertTrue(os.path.exists(os.path.join(there, "LIESMICH.txt")))
+        with open(os.path.join(folder, "assets", "RATMAZE1.GT"), "rb") as fh:
+            built = gt.read(fh.read())
+        tiles = {"%016X" % xxh3.hash64(b) for v, _, _ in built.container["blocks"][:1]
+                 for b in (v[i:i + vram.TILE] for i in range(0, len(v), vram.TILE))}
+        self.assertEqual({n.split("-")[2] for n in names} - tiles, set())           # as the game uploads them
+        self.change(strasse=dict(strasse, aussehen={"boden": ["bild:klein"]}))
+        self.assertEqual(self.pack()[0][0], 0)
+        self.assertFalse(os.path.exists(there))
 
     def test_new_builds(self):
         self.assertEqual(self.run_cli("new", self.cue, "ratmaze1", self.folder)[0], 0)

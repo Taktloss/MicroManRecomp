@@ -25,7 +25,7 @@ import sys
 
 import os
 
-from . import base, disc, ghost, gt, images, line, menu, pack, stand, start, trackdir, vram
+from . import base, disc, ghost, gt, images, job, line, menu, pack, stand, start, trackdir, vram
 
 
 STOCK_CIRCUITS = 41
@@ -230,6 +230,31 @@ def _menu(cue, folder, name, title):
     return shown
 
 
+HD_README = """Diese Bilder gehören zur Strecke „%s“ und machen ihre Texturen scharf.
+
+1. Die Bilder in den Ordner mods/texture-packs/%s/replacements des Spiels kopieren.
+2. Im Startmenü unter Mods „HD Textures“ einschalten.
+
+Ohne sie sieht die Strecke nur gröber aus, sonst ist alles gleich, auch im Netplay.
+"""
+
+
+def _large_pictures(orig, folder, out):
+    """The own pictures in full size beside the package. Those of a build before go."""
+    for n in job.large(out):
+        os.unlink(os.path.join(out, n))
+    n = trackdir.large_pictures(orig, folder, out)
+    if n:
+        with open(os.path.join(out, "LIESMICH.txt"), "w", encoding="utf-8") as fh:
+            fh.write(HD_README % (os.path.basename(out)[:-len(job.HD)], pack.GAME_ID))
+        print("Bilder in HD: %d Dateien in %s" % (n, out))
+    elif os.path.isdir(out):
+        if os.path.exists(os.path.join(out, "LIESMICH.txt")):
+            os.unlink(os.path.join(out, "LIESMICH.txt"))
+        if not os.listdir(out):
+            os.rmdir(out)
+
+
 def cmd_pack(a):
     sha = disc.image_sha256(a.cue)
     if sha != pack.PAL_DISC_SHA256:
@@ -277,6 +302,8 @@ def cmd_pack(a):
         if blocky:
             print(BLOCK_HINT, file=sys.stderr)
         return 2
+    if os.path.isdir(a.file):
+        _large_pictures(orig, a.file, os.path.join(a.out, a.id + job.HD))
     print("%s -> %s" % (a.file, folder))
     with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
         if "[[requirement]]" in fh.read():

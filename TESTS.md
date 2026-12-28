@@ -209,7 +209,23 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Umbau, der den 8-MB-Modus braucht (Hoops-a-daisy): startet und lässt sich fahren
       (2026-12-28: startet und lädt bis zur Kamerafahrt, nicht gefahren)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
+
+- [ ] „Fahren“ (Teil 25): das Spiel startet ohne Tastendruck auf der Strecke, danach Quit Game → Hauptmenü und ein zweites Rennen von Hand
       (nicht geprüft)
+
+- [ ] Eigene Bilder in HD (Teil 25): „Fahren“ und ein installiertes Paket zeigen sie scharf, ohne HD Textures in Originalgröße
+      (2026-12-28: Burg mit „Fahren“-Testordner: 114 von 114 Bildern geladen und gezeichnet, keins doppelt)
+- [ ] Belag wechselt am gewählten Punkt, Vorschau und Spiel gleich; Rennstrecke und Landstraße sitzen an den Rändern
+      (2026-12-28: Burg mit Pflaster, Holz und Weg; Probestrecke mit Kreuzung)
+- [ ] Rennen auf der Burg mit fünf Figuren
+      (2026-12-28: 60 s, niemand ausgeschieden)
+- [ ] Netplay auf einer Strecke mit eigenen Bildern: einer mit HD, einer ohne
+      (2026-12-28: Zweikampf auf der Burg, zwei Teilnehmer auf einem Rechner, desync 0, 142 von 142 Prüfsummen gleich)
+
+## L – Intro überspringen
+- [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
+- [ ] „Ask in the game“: die Flaggen kommen wie bisher
+- [ ] Netplay mit eingeschaltetem „Skip Intro“: Filme laufen, kein Desync
 
 ## K – HD-Texturen
 - [ ] Launcher: Karte „Quick Mods“ zeigt HD Textures (schmales Fenster: scrollen), unter Mods stehen Off/2x/4x; Wahl bleibt nach Neustart

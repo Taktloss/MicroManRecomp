@@ -13,6 +13,7 @@ from . import gt, png, visual, vram
 NAME_RE = re.compile(r"[a-z0-9_]{1,32}\Z")
 STYLE = "bild:"
 MAX_SIDE = 256
+SIDES = 64, 128, MAX_SIDE    # "seite" of an entry: smaller takes less of the memory, and in HD it is as sharp as before
 COLOURS = 15                 # plus colour 0 = transparent
 BLOCK = 64                   # block palettes: one palette per BLOCK x BLOCK pixels
 BLOCK_MARGIN = 8             # a block's palette also counts this many pixels of its neighbours
@@ -67,19 +68,19 @@ def free_tiles(container):
     return sorted(ORIGINAL_TILES - own, key=_order)
 
 
-def target_size(w, h):
-    """Size after shrinking: the longer side becomes MAX_SIDE when it is larger, never enlarged."""
-    if max(w, h) <= MAX_SIDE:
+def target_size(w, h, side=MAX_SIDE):
+    """Size after shrinking: the longer side becomes side when it is larger, never enlarged."""
+    if max(w, h) <= side:
         return w, h
     if w >= h:
-        return MAX_SIDE, max(1, (h * MAX_SIDE + w // 2) // w)
-    return max(1, (w * MAX_SIDE + h // 2) // h), MAX_SIDE
+        return side, max(1, (h * side + w // 2) // w)
+    return max(1, (w * side + h // 2) // h), side
 
 
-def shrink(w, h, rows):
+def shrink(w, h, rows, side=MAX_SIDE):
     """(w2, h2, rows2): box filter over whole numbers; only pixels with alpha >= 128 give colour,
     a pixel is opaque when at least half of its source pixels are."""
-    w2, h2 = target_size(w, h)
+    w2, h2 = target_size(w, h, side)
     if (w2, h2) == (w, h):
         return w, h, rows
     out = []
@@ -291,7 +292,11 @@ def prepare(track_dir, images_json, errors):
         except (OSError, ValueError, png.PngError) as e:
             errors.append(where + "%s nicht lesbar (%s)." % (im["file"], e))
             continue
-        tw, th = target_size(w, h)
+        side = im.get("seite", MAX_SIDE)
+        if isinstance(side, bool) or side not in SIDES:
+            errors.append(where + "seite muss 64, 128 oder 256 sein.")
+            continue
+        tw, th = target_size(w, h, side)
         if [tw, th] != im["size"]:
             errors.append(where + "hat jetzt %d × %d, exportiert war %d × %d; neu exportieren."
                           % (tw, th, im["size"][0], im["size"][1]))
@@ -310,7 +315,7 @@ def prepare(track_dir, images_json, errors):
         if bloecke and farben == 256:
             errors.append(where + "bloecke geht nur mit 16 Farben.")
             continue
-        w, h, rows = shrink(w, h, rows)
+        w, h, rows = shrink(w, h, rows, side)
         if bloecke:
             pals, idx = quantize_blocks(rows, dither=raster)
             out.append(Prepared(name, w, h, pals[0], idx, 4, pals, BLOCK))

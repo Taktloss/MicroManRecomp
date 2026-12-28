@@ -66,6 +66,7 @@ psxrecomp_add_game_runtime(psx-runtime
 # original file: mmr.track.<name> (tools/mmtrack pack).
 target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_cheats.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_direct.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_tracks.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_ram8.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_widescreen.c")

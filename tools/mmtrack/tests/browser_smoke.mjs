@@ -530,7 +530,7 @@ try {
     await s.bis("document.querySelector('#reiter-farbe')");
     await s.js("document.querySelector('#reiter-farbe').focus()");
     await s.taste("ArrowRight", 0, 39);
-    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 10");
+    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 38");
     await s.bild("12b-muster");
     await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Ziegel').click()");
     await zu();
@@ -549,6 +549,22 @@ try {
     await zu();
     const teppich = (await z()).einstellungen.boden[0];
     assert.deepEqual((await z()).bilder[teppich.slice(5)].size, [256, 128]);
+    // a large one with its rims made alike: "HD" stands at it, not at the small one, which comes back
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#auswahl-nahtlos')");
+    await s.auf("#auswahl-nahtlos");
+    await datei(600, 600, "Grosse Wiese.png", "const v = g.createLinearGradient(0, 0, 600, 0); v.addColorStop(0, '#103010'); v.addColorStop(1, '#80f080'); g.fillStyle = v; g.fillRect(0, 0, 600, 600)");
+    await s.auf("#auswahl-laden");
+    await zu();
+    assert.notEqual((await z()).einstellungen.boden[0], teppich);
+    await s.ruhig();
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#auswahl-nahtlos')");
+    assert.deepEqual(await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].map((k) => [k.textContent.includes('teppich'), !!k.querySelector('.hd')])"), [[false, true], [true, false]]);
+    await s.bild("12b-hd");
+    await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent.includes('teppich')).click()");
+    await zu();
+    assert.equal((await z()).einstellungen.boden[0], teppich);
     // a texture of the game on an obstacle
     await s.taste("h", 0, 72);
     await s.klick(...await hier(await s.js("(() => { const { mitte, links } = editor.form(); return [0, 1].map((k) => mitte[3][k] * 0.55 + links[3][k] * 0.45); })()")));
@@ -558,7 +574,7 @@ try {
     await s.auf("#reiter-spiel");
     await s.bis("document.querySelector('#auswahl-flaeche').textContent.startsWith('Die Texturen dieser Vorlage passen nicht auf Hindernisse.')");
     await s.auf("#reiter-muster");
-    await s.bis("document.querySelectorAll('.kachel').length === 10");
+    await s.bis("document.querySelectorAll('.kachel').length === 38");
     await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Karo').click()");
     await zu();
     assert.equal((await stehen())[0].stil, "bild:muster_karo");
@@ -600,9 +616,9 @@ try {
     }
     await s.ruf("Emulation.clearDeviceMetricsOverride");
     const fertig = await z();
-    await zurueck(6);
+    await zurueck(8);
     assert.deepEqual(await z(), oval);
-    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    for (let i = 0; i < 8; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
     assert.deepEqual(await z(), fertig);
     // saved: the file names what is used; opened again it is the same
     await s.taste("s", 2, 83);
@@ -619,8 +635,12 @@ try {
     assert.deepEqual([ohne(wieder.deko), wieder.einstellungen, wieder.hindernisse.map((x) => x.stil)], [ohne(fertig.deko), fertig.einstellungen, ["bild:muster_karo"]]);
     await umwegDa();
     await s.auf("#bauen");
+    await s.bis("!document.querySelector('#balken').hidden && document.querySelector('#lage').textContent.startsWith('Die Strecke wird gebaut')");
+    await s.bild("12f-balken");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    assert.ok(!(await text("#liste")).includes("nicht geklappt"), await text("#liste"));
+    assert.ok(await s.js("document.querySelector('#balken').hidden && !editor.stand().holt"));
     // a picture is gone: the button is empty; loaded again it is back at once
     const knopffarbe = () => s.js(`(() => { const c = document.querySelector("#boden-0 canvas"); return [...c.getContext("2d").getImageData(c.width * 3 / 4, c.height / 2, 1, 1).data].join(); })()`);
     const vorher = await knopffarbe(), weg = join(ordner, datenSatz.images[teppich.slice(5)].file);
@@ -750,7 +770,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.bis(`document.querySelector('#textur-ersetzen') && document.querySelector('.texturen [data-stil="${boden}"]').ariaPressed === "true"`);
     await s.auf("#textur-ersetzen");
     await titel("Textur ersetzen");
-    await s.bis("document.querySelectorAll('dialog .kachel').length === 10");
+    await s.bis("document.querySelectorAll('dialog .kachel').length === 38");
     assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Eigenes Bild"]);
     await s.js("[...document.querySelectorAll('dialog .kachel')].find((e) => e.textContent === 'Gras').click()");
     await zu();
@@ -775,7 +795,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     const fertig = await z();
     for (let i = 0; i < 6; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
     assert.deepEqual(await z(), anfang);
-    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    for (let i = 0; i < 8; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
     assert.deepEqual(await z(), fertig);
     await s.taste("z", 2, 90);
     await s.ruhig();
@@ -796,6 +816,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.auf("#bauen");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    assert.ok(!(await text("#liste")).includes("nicht geklappt"), await text("#liste"));
     // how fast with twenty obstacles and fifty parts
     const { status, stderr } = spawnSync("python3", ["-c", `import sys
 from tools.mmtrack import disc, schmuck, store
@@ -985,6 +1006,31 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   assert.equal((await z()).einstellungen.boden[0], "farbe:2f6fb0");
   await s.bild("4-geformt");
 
+  // another surface from a point on: seen in both views, one step to undo, the first change only for its piece
+  await s.klick(...await s.punkt(5));
+  const ohneBelag = await z();
+  await s.auf("#belag-boden");
+  await s.bis("document.querySelector('#reiter-muster')");
+  await s.auf("#reiter-muster");
+  await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 38");
+  await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Holz').click()");
+  await s.bis("!document.querySelector('dialog').open");
+  await s.bis("editor.zustand().stuetzen[5].belag", "Belag");
+  await s.ruhig();
+  const mitBelag = await z(), stile = await s.js("editor.form().stile.boden");
+  assert.equal(mitBelag.stuetzen[5].belag.boden, "bild:muster_holz");
+  assert.equal(mitBelag.stuetzen[6 % mitBelag.stuetzen.length].belag.boden, "strecke");
+  assert.ok(stile.includes("bild:muster_holz") && stile.some((x) => x !== "bild:muster_holz"));
+  await s.bild("4b-belag");
+  await s.taste("z", 2, 90); await s.ruhig();
+  assert.deepEqual(await z(), ohneBelag);
+  await s.taste("Z", 10, 90); await s.ruhig();
+  assert.deepEqual(await z(), mitBelag);
+  await s.auf("#belag-boden-davor"); await s.ruhig();
+  assert.ok((await z()).stuetzen.every((p) => !p.belag));
+  await s.taste("z", 2, 90); await s.ruhig();
+  assert.deepEqual(await z(), mitBelag);
+
   // the track selection: name, own picture, the drawn one again
   await s.bis("editor.menue()?.bild && editor.menue().name === 'KUECHENTISCH'", "Streckenauswahl");
   const gezeichnet = await s.js("editor.menue().bild"), vorher = await z();
@@ -1044,7 +1090,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
   jetzt = await z();
-  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "track.json"]);
+  assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "textures", "track.json"]);
   await s.auf("#ansicht-3d");
   await s.ruf("Page.reload");
   await titel("Strecke öffnen");
@@ -1265,7 +1311,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.ruhig();
   assert.deepEqual(await z(), vorName);
   const j = JSON.parse(readFileSync(join(ordner, "track.json")));
-  j.strasse.punkte = lang();
+  j.strasse.punkte = lang(); delete j.strasse.belag;       // its picture is not copied
   j.blocks = Array.from({ length: 30 }, (_, i) => {   // on the rows, at the edge
     const p = j.strasse.punkte, q = p.filter((e, n) => e.y === p[(n + 1) % p.length].y && e.y === p.at(n - 1).y && e.x > 5000), { x, y } = q[Math.floor((i + 1) * q.length / 31)];
     return { polygon: [[x - 60, y + 180], [x + 60, y + 180], [x + 60, y + 300], [x - 60, y + 300]], height: 200 };

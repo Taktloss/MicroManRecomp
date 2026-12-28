@@ -85,16 +85,61 @@ export function fuegeEin(zustand, stueck, t) {
   return { ...zustand, stuetzen: neu };
 }
 
+/** Deleting a point gives its surface to the next one that stays, if that has none of its own. */
 export function loesche(zustand, nummern) {
-  const weg = new Set(nummern), stuetzen = zustand.stuetzen.filter((_, i) => !weg.has(i));
-  return stuetzen.length < WENIGSTE || stuetzen.length === zustand.stuetzen.length ? zustand : { ...zustand, stuetzen };
+  const weg = new Set(nummern), alle = zustand.stuetzen, n = alle.length, bleibt = alle.filter((_, i) => !weg.has(i)).length;
+  if (bleibt < WENIGSTE || bleibt === n) return zustand;
+  const erbt = alle.map((p) => p.belag);
+  for (let i = 0; i < 2 * n; i++) {
+    const hier = i % n, dann = (i + 1) % n;
+    if (!weg.has(hier) || !erbt[hier]) continue;
+    erbt[dann] = { ...erbt[hier], ...erbt[dann] };
+    erbt[hier] = undefined;
+  }
+  return { ...zustand, stuetzen: alle.map((p, i) => (erbt[i] === p.belag ? p : { ...p, belag: erbt[i] })).filter((_, i) => !weg.has(i)) };
 }
 
 /** The other way round; the first point stays the first. */
 export function umdrehen(zustand) {
-  const [erster, ...rest] = zustand.stuetzen;
-  return { ...zustand, stuetzen: [erster, ...rest.reverse()].map((p) => (
-    { ...p, links: p.rechts, rechts: p.links, art: [p.art[1], p.art[0]] })) };
+  const [erster, ...rest] = zustand.stuetzen, n = zustand.stuetzen.length;
+  const neu = [erster, ...rest.reverse()].map(({ belag, ...p }) => ({ ...p, links: p.rechts, rechts: p.links, art: [p.art[1], p.art[0]] }));
+  for (const teil of TEILE) {                             // piece j is the one that was n - 1 - j
+    if (!zustand.stuetzen.some((p) => p.belag?.[teil])) continue;
+    const liegt = neu.map((_, j) => belagBei(zustand, n - 1 - j, teil));
+    neu.forEach((p, j) => {
+      if (liegt[j] !== liegt[(j + n - 1) % n]) p.belag = { ...p.belag, [teil]: liegt[j] };
+    });
+    if (liegt[0] !== GANZ && liegt.every((s) => s === liegt[0])) neu[0].belag = { ...neu[0].belag, [teil]: liegt[0] };
+  }
+  return { ...zustand, stuetzen: neu };
+}
+
+// ---- surfaces: belag {"boden", "wand"} of a point counts from there to the next change
+
+const TEILE = ["boden", "wand"];
+export const GANZ = "strecke";                            // what the whole road has
+
+/** The style from a point on. */
+export function belagBei({ stuetzen }, nummer, teil) {
+  for (let i = 0; i < stuetzen.length; i++) {
+    const stil = stuetzen.at(nummer - i).belag?.[teil];
+    if (stil) return stil;
+  }
+  return GANZ;
+}
+
+/** stil: null for that of the point before. The first change of a road ends at the next point that is not chosen. */
+export function setzeBelag(zustand, nummern, teil, stil) {
+  const wahl = new Set(nummern), n = zustand.stuetzen.length, erster = !zustand.stuetzen.some((p) => p.belag?.[teil]);
+  const alle = zustand.stuetzen.map((p, i) => (wahl.has(i) ? stil : erster && stil && wahl.has((i + n - 1) % n) ? GANZ : p.belag?.[teil]));
+  const leer = alle.every((s) => !s || s === GANZ);
+  return { ...zustand, stuetzen: zustand.stuetzen.map((p, i) => {
+    const neu = leer ? null : alle[i];
+    if ((neu ?? undefined) === p.belag?.[teil]) return p;
+    const { belag, ...rest } = p, { [teil]: _, ...andere } = belag ?? {};
+    if (neu) andere[teil] = neu;
+    return Object.keys(andere).length ? { ...rest, belag: andere } : rest;
+  }) };
 }
 
 // ---- what lies under the mouse

@@ -49,6 +49,7 @@ let zuletzt = null;                 // the view one used last: Taste F is for th
 let start, ansicht, raum, profil, panel, verlauf;
 let merken = false;                 // a step is done, its settled form still has to come
 let gebaut = null;                  // {stand, ok, paket, zeilen} of the last build
+let anteil = null;                   // of the work that is done, null: nobody knows
 let arbeit = "", tot = false, gesichertUm = null, sicherer = null, zeichner = null, notizen = [];
 
 // ---- the form
@@ -280,10 +281,15 @@ const nimmMuster = (name) => ruf("muster", { ordner: offen.strecke.ordner, name,
 const texturen = async () => (await ruf("texturen", { ordner: offen.strecke.ordner })).texturen;
 let musterbilder = null, holtTexturen = false;
 
+const AUF_EINMAL = 3;               // pictures in a request: large ones take a third of a second each
+let holt = { ordner: null, stile: new Set(), da: 0, alle: 0 };         // pictures under way
+
 /** Fetches what the pictures of the state look like, each once. */
 async function holeBilder() {
   const { ordner } = offen.strecke, da = Object.keys(offen.zustand.bilder).map((n) => "bild:" + n);
   const fehlt = [...new Set([...deko.stile(offen.zustand), ...da])].filter((s) => !offen.bilder.has(s));
+  if (holt.ordner !== ordner) holt = { ordner, stile: new Set(), da: 0, alle: 0 };
+  const mein = holt;
   const nimm = (neu) => {
     if (offen.strecke?.ordner !== ordner) return;
     offen.bilder = new Map([...offen.bilder, ...neu]);
@@ -291,14 +297,29 @@ async function holeBilder() {
     panel.zeige(true);
     zeige();
   };
-  const eigene = fehlt.filter((s) => s.startsWith("bild:") && offen.zustand.bilder[s.slice(5)]);
+  const eigene = fehlt.filter((s) => s.startsWith("bild:") && offen.zustand.bilder[s.slice(5)] && !mein.stile.has(s)).map((s) => [s, offen.zustand.bilder[s.slice(5)]]);
+  for (const [s] of eigene) mein.stile.add(s);
+  mein.alle += eigene.length;
   try {
-    if (eigene.length) nimm(Object.entries((await ruf("bilder", { ordner, bilder: Object.fromEntries(eigene.map((s) => [s.slice(5), offen.zustand.bilder[s.slice(5)]])) })).bilder));
+    while (eigene.length && holt === mein) {
+      const teil = eigene.slice(0, AUF_EINMAL);
+      const { bilder } = await ruf("bilder", { ordner, bilder: Object.fromEntries(teil.map(([s, e]) => [s.slice(5), e])) });
+      eigene.splice(0, teil.length);
+      mein.da += teil.length;
+      for (const [s] of teil) mein.stile.delete(s);
+      if (!mein.stile.size) mein.da = mein.alle = 0;
+      nimm(Object.entries(bilder));
+    }
     if (fehlt.some((s) => !s.startsWith("bild:")) && holtTexturen !== ordner) {
       holtTexturen = ordner;                        // once: without a disc there are none
       nimm((await texturen()).map((t) => [t.stil, t]));
     }
-  } catch (e) { if (e.status === 0) aus(); }        // what is missing is grey; the messages say why
+  } catch (e) {                                     // what is missing is grey; the messages say why
+    for (const [s] of eigene) mein.stile.delete(s);
+    mein.alle -= eigene.length;
+    if (!mein.stile.size) mein.da = mein.alle = 0;
+    if (e.status === 0) aus(); else zeige();
+  }
 }
 
 // ---- the textures of a circuit of the game
@@ -346,7 +367,7 @@ function original(stil) {
 async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
   if (tot || $("dialog").open) return;
   await formen.ruhig();
-  const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand,
+  const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand, basis.stuetzen.flatMap((p) => Object.values(p.belag ?? {})),
     ...basis.hindernisse.map((h) => [h.stil]), ...basis.deko.map((e) => Object.values(e.stile))].flat();
   const a = await waehleAussehen({ nurBilder, titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
     farben: [...new Set(benutzt.filter(hindernisse.istFarbe))],
@@ -455,9 +476,13 @@ function zeigeMeldungen() {
   if (f && fehler.length) lage = `${fehler.length === 1 ? "Ein Fehler" : fehler.length + " Fehler"}: So lässt sich die Strecke noch nicht bauen.`;
   else if (f && offen.umbau()) lage = !offen.kulisse && liest ? "Die Strecke wird von der Disc gelesen." : umwegFehlt() ? "Die Fahrlinie wird berechnet." : "Bereit zum Bauen.";
   else if (f) lage = `Die Straße ist in Ordnung. Eine Runde ist ${f.laenge} lang.${umwegFehlt() ? " Die Fahrlinie wird berechnet." : ""}`;
-  if (arbeit) lage = arbeit;
+  const bilder = !arbeit && holt.alle ? `Bilder werden geladen, ${holt.da} von ${holt.alle}.` : "";
+  if (arbeit || bilder) lage = arbeit || bilder;
+  const balken = $("balken"), stand = arbeit ? anteil : bilder ? holt.da / holt.alle : null;
+  balken.hidden = !arbeit && !bilder;
+  if (stand === null) balken.removeAttribute("value"); else balken.value = stand;
   $("lage").textContent = lage;
-  $("lage").className = !arbeit && fehler.length ? "schlecht" : "";
+  $("lage").className = !arbeit && !bilder && fehler.length ? "schlecht" : "";
   const absage = offen.absage() ? [{ text: offen.absage(), art: "fehler", orte: [offen.absagen.ort] }] : [];
   const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.umbau() ? umwegfehler() : []), ...(offen.folge?.hinweise ?? []), ...speicher(), ...notizen, ...bau];
   const neu = JSON.stringify(alle);
@@ -607,6 +632,9 @@ async function speichere(trotzdem = false) {
 
 // ---- build, install, drive
 
+const dauer = new Map();                            // {folder: ms that its last build took}
+let hdGesagt = false;                               // once is enough
+
 /** Saves, and builds where that is not done yet; whether there is a package. */
 async function baue(immer) {
   if (!(await speichere()) || !baubar()) return false;
@@ -618,14 +646,21 @@ async function baue(immer) {
   for (;;) {
     const s = await ruf("auftrag", { auftrag });
     if (s.fertig) {
+      if (s.ok) dauer.set(ordner, Date.now() - seit);
+      anteil = null;
       const zeilen = s.zeilen.filter((m) => !(s.paket && m.text.endsWith(" -> " + s.paket)))
         .map((m) => (m.text.startsWith("Fehler: ") ? { ...m, text: m.text.slice(8), art: "fehler" } : m));
       if (s.paket) zeilen.push({ text: "Gebaut. Das Paket liegt in " + s.paket });
       else zeilen.unshift({ text: "Das Bauen hat nicht geklappt.", art: "fehler" });
+      if (s.hd_aus && !hdGesagt) {
+        hdGesagt = true;
+        zeilen.push({ text: "Deine Bilder gibt es auch in HD. Dafür im Startmenü unter Mods „HD Textures“ einschalten." });
+      }
       gebaut = { stand, ok: s.ok, paket: s.paket, zeilen };
       return s.ok;
     }
     arbeit = `Die Strecke wird gebaut, ${Math.round((Date.now() - seit) / 1000)} s`;
+    if (dauer.has(ordner)) anteil = Math.min(0.97, (Date.now() - seit) / dauer.get(ordner));      // as long as last time
     zeige();
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -647,7 +682,9 @@ async function fahre() {
   if (!(await baue(false))) return;
   arbeit = "Das Spiel startet";
   zeige();
-  sage((await ruf("fahren", { ordner: offen.strecke.ordner })).strecke);
+  const { direkt, strecke } = await ruf("fahren", { ordner: offen.strecke.ordner });
+  sage(direkt ? "Das Spiel startet gleich auf deiner Strecke."
+    : `${strecke} Mit einer neueren Fassung des Spiels geht es ohne Umweg.`);
 }
 
 /** One thing at a time, with its errors in the list. */
@@ -658,6 +695,7 @@ async function tu(text, was) {
   zeige();
   try { await was(); } catch (e) { melde(e); }
   arbeit = "";
+  anteil = null;
   zeige();
 }
 
@@ -766,7 +804,7 @@ async function beginne() {
     naeher: (ort, s) => { ansicht.zeigeOrt(ort, s); raum.zeigeOrt(ort); },
     raum: () => ({ gemalt: raum.gemalt, dreiecke: raum.dreiecke, fehlt: raum.fehlt, ansicht: art(), fahrt: { ...raum.fahrt }, kamera: { ...raum.kamera } }),
     imProfil: (n) => { const r = $("profil").getBoundingClientRect(), [x, y] = profil.punkt(n); return [x + r.left, y + r.top]; },
-    stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, ruhig: !formen.laeuft && !folgen.laeuft }),
+    stand: () => ({ gemalt: ansicht.flaeche.gemalt, arbeit, holt: holt.stile.size, ruhig: !formen.laeuft && !folgen.laeuft }),
     hindernisse: () => ({ auswahl: [...offen.auswahl], setzt: offen.setzt, rechnet: umwegFehlt(), linie: offen.linie(), griffe: ansicht.griffe() && Object.fromEntries(Object.entries(ansicht.griffe()).map(([k, [x, y]]) => {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];

@@ -9,22 +9,35 @@ class PngError(Exception):
     pass
 
 
-def _paeth(a, b, c):
-    p = a + b - c
-    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-    if pa <= pb and pa <= pc:
-        return a
-    return b if pb <= pc else c
+def _open(path, decode):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    try:
+        return decode(path, data)
+    except (zlib.error, struct.error) as e:
+        raise PngError("%s: broken PNG data (%s)" % (path, e))
 
 
 def read(path):
     """(width, height, rows of (r, g, b, a)); PngError for a broken file."""
+    w, h, bpp, rows = raw(path)
+    if bpp == 3:
+        return w, h, [[(*p, 255) for p in zip(*[iter(row)] * 3)] for row in rows]
+    return w, h, [list(zip(*[iter(row)] * 4)) for row in rows]
+
+
+def raw(path):
+    """(width, height, bytes per pixel: 3 or 4, rows of bytes)."""
+    return _open(path, _decode)
+
+
+def size(path):
+    """(width, height) by the head of the file alone."""
     with open(path, "rb") as fh:
-        data = fh.read()
-    try:
-        return _decode(path, data)
-    except (zlib.error, struct.error) as e:
-        raise PngError("%s: broken PNG data (%s)" % (path, e))
+        head = fh.read(24)
+    if head[:8] != SIG or len(head) < 24:
+        raise PngError("%s: not a PNG file" % path)
+    return struct.unpack_from(">II", head, 16)
 
 
 def _decode(path, data):
@@ -54,36 +67,64 @@ def _decode(path, data):
     stride = w * bpp
     if len(raw) != h * (stride + 1):
         raise PngError("%s: image data has the wrong size" % path)
-    rows, prev = [], bytearray(stride)
+    rows, prev = [], bytes(stride)
     for y in range(h):
-        ft = raw[y * (stride + 1)]
-        cur = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        for i in range(stride):
-            a = cur[i - bpp] if i >= bpp else 0
-            b = prev[i]
-            c = prev[i - bpp] if i >= bpp else 0
-            if ft == 1:
-                cur[i] = (cur[i] + a) & 255
-            elif ft == 2:
-                cur[i] = (cur[i] + b) & 255
-            elif ft == 3:
-                cur[i] = (cur[i] + (a + b) // 2) & 255
-            elif ft == 4:
-                cur[i] = (cur[i] + _paeth(a, b, c)) & 255
-            elif ft != 0:
-                raise PngError("%s: unknown filter %d in row %d" % (path, ft, y))
-        rows.append([tuple(cur[x * bpp:x * bpp + bpp]) + ((255,) if bpp == 3 else ())
-                     for x in range(w)])
-        prev = cur
-    return w, h, rows
+        at = y * (stride + 1)
+        prev = _row(raw[at], raw[at + 1:at + 1 + stride], prev, bpp)
+        if prev is None:
+            raise PngError("%s: unknown filter %d in row %d" % (path, raw[at], y))
+        rows.append(prev)
+    return w, h, bpp, rows
+
+
+def _row(kind, cur, prev, bpp):
+    """The bytes of a row without its filter; None for one that does not exist."""
+    if kind == 0:
+        return cur
+    if kind == 2:
+        return bytes([(a + b) & 255 for a, b in zip(cur, prev)])
+    out = bytearray(len(cur))
+    for n in range(bpp):                    # every channel for itself
+        a = c = 0
+        got = []
+        if kind == 1:
+            for v in cur[n::bpp]:
+                a = (a + v) & 255
+                got.append(a)
+        elif kind == 3:
+            for v, b in zip(cur[n::bpp], prev[n::bpp]):
+                a = (v + (a + b >> 1)) & 255
+                got.append(a)
+        elif kind == 4:
+            for v, b in zip(cur[n::bpp], prev[n::bpp]):
+                pa, pb = b - c, a - c       # the Paeth filter, spelled out: this is where the time goes
+                pc = pa + pb
+                if pa < 0:
+                    pa = -pa
+                if pb < 0:
+                    pb = -pb
+                if pc < 0:
+                    pc = -pc
+                a = (v + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+                c = b
+                got.append(a)
+        else:
+            return None
+        out[n::bpp] = bytes(got)
+    return bytes(out)
 
 
 def write(path, w, h, rows):
     """RGBA, filter 0, fixed compression: same pixels -> same bytes."""
-    raw = b"".join(b"\x00" + bytes(c for px in row for c in px) for row in rows)
+    write_raw(path, w, h, [bytes(c for px in row for c in px) for row in rows], 9)
+
+
+def write_raw(path, w, h, rows, level=6):
+    """The same with rows of bytes."""
+    raw = b"".join(b"\x00" + row for row in rows)
 
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
     with open(path, "wb") as fh:
         fh.write(SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-                 + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+                 + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))

@@ -253,7 +253,7 @@ export class Raumansicht {
     gl.uniform3fv(this.flaechen.u.auge, dort?.auge ?? this.kamera.auge());
     const { einstellungen } = zustand, still = folge && !this.h.zieht();
     if (folge) this.#flaechen(this.#haben("koerper", [folge], () => koerper(folge.koerper)), 0);
-    if (!umbau) this.#flaechen(this.#haben("strasse", [form, einstellungen, bildfarben], () => strasse(form, einstellungen, bildfarben, this.masse)), 0);
+    if (!umbau) this.#flaechen(this.#haben("strasse", [form, einstellungen, bildfarben], () => strasse(form, { ...einstellungen, ...form.stile }, bildfarben, this.masse)), 0);
     this.#flaechen(this.#haben("hindernisse", [form, zustand.hindernisse, bildfarben], () => hindernisse(form, zustand, bildfarben, this.masse, (stil) => bilder.get(stil)?.kachel)), 0);
     this.#flaechen(this.#haben("schmuck", [form, zustand.deko, bildfarben], () => schmuck(form, zustand, bildfarben)), 0);
     this.#flaechen(this.#haben("start", [form], () => startlinie(form)), 0.1);

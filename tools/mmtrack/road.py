@@ -20,6 +20,10 @@ from .sections import _all, _edge, _normal, _plane, _turn
 
 MIN_WIDTH, MAX_WIDTH = 400, 3000
 START_WIDTH, START_RUN = 700, 900       # the start line lies in the middle of a stretch at least so wide and so long
+PARTS = "boden", "wand"         # of "aussehen" and "belag"
+WHOLE = "strecke"               # style in "belag": from here on what the whole road has
+NO_SURFACE = ("strasse: belag: Eintrag %d braucht ab mit drei ganzen Zahlen (x, y, z) und boden oder wand mit einem "
+              "Stil (%r).")
 MIN_XY, MAX_XY, MIN_Z = 500, 32000, -20000
 MIN_LAP, MAX_LAP = 12000, 160000
 MAX_SPACING, FEWEST = 1024, 8
@@ -56,6 +60,7 @@ OPEN = "%s: Die Brücke hat keine Wand. Wer hinunterfällt, wird zurückgesetzt.
 RIM = "Der Rand der Straße reicht hier bis (%d, %d), das Spiel kennt nur Orte bis 32767; Punkt nach innen verschieben."
 SHORT = "Die Runde ist %d lang, nötig sind mindestens %d; die Straße größer ziehen."
 LONG = "Die Runde ist %d lang, erlaubt sind höchstens %d; die Straße kleiner ziehen."
+SQUARE = 1024               # of the map, for height
 
 
 class RoadError(Exception):
@@ -127,9 +132,15 @@ class Road:
     def height(self, x, y, z=None):
         """z of the road at the place, None beside it. Where it leads over itself that of the upper way, or that
         nearest to z."""
-        self._rings = self._rings or [ring for _, ring in self.floors()]
+        if self._rings is None:
+            self._rings = {}                                # by squares, for decor asks thousands of times
+            for _, ring in self.floors():
+                (x0, x1), (y0, y1) = ((min(v) // SQUARE, max(v) // SQUARE) for v in list(zip(*ring))[:2])
+                for i in range(int(x0), int(x1) + 1):
+                    for k in range(int(y0), int(y1) + 1):
+                        self._rings.setdefault((i, k), []).append(ring)
         found = []
-        for ring in self._rings:
+        for ring in self._rings.get((x // SQUARE, y // SQUARE), ()):
             if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and self._in(ring, x, y):
                 found.append(self._ring_z(ring, x, y))
                 if not self.crossings:
@@ -296,6 +307,34 @@ def survey(strasse):
                                  for i in same]
     road = Road(points, wall)
     return road, problems + _check(road)
+
+
+def styles(strasse):
+    """{"boden": [style], "wand": [style]}, one for every piece of a road whose points and surfaces are right (belag).
+    A surface counts from the point next to its place to the next change, past point 0 as well."""
+    points = [(p["x"], p["y"], p["z"]) for p in strasse["punkte"]]
+    looks, out = {**oval()["aussehen"], **strasse.get("aussehen", {})}, {}
+    changes = [(min(range(len(points)), key=lambda i: math.dist(points[i], e["ab"])), e) for e in strasse.get("belag", [])]
+    for part in PARTS:
+        out[part] = [looks[part][i % len(looks[part])] for i in range(len(points))]
+        at = {i: e[part] for i, e in changes if part in e}
+        now = at[max(at)] if at else WHOLE
+        for i in range(len(points)):
+            now = at.get(i, now)
+            if now != WHOLE:
+                out[part][i] = now
+    return out
+
+
+def belag(strasse):
+    """What is wrong with the surfaces, but for the styles themselves."""
+    entries = strasse.get("belag", [])
+    if not isinstance(entries, list):
+        return ["strasse: belag muss eine Liste sein (%r)." % (entries,)]
+    return [NO_SURFACE % (n, e) for n, e in enumerate(entries, 1) if not (
+        isinstance(e, dict) and isinstance(e.get("ab"), list) and len(e["ab"]) == 3
+        and all(_int(v, -32768, 32767) for v in e["ab"]) and any(p in e for p in PARTS)
+        and all(isinstance(e.get(p, ""), str) for p in PARTS))]
 
 
 def oval():

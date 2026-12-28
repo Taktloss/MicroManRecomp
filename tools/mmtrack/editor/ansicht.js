@@ -3,7 +3,7 @@ import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import { trifftKreuzung, kreuzungBei, reihenfolge, stueck, oben } from "./kreuzungen.js";
 import { Draufsicht } from "./kulisse.js";
-import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin } from "./modell.js";
+import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin, GANZ } from "./modell.js";
 
 const FANG = 9, RUCK = 3;           // pixels: how near counts as hit, how far a click may move
 const FELD = { x0: 0.5, y0: -32, x1: 32, y1: -0.5 };        // set from the limits of the server
@@ -366,7 +366,7 @@ export class Ansicht {
   }
 
   #strasse(g, t, form, zustand) {
-    const { boden } = zustand.einstellungen, n = form.mitte.length, { s } = this.blick;
+    const { boden } = form.stile ?? zustand.einstellungen, n = form.mitte.length, { s } = this.blick;
     const von = (stile, i, sonst) => farbe(stile[i % stile.length], this.h.bildfarben[stile[i % stile.length]] ?? sonst[i % 2]);
     if (!form.links.length) {                       // no road can be made of it: the middle in its width
       g.lineCap = "round";
@@ -384,7 +384,7 @@ export class Ansicht {
 
   /** Pieces of the road with their walls. */
   #stuecke(g, form, zustand, nummern) {
-    const { boden, wand, links, rechts } = zustand.einstellungen, seiten = links + rechts || 1;
+    const { boden, wand, links, rechts } = { ...zustand.einstellungen, ...form.stile }, seiten = links + rechts || 1;
     const von = (stile, i, sonst) => farbe(stile[i % stile.length], this.h.bildfarben[stile[i % stile.length]] ?? sonst[i % 2]);
     for (const i of nummern) {
       const ton = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
@@ -559,7 +559,13 @@ export class Ansicht {
     g.font = `600 12px ${this.flaeche.schrift}`;
     g.textAlign = "center"; g.textBaseline = "middle";
     zustand.stuetzen.forEach((p, i) => {
-      const [x, y] = this.aufBild(p.ort);
+      const [x, y] = this.aufBild(p.ort), belag = p.belag?.boden ?? p.belag?.wand;
+      if (belag) {                                  // the surface changes here: a ring in its colour
+        const { boden, wand } = zustand.einstellungen, stil = belag === GANZ ? (p.belag.boden ? boden : wand)[0] : belag;
+        g.beginPath(); g.arc(x, y, wahl.has(i) ? 15 : 13, 0, 7);
+        g.fillStyle = farbe(stil, this.h.bildfarben[stil] ?? "#9b9b9b"); g.fill();
+        g.strokeStyle = "#12201c"; g.lineWidth = 1.5; g.stroke();
+      }
       g.beginPath();
       g.arc(x, y, wahl.has(i) ? 11 : 9, 0, 7);
       g.fillStyle = wahl.has(i) ? t.griff : "#fff"; g.fill();

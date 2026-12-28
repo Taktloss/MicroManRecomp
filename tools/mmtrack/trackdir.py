@@ -16,9 +16,11 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, images, laps, limit, line, objects,
-               ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
+from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
+               objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
+COARSE_NOTE = ("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
+               "stellenweise verdeckt sein.")
 FORMAT = 1
 SHORTCUT = "%s: Diese Brücke ist eine Abkürzung: Ihre Auffahrten bei (%d, %d) und (%d, %d) "       # and one of these:
 TWO_POINTS = ("verbinden Punkt %d und Punkt %d der Fahrlinie und lassen das Stück dazwischen aus. Fahrlinie über die "
@@ -236,7 +238,7 @@ def export(track, name, disc_sha256, out_dir):
 
 # ---- new tracks (part 17) ----
 
-def original(stock, j, slots=None):
+def original(stock, j, slots=None, tile=base.TILE):
     """The .GT that track.json j changes: the one on the disc (stock) itself, for a new track (j has "strasse") the
     empty one that base.py builds on it. BuildError with what is wrong with the road. Only "track" and "strasse" of j
     count. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
@@ -246,16 +248,16 @@ def original(stock, j, slots=None):
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
     rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
         (tuple(got[0]), blocks.below(b)) for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings))
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings), tile)
 
 
 @functools.lru_cache(8)
-def _base(stock, strasse, slots, rings):
+def _base(stock, strasse, slots, rings, tile):
     strasse = json.loads(strasse)
     if slots is None:
         slots = [(n, 8, 8, 0, 0, 0, 0) for n in _road_images(strasse)]
     try:
-        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings)
+        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings, tile)
     except road.RoadError as e:
         raise BuildError(e.messages)
 
@@ -264,6 +266,8 @@ def _road_images(strasse):
     """The names of the own pictures on the road."""
     looks = strasse.get("aussehen") if isinstance(strasse, dict) else None
     styles = [s for v in looks.values() if isinstance(v, list) for s in v] if isinstance(looks, dict) else []
+    changes = strasse.get("belag") if isinstance(strasse, dict) else None
+    styles += [e.get(p) for e in changes if isinstance(e, dict) for p in road.PARTS] if isinstance(changes, list) else []
     return _named(styles)
 
 
@@ -903,6 +907,36 @@ def _road_hints(j, manual, t, missed):
     return out + [RECORDS % j["track"]]
 
 
+def _prepared(track_dir, entries, errors):
+    """images.prepare, but not again for the same files: a track is often built several times in a row."""
+    try:
+        files = [os.stat(os.path.join(track_dir, e["file"])) for _, e in sorted(entries.items())]
+        key = track_dir, json.dumps(entries, sort_keys=True), tuple((f.st_ino, f.st_mtime_ns, f.st_size) for f in files)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return images.prepare(track_dir, entries, errors)           # it says what is wrong
+    if key not in _READY:
+        before = len(errors)
+        got = images.prepare(track_dir, entries, errors)
+        if len(errors) > before:
+            return got
+        _READY.clear()
+        _READY[key] = got
+    return _READY[key]
+
+
+_READY = {}
+
+
+def large_pictures(original_bytes, track_dir, out):
+    """The pictures that a build of the folder uses, in full size for the HD textures of the game (hdpack), as files in
+    out; how many. For a folder that can be built."""
+    j, errors = read_json(track_dir), []
+    slots, tiles = _prepare_images(gt.read(original_bytes), j, track_dir, errors)
+    if errors:
+        raise BuildError(errors)
+    return hdpack.write(track_dir, j, tiles, slots, out)
+
+
 def _prepare_images(t, j, track_dir, errors):
     """(slots, tiles) of the images that are used; unused entries cost no VRAM."""
     entries = j.get("images")
@@ -911,7 +945,7 @@ def _prepare_images(t, j, track_dir, errors):
     if isinstance(entries, dict):
         used = _image_names(j)
         entries = {n: v for n, v in entries.items() if n in used}
-    prepared = images.prepare(track_dir, entries, errors)
+    prepared = _prepared(track_dir, entries, errors)
     if errors:
         return {}, {}
     return images.layout(prepared, images.free_tiles(t.container), errors)
@@ -921,15 +955,47 @@ def build(original_bytes, track_dir, hints=None):
     """New .GT bytes from the original on the disc and the folder; BuildError lists every problem. hints: a list that
     gets the hints about drivable floors (drive.step_hints) and about a new road (_road_hints).
     When the sections of the track will not do for a bridge, everything is built again with one of its own for it
-    (part 15), as often as there are more such bridges."""
+    (part 15), as often as there are more such bridges.
+    A new track that needs 8 MB only for the fine faces of its road gets coarse ones."""
+    before = len(hints or ())
+    fine = _whole_build(original_bytes, track_dir, hints, base.TILE)
+    room = _room(original_bytes, track_dir)
+    if room is None or _data(fine) <= room:
+        return fine
+    more = []
+    try:
+        coarse = _whole_build(original_bytes, track_dir, more, base.COARSE)
+    except BuildError:
+        return fine
+    if _data(coarse) > room:
+        return fine
+    if hints is not None:
+        hints[before:] = more + [COARSE_NOTE]
+    return coarse
+
+
+def _data(built):
+    return max(len(d) for _, _, d in gt.read(built).container["blocks"])
+
+
+def _room(original_bytes, track_dir):
+    """Bytes the data block of a new track may have with 2 MB RAM; None for a circuit of the game or one unknown."""
+    j = read_json(track_dir)
+    try:
+        return _data(original_bytes) + limits.max_data_growth(j["track"]) if "strasse" in j else None
+    except KeyError:
+        return None
+
+
+def _whole_build(original_bytes, track_dir, hints, tile):
     crossings, walks = [], {}
     while True:
-        built, crossings = _build(original_bytes, track_dir, crossings, hints, walks)
+        built, crossings = _build(original_bytes, track_dir, crossings, hints, walks, tile)
         if built is not None:
             return built
 
 
-def _build(original_bytes, track_dir, crossings, hints, walks):
+def _build(original_bytes, track_dir, crossings, hints, walks, tile):
     """(new .GT bytes, crossings), or (None, crossings with at least one more) when other bridges need a section of
     their own as well. crossings: [(numbers of its faces, those that go into the section)], see drive.bridges.
     walks: what laps keeps."""
@@ -951,7 +1017,7 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     if errors:
         raise BuildError(errors)
     if "strasse" in j:
-        original_bytes = original(original_bytes, j, slots)
+        original_bytes = original(original_bytes, j, slots, tile)
         t = gt.read(original_bytes)
         manual = [k for k in ("racing_line", "start") if k in j]
         try:

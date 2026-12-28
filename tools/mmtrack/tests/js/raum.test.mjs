@@ -7,7 +7,7 @@ const ecken = (f) => (f instanceof Map ? [...f.values()].flatMap(ecken) : Array.
   const [ort, normale, farbe, uv] = [[0, 3], [3, 6], [6, 9], [9, 11]].map(([a, b]) => [...f.slice(i * 11 + a, i * 11 + b)]);
   return { ort, normale, farbe, uv };
 }));
-const MASSE = { boden: 0.512, wand: 1.024, hinten: 0.4, hintenhoch: 0.09 };
+const MASSE = { boden: 0.256, wand: 1.024, hinten: 0.4, hintenhoch: 0.09 };
 const schau = { boden: ["farbe:ff0000"], wand: ["bild:holz"], links: true, rechts: false };
 
 /** A lap of four pieces with a wall inside, as the server gives it. */
@@ -281,7 +281,7 @@ test("strasse: feine Kacheln nur an der Wandseite, die die Kamera des Spiels sie
 test("strasse: ein eigenes Bild einmal je Stück, eine Textur je Kachel, beide in Fahrtrichtung", () => {
   const bei = (stil) => ecken(r.strasse(form([1, 0, 0, 0]), { ...schau, boden: [stil, "farbe:000000"] }, {}, MASSE).get(stil));
   const f = form(), [a, b, d] = [f.links[0], f.links[1], f.rechts[0]];
-  for (const [stil, laengs, quer] of [["bild:x", 1, 1], ["0008_1", 16, 3]]) {
+  for (const [stil, laengs, quer] of [["bild:x", 1, 1], ["0008_1", 32, 6]]) {
     const e = bei(stil), uv = (o) => e.find((q) => Math.hypot(q.ort[0] - o[0], q.ort[1] - o[1]) < 1e-5).uv;
     assert.deepEqual([uv(a), uv(d), uv(b)], [[0, laengs], [quer, laengs], [0, 0]]);
     e.forEach((q) => assert.ok(Math.abs(q.ort[2] - 4) < 1e-6 && q.normale[2] === 1));
@@ -319,4 +319,11 @@ test("schmuck: jede Fläche mit ihrem Bild und dessen Stelle", () => {
 test("trifftDing: Deko, und den Boden nur neben der Straße", () => {
   const m = r.blickMatrix([12, -30, 14], [12, -12, 3], Math.PI / 3, 1), bei = (o) => r.trifftDing(m, HAUS, TEILE, ...r.aufBild(m, o, 600, 600), 600, 600);
   assert.deepEqual([bei([9.5, -9, 4.5]), bei([12, -12, 3]), bei(HAUS.mitte[2]), bei([12, -28, 3])], [{ art: "deko", nummer: 0 }, { art: "deko", nummer: 1 }, null, null]);
+});
+
+test("jedes Stück der Straße hat seinen eigenen Belag", () => {
+  const boden = ["bild:holz", "farbe:000000", "farbe:000000", "farbe:000000"];
+  const g = r.strasse(form(), { ...schau, boden, wand: ["farbe:112233"] }, { "bild:holz": "#00ff00" }, MASSE);
+  assert.ok(ecken(g.get("bild:holz")).length > 0);
+  assert.deepEqual(ecken(g.get("bild:holz")).length, ecken(r.strasse(form(), { ...schau, boden: ["bild:holz"], wand: ["farbe:112233"] }, {}, MASSE).get("bild:holz")).length / 4);
 });

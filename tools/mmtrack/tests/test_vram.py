@@ -33,6 +33,11 @@ TP8 = 8 | (1 << 7)              # x 512, 8-bit
 CLUT = (512 // 16) | (128 << 6)
 
 
+def paeth(a, b, c):
+    p = a + b - c
+    return min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
+
+
 class PngTest(unittest.TestCase):
     def test_png_roundtrip(self):
         rows = [[(x * 40, y * 60, 7, 255 if x else 0) for x in range(5)] for y in range(4)]
@@ -54,7 +59,7 @@ class PngTest(unittest.TestCase):
                 a = cur[i - 3] if i >= 3 else 0
                 b = prev[i]
                 c = prev[i - 3] if i >= 3 else 0
-                pred = (0, a, b, (a + b) // 2, png._paeth(a, b, c))[ft]
+                pred = (0, a, b, (a + b) // 2, paeth(a, b, c))[ft]
                 out.append((x - pred) & 255)
             raw += bytes([ft]) + out
             prev = cur

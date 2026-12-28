@@ -51,7 +51,8 @@ DEPTH = 1500                # of the net under the lowest point of the road
 AROUND = 4000               # so far the grid of the net goes on around the road
 CELL = 2048                 # of that grid
 UNDER = 2100                # the background under the lowest point: under the net
-TILE = 512                  # visible faces of the road, at most
+TILE = 256                  # visible faces of the road, at most: on larger ones the road hides legs (2026-12-28)
+COARSE = 512                # where TILE would need 8 MB and this does not (trackdir.build)
 NEAR = 120                  # so large at most around an obstacle, or a face before it would be painted over it
 LIP = 5                     # so far these reach over each other, or slits show
 TUCK = 3                    # and so far under the obstacle
@@ -72,21 +73,22 @@ NO_TEMPLATE = "Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorl
 NO_MATERIAL = "strasse: material muss eine ganze Zahl von 0 bis %d sein (%r)."
 NO_BOOL = "strasse: hintergrund muss true oder false sein (%r)."
 NO_LOOK = "strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sein (%r)."
-NO_STYLE = "strasse: aussehen: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s)."
-NO_IMAGE = "strasse: aussehen: %s: Bild %s gibt es nicht (vorhanden: %s)."
-NO_IMAGES = "strasse: aussehen: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen."
-ORDER, LAYER = 0x16, 20             # bits 0-4 of this byte of a polygon: how much earlier (under 16) or later than its
+NO_STYLE = "strasse: %s: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s)."
+NO_IMAGE = "strasse: %s: %s: Bild %s gibt es nicht (vorhanden: %s)."
+NO_IMAGES = "strasse: %s: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen."
+LAYER = 15                          # bits 0-4 of byte visual.ORDER of a polygon: how much earlier (under 16) or later than its
                                     # depth says the game paints it. A copied face brought that of its place along, and
-                                    # the meadow covered the road; 20 is that of RATMAZE1, where all was tried
+                                    # the meadow covered the road. Figures have 16. At 20 the road hid their shadow and
+                                    # the ring round them, at 16 parts of the disc; 15 hides nothing (2026-12-28)
 NEUTRAL = 128, 128, 128             # colours of a face that shows its texture as it is
 TOO_MANY = "Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen."
 NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird."
 
 
-def build(stock, strasse, images=None, rings=()):
+def build(stock, strasse, images=None, rings=(), tile=TILE):
     """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
     images.Slot} for the styles bild:<name>, rings: [(outline, whether below: blocks.below)] of the
-    obstacles that will stand on it. RoadError with everything that is wrong."""
+    obstacles that will stand on it. tile: visible faces of the road, at most. RoadError with everything that is wrong."""
     t = gt.read(stock)
     template = _template(t)
     first = {c.type: c for c in t.entries[0]}
@@ -104,10 +106,10 @@ def build(stock, strasse, images=None, rings=()):
         errors.append(NO_BOOL % (background,))
     geo = t.geometry(0)
     for p in geo.polys():                           # all that is drawn is a copy of one of them
-        p.raw[ORDER] = p.raw[ORDER] & ~31 | LAYER
+        p.raw[visual.ORDER] = p.raw[visual.ORDER] & ~31 | LAYER
         if p.textured:                              # and the light of its place, on most circuits half dark
             p.colors = [NEUTRAL] * len(p.colors)
-    looks = _looks(geo, strasse.get("aussehen", {}), images or {}, errors)
+    looks = _looks(geo, strasse, images or {}, errors, road is not None)
     if errors:
         raise RoadError(errors)
 
@@ -122,7 +124,7 @@ def build(stock, strasse, images=None, rings=()):
     parts = _parts(road)
     rings = [(r, stand.pieces(road, list(r), below)) for r, below in rings]
     net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
-    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings) for k, pieces in enumerate(parts)]
+    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings, tile) for k, pieces in enumerate(parts)]
     for size in CELLS:
         payload = b"".join([_net(road, net)] + [_gridded(s, size, cell) for s in sections])
         payload, fits = cells.label(payload, road, parts, nodes)
@@ -361,7 +363,7 @@ def _gridded(section, size, cell):
     return bytes(out)
 
 
-def _section(road, pieces, looks, material, spares, rings=()):
+def _section(road, pieces, looks, material, spares, rings=(), tile=TILE):
     """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
     to keep in it. rings: see _drawn."""
     inside = set(pieces)
@@ -401,7 +403,7 @@ def _section(road, pieces, looks, material, spares, rings=()):
         out = objects.add_box(out, 0, [(at, 4, k) for k in range(4)], (min(xs), min(ys), high, max(xs), max(ys), low))
 
     s, groups = spatial.sections(out)[0], {}
-    for p in _drawn(road, pieces, looks, rings):
+    for p in _drawn(road, pieces, looks, rings, tile):
         groups.setdefault(s.cell_of([sum(v[k] for v in p.vertices) / p.nv for k in range(3)]), []).append(p)
     for k in sorted(groups):
         out = insert.add_to_cell(out, 0, groups[k])[0]
@@ -419,11 +421,13 @@ class _Look(NamedTuple):
     slot: object = None
 
 
-def _looks(geo, wanted, images, errors):
-    """{"boden": [_Look], "wand": [_Look], "start": [_Look]}, the pieces take them in turn."""
+def _looks(geo, strasse, images, errors, whole):
+    """{"boden": [_Look], "wand": [_Look], "start": [_Look]}, the pieces take them in turn. whole: the points are right."""
     tex, colour, picture = decor.texture_templates(geo), visual.color_template(geo), imgs.poly_template(geo)
     have, out = sorted(tex) + ["farbe:RRGGBB"] * bool(colour), {}
-    default = roads.oval()["aussehen"]
+    default, wanted, surfaces = roads.oval()["aussehen"], strasse.get("aussehen", {}), roads.belag(strasse)
+    errors += surfaces
+    surfaces = [] if surfaces else strasse.get("belag", [])
     if not isinstance(wanted, dict):
         errors.append("strasse: aussehen muss ein Objekt mit boden und wand sein (%r)." % (wanted,))
         return out
@@ -432,23 +436,24 @@ def _looks(geo, wanted, images, errors):
         if not isinstance(styles, list) or not styles or not all(isinstance(v, str) for v in styles):
             errors.append(NO_LOOK % (part, styles))
             continue
-        for style in dict.fromkeys(styles):
+        more = [e[part] for e in surfaces if e.get(part, roads.WHOLE) != roads.WHOLE]
+        for where, style in dict.fromkeys([("aussehen", s) for s in styles] + [("belag", s) for s in more]):
             try:
                 rgb = visual.parse_color(style)
             except ValueError as e:
-                errors.append("strasse: aussehen: %s: %s" % (part, e))
+                errors.append("strasse: %s: %s: %s" % (where, part, e))
                 continue
             if style.startswith(imgs.STYLE):
                 name = style[len(imgs.STYLE):]
                 if name not in images:
-                    errors.append(NO_IMAGE % (part, name, ", ".join(sorted(images)) or "keine"))
+                    errors.append(NO_IMAGE % (where, part, name, ", ".join(sorted(images)) or "keine"))
                 elif picture is None:
-                    errors.append(NO_IMAGES % part)
+                    errors.append(NO_IMAGES % (where, part))
             elif not (colour if rgb else style in tex):
-                errors.append(NO_STYLE % (part, style, ", ".join(have) or "keine"))
-        if errors:
+                errors.append(NO_STYLE % (where, part, style, ", ".join(have) or "keine"))
+        if errors or not whole:
             continue
-        for style in styles:
+        for style in roads.styles(strasse)[part] if surfaces else styles:
             slot = images[style[len(imgs.STYLE):]] if style.startswith(imgs.STYLE) else None
             if slot:
                 look = _Look(imgs.retarget(picture, slot), None, (slot.u0, slot.v0, slot.w, slot.h), slot)
@@ -461,7 +466,7 @@ def _looks(geo, wanted, images, errors):
     return out
 
 
-def _drawn(road, pieces, looks, rings=()):
+def _drawn(road, pieces, looks, rings=(), tile=TILE):
     """The visible polygons of the pieces: road, both sides and top of the walls, start line. rings: [(outline of an
     obstacle, the pieces of its storey)]."""
     out, points, inside, floors = [], road.points, set(pieces), {}
@@ -480,10 +485,10 @@ def _drawn(road, pieces, looks, rings=()):
                     back = _faces_camera([edges[side == "rechts"][p] for p in way])
                     bands.append((*edges, FEET if back else WALL_TILE))
                     inner[side == "rechts"] = near
-            bands.append((*inner, TILE))
+            bands.append((*inner, tile))
             for a, b, size in bands:
                 ring = [_between(edge[i], edge[k], t) for edge, t in ((a, lo), (a, hi), (b, hi), (b, lo))]
-                out += [q for p in _patch(look, ring, (size, TILE), True, floors[i], (lo, hi)) for q in _around(
+                out += [q for p in _patch(look, ring, (size, tile), True, floors[i], (lo, hi)) for q in _around(
                     p, [cut for r, there, cut in holes if i in there and p.nv == 4 and _beside(p, r)])]
     for i, side, ring, _, _ in road.seen_walls():
         if i in inside:

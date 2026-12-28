@@ -2251,7 +2251,12 @@ Gemessen auf Ovalen und zwei Strecken aus den Funktionen des Editors, Figur per 
 - **Bodenfläche:** Das Spiel sortiert nach mittlerer Tiefe. 100 bis 200 unter der Straße scheint sie durch, ab 400 nie. `schmuck.SUNK` = 600.
 - **Menge:** 2000 Flächen: 50 Bilder/s, 24,3 Spielschritte/s (ohne 24,5), freier Heap 257 432 statt 443 008.
 - **Malreihenfolge (Code 0x8008C8B8, 0x800A74AC):** Byte +0x16 jeder Fläche, Bits 0–4, verschiebt sie in der Reihenfolge: 16 neutral, mehr = später gemalt, also näher. Beim Kopieren kam der Wert der Vorlage mit
-  (RATMAZE1 20/19, SLICDICE 8, TOYSWEEP 6 und 0/24, DIY 16/15, SK8BOARD 16/0): Auf Toysweep verdeckte die Wiese die Straße. `base.LAYER` setzt überall 20.
+  (RATMAZE1 20/19, SLICDICE 8, TOYSWEEP 6 und 0/24, DIY 16/15, SK8BOARD 16/0): Auf Toysweep verdeckte die Wiese die Straße. `base.LAYER` setzte überall 20.
+- **Kreis um die Figur im Boden (2026-12-28, vom Nutzer gemeldet, behoben):** Mit 20 malte das Spiel die Straße über den Kreis bei aktiver Fähigkeit, die Scheibe
+  der Sammelteile und die Schatten. Der Originalboden von RATMAZE1 ist dort eine Ebene (`0x8001D784`), Flächen liest `0x8001B820` ff.: Schritt 8 in der Malreihenfolge
+  je Wert. Im laufenden Spiel verglichen (20, 17, 16, 15, 14, 9; neun Stellen der Burg): ab 15 ist alles ganz zu sehen. Jetzt 15 für alles außer Hindernissen (20, sonst
+  steht die Figur dahinter scheinbar darauf; „unten“ an Kreuzungen 17). Angesehen auf der Burg und einer Kreuzung mit Hindernissen: nichts scheint durch.
+  Bereits gebaute Strecken bekommen es erst beim nächsten Bauen. Offen: ob seitdem größere Bodenflächen als 256 (`base.TILE`) reichen.
 - **Licht:** Auch die Farbe einer Texturfläche kam mit, je Vorlage im Mittel 56 bis 100 statt 128. `base.NEUTRAL` setzt 128. Das Spiel beleuchtet Bilder nicht selbst.
 - **Durchscheinende Texturen** (GPU-Modus 2, abziehend) sind auf SLICDICE 115 von 159, TOYSWEEP 61 von 158, DIY 2 von 58. Der Editor bietet sie nicht an.
 - **Hohe Flächen dicht hinter einer Wand** (Pfosten des Bogens, 800 hoch) malte das Spiel vor die Wand; in Stücken bis 160 nicht mehr.
@@ -2291,7 +2296,31 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Bei offenem Rückspulfenster bearbeitet der Debug-Server keine Spielbefehle (die Spiel-Uhr steht). Tests dafür: Xvfb
   und `xdotool`.
 
+### Direktstart und Intro überspringen (Teil 25, 2026-12-28)
+- Hauptschleife `0x80047490`, Anforderung eines Moduls `0x800478A4(id, mng, rückruf, arg)`. Variablen: `0x80068A58` u8 Daten
+  übernehmen, `A59` u8 lädt gerade, `A5A` u8 angefordert, `A5C` u32 Modul, `A68` u32 Argument, `A6C` u32 Rückruf.
+  Tabelle `0x800689B8`: 0 INTRO, 1 FRONTEND, 2 GAME, 3 PRERACE, 4 RESULTS, 5 CHARSEL, 6 TRACKSEL, 7 TOURNSEL, 8 SCRIPT, 9 MEMOIRS.
+- Strecke = untere 6 Bit von `0x80065A10` (gelesen in `0x8002F774`), Zahl = Platz in der Streckentabelle `0x8006581C`.
+  Die Rennauswahl ab `0x80065A0C` richtet nur FRONTEND ein; `0x80065A4C == 0x7FFFFFFF` heißt: fertig.
+- INTRO spielt die Filme in einer eigenen Schleife. Eine Anforderung wirkt dort nicht, Start schon.
+- PRERACE fordert GAME schon an, während es noch auf „PRESS START“ wartet. Vorbei ist es erst, wenn GAME geladen ist.
+- Sprache: `0x800698D4` (u8) gilt sofort und folgt der hellen Flagge, `0x80065DB0` (u32) wird beim Bestätigen geschrieben.
+  0 Englisch, 1 Französisch, 2 Deutsch, 3 Spanisch, 4 Italienisch. Flaggenbild offen: `0x80065A18 == 4`.
+- Zeiten vom Programmstart bis zum geladenen Rennen: 28,2 s, mit CD-Tempo 8 noch 19,3 s, mit 32 noch 18,0 s.
+- Netplay: `psx_mod_netplay_is_active()` ist nur bei Spielen mit eigenem Netplay-Profil gesetzt, bei uns also nie. Plugins
+  müssen `psx_netplay_active()` fragen. Mit dem falschen sprang der Direktstart auch im Netplay (beide gleich, desync 0).
+- Geprüft: Strecken 32, 12 und 5, danach Quit Game → Hauptmenü; Deutsch und Italienisch; alles aus: Filme laufen wie bisher;
+  zwei Netplay-Spieler mit beiden Schaltern: Plugin tut nichts, desync 0.
+
+### HD-Bilder, Beläge und Muster für eigene Strecken (Teil 25, 2026-12-28)
+- Das Spiel sucht HD-Bilder nach der Prüfsumme (XXH3-64) der Kachel im Bildspeicher und der Palette. Der Bau kennt beide und schreibt die Dateinamen
+  selbst (`hdpack.py`). Gleiche Kacheln teilen sich eine Datei; zwei Dateien mit gleichem Namen irgendwo im Ordner gelten dem Spiel als mehrdeutig, dann nimmt es keine.
+- Verweise auf Ordner folgt die Suche nicht: „Fahren“ kopiert oder verlinkt darum die einzelnen Dateien.
+- Der Editor verkleinerte Bilder beim Laden auf 256, HD wäre nie angekommen; der Browsertest fand es. Jetzt 1024, Laden etwa 1 s.
+- `Road.height` suchte jedes Mal alle Straßenstücke ab. Mit einem Raster (1024) braucht die Burg (124 Teile Deko) statt 190 s noch 22 s für alles.
+
 ## Offene Fragen / unsichere Annahmen
+- **Strecken-Editor Teil 25:** Die 28 neuen Muster sind bis auf Rennstrecke und Landstraße nur auf Musterblättern angesehen. Dünne Linien (Neon, Platine, Tastatur) könnten im Spiel flimmern.
 - Byte +0x17 einer Bodenfläche kopiert das Spiel in das Feld +0x6F der Figur. Wozu, ist offen; wir übernehmen den Wert der Vorlage.
 <!-- Alles, was noch nicht geklärt ist. Erledigtes nach "Erkenntnisse"
      oder "Entscheidungen" verschieben. -->
