@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 25: Sofort fahren, Figuren ganz zu sehen, Beläge je Abschnitt, HD-Bilder – Entwurf
 
-Stand 2026-12-28, wartet auf Freigabe durch den Nutzer.
+Stand 2026-12-28, vom Nutzer freigegeben. Beim Planen ergänzt: „Wie ganze Strecke“ beim Belag, gemeinsamer HD-Ordner, siehe dort.
 
 ## Absicht
 
@@ -63,16 +63,18 @@ ins normale Menü. Hat das Spiel das Plugin noch nicht (ältere Fassung), starte
 
 ```
  Straße ab diesem Punkt
-   Boden   [▦ Pflaster]   [Wie davor]
-   Wände   [▦ Brüstung]   [Wie davor]
+   Boden   [▦ Pflaster]   [Wie davor] [Wie ganze Strecke]
+   Wände   [▦ Brüstung]   [Wie davor] [Wie ganze Strecke]
 ```
+
+- Beim ersten eigenen Belag endet er von selbst am nächsten Punkt. Sonst gälte er einmal rundherum, weil die Strecke ein Kreis ist.
 
 - Der Belag gilt vom Punkt an in Fahrtrichtung bis zum nächsten Punkt mit eigenem Belag. Ohne eigenen Belag gilt der der ganzen Strecke, samt Wechsel von Boden 1 und 2.
 - Ein eigener Belag hat keine zweite Farbe im Wechsel.
 - Draufsicht und 3D zeigen ihn sofort; Punkte mit Wechsel sind markiert.
 - „Richtung umkehren“, Punkt löschen und Punkt einfügen lassen jeden Abschnitt aussehen wie vorher.
 
-**HD:** Beim Einfügen eines Bilds behält der Ordner das Original bis 2048 × 2048 neben der kleinen Fassung. An der Auswahl steht „HD“. Mehr ist nicht einzustellen. Muster des Editors bekommen ebenfalls große Fassungen, wo es sie gibt.
+**HD:** Der Ordner behält Bilder schon heute bis 2048 × 2048 im Original; daraus entsteht die große Fassung. An der Auswahl steht „HD“. Mehr ist nicht einzustellen. Die eingebauten Muster gibt es nur klein; sie vergrößert das Spiel wie bisher.
 
 ## Technik
 
@@ -81,8 +83,8 @@ ins normale Menü. Hat das Spiel das Plugin noch nicht (ältere Fassung), starte
 - **Straßenflächen:** höchstens 256 statt 512. Der Bau misst den Platz und geht auf 512 zurück, wenn die Strecke sonst nicht passt, und sagt das. Für die restlichen Füße probiere ich zuerst kleinere Flächen quer zur Kamera.
   Pakete neuer Strecken ändern sich dadurch einmalig; umgebaute Originalstrecken bleiben bytegleich.
 - **Belag:** wahlfreie Einträge am Straßenpunkt. Alte Ordner ohne sie bauen bis auf die kleineren Flächen gleich. Blender lässt sie stehen.
-- **HD-Paket:** Der Bau rechnet je Kachel Prüfsumme und Ausschnitt und legt PNG-Dateien an. „Fahren“ und „Installieren“ legen sie in einen eigenen Unterordner des Texturordners; nur diesen einen Unterordner ersetzt
-  der Editor beim nächsten Mal. Im Testordner ist der Texturordner heute ein Verweis auf den echten; er wird dort ein eigener. Beim Weitergeben liegt neben dem Paket ein zweiter Ordner mit den Bildern.
+- **HD-Paket:** Der Bau rechnet je Kachel Prüfsumme und Ausschnitt und legt PNG-Dateien an. „Installieren“ legt sie in einen
+  gemeinsamen Unterordner des Texturordners, mit einer Liste je Strecke. So stören sich zwei Strecken mit demselben Bild nicht, und gelöscht wird nur, was keine Strecke mehr braucht. Im Testordner ist der Texturordner heute ein Verweis auf den echten; er wird dort ein eigener. Beim Weitergeben liegt neben dem Paket ein zweiter Ordner mit den Bildern.
 - Keine Änderung an `psxrecomp` oder `recomp-ui`.
 
 ## Reihenfolge
