@@ -20,10 +20,11 @@ SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 19:
 - Hindernisse und den Start auf Brücken setzen, zwei Brücken übereinander (Teil 16),
 - ganz neue Strecken aus einer Linie bauen (Teil 17),
 - neue Strecken ohne Blender zeichnen, im eigenen Editor (Teil 18),
-- eigener Name, eigenes Bild und eigener Umriss in der Streckenauswahl des Spiels (Teil 19).
+- eigener Name, eigenes Bild und eigener Umriss in der Streckenauswahl des Spiels (Teil 19),
+- alle 41 Strecken des Spiels ohne Blender umbauen, im eigenen Editor (Teil 24).
 
-Willst du eine neue Strecke bauen, nimm den eigenen Editor im nächsten Abschnitt. Blender brauchst du nur für umgebaute
-Originalstrecken, frei geformte Deko und Hindernisse und für verschiedene Böden und Wände je Abschnitt.
+Nimm für beides den eigenen Editor im nächsten Abschnitt, für neue Strecken und für Strecken des Spiels. Blender brauchst du nur
+noch für Brücken, Rampen und eine Fahrlinie von Hand auf Strecken des Spiels, für frei geformte Deko und Hindernisse und für verschiedene Böden und Wände je Abschnitt.
 
 ## Der eigene Editor (Teil 18)
 
@@ -186,6 +187,25 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 - **Netplay:** Eine neu gebaute Strecke ist ein anderes Paket als die alte. Gebt nach einem neuen Bau allen Mitspielern dasselbe Paket.
 - Fehlt ein Bild im Ordner, sagt es der Editor und baut erst wieder, wenn ein anderes gewählt ist oder die Datei zurück ist.
 
+### Strecken des Spiels umbauen (Teil 24)
+
+„Neu“, dann „Strecke des Spiels umbauen“: Du wählst eine der 41 Strecken und gibst dem Umbau einen Namen. Der Editor liest sie von deiner Disc
+und zeigt sie von oben und in 3D, mit Texturen, Raum, Fahrlinie und Start. Ihr Verlauf bleibt, verändern kannst du, was daraufsteht und wie sie aussieht.
+
+- **Hindernisse** (Taste H) und **Deko** (Taste D) wie auf neuen Strecken, nur ohne „Bodenfläche“. Ein Hindernis steht auf dem Boden, der der Fahrlinie am nächsten liegt.
+  Fährt man dort in zwei Höhen übereinander, kannst du „oben“ oder „unten“ wählen. Nicht jede Stelle nimmt eins an; der Editor sagt, warum.
+- **Computerfahrer weichen aus:** Die Fahrlinie legt sich von selbst um Hindernisse. Findet sie keinen Weg, steht unten „blockiert die Fahrlinie“: Dort laufen
+  die anderen gegen das Hindernis. Bauen geht trotzdem. Steht dort „dicht an einer Kante“, fallen sie im Umweg leicht vom Tisch; rücke das Hindernis dann etwas weg. Den Haken kannst du wegnehmen. Eine in Blender von Hand gesetzte Linie bleibt, wie sie ist.
+- **Texturen ersetzen:** Klicke in 3D auf eine Fläche oder rechts auf eine Kachel. Alle Flächen mit dieser Textur sind dann hervorgehoben. „Ersetzen“ nimmt ein Muster oder ein eigenes Bild,
+  „Original“ stellt sie wieder her. Texturen, die durchscheinen, und Boden und Wände des Raums lassen sich nicht ersetzen. Stark gestreckte Flächen des Originals strecken auch dein Bild.
+- **Platz für Bilder** ist je Strecke verschieden: Domestic Blisters nimmt keins an, Bunk Bed Burnout eins, die meisten mindestens neun. Die Auswahl zeigt, was frei ist.
+- **Speicher:** Auf manchen Strecken braucht schon ein einziges Hindernis den 8-MB-Modus. Der Editor sagt es, das Paket schaltet ihn von selbst ein.
+- **Name und Bild:** In der Streckenauswahl steht der Name deines Umbaus. Das Bild des Originals bleibt, wenn du kein eigenes wählst.
+
+Der Knopf „Fahrt“ fährt die Runde mit der Kamera ab, die das Spiel an jeder Stelle hat.
+
+Noch nicht möglich: Brücken und Rampen, Fahrlinie und Start von Hand, Teile der Strecke verschieben. Das geht weiter in Blender; der Editor zeigt es und lässt es stehen.
+
 ### 3D-Vorschau (Teil 20)
 
 ![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
@@ -240,7 +260,7 @@ Im Streckenordner steht das in `track.json`, beide Angaben sind freiwillig:
 "menue": {"name": "BERGTAL", "bild": "menue.png"}
 ```
 
-Das geht auch bei umgebauten Originalstrecken, dann von Hand eingetragen. Ohne `menue` behalten sie Namen und Bild des Originals.
+Das geht auch bei umgebauten Strecken des Spiels. Ohne `menue` behalten sie ihr Bild, und ihren Namen, wenn sie nie im Editor gespeichert wurden (`editor.json`).
 Ein PNG von Hand darf höchstens so viele Bildpunkte haben wie 2048 × 2048. Pakete, die vor Teil 19 gebaut wurden, zeigen weiter den alten Namen;
 einmal neu bauen genügt.
 

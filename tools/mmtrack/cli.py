@@ -219,7 +219,7 @@ def _ghost(cue, folder, name, gt_bytes):
 def _menu(cue, folder, name, title):
     """What pack takes as menu; prints the hints. title: the name of the package or None."""
     j = trackdir.read_json(folder)
-    if "strasse" not in j and "menue" not in j:
+    if "menue" not in j and not menu.own(j, folder):
         return None
     menu.wanted(j)                              # what is wrong with it needs no disc
     exe, mng = disc.find(cue, menu.EXE), disc.find(cue, menu.MNG)

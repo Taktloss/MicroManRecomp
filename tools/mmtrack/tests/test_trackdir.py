@@ -574,6 +574,12 @@ class AutomaticLineTest(unittest.TestCase):
         self.assertTrue(any("Hindernis 1" in h and "Ausweichen" in h for h in hints), hints)
         self.assertFalse(any("Hindernis 2 " in h for h in hints), hints)
         self.assertTrue(any("Hindernis 1" in m for m in trackdir.detour(around(), j)["fehler"]))
+        # what the build says about the way round, the editor says as well
+        def rerouted(orig, j, hints=None, left=None):
+            hints.append("Hinweis: Der Umweg")
+            return [], [{"x": 0, "y": 0, "z": 0}]
+        with mock.patch.object(trackdir.line, "rerouted", rerouted):
+            self.assertEqual(trackdir.detour(around(), j)["fehler"], ["Der Umweg"])
         nodes, hints, _ = self.build(around(), wall, linie="auto")
         self.assertEqual(len(nodes), 4)
 

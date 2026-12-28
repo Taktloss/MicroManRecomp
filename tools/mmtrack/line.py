@@ -23,11 +23,20 @@ GAP = 300               # so far behind the end of a road it goes on: the origin
 ROUNDING = 3            # the corners of obstacle, face and way round are rounded: so far a point may lie beside an edge
 MARGIN = 300            # detour distance from an obstacle (spike: AI strays up to ~200 off the line)
 NEAR = 2 * MARGIN       # so far apart a way round and the line it replaces fall at about the same place
+EDGE = 400                 # so far a way round stays from an edge where a driver falls (SLICDICE: 150 to 275 were too few)
+TURN = 40                  # a turn of so many degrees is a sharp one: a driver first goes on in an arc
+RADIUS = 800               # of that arc: SLICDICE all fell at 600 and 700, 90 % of the original turns up to 70 have 900
+AROUND = 50                # the ground is looked at in steps so far apart for that
+WAYS = [(round(4096 * math.cos(k * math.pi / 8)), round(4096 * math.sin(k * math.pi / 8))) for k in range(16)]
 NO_NODE = 0xFF
 ROAD = -1               # stands for the section of an obstacle on the road of a new track, which goes over many
 DOWN = "geht es bei (%d, %d) von der Straße hinunter"
 FALLS = ("Hinweis: Der Umweg um Hindernis %s verlässt bei (%d, %d) die Straße, wie die Fahrlinie dort schon vorher; "
          "bitte im Spiel prüfen.")
+CLOSE = ("Hinweis: Der Umweg um Hindernis %s führt bei (%d, %d) dicht an einer Kante entlang, dort können Computerfahrer "
+         "hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
+SHARP = ("Hinweis: Der Umweg um Hindernis %s macht bei (%d, %d) eine scharfe Kurve vor einer Kante, dort können "
+         "Computerfahrer hinunterfallen. Das Hindernis verschieben oder schmaler machen.")
 UNDER = ("Hinweis: Die Fahrlinie führt unter Hindernis %s durch, darum wird sie nicht umgelegt. Soll sie auf dem "
          "Boden des Hindernisses fahren, zuerst ihre Punkte von Hand dort hinauf heben, dann noch einmal umlegen.")
 OVER = ("Hinweis: Die Fahrlinie führt über Hindernis %s hinweg; es sperrt dort nicht, darum wird sie nicht umgelegt. "
@@ -699,6 +708,36 @@ class _Floors:
         self.level = [([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, 1))
                       for _, z, x0, y0, x1, y1 in floors]
 
+    def to_edge(self, x, y, z, reach):
+        """The way in x/y from a figure at x, y, z to the nearest place where the ground falls off, at most reach. What
+        rises by more than a step holds it."""
+        for u, v in WAYS:
+            at = z
+            for d in range(AROUND, reach, AROUND):
+                ground = [c[0] - at for c in self.ground.column(x + d * u / 4096, y + d * v / 4096)]
+                step = min(ground, key=abs, default=None)
+                if step is None or abs(step) > STEP_WARN:
+                    if not any(-CLEAR < g < 0 for g in ground):     # nothing holds it there
+                        reach = d
+                    break
+                at += step
+        return reach
+
+    def arc(self, p, turn, heading, radius):
+        """A figure that goes on from p in an arc through turn (radians) stays on its floor, or something holds it."""
+        side, z = 1 if turn > 0 else -1, p[2]
+        n = int(abs(turn) * radius) // AROUND + 1
+        for i in range(1, n + 1):
+            at = heading + turn * i / n
+            ground = [c[0] - z for c in self.ground.column(
+                p[0] + side * radius * (math.sin(at) - math.sin(heading)),
+                p[1] - side * radius * (math.cos(at) - math.cos(heading)))]
+            step = min(ground, key=abs, default=None)
+            if step is None or abs(step) > STEP_WARN:
+                return any(-CLEAR < g < 0 for g in ground)
+            z += step
+        return True
+
     def has_own(self, a, b):
         return any(_span(_values(f.near, a, b)) for f in self.faces)
 
@@ -887,6 +926,8 @@ class _Obstacle:
         self.fault = None                              # where a way round could not be driven, from _worse
         self.least = None                              # (length, way, falls) that gets on no worse than the line (_way)
         self.falls = []                                # [(point before, point after, place)] of the ways taken so
+        self.edge = 0                                  # so far a way round is to stay from an edge (route)
+        self.close = []                                # [(point before, point after, place)] of ways nearer to one
 
     def __repr__(self):
         return "Hindernis %d" % self.names[0]
@@ -1146,11 +1187,14 @@ def _shorter(ob, line, sides, obs, walls, floors, flat, strict=False):
         for number, path in enumerate(paths):
             if strict and any(_enters(ob.test, u, v) for u, v in zip([p] + path, path + [q])):
                 continue
-            key = _length([p] + path + [q]), number
+            key = 0, _length([p] + path + [q]), number
             if best is None or key < best[0]:
                 way = _way(ob, line, path, obs, walls, floors, flat)
                 if way is not None:
-                    best = key, way
+                    short, at = _short(ob, line, [p, *way, q])
+                    key = short, *key[1:]
+                    if best is None or key < best[0]:
+                        best = key, way, at
         return best
     sides = [path for path in sides if path]
     best = shortest([_taut(ob, p, path, q) for path in sides])
@@ -1162,7 +1206,31 @@ def _shorter(ob, line, sides, obs, walls, floors, flat, strict=False):
         if best is None:
             raise ob.no_room(line)
         ob.falls += best[2]
+    elif best[2]:
+        ob.close.append(best[2])
     return _entries(best[1])
+
+
+def _short(ob, line, way):
+    """(how much nearer way comes to an edge than ob.edge and than the piece of the line that it replaces, None or
+    (point before, point after, place)) beside the obstacle."""
+    if not ob.edge or ob.floors.ground is None:
+        return 0, None
+    (x0, y0), (x1, y1) = (tuple(f(v[k] for v in ob.corners) for k in (0, 1)) for f in (min, max))
+
+    def nearest(pts):
+        best = ob.edge, None
+        for a, b in zip(pts, pts[1:]):
+            n = int(math.hypot(b[0] - a[0], b[1] - a[1])) // NEXT + 1
+            for i in range(n + 1):
+                x, y, z = (a[k] + (b[k] - a[k]) * i / n for k in range(3))
+                if x0 <= x <= x1 and y0 <= y <= y1:
+                    d = ob.floors.to_edge(x, y, z, best[0])
+                    if d < best[0]:
+                        best = d, (tuple(a[:2]), tuple(b[:2]), (round(x), round(y)))
+        return best
+    (near, at), (before, _) = nearest(way), nearest(line)
+    return (before - near, at) if near < before else (0, None)
 
 
 def _entries(way):
@@ -1369,7 +1437,8 @@ def _detour(ob, p, q, obs, walls, floors, flat):
     return _shorter(ob, [p, q], (ccw, cw), obs, walls, floors, flat)
 
 
-def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None, hints=None, left=None):
+def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None, hints=None, left=None,
+          edge=0):
     """New track.json line (new format) that keeps margin away from every obstacle that is a wall at its height;
     LineError when a point 0 is too close, the line has a fork, or there is no room. Unchanged entries when clear.
     floors, walls: from context; stands: from stand.read, needed for obstacles with "boden" and for the floors above
@@ -1378,11 +1447,14 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
     (_way_driven, _worse); hints: a list that gets a message for every place where the line falls and the way round as
     well, and for every obstacle that the line passes above or below. Where there is no way, but nobody on the line
     gets to the obstacle anyway, it stays. left: a list; then an obstacle without a way round it is left in the way, and
-    the list gets the messages about it."""
+    the list gets the messages about it. edge: of the ways round one that stays so far from every edge of the ground is
+    taken, or the one that comes least near to it, with a hint."""
     if _old_format(entries):
         raise LineError([FORK])
     own = _faces(list(faces))
     obs = _obstacles(blocks, floors, margin, stands, own, _Floors(list(own.values()), floors, ground))
+    for ob in obs:
+        ob.edge = edge
     while True:
         try:
             out = _routed(entries, obs, floors, walls, margin)
@@ -1394,16 +1466,37 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
             obs = [ob for ob in obs if ob is not e.ob]
             continue
         if hints is not None:
-            hints += _falling(out, obs) + _missed(entries, obs)
+            hints += _falling(out, obs) + _sharp(entries, out, obs) + _missed(entries, obs)
         return out
 
 
 def _falling(entries, obs):
-    """Hints about the ways round that fall where the line did (_way), as far as they are still part of the line."""
+    """Hints about the ways round that fall where the line did (_way) or lead along an edge (_short), as far as they are
+    still part of the line."""
     pts = [(e["x"], e["y"]) for e in entries]
     pieces = set(zip(pts, pts[1:] + pts[:1]))
-    return [FALLS % (", ".join(map(str, ob.names)), *v) for ob in obs for v in dict.fromkeys(
-        at for a, b, at in ob.falls if (a, b) in pieces)]
+    return [text % (", ".join(map(str, ob.names)), *v) for text, ways in ((FALLS, "falls"), (CLOSE, "close")) for ob in obs
+            for v in dict.fromkeys(at for a, b, at in getattr(ob, ways) if (a, b) in pieces)]
+
+
+def _sharp(entries, out, obs):
+    """Hints about the sharp turns that the ways round made, behind which the ground ends (route, edge): not where the
+    line itself had about the same."""
+    if not obs or not obs[0].edge or obs[0].floors.ground is None:
+        return []
+
+    def sharp(entries):
+        pts = [_at(e) for e in entries]
+        for a, p, b in zip(pts[-1:] + pts[:-1], pts, pts[1:] + pts[:1]):
+            u, v = (p[0] - a[0], p[1] - a[1]), (b[0] - p[0], b[1] - p[1])
+            turn = math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
+            if abs(turn) >= math.radians(TURN) and not obs[0].floors.arc(p, turn, math.atan2(u[1], u[0]), RADIUS):
+                yield p, math.degrees(abs(turn))
+    said, before = {}, dict(sharp(entries))
+    for p, turn in sharp(out):
+        if turn > before.get(p, -TURN) + TURN / 2:
+            said.setdefault(min(obs, key=lambda ob: min(math.dist(p[:2], c[:2]) for c in ob.corners)), p)
+    return [SHARP % (", ".join(map(str, ob.names)), *p[:2]) for ob, p in said.items()]
 
 
 def _missed(entries, obs):
@@ -1430,7 +1523,7 @@ def _routed(entries, obs, floors, walls, margin):
     """route round obs."""
     out = [dict(e) for e in entries]
     for ob in obs:
-        ob.falls = []
+        ob.falls, ob.close = [], []
     for ob in obs:
         keep, gap = [], {}                            # {number of the next point kept: those removed before it}
         for i, e in enumerate(out):
@@ -1484,7 +1577,8 @@ def rerouted(orig_gt, j, hints=None, left=None):
     floors, walls = context(orig_gt, j)
     entries, faces = normalize(j.get("racing_line"), t.racing_line(0)), drive.faces(j.get("befahrbar"))
     new = route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
-                ground=Ground(trackdir.ground_payload(t, j)), hints=hints, left=left)
+                ground=Ground(trackdir.ground_payload(t, j)), hints=hints, left=left,
+                edge=0 if j.get("strasse") else EDGE)
     if new != entries and any(n.b != -1 for n in t.racing_line(0)):
         raise LineError([FORK])                     # the build takes no more and no fewer points there
     return entries, new

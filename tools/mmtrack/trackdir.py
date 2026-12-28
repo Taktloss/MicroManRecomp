@@ -307,7 +307,8 @@ FORKED = ("Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weiche
 
 
 def _circuit(orig, j, hints=None):
-    """(j with the line round its obstacles, what is wrong with it) for a circuit of the game."""
+    """(j with the line round its obstacles, what is wrong with it) for a circuit of the game. hints: gets both that and
+    what line.route says about the ways round."""
     if not j.get("blocks"):
         return j, []
     left, more = [], []
@@ -328,7 +329,9 @@ def detour(stock, j):
         return out
     if "strasse" not in j:
         if j.get("linie") == AUTO:
-            new, out["fehler"] = _circuit(stock, j)
+            hints = []
+            new = _circuit(stock, j, hints)[0]
+            out["fehler"] = [m.removeprefix("Hinweis: ") for m in hints]
             out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in new["racing_line"]]
         return out
     try:

@@ -198,6 +198,16 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: je ein Rennen von 60 s mit 5 Figuren ok, je drei Stellen verglichen, unsichtbar gefahren)
 - [ ] Netplay auf der geschmückten Strecke: kein Desync
       (2026-12-28: zwei Teilnehmer auf einem Rechner, 60 s Zweikampf, desync 0)
+- [ ] Strecke des Spiels umbauen (Teil 24): anlegen, Hindernis setzen, ziehen, drehen, Haus setzen, Boden gegen Gras tauschen, Strg+Z bis zum Anfang, speichern, neu öffnen, bauen; danach eine eigene Strecke öffnen, alle Werkzeuge sind wieder da
+      (2026-12-28: im Browser-Test ok; Reaktion mit 20 Hindernissen und 50 Teilen 37 / 77 ms, auf ausgelastetem Rechner ohne Grafikkarte gemessen)
+- [ ] Zwei Umbauten fahren (Blade Runners mit Gras, Problem Attic): Hindernisse ohne Hinweis zur Linie setzen, die Computerfahrer kommen herum, jede Runde zählt, Vorschau und Spiel gleich
+      (2026-12-28: je ein Rennen von 60 s mit 5 Figuren; Blade Runners fast wie das Original, auf Problem Attic einzelne Stürze und Hänger; unsichtbar gefahren)
+- [ ] Eigener Name des Umbaus steht im Spiel, das Bild des Originals bleibt
+      (2026-12-28: Name im Zweikampf gesehen)
+- [ ] Netplay auf einem Umbau: kein Desync
+      (2026-12-28: zwei Teilnehmer auf einem Rechner, Mice N Easy, 60 s Zweikampf, desync 0)
+- [ ] Umbau, der den 8-MB-Modus braucht (Hoops-a-daisy): startet und lässt sich fahren
+      (2026-12-28: startet und lädt bis zur Kamerafahrt, nicht gefahren)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
       (nicht geprüft)
 
