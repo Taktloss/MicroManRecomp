@@ -43,7 +43,7 @@ Gar nicht geplant: Teile der Originalstrecke löschen, bewegliche Teile ändern,
 |---|---|
 | Größe | 3082 bis 7566 Flächen, höchstens 352 Texturen, höchstens 1,1 MB. Export 0,1 bis 2,2 s. Klein genug für die vorhandene 3D-Ansicht. |
 | Boden | Drei Arten: einzelne Flächen, waagrechte Ebenen, endlose Ebenen. Unter der Fahrlinie ist auf 40 Strecken überall Boden bekannt, auf BATHROOM auf 79 %. |
-| Hindernisse heute | Nur auf waagrechten Ebenen. **Auf rund der Hälfte der Strecken liegt die Fahrlinie nirgends oder fast nirgends auf so einer Ebene.** Dort geht auch mit Blender kein Hindernis auf die Straße. |
+| Hindernisse heute | Nur auf waagrechten Ebenen. **Auf 23 der 41 Strecken liegt die Fahrlinie nirgends oder fast nirgends auf so einer Ebene.** Dort geht auch mit Blender kein Hindernis auf die Straße. |
 | Hindernisse mit allen drei Bodenarten | 287 von 304 geprüften Stellen auf der Fahrlinie nehmen ein Hindernis an, heute 131. |
 | Deko neben der Straße | Auf 30 von 33 geprüften Strecken überall, wenn sie wie bei neuen Strecken an das nächste Stück gehängt wird. BONUS2, JAP und JETSKI haben keine Vorlage für Farben. |
 
@@ -101,7 +101,7 @@ Fahrlinie, die das Werkzeug nicht umleiten kann. Diese Strecken gehen auf, und d
 
 ## Offene Entscheidung
 
-Heute stellt der Bau ein Hindernis auf die einzige waagrechte Ebene an seiner Stelle, auch wenn die Straße dort höher liegt, zum Beispiel auf FLYONBEE an der Hälfte der geprüften Stellen. Das ist fast immer ein
+Heute stellt der Bau ein Hindernis auf die einzige waagrechte Ebene an seiner Stelle, auch wenn die Straße dort höher liegt, zum Beispiel auf FLYONBEE an allen 16 geprüften Stellen. Das ist fast immer ein
 Fehler. **Mein Vorschlag:** Hindernisse bekommen den richtigen Boden, sobald sie im Editor gesetzt oder bewegt werden. Vorhandene Einträge in alten Ordnern bleiben, wie sie sind.
 
 ## Prüfen
