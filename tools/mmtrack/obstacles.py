@@ -2,7 +2,8 @@
 
 An entry of the state is a box or another outline with its middle, turn and size:
 {"mitte": [x, y], "drehung": degrees, "breite": across, "laenge": along drehung, "form": None or [[dx, dy]] of an
-outline that is no box, "hoehe", "stil", "eintrag": the entry of "blocks" that it came from, or None}. mitte and form are
+outline that is no box, "hoehe", "stil", "unten": whether it stands on the lower way
+where the road leads over itself, "eintrag": the entry of "blocks" that it came from, or None}. mitte and form are
 as on the page (1 = 1000 units, y upwards), the rest in units of the game. What nobody changed goes back as it was."""
 import copy
 import json
@@ -58,7 +59,7 @@ def _place(ring):
 def _entry(b, known=()):
     got = blocks._read(b, "", [])
     place = dict(known).get(json.dumps(b["polygon"])) or _place(got[0])
-    return {**copy.deepcopy(place), "hoehe": got[1], "stil": got[4], "eintrag": copy.deepcopy(b)}
+    return {**copy.deepcopy(place), "hoehe": got[1], "stil": got[4], "unten": blocks.below(b), "eintrag": copy.deepcopy(b)}
 
 
 def _need(ok, what):
@@ -95,7 +96,8 @@ def checked(entries):
         _need(style is None or isinstance(style, str) and 0 < len(style) <= 200, "stil")
         if style is not None and curve._color(style) and style != (old or {}).get("style"):
             style = style.lower()
-        out.append({**new, "hoehe": e["hoehe"], "stil": style, "eintrag": old})
+        _need(isinstance(e.get("unten", False), bool), "unten")
+        out.append({**new, "hoehe": e["hoehe"], "stil": style, "unten": e.get("unten", False), "eintrag": old})
     return out
 
 
@@ -103,7 +105,8 @@ def block(e):
     """The entry of "blocks" for one of the state."""
     old = e["eintrag"]
     if old is None:
-        return {"polygon": outline(e), "height": e["hoehe"], **({} if e["stil"] is None else {"style": e["stil"]})}
+        return {"polygon": outline(e), "height": e["hoehe"], **({} if e["stil"] is None else {"style": e["stil"]}),
+                **({"ebene": blocks.BELOW} if e["unten"] else {})}
     out, was, ring = copy.deepcopy(old), _entry(old), outline(e)
     if any(e[k] != was[k] for k in PLACE) and sorted(ring) != sorted(map(list, blocks.clean(old["polygon"]))):
         out["polygon"] = ring
@@ -114,6 +117,10 @@ def block(e):
         out["style"] = e["stil"]
         if e["stil"] is None:
             del out["style"]
+    if e["unten"] != was["unten"]:
+        out.pop("ebene", None)
+        if e["unten"]:
+            out["ebene"] = blocks.BELOW
     return out
 
 

@@ -8,6 +8,8 @@ drive.clearance, or an obstacle at the foot of a ramp would lie over a bend. The
 faces, and gaps between them may be as wide: rounded corners lie a fraction beside a slanting edge. Where the faces
 it covers do not carry it alone, those it only shares an area with count as well: a ramp may be cut into strips that
 are too narrow to reach into.
+Where the road of a new track leads over itself, "ebene": "unten" puts it on the lower way, else it stands on the
+upper one; where only one carries it, on that.
 On the road of a new track it may also lie over bends and seams: nobody there chooses where the pieces end. Its lower
 edge is level, at the lowest point of the road under it, its height counts from the highest.
 Messages are German, without the obstacle's name.
@@ -19,13 +21,16 @@ from typing import NamedTuple
 
 from . import blocks, drive, gt, limit, objects, spatial
 from .ground import Ground
-from .sections import EDGE, _all, _edge, _minus, _normal, _plane
+from .road import THICK
+from .sections import CLEAR, EDGE, _all, _edge, _minus, _normal, _plane
 
 UNKNOWN = "Den Boden %s gibt es nicht."
 TWICE = "Der Name %s kommt mehrmals vor; Boden umbenennen."
 BESIDE = "liegt nicht ganz auf %s; verschieben oder kleiner machen."
 THE_ROAD = "der Straße"
 NARROW = "liegt über mehreren Abschnitten der Straße; in zwei Hindernisse teilen."
+ROOF = "Hindernis %d: Unter der Brücke ist es zu hoch, erlaubt sind hier höchstens %d."
+ASIDE = 300                 # so far around an obstacle pieces tells the storeys of a road that leads over itself
 OVERHANG = 256              # an obstacle reaches at most so far beyond its section, half of what the game tests
 BEND = "liegt über einem Knick von %s; dort teilen."
 
@@ -46,13 +51,15 @@ class On(NamedTuple):
 
 class OnRoad(NamedTuple):
     """The road of a new track under an obstacle, like On. rings: of the pieces it covers; section: where its visible
-    faces go; boxes: [(section, convex piece of the outline)], where the game tests it."""
+    faces go; boxes: [(section, convex piece of the outline)], where the game tests it; most: the greatest height where
+    the road leads over it once more, else None."""
     name: str
     rings: list
     low: int
     high: int
     section: int
     boxes: list
+    most: int = None
 
     def at(self, x, y):
         """z of the road at the point, rounded down; beside it that of the nearest piece."""
@@ -214,15 +221,78 @@ def _sides(ring):
                                  else [p[:2] for p in ring[::-1]], 0)]
 
 
-def lie(ring, seen, rings):
-    """(lowest z under the outline ring, highest under what is drawn of it, seen) on the rings of the road, as on_road
-    takes them, or None where what is drawn does not lie wholly on the road."""
+def lie(ring, seen, rings, below=False):
+    """(lowest z under the outline ring, highest under what is drawn of it, seen, greatest height as OnRoad.most) on the
+    rings of the road, as on_road takes them, or None where what is drawn does not lie wholly on the road."""
     pieces, drawn = ([p[::-1] for p in blocks.decompose(r)] for r in (ring, seen))
-    rings = {i: r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1] for i, r in enumerate(rings)}
-    covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
-    if not under_ or not _lies_on(drawn, rings.values()):
+    every = _turned(rings)
+    chosen = storey(seen, every, below)
+    if chosen is None:
         return None
-    return math.floor(max(_heights(pieces, covered))), math.floor(min(_heights(drawn, under_)))
+    rings = {i: every[i] for i in chosen}
+    low, high = (find(_heights(p, _covered(p, rings, 0))) for find, p in ((max, pieces), (min, drawn)))
+    return math.floor(low), math.floor(high), _most(pieces, every, chosen, math.floor(high))
+
+
+def _turned(rings):
+    """The rings counter-clockwise."""
+    return [r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1] for r in rings]
+
+
+def _linked(rings):
+    """[[number]] of the rings that hang together: two ways of a road that leads over itself share no corner."""
+    out = []                                            # [(numbers, corners)]
+    for i, ring in enumerate(rings):
+        mine = [s for s in out if not s[1].isdisjoint(ring)]
+        out = [s for s in out if s not in mine] + [(
+            [k for s in mine for k in s[0]] + [i], set(ring).union(*(s[1] for s in mine)))]
+    return sorted(sorted(numbers) for numbers, _ in out)
+
+
+def storeys(seen, rings):
+    """[[number of a ring]] of every storey of the road that carries the whole outline, the upper one first. rings: those
+    of the road around it, counter-clockwise."""
+    drawn, out = [p[::-1] for p in blocks.decompose(seen)], []
+    for numbers in _linked(rings):
+        there = {i: rings[i] for i in numbers}
+        under_ = _covered(drawn, there, 0)
+        if under_ and _lies_on(drawn, there.values()):
+            out.append((min(_heights(drawn, under_)), numbers))
+    return [numbers for _, numbers in sorted(out)]
+
+
+def storey(seen, rings, below):
+    """The one of storeys on which an obstacle stands, below: with "ebene": "unten". None when none carries it."""
+    found = storeys(seen, rings)
+    return found[-1 if below else 0] if found else None
+
+
+def pieces(road, seen, below):
+    """The pieces of the road (road.Road) that belong to the storey on which an obstacle with this outline stands: all
+    but those that lie nearer, along the road, to another storey around it."""
+    n = len(road.points)
+    if not road.crossings:
+        return frozenset(range(n))
+    lo, hi = ([f(p[k] for p in seen) + by for k in (0, 1)] for f, by in ((min, -ASIDE), (max, ASIDE)))
+    near = [(i, r) for i, r in road.floors() if blocks._area2([p[:2] for p in r]) and all(
+        min(p[k] for p in r) <= hi[k] and max(p[k] for p in r) >= lo[k] for k in (0, 1))]
+    rings = _turned([r for _, r in near])
+    chosen = storey(seen, rings, below)
+    if chosen is None:
+        return frozenset(range(n))
+    own = {near[k][0] for k in chosen}
+    others = {near[k][0] for numbers in _linked(rings) if numbers != chosen for k in numbers}
+
+    def far(i, those):
+        return min((min((i - k) % n, (k - i) % n) for k in those), default=n)
+    return frozenset(i for i in range(n) if far(i, own) <= far(i, others))
+
+
+def _most(parts, rings, chosen, high):
+    """OnRoad.most for the convex pieces of an outline on the storey chosen, whose highest point is high."""
+    above = [z for numbers in _linked(rings) if numbers != chosen
+             for z in _heights(parts, _covered(parts, {i: rings[i] for i in numbers}, 0)) if z < high]
+    return high - math.ceil(max(above)) - THICK - CLEAR if above else None
 
 
 def _heights(parts, faces):
@@ -233,21 +303,23 @@ def _heights(parts, faces):
                     for x, y in part[0])
 
 
-def on_road(payload, ground, ring, own=(), seen=None):
+def on_road(payload, ground, ring, own=(), seen=None, below=False):
     """(OnRoad, None) for the outline ring (blocks._read) on the road of a new track, or (None, message). payload,
     ground (Ground): the track, own: the rings of the own floors, which may be built into it already. seen:
     what is drawn of it (blocks.bodies), which has to lie on the road and from which its height counts; the ring may
-    reach beyond."""
+    reach beyond. below: where the road leads over itself, on its lower way."""
     seen = seen or ring
     lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
     corners = [set(r) for r in own]
     near = [(r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1], sec) for r, sec in ground.road(lo, hi)
             if not any(c.issuperset(r) for c in corners)]
     pieces, drawn = ([p[::-1] for p in blocks.decompose(r)] for r in (ring, seen))
-    rings = {i: r for i, (r, _) in enumerate(near)}
-    covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
-    if not under_ or not _lies_on(drawn, rings.values()):
+    every = [r for r, _ in near]
+    chosen = storey(seen, every, below)
+    if chosen is None:
         return None, BESIDE % THE_ROAD
+    rings = {i: every[i] for i in chosen}
+    covered, under_ = _covered(pieces, rings, 0), _covered(drawn, rings, 0)
     boxes = _boxes(payload, [p[::-1] for p in pieces], {i: near[i] for i in covered})
     if boxes is None:
         return None, NARROW
@@ -256,9 +328,9 @@ def on_road(payload, ground, ring, own=(), seen=None):
     def far(i):
         r = near[i][0]
         return sum((sum(p[k] for p in r) / Fraction(len(r)) - middle[k]) ** 2 for k in (0, 1)), i
-    return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(_heights(pieces, covered))),
-                  math.floor(min(_heights(drawn, under_))),
-                  near[min(covered, key=far)][1], boxes), None
+    high = math.floor(min(_heights(drawn, under_)))
+    return OnRoad(THE_ROAD, list(covered.values()), math.floor(max(_heights(pieces, covered))), high,
+                  near[min(covered, key=far)][1], boxes, _most(pieces, every, chosen, high)), None
 
 
 def _boxes(payload, pieces, faces):
@@ -326,7 +398,7 @@ def on_track(payload, obstacles, drive_entries, aside=None):
         ring, height, want = got[:3]
         on = section = low = None
         if b.get("boden") is None and new:
-            on, _ = on_road(payload, ground, ring, own, b.get("gezeichnet"))
+            on, _ = on_road(payload, ground, ring, own, b.get("gezeichnet"), blocks.below(b))
             if on is not None:
                 section, low, high = on.section, on.low, on.high
         elif b.get("boden") is None:

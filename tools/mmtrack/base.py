@@ -17,7 +17,7 @@ from fractions import Fraction
 from typing import NamedTuple
 
 from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
-    ownsection, road as roads, spatial, visual, vram
+    ownsection, road as roads, spatial, stand, visual, vram
 from .limit import GAP, JUMP, REACH
 from .line import NO_NODE, _int
 from .road import RoadError
@@ -81,7 +81,8 @@ NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben 
 
 def build(stock, strasse, images=None, rings=()):
     """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
-    images.Slot} for the styles bild:<name>, rings: the outlines of the obstacles that will stand on it. RoadError with everything that is wrong."""
+    images.Slot} for the styles bild:<name>, rings: [(outline, whether below: blocks.below)] of the
+    obstacles that will stand on it. RoadError with everything that is wrong."""
     t = gt.read(stock)
     template = _template(t)
     first = {c.type: c for c in t.entries[0]}
@@ -111,6 +112,7 @@ def build(stock, strasse, images=None, rings=()):
     if plain is None or deadly > 255:
         raise RoadError([NO_PATTERN])
     parts = _parts(road)
+    rings = [(r, stand.pieces(road, list(r), below)) for r, below in rings]
     net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
     sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings) for k, pieces in enumerate(parts)]
     for size in CELLS:
@@ -353,7 +355,7 @@ def _gridded(section, size, cell):
 
 def _section(road, pieces, looks, material, spares, rings=()):
     """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
-    to keep in it. rings: see build."""
+    to keep in it. rings: see _drawn."""
     inside = set(pieces)
     floors = [(ring, hollow) for i, ring, hollow in _floors(road) if i in inside]
     slabs, floors = [hollow for _, hollow in floors], [ring for ring, _ in floors]
@@ -452,11 +454,13 @@ def _looks(geo, wanted, images, errors):
 
 
 def _drawn(road, pieces, looks, rings=()):
-    """The visible polygons of the pieces: road, both sides and top of the walls, start line. rings: see build."""
+    """The visible polygons of the pieces: road, both sides and top of the walls, start line. rings: [(outline of an
+    obstacle, the pieces of its storey)]."""
     out, points, inside, floors = [], road.points, set(pieces), {}
     for i, ring in road.floors():
         floors.setdefault(i, []).append(ring)
     # both strips on every piece, so that the corners of neighbours meet
+    holes = [(r, there, _hole(r)) for r, there in rings]
     strips = {side: [road._edge(side, -STRIP + lap) for lap in (0, LAP)] for side in road.sides}
     for i in pieces:
         k, left, right = (i + 1) % len(points), road.floor_left, road.floor_right
@@ -471,9 +475,8 @@ def _drawn(road, pieces, looks, rings=()):
             bands.append((*inner, TILE))
             for a, b, size in bands:
                 ring = [_between(edge[i], edge[k], t) for edge, t in ((a, lo), (a, hi), (b, hi), (b, lo))]
-                out += _patch(look, ring, (size, TILE), True, floors[i], (lo, hi))
-    holes = [(r, _hole(r)) for r in rings]
-    out = [q for p in out for q in _around(p, [cut for r, cut in holes if p.nv == 4 and _beside(p, r)])]
+                out += [q for p in _patch(look, ring, (size, TILE), True, floors[i], (lo, hi)) for q in _around(
+                    p, [cut for r, there, cut in holes if i in there and p.nv == 4 and _beside(p, r)])]
     for i, side, ring, _, _ in road.seen_walls():
         if i in inside:
             look = looks["wand"][i % len(looks["wand"])]

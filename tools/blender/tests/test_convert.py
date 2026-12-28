@@ -1233,6 +1233,31 @@ class AutomaticTest(unittest.TestCase):
             md = convert.blocks_to_meshes({"blocks": [block]}, (), self.road, ons)[0]
             self.assertEqual({round(-1000 * v[2]) for v in md.verts}, zs)
 
+    def test_storey(self):
+        """Where the road leads over itself, an obstacle keeps the way on which it stands."""
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "mmtrack", "tests"))
+        import synth
+        from mmtrack import blocks, stand
+        way = core_road().read(synth.eight(width=1400, size=9000, angle=80))
+        x, y = map(round, way.crossings[0].place)
+        polygon = [[x - 100, y - 100], [x + 100, y - 100], [x + 100, y + 100], [x - 100, y + 100]]
+        s = way.length / 4
+        u, v = map(round, way.at(s)[:2])
+        away = [[u - 100, v - 100], [u + 100, v - 100], [u + 100, v + 100], [u - 100, v + 100]]
+        for entry, z in (({"polygon": polygon, "height": 200, "ebene": "unten"}, way.height(x, y, 0)),
+                         ({"polygon": polygon, "height": 200}, way.height(x, y, -9000)),
+                         ({"polygon": away, "height": 200}, way.at(s)[2])):
+            md = convert.blocks_to_meshes({"blocks": [entry]}, (), way)[0]         # refused by the build, still there
+            self.assertLessEqual(abs(max(round(-1000 * v[2]) for v in md.verts) - z), 20)
+            rings = stand._turned([r for _, r in way.floors()])
+            near = [r for r in rings if min(math.dist(p[:2], entry["polygon"][0]) for p in r) < 1500]
+            low = stand.lie(entry["polygon"], entry["polygon"], near, blocks.below(entry))[0]
+            on = SimpleNamespace(at=lambda *_: low, high=low)
+            feet = []
+            new = convert.blocks_from_meshes(block_tuples(convert.blocks_to_meshes({"blocks": [entry]}, (), way, {1: on})), feet)
+            convert.assign_storeys(new, [f[1] for f in feet], way)
+            self.assertEqual(new, [{k: v for k, v in entry.items() if k != "height"}])      # that is a property
+
 
 if __name__ == "__main__":
     unittest.main()

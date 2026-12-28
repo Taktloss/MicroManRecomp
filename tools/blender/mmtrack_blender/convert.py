@@ -789,9 +789,10 @@ def _outline_ok(b):
     return not blocks.problems(b["polygon"])
 
 
-def _road_z(road, polygon):
+def _road_z(road, b):
     """z of the lowest corner of the outline on the road of a new track, None when none is on it."""
-    return max((z for z in (road.height(*p) for p in polygon) if z is not None), default=None)
+    near = [0x8000 if b.get("ebene") == "unten" else -0x8000] if road.crossings else []
+    return max((z for z in (road.height(*p, *near) for p in b["polygon"]) if z is not None), default=None)
 
 
 def _stand_heights(j, b, planes, road=None, on=None):
@@ -813,7 +814,7 @@ def _stand_heights(j, b, planes, road=None, on=None):
     if on is not None:
         return [on.at(x, y) for x, y in polygon], on.high
     if road is not None:
-        z = _road_z(road, polygon)
+        z = _road_z(road, b)
         if z is not None:
             return [z] * len(polygon), z
     z = next((z for sec, z, x0, y0, x1, y1 in planes if b.get("section") in (None, sec)
@@ -963,6 +964,22 @@ def assign_floors(blocks, feet, drive_entries, floors, names=None, before=()):
             b["boden"] = best[2]
             out.append("%s: steht auf %s." % (names[i] if names else "Hindernis %d" % (i + 1), best[2]))
     return list(dict.fromkeys(out))             # one object can hold several obstacles
+
+
+def assign_storeys(blocks, feet, road):
+    """Writes "ebene" into every block that stands nearer to the lower way where the road (mmtrack.road.Road) leads over
+    itself and both ways carry it. feet: as for assign_floors."""
+    from mmtrack import project, stand
+    near = project.floors_near(road) if road.crossings else None
+    for b, foot in zip(blocks, feet):
+        if near is None or foot is None or b.get("boden") is not None or not _outline_ok(b):
+            continue
+        ring = [tuple(p) for p in b["polygon"]]
+        rings = near(ring)
+        if len(stand.storeys(ring, rings)) > 1:
+            above, below = (abs(stand.lie(ring, ring, rings, way)[0] - max(foot)) for way in (False, True))
+            if below < above:
+                b["ebene"] = "unten"
 
 
 def _refused(b, entries):

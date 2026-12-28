@@ -139,8 +139,8 @@ def original(stock, j, slots=None):
         return stock
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
     rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
-        got[0] for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(map(tuple, rings)))
+        (tuple(got[0]), blocks.below(b)) for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings))
 
 
 @functools.lru_cache(8)
@@ -218,7 +218,7 @@ def detour(stock, j):
 
 def _items(j, entries, stock):
     """Chunk 6 of a new track that has items by itself, beside its obstacles (complete)."""
-    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries))[0] if stock else b""
+    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries, road.read(j["strasse"])))[0] if stock else b""
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -430,16 +430,18 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
         if key not in done:                             # the entries of many tracks are alike, and it takes its time
             done[key] = laps.mend(c.payload, nodes, changes[e], own)
             if way:                                     # and then every lane, not only those beside the line
-                there = cells.Cells(laps.rename(c.payload, done[key]), way, base._parts(way), _on_road(j))
+                there = cells.Cells(laps.rename(c.payload, done[key]), way, base._parts(way), _on_road(j, way))
                 done[key] = {**done[key], **there.mended(nodes)}
         names.append(done[key])
         c.payload = laps.rename(c.payload, names[e])
     return relabel, changes
 
 
-def _on_road(j):
-    """Outlines of the obstacles on a new road where nobody drives; not of those on own floors, under which one may."""
-    return [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or [] if b.get("boden") is None]
+def _on_road(j, way):
+    """The obstacles on a new road where nobody drives, for cells.Cells; not those on own floors, under which one may."""
+    return [([p[:2] for p in b["polygon"]], stand.pieces(
+        way, blocks.clean(b.get("gezeichnet") or b["polygon"]), blocks.below(b)))
+            for b in j.get("blocks") or [] if b.get("boden") is None]
 
 
 class _Floors(NamedTuple):
@@ -729,7 +731,7 @@ def _lane_hints(way, t, j, manual, missed):
         if payload in seen:
             continue
         seen.add(payload)
-        there = cells.Cells(payload, way, base._parts(way), _on_road(j))
+        there = cells.Cells(payload, way, base._parts(way), _on_road(j, way))
         lost += there.faults(nodes)
         if missed or "racing_line" not in manual:
             wrong += there.astray(nodes)

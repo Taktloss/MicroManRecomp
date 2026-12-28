@@ -30,8 +30,8 @@ STEP = 20                   # between the places looked at on the racing line
 
 
 class Cells:
-    """The cells under a road. parts: its pieces in every section from 1 on (base._parts), obstacles: outlines where
-    nobody drives."""
+    """The cells under a road. parts: its pieces in every section from 1 on (base._parts), obstacles: [(outline
+    where nobody drives, the pieces where that counts)]."""
 
     def __init__(self, payload, road, parts, obstacles=()):
         self.payload, self.road, self.length = payload, road, road._sums[-1] / UNIT
@@ -101,7 +101,7 @@ class Cells:
         sides = list(zip(ring, ring[1:] + ring[:1]))
         sizes = [far(p, q) or 1 for p, q in sides]
         lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
-        near = [r for r in obstacles if all(min(p[k] for p in r) <= hi[k] and max(p[k] for p in r) >= lo[k]
+        near = [r for r, there in obstacles if i in there and all(min(p[k] for p in r) <= hi[k] and max(p[k] for p in r) >= lo[k]
                                             for k in (0, 1))]
         start, size = road._sums[i] / UNIT, (road._sums[i + 1] - road._sums[i]) / UNIT
 

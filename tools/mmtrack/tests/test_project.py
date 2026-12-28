@@ -458,7 +458,7 @@ class ObstacleTest(unittest.TestCase):
     def test_state(self):
         box, turned, l_shape, hidden = through_json(self.opened(*self.ALL).state())["hindernisse"]
         self.assertEqual(box, {"mitte": [12, -24.6], "drehung": 0, "laenge": 300, "breite": 200, "form": None, "hoehe": 200,
-                               "stil": None, "eintrag": self.BOX})
+                               "stil": None, "unten": False, "eintrag": self.BOX})
         self.assertAlmostEqual(turned["drehung"], 30, delta=.6)
         self.assertAlmostEqual(turned["laenge"], 200, delta=1)
         self.assertEqual((turned["breite"], turned["stil"]), (120, "farbe:102030"))
@@ -529,6 +529,13 @@ class ObstacleTest(unittest.TestCase):
         del state["hindernisse"]
         self.assertFalse(p.changed(state))
         self.assertEqual(p.result(state)[0]["blocks"], self.ALL)
+
+    def test_state_from_before_there_were_storeys(self):
+        p = self.opened(*self.ALL)
+        state = through_json(p.state())
+        for h in state["hindernisse"]:
+            del h["unten"]
+        self.assertFalse(p.changed(state))
 
     def test_start_nobody_can_read(self):
         for begin in (5, [], {"x": "a"}):

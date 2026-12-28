@@ -437,7 +437,7 @@ class LookTest(unittest.TestCase):
         for look, ring in itertools.product((["farbe:102030"], ["bild:holz"]), (
                 [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x0, y0), (x1, y0), (x1, y0 + 80), (x0 + 80, y0 + 80), (x0 + 80, y1), (x0, y1)])):
             j = dict(OVAL, aussehen=dict(OVAL["aussehen"], boden=look))
-            level = [[v[:2] for v in p.vertices] for p in self.drawn(j, slot, (ring,)) if p.normal == (0, 0, -4096)]
+            level = [[v[:2] for v in p.vertices] for p in self.drawn(j, slot, ((ring, set(range(99))),)) if p.normal == (0, 0, -4096)]
             near = [q for q in level if min(x for x, _ in q) < x1 + 100 and max(x for x, _ in q) > x0 - 100
                     and min(y for _, y in q) < y1 + 100 and max(y for _, y in q) > y0 - 100]
             self.assertLessEqual(max(max(p) - min(p) for q in near for p in zip(*q)), base.NEAR + 2 * base.LIP + 2)
