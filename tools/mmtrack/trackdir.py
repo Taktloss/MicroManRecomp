@@ -152,6 +152,16 @@ def exchangeable(stock):
     return {_key_name(k): (*rects[k][0][2:], count[k]) for k in sorted(area, key=lambda k: (-area[k], k))}
 
 
+IN_BLOCKS = "Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht."
+
+
+def no_exchange(name, there, can):
+    """Why a texture cannot be exchanged, or None. there: the names of those of the circuit, can: exchangeable."""
+    if name not in there:
+        return "Textur %s gibt es auf dieser Strecke nicht." % name
+    return None if name in can else "Textur %s scheint durch und lässt sich nicht ersetzen." % name
+
+
 def _exchanged(j, stock, slots, errors):
     """{key: (rect, images.Slot)} of "tausch": the textures of the circuit whose faces show an own picture."""
     want = j.get("tausch")
@@ -166,14 +176,13 @@ def _exchanged(j, stock, slots, errors):
     there = {_key_name(k): k for k in rects}
     for name, style in sorted(want.items()):
         slot = slots.get(style[len(images.STYLE):])
-        if name not in there:
-            errors.append("Textur %s gibt es auf dieser Strecke nicht." % name)
-        elif name not in can:
-            errors.append("Textur %s scheint durch und lässt sich nicht ersetzen." % name)
+        wrong = no_exchange(name, there, can)
+        if wrong:
+            errors.append(wrong)
         elif slot is None:
             errors.append("Textur %s: Bild %s gibt es nicht." % (name, style[len(images.STYLE):]))
         elif slot.block:
-            errors.append("Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht." % (name, slot.name))
+            errors.append(IN_BLOCKS % (name, slot.name))
         else:
             out[there[name]] = rects[there[name]][0], slot
     return out

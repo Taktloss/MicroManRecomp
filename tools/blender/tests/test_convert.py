@@ -62,6 +62,24 @@ class ConvertTest(unittest.TestCase):
         self.j["menue"] = {"name": "BERG", "bild": "menue.png"}
         self.assertEqual(self.back()["menue"], {"name": "BERG", "bild": "menue.png"})
 
+    def test_what_the_editor_without_blender_adds_to_a_circuit_survives(self):
+        def block(x, **more):
+            return dict({"polygon": [[x, 0], [x + 300, 0], [x + 300, 300], [x, 300]], "height": 200}, **more)
+        self.j.update(linie="auto", tausch={"0008_21a0": "bild:gras"}, images={"gras": {"file": "g.png", "size": [8, 8]}},
+                      blocks=[block(0, bodenhoehe=-900), block(1000), block(2000, bodenhoehe=-700, style="0008_21a0")])
+        m = blenderize(convert.blocks_to_meshes(self.j))
+        meshes = [(o.name, o.verts, o.faces, 200, b.get("style"), None) for o, b in zip(m, self.j["blocks"])]
+        self.assertEqual(self.back(blocks=meshes, images={}), self.j)
+        moved = [(n, [(x + (4 if n.endswith("000") else 0), y, z + (.5 if n.endswith("000") else 0)) for x, y, z in v], *rest)
+                 for n, v, *rest in meshes]
+        got = self.back(blocks=moved, images={})["blocks"]
+        self.assertEqual((got[0]["polygon"][0], got[0]["bodenhoehe"]), ([4000, 0], -1400))
+        self.assertEqual(got[1:], self.j["blocks"][1:])
+        self.assertEqual(convert.assign_floors(got[:1], [[-1400] * 4], [
+            {"name": "deck", "faces": [{"v": [[3900, 400, -1400], [4400, 400, -1400], [4400, -100, -1400], [3900, -100, -1400]]}]}],
+            lambda x, y: []), ["Hindernis 1: steht auf deck."])
+        self.assertNotIn("bodenhoehe", got[0])
+
     def test_roundtrip_identity(self):
         self.assertEqual(self.back(), self.j)
         self.assertEqual([m.name for m in self.m], ["mm_list_000", "mm_list_001"])

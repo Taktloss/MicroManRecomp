@@ -518,9 +518,6 @@ class ProjectTest(unittest.TestCase):
                     ask(s)
 
     def test_files_that_cannot_be_opened(self):
-        with self.assertRaises(project.ProjectError) as e:
-            project.Project({"format": 1, "track": "DIY", "lists": []}, None)
-        self.assertIn("nur in Blender", e.exception.messages[0])
         few = dict(road.oval(), punkte=road.oval()["punkte"][:2])
         for j in (None, [], 5, track(5), track({}), track(few), track(dict(road.oval(), wand=5)),
                   track(dict(road.oval(), punkte=[5] * 9)), track(dict(road.oval(), teile=5)),

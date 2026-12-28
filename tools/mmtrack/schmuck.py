@@ -129,7 +129,7 @@ def _middle(road, i, t):
 def ground(road, x, y):
     """z of the road under a place, or of the one nearest to it."""
     z = road.height(x, y)
-    return _middle(road, *_nearest(road, x, y))[2] if z is None else z
+    return road.beside(x, y, _middle(road, *_nearest(road, x, y))[2]) if z is None else z
 
 
 # ---- faces

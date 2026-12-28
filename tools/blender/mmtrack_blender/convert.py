@@ -682,12 +682,18 @@ def _apply_mesh(j, lst, m, tex_of, errors):
                 p["rgb"] = rgb
 
 
+def _exchanged(j):
+    """The own pictures that textures of a circuit show ("tausch"): only the editor without Blender makes them."""
+    return list(j["tausch"].values()) if isinstance(j.get("tausch"), dict) else []
+
+
 def _used_images(j):
     styles = [f.get("style") for d in (j.get("decor") or []) + (j.get("befahrbar") or [])
               for f in d.get("faces", [])]
     styles += [b.get("style") for b in j.get("blocks") or []]
     looks = (j.get("strasse") or {}).get("aussehen") or {}
     styles += [s for part in ROAD_PARTS for s in looks.get(part) or []]
+    styles += _exchanged(j)
     return sorted({s[len(IMAGE_STYLE):] for s in styles if isinstance(s, str) and s.startswith(IMAGE_STYLE)})
 
 
@@ -737,7 +743,9 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
             errors.extend(e.messages)
     if blocks is not None:
         try:
+            feet = [] if feet is None else feet
             out["blocks"] = blocks_from_meshes(blocks, feet, hints)
+            _keep_heights(j, out["blocks"], feet)
         except ConvertError as e:
             errors.extend(e.messages)
     if start is not None:
@@ -759,6 +767,10 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
         if not out.get("befahrbar") and "befahrbar" not in j:
             out.pop("befahrbar", None)
     if images is not None:
+        for style in _exchanged(j):                     # no material of the scene has these
+            n = style[len(IMAGE_STYLE):] if isinstance(style, str) else None
+            if n in (j.get("images") or {}):
+                out["images"].setdefault(n, j["images"][n])
         used = _used_images(out)
         errors.extend("Bild %s: Material %s%s mit Bild fehlt." % (n, IMAGE_PREFIX, n)
                       for n in used if n not in out["images"])
@@ -768,6 +780,20 @@ def from_meshes(j, meshes, textures=None, floors=None, racing=None, blocks=None,
     if errors:
         raise ConvertError(errors)
     return out
+
+
+def _keep_heights(j, blocks, feet):
+    """Writes "bodenhoehe" (mmtrack.stand) into the blocks that had it. An obstacle that was moved stands on the floor
+    that is nearest to where it is now."""
+    before = [b for b in j.get("blocks") or [] if isinstance(b, dict)]
+    if "strasse" in j or not any("bodenhoehe" in b for b in before):
+        return
+    names = {block_name(i): b for i, b in enumerate(j["blocks"])}
+    for b, (name, zs, _) in zip(blocks, feet):
+        had = next((old for old in before if old.get("polygon") == b["polygon"]), None) or names.get(name) or {}
+        if isinstance(had, dict) and type(had.get("bodenhoehe")) is int:
+            same = had.get("polygon") == b["polygon"] and max(zs) == had["bodenhoehe"]
+            b["bodenhoehe"] = had["bodenhoehe"] if same else max(-32768, min(32767, round(max(zs))))
 
 
 def block_name(i):
@@ -801,6 +827,8 @@ def _stand_heights(j, b, planes, road=None, on=None):
     the same floor. Else on the original plane (planes: mmtrack.blocks.floors_xy) that holds the whole outline; on a
     new track along its road where the build puts it (on), or level on the road where the build refuses it."""
     polygon = b["polygon"]
+    if type(b.get("bodenhoehe")) is int:
+        return [b["bodenhoehe"]] * len(polygon), b["bodenhoehe"]
     if b.get("boden") is not None and _outline_ok(b):
         from mmtrack import stand
         entries = j.get("befahrbar")
@@ -962,6 +990,7 @@ def assign_floors(blocks, feet, drive_entries, floors, names=None, before=()):
         ground = max(min((abs(h - z) for h in floors(x, y)), default=math.inf) for (x, y), z in zip(b["polygon"], foot))
         if ground > best[0] or ground == best[0] and not best[1] and _refused(dict(b, boden=best[2]), drive_entries):
             b["boden"] = best[2]
+            b.pop("bodenhoehe", None)
             out.append("%s: steht auf %s." % (names[i] if names else "Hindernis %d" % (i + 1), best[2]))
     return list(dict.fromkeys(out))             # one object can hold several obstacles
 

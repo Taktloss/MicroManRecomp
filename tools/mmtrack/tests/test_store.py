@@ -82,6 +82,40 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((dict(p.state(), hindernisse=[]), now), (state, stamp))
         self.assertEqual(json.loads(self.read())["blocks"], [block])        # what Blender built meanwhile stays
 
+    def test_a_circuit_changed_here_and_there(self):
+        import test_umbau
+        orig = test_umbau.circuit()
+        j = test_umbau.exported(orig, blocks=[test_umbau.old(3000, 900)])
+        self.write(j)
+
+        def load():
+            return store.load(self.folder, lambda track: orig)
+        p, stamp = load()
+        before = self.read()
+        self.assertEqual((store.save(self.folder, p, p.state(), stamp), self.read()), (stamp, before))
+        state = p.state()
+        state["hindernisse"].append(test_umbau.box(4000, 1000))
+        state["deko"].append(entry("kiste", mitte=(3.0, -2.0)))
+        state["einstellungen"].update(linie="auto", menuname="NEU")
+        state.update(tausch={"0008_0000": "bild:a"}, bilder={"a": test_umbau.PICTURE})
+        built = test_umbau.old(2000, 900, boden="deck")
+        self.write(dict(j, blocks=[test_umbau.old(3000, 900), built], tausch={"0009_0000": "bild:b"}, neues=1,
+                        images={"b": test_umbau.PICTURE}, decor=[{"name": "turm", "faces": []}]))
+        with self.assertRaises(store.Conflict):
+            store.save(self.folder, p, state, stamp)
+        stamp = store.save(self.folder, p, state, stamp, force=True)
+        got = json.loads(self.read())
+        self.assertEqual([b["polygon"][0][0] // 1000 for b in got["blocks"]], [3, 2, 3])
+        self.assertEqual((got["blocks"][1], got["blocks"][2]["bodenhoehe"]), (built, -300))
+        self.assertEqual((got["linie"], got["neues"], got["menue"], [d["name"] for d in got["decor"]]),
+                         ("auto", 1, {"name": "NEU"}, ["turm", "kiste_1"]))
+        self.assertEqual(got["tausch"], {"0008_0000": "bild:a", "0009_0000": "bild:b"})
+        self.assertEqual(sorted(got["images"]), ["a", "b"])
+        self.assertEqual(got["racing_line"], j["racing_line"])
+        self.write(track(road.oval()))                          # another kind of track altogether: mine as it is
+        store.save(self.folder, p, state, stamp, force=True)
+        self.assertNotIn("strasse", json.loads(self.read()))
+
     def test_mine_or_theirs(self):
         def box(x, **more):
             return dict({"polygon": [[x, 24500], [x + 200, 24500], [x + 200, 24700], [x, 24700]], "height": 200}, **more)
@@ -252,8 +286,8 @@ class StoreTest(unittest.TestCase):
         p.name = "Mein Oval"
         store.save(self.folder, p, p.state(), stamp)
         self.assertEqual(store.tracks(self.root), [
-            {"ordner": self.folder, "name": "Mein Oval", "vorlage": "RATMAZE1", "neu": True},
-            {"ordner": os.path.join(self.root, "umbau"), "name": "umbau", "vorlage": "DIY", "neu": False}])
+            {"ordner": self.folder, "name": "Mein Oval", "vorlage": "RATMAZE1", "art": "neu"},
+            {"ordner": os.path.join(self.root, "umbau"), "name": "umbau", "vorlage": "DIY", "art": "umbau"}])
         self.assertEqual(store.tracks(os.path.join(self.root, "gibt es nicht")), [])
 
     def test_names(self):

@@ -63,7 +63,8 @@ class LookTest(unittest.TestCase):
         for far, seen in ((deep / 3 * .95, True), (deep / 3 * 1.4, False)):
             p = [round(x + far / 2 ** .5), round(y + far / 2 ** .5), z - 100]
             look = sicht.Look(OVAL)
-            look.places = look.places[:1]
+            view, = look.views.values()
+            view.places = view.places[:1]
             self.assertEqual(look.seen([{"v": [p, p, p]}]), seen, far)
 
     def test_in_the_editor(self):

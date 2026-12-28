@@ -1,12 +1,11 @@
 """What decor does to the picture of a race: whether it hides the figures, stands in their way, or is never seen.
 
-The camera (base.CAMERA) keeps its place beside every figure and always looks the same way, towards +x and -y. So all
-that lies on a line in this one direction covers each other: slid along it to z = 0, faces and figures are compared in
-the plane."""
+The camera (base.CAMERA) keeps its place beside every figure and looks the same way all the time, on a new track towards
++x and -y. So all that lies on a line in this one direction covers each other: slid along it to z = 0, faces and figures
+are compared in the plane. On a circuit of the game every place has one of several cameras (bahn.cameras)."""
 import math
-import struct
 
-from . import base
+from . import bahn, base
 
 STEP = 200                  # of the places on the road where a figure is thought to stand
 HEAD = 100                  # over the road: the place of it that is looked at
@@ -21,44 +20,29 @@ UNSEEN = "%s ist im Spiel nie zu sehen. Näher an die Straße rücken."
 THROUGH = "%s ragt in die Fahrbahn. Man fährt hindurch; fest sind nur Hindernisse."
 
 
-class Look:
-    def __init__(self, road, camera=base.CAMERA):
-        far, self.high = struct.unpack("<2H", camera[:4])
-        self.road, self.side = road, far / math.sqrt(2)
+class _View:
+    """One camera and the places of the road that it shows."""
+
+    def __init__(self, camera):
+        far, self.high, (u, v) = bahn.view(camera)
         size = math.hypot(far, self.high)
-        c, s = far / size / math.sqrt(2), self.high / size
-        self.ahead, self.up = (c, -c, s), (s / math.sqrt(2), -s / math.sqrt(2), -far / size)
-        count = max(1, math.ceil(road.length / STEP))
-        self.step = float(road.length) / count
-        self.places, self.slid, self.near = [], {}, set()
-        for i in range(count):
-            s = road.length * i / count
-            (x, y, z), (u, v) = road.at(s), road.way(s)
-            size, wide = math.hypot(u, v) or 1, road.width(s) / 4
-            for k in (0, 1, -1):
-                p = x - k * wide * v / size, y + k * wide * u / size, z - HEAD
-                if not k:
-                    self.places.append(p)
-                a, b = self._slide(p)
-                self.slid.setdefault((a // BUCKET, b // BUCKET), []).append((a, b, p[2], i))
-            self.near.add((x // FAR, y // FAR))
+        c, s = far / size, self.high / size
+        self.side, self.across = (far * u, far * v), (-v, u)
+        self.ahead, self.up = (c * u, c * v, s), (s * u, s * v, -c)
+        self.places, self.slid = [], {}
+
+    def add(self, p, place, middle):
+        if middle:
+            self.places.append(p)
+        a, b = self._slide(p)
+        self.slid.setdefault((a // BUCKET, b // BUCKET), []).append((a, b, p[2], place))
 
     def _slide(self, p):
         t = p[2] / self.high
-        return p[0] - self.side * t, p[1] + self.side * t
+        return p[0] - self.side[0] * t, p[1] - self.side[1] * t
 
-    def _close(self, faces):
-        """The places that a part could show up at."""
-        x, y = zip(*(v[:2] for f in faces for v in f["v"]))
-        box = min(x) - FAR, max(x) + FAR, min(y) - FAR, max(y) + FAR
-        if not any((a, b) in self.near for a in range(int(box[0] // FAR), int(box[1] // FAR) + 1)
-                   for b in range(int(box[2] // FAR), int(box[3] // FAR) + 1)):
-            return []
-        return [p for p in self.places if box[0] <= p[0] <= box[1] and box[2] <= p[1] <= box[3]]
-
-    def hides(self, faces):
-        """[(begin, end)] along the road where the figures are hidden, the longest first; end may be beyond the finish."""
-        hidden = {}
+    def hidden(self, faces, out):
+        """Adds {place: {(x, y) of a figure there that is hidden}} to out."""
         for f in faces:
             ring = [(*self._slide(v), v[2]) for v in f["v"]]
             for a, b, c in [ring[:3]] + ([[ring[0], *ring[2:]]] if len(ring) == 4 else []):
@@ -73,7 +57,57 @@ class Look:
                             w = ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) / area
                             if v >= 0 and w >= 0 and v + w <= 1 and \
                                     0 < pz - (a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2])) < self.high:
-                                hidden.setdefault(place, set()).add((px, py))
+                                out.setdefault(place, set()).add((px, py))
+
+    def sees(self, corners, box):
+        """Whether one of the corners is in the picture of a figure at a place in the box."""
+        for px, py, pz in self.places:
+            if not (box[0] <= px <= box[1] and box[2] <= py <= box[3]):
+                continue
+            ex, ey, ez = px - self.side[0], py - self.side[1], pz - self.high
+            for x, y, z in corners:
+                x, y, z = x - ex, y - ey, z - ez
+                deep = x * self.ahead[0] + y * self.ahead[1] + z * self.ahead[2]
+                if abs(x * self.across[0] + y * self.across[1]) <= deep * ACROSS and \
+                        abs(x * self.up[0] + y * self.up[1] + z * self.up[2]) <= deep * UP:
+                    return True
+        return False
+
+
+class Look:
+    """at: a function (x, y, z) -> camera, where not every place has the same."""
+
+    def __init__(self, road, camera=base.CAMERA, at=None):
+        self.road, count = road, max(1, math.ceil(road.length / STEP))
+        self.step = float(road.length) / count
+        self.places, self.near, self.views = [], set(), {}
+        for i in range(count):
+            s = road.length * i / count
+            (x, y, z), (u, v) = road.at(s), road.way(s)
+            size, wide = math.hypot(u, v) or 1, road.width(s) / 4
+            own = camera if at is None else at(x, y, z)
+            view = self.views.get(own) or self.views.setdefault(own, _View(own))
+            for k in (0, 1, -1):
+                p = x - k * wide * v / size, y + k * wide * u / size, z - HEAD
+                if not k:
+                    self.places.append(p)
+                view.add(p, i, not k)
+            self.near.add((x // FAR, y // FAR))
+
+    def _box(self, faces):
+        """Of the places that a part could show up at, None where there are none."""
+        x, y = zip(*(v[:2] for f in faces for v in f["v"]))
+        box = min(x) - FAR, max(x) + FAR, min(y) - FAR, max(y) + FAR
+        if not any((a, b) in self.near for a in range(int(box[0] // FAR), int(box[1] // FAR) + 1)
+                   for b in range(int(box[2] // FAR), int(box[3] // FAR) + 1)):
+            return None
+        return box if any(box[0] <= p[0] <= box[1] and box[2] <= p[1] <= box[3] for p in self.places) else None
+
+    def hides(self, faces):
+        """[(begin, end)] along the road where the figures are hidden, the longest first; end may be beyond the finish."""
+        hidden = {}
+        for view in self.views.values():
+            view.hidden(faces, hidden)
         n, at = len(self.places), sorted(i for i, spots in hidden.items() if len(spots) > 1)
         runs = []
         for i in at:
@@ -87,20 +121,12 @@ class Look:
 
     def seen(self, faces):
         """Whether a corner is in the picture of a figure somewhere on the road."""
-        corners = {tuple(v) for f in faces for v in f["v"]}
-        for px, py, pz in self._close(faces):
-            ex, ey, ez = px - self.side, py + self.side, pz - self.high
-            for x, y, z in corners:
-                x, y, z = x - ex, y - ey, z - ez
-                deep = x * self.ahead[0] + y * self.ahead[1] + z * self.ahead[2]
-                if abs(x + y) / math.sqrt(2) <= deep * ACROSS and \
-                        abs(x * self.up[0] + y * self.up[1] + z * self.up[2]) <= deep * UP:
-                    return True
-        return False
+        corners, box = {tuple(v) for f in faces for v in f["v"]}, self._box(faces)
+        return box is not None and any(view.sees(corners, box) for view in self.views.values())
 
     def in_the_way(self, faces):
         """Whether a face stands on the road or hangs over it so low that a figure goes through."""
-        if not self._close(faces):
+        if self._box(faces) is None:
             return False
         tried = set()
         for f in faces:

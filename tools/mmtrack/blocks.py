@@ -353,6 +353,22 @@ def _ground_under(planes, pts, want):
                         % ", ".join(str(f[0]) for f in full))
 
 
+def no_style(key, styles, colour):
+    """What is wrong with the style of a visible obstacle, or None. key: None where the track has none to offer;
+    styles, colour: visual.wall_styles and color_template of the track."""
+    from . import images, visual
+    if key is None:
+        return ("Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; ein Muster oder eigenes Bild wählen "
+                "oder visible: false setzen.")
+    if key.startswith(images.STYLE):
+        return None
+    if key.startswith(visual.COLOR):
+        return None if colour else ("Die Strecke hat keine Vorlage für farbige Wände; ein Muster oder eigenes Bild wählen "
+                                    "oder visible: false setzen.")
+    return None if key in styles else "Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)." % (
+        key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour)))
+
+
 def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_entries=None):
     """payload with the blocks of track.json built in as wall boxes; problems go to errors
     ("Hindernis N: ..."), and the payload is returned unchanged for blocks that fail.
@@ -429,9 +445,9 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
             if key is None:
                 key = (visual.nearest_wall_style(orig, seen) if styles
                        else visual.DEFAULT_COLOR if colour else None)
-            if key is None:
-                errors.append("%s: Die Strecke hat keine Originalwand als Vorlage für sichtbare Wände; "
-                              "visible: false setzen." % name)
+            wrong = no_style(key, styles, colour)
+            if wrong:
+                errors.append("%s: %s" % (name, wrong))
                 continue
             if key.startswith(imgs.STYLE):
                 slot = images.get(key[len(imgs.STYLE):])
@@ -450,18 +466,7 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                 except ValueError as e:
                     errors.append("%s: %s" % (name, e))
                     continue
-                if rgb is not None:
-                    if colour is None:
-                        errors.append("%s: Die Strecke hat keine Vorlage für farbige Wände; anderen Stil "
-                                      "wählen oder visible: false setzen." % name)
-                        continue
-                    tmpl = colour
-                elif key not in styles:
-                    errors.append("%s: Wandstil %s gibt es auf dieser Strecke nicht (vorhanden: %s)."
-                                  % (name, key, ", ".join(sorted(styles) + ["farbe:RRGGBB"] * bool(colour))))
-                    continue
-                else:
-                    tmpl = styles[key]
+                tmpl = styles[key] if rgb is None else colour
         try:
             out = payload
             for part, piece in pieces:

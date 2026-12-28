@@ -27,7 +27,6 @@ LONGEST_NAME = 200          # for the track selection, before it is cleaned
 MOD_ID = re.compile(r"[a-z0-9]+([._-][a-z0-9]+)*")          # it becomes the name of a folder
 REBUILT = {True: "Die Straße wurde außerhalb des Editors geändert. Ihre Punkte sind aus track.json neu entstanden.",
            False: "editor.json ist nicht lesbar. Die Punkte der Straße sind aus track.json neu entstanden."}
-ONLY_BLENDER = "Das ist eine umgebaute Strecke des Spiels, sie geht nur in Blender."
 BROKEN_STATE = "Die Angaben zur Straße sind unvollständig oder ungültig (%s)."
 BROKEN_LINE = "Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu."
 GONE = "Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisch“ wählen."
@@ -144,45 +143,28 @@ def floors_near(r, pieces=None):
     return near
 
 
-class _Drawn:
-    """The road of a state as far as it can be computed."""
+class Things:
+    """What stands on a track, of a state: obstacles, parts, images. Those who have it give road, lowest (z of what stands
+    beside everything)."""
+    strasse, tausch = None, {}          # each of one kind of track only
 
-    def __init__(self, project, state):
-        _need(isinstance(state, dict), "zustand")
-        self.anchors = curve.settle(_anchors(state.get("stuetzen")))
-        self.anchors = [(list(co), [c + 0.0 for c in left], [c + 0.0 for c in right], radius, kinds)
-                        for co, left, right, radius, kinds in self.anchors]
-        self.settings = _settings(state.get("einstellungen"))
-        self.strasse = project._strasse(self.anchors, self.settings)
-        self.road, self.problems = road.survey(self.strasse)
-        self.places = self.strasse["punkte"]
-        self._assign(project)
+    def _things(self, project, state):
         try:
             self.obstacles = obstacles.checked(state.get("hindernisse", project._obstacles))
-        except ValueError as e:
-            raise ProjectError([BROKEN_STATE % e])
-        try:
             self.parts = schmuck.checked(state.get("deko", project._parts))
         except ValueError as e:
             raise ProjectError([BROKEN_STATE % e])
         self.images = {**_pictures(state.get("bilder", project._images), project._images), **project._images}
-        self.near = None if self.road is None else floors_near(self.road)
-        self._over = self.road and floors_near(self.road, {i for c in self.road.crossings for i in c.upper})
-        self._two = {}
-        self.blocks, self.numbers = obstacles.merged(project.j.get("blocks"), [
-            self._block(e, project) for e in self.obstacles])
-        self._decorate(project)
 
-    def _decorate(self, project):
+    def _decorate(self, project, same):
         """built[i]: the schmuck.Built of a part, or why there is none; made[i]: its entry of "decor". What nobody
-        changed keeps the faces of the file as long as the road is that of the file."""
+        changed keeps the faces of the file as long as the road is that of the file (same)."""
         old = project.j.get("decor")
         own = {e["eintrag"]["name"]: e for e in project._parts}
         there = {d["name"]: d for d in old if isinstance(d, dict) and d.get("name") in own} if own else {}
         others = [d["name"] for d in old if isinstance(d, dict) and isinstance(d.get("name"), str)
                   and d["name"] not in own] if isinstance(old, list) else []
         self.names, self.built, self.made = schmuck.names(self.parts, others), [], []
-        same = self.places == project.j["strasse"]["punkte"]
         sizes = {images.STYLE + n: (0, 0, *e["size"]) for n, e in self.images.items()
                  if isinstance(e, dict) and images._size_ok(e.get("size"))}
         if any(not s.startswith((images.STYLE, visual.COLOR)) for e in self.parts for s in e["stile"].values()):
@@ -212,6 +194,32 @@ class _Drawn:
             self.made.append({"name": name, "faces": faces})
         project._built = kept
         self.decor = schmuck.merged(old, set(own), self.made)
+
+
+class _Drawn(Things):
+    """The road of a state as far as it can be computed."""
+
+    def __init__(self, project, state):
+        _need(isinstance(state, dict), "zustand")
+        self.anchors = curve.settle(_anchors(state.get("stuetzen")))
+        self.anchors = [(list(co), [c + 0.0 for c in left], [c + 0.0 for c in right], radius, kinds)
+                        for co, left, right, radius, kinds in self.anchors]
+        self.settings = _settings(state.get("einstellungen"))
+        self.strasse = project._strasse(self.anchors, self.settings)
+        self.road, self.problems = road.survey(self.strasse)
+        self.places = self.strasse["punkte"]
+        self._assign(project)
+        self.lowest = max(p["z"] for p in self.places)
+        self._things(project, state)
+        self.near = None if self.road is None else floors_near(self.road)
+        self._over = self.road and floors_near(self.road, {i for c in self.road.crossings for i in c.upper})
+        self._two = {}
+        self.blocks, self.numbers = obstacles.merged(project.j.get("blocks"), [
+            self._block(e, project) for e in self.obstacles])
+        self._decorate(project, self.places == project.j["strasse"]["punkte"])
+
+    def look(self):
+        return sicht.Look(self.road)
 
     def two(self, outline):
         """Whether both storeys of the road carry the outline."""
@@ -288,13 +296,20 @@ def _faces_view(faces, sizes):
     return out
 
 
+def opened(j, side, stock=None):
+    """The Project of track.json j, for a circuit of the game umbau.Umbau. stock: (its name) -> the .GT, None without the
+    disc."""
+    if isinstance(j, dict) and "strasse" not in j:
+        from . import umbau                             # here: it needs this module
+        return umbau.Umbau(j, side, stock)
+    return Project(j, side)
+
+
 class Project:
     def __init__(self, j, side):
         """j: track.json, side: editor.json or None; ProjectError for a track that cannot be edited here."""
         if not isinstance(j, dict):
             raise ProjectError(["track.json muss ein Objekt sein."])
-        if "strasse" not in j:
-            raise ProjectError([ONLY_BLENDER])
         if j.get("track") not in base.TEMPLATES:
             raise ProjectError(["Vorlage %s gibt es nicht; als Vorlage gehen %s." % (
                 j.get("track"), ", ".join(base.TEMPLATES))])
@@ -308,13 +323,7 @@ class Project:
         if not points:
             raise ProjectError(["strasse: punkte ist leer."])
         side_there, side = side is not None, side if isinstance(side, dict) else {}
-        self.name, self.mod_id = (v if isinstance(v, str) and v else None for v in (side.get("name"), side.get("mod_id")))
-        if self.mod_id and not MOD_ID.fullmatch(self.mod_id):
-            self.mod_id = None
-        self._obstacles = obstacles.from_file(j.get("blocks"), side.get("hindernisse"))
-        self._images = j["images"] if isinstance(j.get("images"), dict) else {}
-        self._parts, self._built = schmuck.from_file(j.get("decor"), side.get("deko")), {}
-        self.rects = dict           # () -> {style: (u0, v0, width, height)} of the textures of the template, if known
+        self._stands(j, side)
         width = None
         if side_there:
             try:
@@ -353,6 +362,16 @@ class Project:
         self.by_hand = {"linie": {k: copy.deepcopy(j[k]) for k in ("racing_line", "start") if k in j},
                         "teile": copy.deepcopy(items or [])}
 
+    def _stands(self, j, side):
+        """What both kinds of track have. side: editor.json or {}."""
+        self.name, self.mod_id = (v if isinstance(v, str) and v else None for v in (side.get("name"), side.get("mod_id")))
+        if self.mod_id and not MOD_ID.fullmatch(self.mod_id):
+            self.mod_id = None
+        self._obstacles = obstacles.from_file(j.get("blocks"), side.get("hindernisse"))
+        self._images = j["images"] if isinstance(j.get("images"), dict) else {}
+        self._parts, self._built = schmuck.from_file(j.get("decor"), side.get("deko")), {}
+        self.rects = dict           # () -> {style: (u0, v0, width, height)} of the textures of the template, if known
+
     def remember(self, by_hand):
         """by_hand of this track as it was open before: for a state from before the saving that dropped it."""
         self.by_hand, self._drawn = {k: v or by_hand.get(k) or v for k, v in self.by_hand.items()}, None
@@ -361,6 +380,8 @@ class Project:
         p = self.j["strasse"]["punkte"][i]
         return isinstance(p, dict) and all(isinstance(p.get(k), int) and not isinstance(p[k], bool)
                                            for k in ("x", "y", "z", "breite"))
+
+    art = "neu"
 
     def state(self):
         return copy.deepcopy({"stuetzen": _entries(self._anchors), "einstellungen": self._props,
@@ -468,7 +489,7 @@ class Project:
                              if p in body or _in_ring(body, p)][:1]
                 if spot and spot[2] is not None and got[1] > spot[2]:
                     said.append(stand.ROOF % (number, max(spot[2], 0)))
-            low, high = spot and spot[:2] or got and self._ground(d.road, b) or (lowest, lowest)
+            low, high = spot and spot[:2] or got and self._ground(d, b) or (lowest, lowest)
             two = bool(got) and d.road is not None and d.two(seen)
             out.append({"nummer": number, "ring": [_view((*p, 0))[:2] for p in seen],
                         "sperre": [_view((*p, 0))[:2] for p in body],
@@ -481,7 +502,7 @@ class Project:
 
     def _decorated(self, d):
         """([{"umriss", "ort", "drehung", "flaechen", "titel", "fehler"}] of the parts, messages about them)."""
-        out, faults, lowest = [], [], max(p["z"] for p in d.places)
+        out, faults, lowest = [], [], d.lowest
         for i, (e, name, got) in enumerate(zip(d.parts, d.names, d.built)):
             title, said = schmuck.title(e["art"], name), []
             if got and got[1] is not None:
@@ -509,7 +530,7 @@ class Project:
 
     @staticmethod
     def _used(d):
-        return trackdir._image_names({"strasse": d.strasse, "blocks": d.blocks, "decor": d.made})
+        return trackdir._image_names({"strasse": d.strasse, "blocks": d.blocks, "decor": d.made, "tausch": d.tausch})
 
     def side_parts(self):
         """"deko" of editor.json as it was opened."""
@@ -564,7 +585,7 @@ class Project:
     @staticmethod
     def _looks(d):
         """Hints about parts that hide the figures, stand in their way or are never seen."""
-        look = sicht.Look(d.road) if d.parts else None
+        look = d.look() if d.parts else None
         return [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "deko": [i]}
                 for i, (e, name, made) in enumerate(zip(d.parts, d.names, d.made))
                 for m in look.hints(schmuck.title(e["art"], name), e["art"], made["faces"])]
@@ -600,12 +621,12 @@ class Project:
 
     def _bodies(self, d):
         """What was built in Blender with its heights: {"ring", "unten", "oben"} of obstacles, {"flaeche"} of the rest."""
-        out, lowest = [], max(p["z"] for p in d.places)
+        out, lowest = [], d.lowest
         for b in self._others():
             ring, high = b.get("polygon"), b.get("height")
             if not self._ring(ring, 2):
                 continue
-            low, top = self._ground(d.road, b) or (lowest, lowest)
+            low, top = self._ground(d, b) or (lowest, lowest)
             high = high if _whole(high, 1, 32767) else blocks.DEFAULT_HEIGHT
             out.append({"ring": [_view((*p[:2], 0))[:2] for p in ring], "unten": -low / 1000, "oben": (high - top) / 1000})
         for part in self._built_elsewhere():
@@ -613,8 +634,9 @@ class Project:
                     if self._ring(f.get("v"), 3)]
         return out
 
-    def _ground(self, road, b):
+    def _ground(self, d, b):
         """(lowest, highest) z of the ground below an obstacle, as the build takes it (blocks.apply), None beside all."""
+        road = d.road
         if blocks._read(b, "", []) is not None:
             if b.get("boden") is not None:
                 on, _ = stand.on_floor(b, self.j.get("befahrbar"))
@@ -656,12 +678,7 @@ class Project:
             j["images"] = {**copy.deepcopy(self._images), **new}
         if d.settings["linie"] == "eigen":
             j.update(copy.deepcopy(self.by_hand["linie"]))
-        shown = {"name": d.settings["menuname"], "bild": d.settings["menubild"]}
-        if shown != {"name": self._props["menuname"], "bild": self._props["menubild"]}:
-            kept = {k: v for k, v in j.pop("menue", {}).items() if k not in shown}
-            kept.update((k, v) for k, v in shown.items() if v is not None)
-            if kept:
-                j["menue"] = kept
+        self._shown(j, d.settings)
         side = {"format": FORMAT, "name": self.name, "mod_id": self.mod_id, "breite": d.settings["breite"],
                 "stuetzen": _entries(d.anchors), "herkunft": copy.deepcopy(self._known),
                 "punkte_sha256": _hash(j["strasse"]["punkte"])}
@@ -671,6 +688,15 @@ class Project:
             side["deko"] = schmuck.for_side(d.parts, d.made)
         return j, side
 
+    def _shown(self, j, settings):
+        """Name and picture for the track selection, into track.json j."""
+        shown = {"name": settings["menuname"], "bild": settings["menubild"]}
+        if shown != {"name": self._props["menuname"], "bild": self._props["menubild"]}:
+            kept = {k: v for k, v in j.pop("menue", {}).items() if k not in shown}
+            kept.update((k, v) for k, v in shown.items() if v is not None)
+            if kept:
+                j["menue"] = kept
+
     def message(self, text, state):
         """A line that the build prints: its places are the "(x, y)" in it, named by the anchors nearest to them."""
         d, near = self._draw(state), []
@@ -678,7 +704,7 @@ class Project:
         for i in parts:
             text = re.sub(r"\bDeko %s\b" % d.names[i], schmuck.title(d.parts[i]["art"], d.names[i]), text)
         places = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+), (-?\d+)\)", text)]
-        for x, y in places:
+        for x, y in places if d.places else ():
             i = min(range(len(d.places)), key=lambda i: math.hypot(d.places[i]["x"] - x, d.places[i]["y"] - y))
             near.append(d.nearest[i])
         out = {"text": text, "orte": [_view((*p, 0))[:2] for p in places], "stuetzen": list(dict.fromkeys(near))}
