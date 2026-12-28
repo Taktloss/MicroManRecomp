@@ -140,6 +140,9 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 #textur canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
 .texturen .kachel { position: relative; padding: 3px; }
 .texturen .kachel canvas.probe { width: 48px; height: 48px; }
+.kacheln:not(.texturen) > .kachel { position: relative; }
+.kachel .hd { position: absolute; right: 4px; top: 4px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 11px; font-weight: 600; }
+label.haken { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
 .kachel.fest { opacity: 0.55; }
 .kachel .ersetzt { position: absolute; right: 2px; top: 2px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 12px; }
 .kachel[aria-pressed=true] { border-color: var(--griff); box-shadow: inset 0 0 0 2px var(--griff); }

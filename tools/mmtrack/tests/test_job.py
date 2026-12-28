@@ -82,8 +82,17 @@ class JobTest(unittest.TestCase):
         old = package(os.path.join(self.root, "oval", "paket"), "mmtrack.oval")
         with fake("import sys; print('Fehler: ü', file=sys.stderr); sys.exit(2)"):
             got = wait(self.job())
-        self.assertEqual(got, {"fertig": True, "ok": False, "zeilen": ["Fehler: ü"], "paket": None})
+        self.assertEqual(got, {"fertig": True, "ok": False, "zeilen": ["Fehler: ü"], "paket": None, "hd": None})
         self.assertFalse(os.path.exists(old))           # nobody drives the package of before by mistake
+
+    def test_large_pictures_of_the_build(self):
+        text = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f)\n"
+                "open(os.path.join(f,'manifest.toml'),'w').close()\n")
+        with fake(text + "os.mkdir(os.path.join(sys.argv[2],'paket',sys.argv[4]+'-hd'))"):
+            got = wait(self.job())
+        self.assertEqual(got["hd"], os.path.join(self.root, "oval", "paket", "mmtrack.oval-hd"))
+        with fake(text):
+            self.assertIsNone(wait(self.job())["hd"])                   # those of the build before are gone
 
     def test_success_without_a_package(self):
         with fake("pass"):
@@ -123,6 +132,74 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.text("mmtrack.oval"), FEATURE + "# neu\n")
         self.assertFalse(os.path.exists(os.path.join(got["ordner"], "alt")))
         self.assertEqual(os.listdir(os.path.join(self.game, "mods")), ["installed"])        # nothing left behind
+
+    def hd(self, mod_id, **files):
+        folder = os.path.join(os.path.dirname(self.game), mod_id + "-hd")
+        os.makedirs(folder, exist_ok=True)
+        for name in os.listdir(folder):
+            os.remove(os.path.join(folder, name))
+        for name, text in files.items():
+            with open(os.path.join(folder, "texupload-%s.png" % name), "w") as fh:
+                fh.write(text)
+        with open(os.path.join(folder, "LIESMICH.txt"), "w") as fh:
+            fh.write("lies")
+        return folder
+
+    def large(self, root=None):
+        root = root or os.path.join(self.game, "mods", "texture-packs", "SLES-01921", "replacements")
+        out = {}
+        for d, _, names in os.walk(root):
+            for n in names:
+                with open(os.path.join(d, n)) as fh:
+                    out[os.path.relpath(os.path.join(d, n), root)] = fh.read()
+        return out
+
+    def test_large_pictures_of_two_tracks(self):
+        both, one, two = "mmtrack/texupload-ab.png", "mmtrack/texupload-a.png", "mmtrack/texupload-b.png"
+        self.assertEqual(job.install_hd(None, self.game, "a.a"), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.game, "mods", "texture-packs")))
+        self.assertEqual(job.install_hd(self.hd("a.a", ab="1", a="2"), self.game, "a.a"), 2)
+        self.assertEqual(job.install_hd(self.hd("a.b", ab="1", b="3"), self.game, "a.b"), 2)
+        self.assertEqual(self.large(), {both: "1", one: "2", two: "3"})
+        foreign = os.path.join(self.game, "mods", "texture-packs", "SLES-01921", "replacements")
+        for path in ("texupload-ab.png", "mmtrack/texupload-fremd.png", "mmtrack/texupload-neu.png"):
+            with open(os.path.join(foreign, path), "w") as fh:
+                fh.write("fremd")
+        rest = {"texupload-ab.png": "fremd", "mmtrack/texupload-fremd.png": "fremd", "mmtrack/texupload-neu.png": "fremd"}
+        self.assertEqual(job.install_hd(self.hd("a.a", neu="9"), self.game, "a.a"), 0)      # the first without that picture
+        self.assertEqual(self.large(), {both: "1", two: "3", **rest})
+        self.assertEqual(job.install_hd(None, self.game, "a.b"), 0)
+        self.assertEqual(self.large(), rest)
+        job.install_hd(None, self.game, "a.a")
+        self.assertEqual(self.large(), rest)
+
+    def test_large_pictures_where_the_player_wants_them(self):
+        own = os.path.join(os.path.dirname(self.game), "meine Bilder")
+        os.mkdir(own)
+        path = os.path.join(self.game, "mods", "state.toml")
+        text = ('[[feature]]\npackage_id = "psx.enhancement.hd-textures"\nid = "hd-textures"\nenabled = %s\n'
+                '[feature.resources]\npack = "%s"\n')
+        with open(path, "w") as fh:
+            fh.write(text % ("true", own))
+        self.assertTrue(job.hd_on(self.game))
+        job.install_hd(self.hd("a.a", a="2"), self.game, "a.a")
+        self.assertEqual(self.large(os.path.join(own, "replacements")), {"mmtrack/texupload-a.png": "2"})
+        with open(path, "w") as fh:
+            fh.write(text % ("false", os.path.join(own, "replacements")))
+        self.assertFalse(job.hd_on(self.game))
+        job.install_hd(self.hd("a.a", b="3"), self.game, "a.a")
+        self.assertEqual(self.large(os.path.join(own, "replacements")), {"mmtrack/texupload-b.png": "3"})
+
+    def test_a_broken_list_deletes_nothing(self):
+        root = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
+        job.install_hd(self.hd("a.a", a="2"), self.game, "a.a")
+        for text in ("{", "[]", '{"strecken": 5}', '{"strecken": {"a.a": ["../../../state.toml", 5]}}'):
+            with open(os.path.join(root, "mmtrack.json"), "w") as fh:
+                fh.write(text)
+            open(os.path.join(self.game, "mods", "state.toml"), "w").close()
+            job.install_hd(None, self.game, "a.a")
+            self.assertEqual(self.large(), {"mmtrack/texupload-a.png": "2"}, text)
+            self.assertTrue(os.path.exists(os.path.join(self.game, "mods", "state.toml")))
 
     def test_same_circuit(self):
         package(self.installed, "test.anders")

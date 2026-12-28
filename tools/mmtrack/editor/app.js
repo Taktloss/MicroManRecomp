@@ -607,6 +607,8 @@ async function speichere(trotzdem = false) {
 
 // ---- build, install, drive
 
+let hdGesagt = false;                               // once is enough
+
 /** Saves, and builds where that is not done yet; whether there is a package. */
 async function baue(immer) {
   if (!(await speichere()) || !baubar()) return false;
@@ -621,6 +623,10 @@ async function baue(immer) {
       const zeilen = s.zeilen.filter((m) => !(s.paket && m.text.endsWith(" -> " + s.paket)))
         .map((m) => (m.text.startsWith("Fehler: ") ? { ...m, text: m.text.slice(8), art: "fehler" } : m));
       if (s.paket) zeilen.push({ text: "Gebaut. Das Paket liegt in " + s.paket });
+      if (s.hd_aus && !hdGesagt) {
+        hdGesagt = true;
+        zeilen.push({ text: "Deine Bilder gibt es auch in HD. Dafür im Startmenü unter Mods „HD Textures“ einschalten." });
+      }
       else zeilen.unshift({ text: "Das Bauen hat nicht geklappt.", art: "fehler" });
       gebaut = { stand, ok: s.ok, paket: s.paket, zeilen };
       return s.ok;

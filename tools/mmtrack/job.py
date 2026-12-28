@@ -1,5 +1,7 @@
 """Build a track folder in a process of its own, as the command line does it, and install the package."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -7,11 +9,17 @@ import tempfile
 import threading
 import tomllib
 
+from .pack import GAME_ID
 from .project import MOD_ID
 
 VERSION = "1.0.0"
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = "paket"               # in the track folder
+HD = "-hd"                  # behind the ID: the folder with the pictures of the track in full size, beside the package
+TEXTURES = "psx.enhancement.hd-textures", "hd-textures"
+OWN = "mmtrack"             # in the replacements of the game: what install_hd puts there
+LIST = "mmtrack.json"       # beside the replacements: {"strecken": {ID: [files in OWN]}}
+_LARGE = re.compile(r"texupload-[\w-]+\.png\Z", re.ASCII)
 
 
 class Exists(Exception):
@@ -36,8 +44,12 @@ class Job:
 
     def __init__(self, cue, folder, vorlage, mod_id, version, name):
         self._package = _below(os.path.join(folder, OUT), mod_id, version)
-        if os.path.isdir(self._package):
-            shutil.rmtree(self._package)
+        self._hd = os.path.join(folder, OUT, mod_id + HD)
+        for there in (self._package, self._hd):
+            if os.path.islink(there):
+                os.unlink(there)
+            elif os.path.isdir(there):
+                shutil.rmtree(there)
         self._lines, self._done = [], None
         self._process = subprocess.Popen(
             command(cue, folder, vorlage, mod_id, version, name), cwd=REPOSITORY, stdin=subprocess.DEVNULL,
@@ -56,7 +68,7 @@ class Job:
     def status(self):
         done = self._done
         return {"fertig": done is not None, "ok": bool(done), "zeilen": list(self._lines),
-                "paket": self._package if done else None}
+                "paket": self._package if done else None, "hd": self._hd if done and os.path.isdir(self._hd) else None}
 
     def stop(self):
         if self._process.poll() is None:
@@ -99,3 +111,78 @@ def install(package, game_dir, replace=False):
               if f.get("enabled") is True and f.get("id") in own}
     return {"ordner": goal, "ersetzt_strecke": sorted(
         i for i in others if isinstance(i, str) and i != mod_id and os.path.isdir(os.path.join(installed, i)))}
+
+
+# ---- pictures in full size
+
+def _hd_feature(game_dir):
+    features = _features(_toml(os.path.join(game_dir, "mods", "state.toml")))
+    return next((f for f in features if (f.get("package_id"), f.get("id")) == TEXTURES), {})
+
+
+def hd_on(game_dir):
+    """Whether the player has switched on the HD textures."""
+    return _hd_feature(game_dir).get("enabled") is True
+
+
+def textures(game_dir):
+    """(the texture folder of the game, the replacements in it): the one chosen in the menu, or that of the game."""
+    chosen = _hd_feature(game_dir).get("resources")
+    chosen = chosen.get("pack") if isinstance(chosen, dict) else None
+    root = os.path.join(game_dir, chosen) if isinstance(chosen, str) and chosen else os.path.join(
+        game_dir, "mods", "texture-packs", GAME_ID)
+    root = os.path.normpath(root)
+    if os.path.basename(root).lower() == "replacements":            # the game takes both (duckstation_texture_pack.cpp)
+        return os.path.dirname(root), root
+    return root, os.path.join(root, "replacements")
+
+
+def large(hd_dir):
+    """The names of the pictures in such a folder."""
+    return sorted(n for n in os.listdir(hd_dir) if _LARGE.match(n)) if hd_dir and os.path.isdir(hd_dir) else []
+
+
+def install_hd(hd_dir, game_dir, mod_id):
+    """The pictures of this track, in place of those it had, into the replacements of the game; how many. hd_dir: None
+    for a track without. A picture that several tracks have lies there once, and goes with the last of them. Files that
+    are not in LIST are not ours: they are neither replaced nor deleted."""
+    root, replacements = textures(game_dir)
+    folder, listed = os.path.join(replacements, OWN), os.path.join(root, LIST)
+    names = large(hd_dir)
+    try:
+        with open(listed, encoding="utf-8") as fh:
+            tracks = json.load(fh)["strecken"]
+        tracks = {k: [n for n in v if isinstance(n, str) and _LARGE.match(n)] for k, v in tracks.items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        tracks = {}
+    if not names and mod_id not in tracks:
+        return 0
+    ours = {n for v in tracks.values() for n in v}
+    os.makedirs(folder, exist_ok=True)
+    names = [n for n in names if n in ours or not os.path.lexists(os.path.join(folder, n))]
+    tracks[mod_id] = names
+    if not names:
+        del tracks[mod_id]
+    needed = {n for v in tracks.values() for n in v}
+    text = json.dumps({"strecken": {k: tracks[k] for k in sorted(tracks)}}, indent=1)
+    if ours - needed:
+        write = dict(tracks, **{mod_id: sorted({*names, *(ours - needed)})})    # after a crash they are still known
+        _replace(listed, json.dumps({"strecken": write}).encode())
+    else:
+        _replace(listed, text.encode())
+    for n in names:
+        with open(os.path.join(hd_dir, n), "rb") as fh:
+            _replace(os.path.join(folder, n), fh.read())
+    for n in ours - needed:
+        if os.path.lexists(os.path.join(folder, n)):
+            os.unlink(os.path.join(folder, n))
+    _replace(listed, text.encode())
+    return len(names)
+
+
+def _replace(path, data):
+    """Writes a file so that nobody sees half of it."""
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(path), prefix=".mmtrack-", delete=False) as fh:
+        fh.write(data)
+    os.chmod(fh.name, 0o644)
+    os.replace(fh.name, path)

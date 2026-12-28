@@ -195,6 +195,38 @@ class PlayTest(unittest.TestCase):
         self.assertEqual(options(self.there("mods", "state.toml"))["mmr.direct", "direct"], {"track": "32"})
         self.assertEqual(self.sums(), before)
 
+    def test_textures(self):
+        """The large pictures of the track beside those of the player, whose folder stays as it is."""
+        real = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
+        for path in ("replacements/tief/texupload-x.png", "replacements/mmtrack/texupload-a.png", "config.yaml", "dumps/d.png"):
+            os.makedirs(os.path.dirname(os.path.join(real, path)), exist_ok=True)
+            with open(os.path.join(real, path), "w") as fh:
+                fh.write("echt")
+        hd = os.path.join(self.tmp, "hd")
+        os.mkdir(hd)
+        for name in ("texupload-a.png", "LIESMICH.txt"):
+            with open(os.path.join(hd, name), "w") as fh:
+                fh.write("neu")
+        state = os.path.join(self.game, "mods", "state.toml")
+        with open(state, "a") as fh:
+            fh.write('\n[[feature]]\npackage_id = "psx.enhancement.hd-textures"\nid = "hd-textures"\nenabled = true\n'
+                     '[feature.values]\nenlarge = "2x"\n[feature.resources]\npack = "%s"\n' % real)
+        before = self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}
+        for own, want in ((hd, {"tief/texupload-x.png": "echt", "mmtrack/texupload-a.png": "neu"}),
+                          (None, {"tief/texupload-x.png": "echt"})):
+            play.prepare(self.game, self.package, self.run, hd=own)
+            there, got = os.path.join(self.run, "mods", "texture-packs", "SLES-01921"), {}
+            for d, _, names in os.walk(os.path.join(there, "replacements")):        # as the game does: not into linked folders
+                for n in names:
+                    with open(os.path.join(d, n)) as fh:
+                        got[os.path.relpath(os.path.join(d, n), os.path.join(there, "replacements"))] = fh.read()
+            self.assertEqual(got, want)
+            self.assertTrue(os.path.exists(os.path.join(there, "config.yaml")))
+            text = self.there("mods", "state.toml")
+            self.assertEqual(options(text)["psx.enhancement.hd-textures", "hd-textures"], {"enlarge": "2x"})
+            self.assertNotIn("feature.resources", text)
+        self.assertEqual((self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}), before)
+
     def test_without_state(self):
         os.remove(os.path.join(self.game, "mods", "state.toml"))
         play.prepare(self.game, self.package, self.run)

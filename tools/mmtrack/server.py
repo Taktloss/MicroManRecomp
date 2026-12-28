@@ -22,7 +22,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (base, blocks, bruecke, curve, disc, gt, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
+from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
                project, road, schmuck, store, trackdir)
 from .aside import Aside, Gone
 from .kulisse import mean, pixels
@@ -30,7 +30,7 @@ from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "kreuzungen.js",
-                                                   "deko.js", "auswahl.js", "kulisse.js",
+                                                   "deko.js", "auswahl.js", "nahtlos.js", "kulisse.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
@@ -189,7 +189,8 @@ class Editor:
             if key not in self._pixels:
                 try:
                     w, h, rows = images.shrink(*png.read(path))
-                    self._pixels[key] = {"b": w, "h": h, "punkte": pixels(rows), "farbe": mean(rows)}
+                    self._pixels[key] = {"b": w, "h": h, "punkte": pixels(rows), "farbe": mean(rows),
+                                         "hd": bool(hdpack.factor(*png.size(path)))}
                 except (ValueError, png.PngError):
                     self._pixels[key] = None
             return self._pixels[key]
@@ -551,20 +552,25 @@ class Editor:
             raise Refused("Diesen Bau gibt es nicht mehr.")
         _, j, p, _ = entry
         got, state = j.status(), p.state()
-        return dict(got, zeilen=[p.message(m, state) for m in got["zeilen"]])
+        return dict(got, zeilen=[p.message(m, state) for m in got["zeilen"]],
+                    hd_aus=bool(got["hd"]) and not job.hd_on(self._setting("spiel")))
 
     def _package(self, folder):
-        """The package that was built from what is saved now."""
+        """The package that was built from what is saved now, and the folder with its pictures in HD or None."""
         stamp = store.load(folder)[1]
         for f, j, _, built in self._jobs.values():
-            if f == folder and built == stamp and j.status()["paket"]:
-                return j.status()["paket"]
+            got = j.status()
+            if f == folder and built == stamp and got["paket"]:
+                return got["paket"], got["hd"]
         raise Refused("Zuerst bauen: Von diesem Stand der Strecke gibt es noch kein Paket.")
 
     def do_installieren(self, args):
-        package = self._package(self._folder(args))
+        package, hd = self._package(self._folder(args))
+        game = self._setting("spiel")
         try:
-            return job.install(package, self._setting("spiel"), args.get("ersetzen") is True)
+            got = job.install(package, game, args.get("ersetzen") is True)
+            job.install_hd(hd, game, package.split(os.sep)[-2])
+            return got
         except job.Exists:
             return {"vorhanden": True}
         except ValueError as e:
@@ -572,10 +578,10 @@ class Editor:
 
     def do_fahren(self, args):
         folder = self._folder(args)
-        package, run = self._package(folder), os.path.join(store.config_dir(), "testspiel")
+        (package, hd), run = self._package(folder), os.path.join(store.config_dir(), "testspiel")
         try:
             game = play.start(self._setting("spiel"), self._setting("cue"), package, run,
-                              self._open[folder][0].j["track"])
+                              self._open[folder][0].j["track"], hd)
         except play.PlayError as e:
             raise Refused(str(e))
         try:

@@ -276,7 +276,7 @@ class PackHintTest(unittest.TestCase):
 
     def run_pack(self, d, fake_pack, **own):
         """own: functions of cli to use in place of the mocks."""
-        fakes = dict({"_build": lambda *a: (types.SimpleNamespace(lba=7), None, b"new"), "_hints": mock.Mock()}, **own)
+        fakes = dict({"_build": lambda *a: (types.SimpleNamespace(lba=7), None, b"new"), "_hints": mock.Mock(), "_large_pictures": mock.Mock()}, **own)
         args = types.SimpleNamespace(cue="x.cue", track="RATMAZE1", file=d, out=os.path.join(d, "out"),
                                      id="t.x", version="1.0.0", name=None)
         err, out = io.StringIO(), io.StringIO()

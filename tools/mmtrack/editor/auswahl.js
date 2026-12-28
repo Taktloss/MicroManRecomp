@@ -1,5 +1,6 @@
 // What something looks like: a colour, a pattern, an own picture or a texture of the game. One button and one window for
 // road, walls, obstacles and decor.
+import { nahtlos } from "./nahtlos.js";
 import { el, zeige } from "./dialoge.js";
 import { istFarbe } from "./hindernisse.js";
 
@@ -55,13 +56,18 @@ export function knopf(id, text, stil, { bilder, muster }, onclick) {
 }
 
 /** The chosen file as base64 of a PNG, small enough: {name, png}; an Error with what is wrong. */
-async function lies(datei) {
+async function lies(datei, passend) {
   let quelle;
   try { quelle = await createImageBitmap(datei); } catch { throw new Error(KEIN_BILD); }
   const k = Math.min(1, SEITE / Math.max(quelle.width, quelle.height));
   const c = el("canvas", { width: Math.max(1, Math.round(quelle.width * k)), height: Math.max(1, Math.round(quelle.height * k)) }), g = c.getContext("2d");
   g.imageSmoothingQuality = "high";
   g.drawImage(quelle, 0, 0, c.width, c.height);
+  if (passend) {
+    const { daten, b, h } = nahtlos({ daten: g.getImageData(0, 0, c.width, c.height).data, b: c.width, h: c.height });
+    Object.assign(c, { width: b, height: h });
+    g.putImageData(new ImageData(daten, b, h), 0, 0);
+  }
   return { name: datei.name.replace(/\.[^.]*$/, ""), png: c.toDataURL("image/png").split(",")[1] };
 }
 
@@ -86,6 +92,7 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
     };
     const kachel = (s, text, bild, onclick) => {
       const k = el("button", { type: "button", className: "kachel", onclick }, probe(s, bild, 72), el("span", { textContent: text }));
+      if (bild?.hd) k.append(el("span", { className: "hd", textContent: "HD", title: "Mit eingeschalteten HD-Texturen zeigt das Spiel dieses Bild in voller Größe." }));
       k.setAttribute("aria-pressed", s === stil);
       return k;
     };
@@ -104,9 +111,12 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
           () => tu(async () => fertig(await nimmMuster(m.id))))))];
       },
       bild() {
+        const passend = el("input", { type: "checkbox", id: "auswahl-nahtlos" });
         const datei = el("input", { type: "file", accept: "image/*", id: "auswahl-datei", hidden: true });
-        datei.onchange = () => datei.files[0] && tu(async () => fertig(await lade(await lies(datei.files[0]))));
+        datei.onchange = () => datei.files[0] && tu(async () => fertig(await lade(await lies(datei.files[0], passend.checked))));
         return [el("button", { type: "button", id: "auswahl-laden", textContent: "Bild laden", onclick: () => datei.click() }), datei,
+          el("label", { className: "haken" }, passend, el("span", { textContent: "Ränder angleichen, damit es sich ohne Naht wiederholt" })),
+          el("p", { id: "auswahl-vorgaben", textContent: "Jedes Bild geht, es wird von selbst umgerechnet. Am schönsten sind quadratische Bilder ab 512 × 512. „HD“ steht an Bildern, die groß genug für scharfe Texturen sind." }),
           eigene.length ? el("div", { className: "kacheln" }, ...eigene.map(([s, b]) => kachel(s, s.slice(5), b, () => fertig({ stil: s }))))
             : el("p", { textContent: "Diese Strecke hat noch keine eigenen Bilder." })];
       },

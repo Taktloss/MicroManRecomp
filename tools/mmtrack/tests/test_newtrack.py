@@ -19,7 +19,7 @@ import test_base  # noqa: E402
 import test_ghost  # noqa: E402
 import test_menu  # noqa: E402
 from mmtrack import (  # noqa: E402
-    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir)
+    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir, vram, xxh3)
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -517,6 +517,30 @@ class CommandTest(FolderTest):
         mods = os.path.join(self.dir, "mods")
         got = self.run_cli("pack", self.cue, "RATMAZE1", self.folder, "--out", mods, "--id", "a.b")
         return got, os.path.join(mods, "a.b", "1.0.0")
+
+    def test_large_pictures_beside_the_package(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        for name, side in (("gross", 1024), ("klein", 64)):
+            png.write(os.path.join(self.folder, name + ".png"), side, side, [
+                [(x * 255 // side, y * 255 // side, (x * x + y * y * 3) // 700 % 256, 255) for x in range(side)] for y in range(side)])
+        images = {n: {"file": n + ".png", "size": [s, s]} for n, s in (("gross", 256), ("klein", 64))}
+        strasse = trackdir.read_json(self.folder)["strasse"]
+        self.change(images=images, strasse=dict(strasse, aussehen={"boden": ["bild:gross", "bild:klein"]}))
+        (code, out, err), folder = self.pack()
+        self.assertEqual(code, 0, err)
+        there = os.path.join(self.dir, "mods", "a.b-hd")
+        names = [n for n in os.listdir(there) if n.startswith("texupload-")]
+        self.assertEqual(len(names), 16)
+        self.assertEqual({png.size(os.path.join(there, n)) for n in names}, {(512, 128)})
+        self.assertTrue(os.path.exists(os.path.join(there, "LIESMICH.txt")))
+        with open(os.path.join(folder, "assets", "RATMAZE1.GT"), "rb") as fh:
+            built = gt.read(fh.read())
+        tiles = {"%016X" % xxh3.hash64(b) for v, _, _ in built.container["blocks"][:1]
+                 for b in (v[i:i + vram.TILE] for i in range(0, len(v), vram.TILE))}
+        self.assertEqual({n.split("-")[2] for n in names} - tiles, set())           # as the game uploads them
+        self.change(strasse=dict(strasse, aussehen={"boden": ["bild:klein"]}))
+        self.assertEqual(self.pack()[0][0], 0)
+        self.assertFalse(os.path.exists(there))
 
     def test_new_builds(self):
         self.assertEqual(self.run_cli("new", self.cue, "ratmaze1", self.folder)[0], 0)

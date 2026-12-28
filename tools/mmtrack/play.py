@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tomllib
 
-from . import pack
+from . import job, pack
 from .store import PROGRAM
 
 # tried with the game on 2026-12-27: these the game writes, or somebody might want them to stay as they are
@@ -80,7 +80,10 @@ def _state(text, mod_id, feature, ram8, values):
     wanted = [(mod_id, feature), *(RAM8 if ram8 else ()), *values]
     open_ = {}                                          # options of the feature before that are not written yet
     packages, features, out = set(), set(), []
+    textures = False
     for part in re.split(r"(?m)^(?=\[)", text):
+        if textures and part.startswith("[feature.resources]"):
+            continue                                    # the test folder has one of its own (_textures)
         if open_:
             if part.startswith("[feature.values]"):
                 out.append(_values(part, open_))
@@ -96,6 +99,7 @@ def _state(text, mod_id, feature, ram8, values):
         elif part.startswith("[[feature]]"):
             e = tomllib.loads(part)["feature"][0]
             key = e.get("package_id"), e.get("id")
+            textures = key == job.TEXTURES
             if key in wanted:
                 features.add(key)
                 part = _set(part, "enabled", "true")
@@ -143,8 +147,36 @@ def direct(game_dir):
     return os.path.isdir(os.path.join(game_dir, "mods", "bundled", DIRECT[0]))
 
 
-def prepare(game_dir, package_dir, run_dir, track=None):
-    """Makes the folder anew, except for its memory cards. package_dir: .../<id>/<version>. track: to start on."""
+def _textures(game, own, hd_dir):
+    """The texture folder of the player in mods of the test folder, with the pictures of hd_dir in place of those that
+    were installed for tracks. The game does not look into linked folders, so every file is linked."""
+    packs = os.path.join(own, "texture-packs")
+    root = os.path.join(packs, pack.GAME_ID)
+    os.makedirs(root)
+    there = os.path.join(game, "mods", "texture-packs")
+    for e in os.scandir(there) if os.path.isdir(there) else ():
+        if e.name != pack.GAME_ID:
+            _link(e.path, os.path.join(packs, e.name))
+    real, replacements = job.textures(game)
+    for e in os.scandir(real) if os.path.isdir(real) else ():
+        if e.path != replacements and e.name != job.LIST:
+            _link(e.path, os.path.join(root, e.name))
+    goal, installed = os.path.join(root, "replacements"), os.path.join(replacements, job.OWN)
+    os.makedirs(goal)
+    for d, folders, files in os.walk(replacements):
+        folders[:] = [n for n in folders if os.path.join(d, n) != installed]
+        here = os.path.normpath(os.path.join(goal, os.path.relpath(d, replacements)))
+        os.makedirs(here, exist_ok=True)
+        for n in files:
+            _link(os.path.join(d, n), os.path.join(here, n))
+    for n in job.large(hd_dir):
+        os.makedirs(os.path.join(goal, job.OWN), exist_ok=True)
+        shutil.copy2(os.path.join(hd_dir, n), os.path.join(goal, job.OWN, n))       # it may be built anew meanwhile
+
+
+def prepare(game_dir, package_dir, run_dir, track=None, hd=None):
+    """Makes the folder anew, except for its memory cards. package_dir: .../<id>/<version>. track: to start on.
+    hd: the folder with the pictures of the track in full size."""
     game, run = os.path.realpath(game_dir), os.path.realpath(run_dir)
     if os.path.commonpath([game, run]) in (game, run):
         raise PlayError("Der Testordner darf nicht im Spielordner liegen und ihn nicht enthalten: %s" % run)
@@ -165,13 +197,14 @@ def prepare(game_dir, package_dir, run_dir, track=None):
         if e.name == "state.toml":
             with open(e.path, encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
-        elif e.name != "installed" and not e.name.startswith("."):
+        elif e.name not in ("installed", "texture-packs") and not e.name.startswith("."):
             _link(e.path, os.path.join(own, e.name))
     if os.path.isdir(os.path.join(mods, "installed")):
         for e in os.scandir(os.path.join(mods, "installed")):
             if e.name != mod_id:
                 _link(e.path, os.path.join(own, "installed", e.name))
     shutil.copytree(package_dir, os.path.join(own, "installed", mod_id, version))   # it may be built anew meanwhile
+    _textures(game, own, hd)
     ram8 = any(r.get("package") == pack.RAM8_PACKAGE for r in manifest.get("requirement", []))
     with open(os.path.join(own, "state.toml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(state_for(text, mod_id, manifest["feature"][0]["id"], ram8, track if direct(game) else None))
@@ -195,11 +228,11 @@ def running(run_dir):
     return False
 
 
-def start(game_dir, cue, package_dir, run_dir, track=None):
+def start(game_dir, cue, package_dir, run_dir, track=None, hd=None):
     """Prepares the folder and starts the game in it. It goes on when the editor ends."""
     if running(run_dir):
         raise PlayError("Das Spiel läuft noch. Erst schließen, dann neu fahren.")
-    prepare(game_dir, package_dir, run_dir, track)
+    prepare(game_dir, package_dir, run_dir, track, hd)
     with open(os.path.join(run_dir, LOG), "wb") as log:
         p = subprocess.Popen(
             [os.path.join(run_dir, PROGRAM), "--no-launcher", "--game", "game.toml", "--disc", cue, "--memcard-dir",

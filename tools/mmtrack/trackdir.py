@@ -16,7 +16,7 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, images, laps, limit, limits, line,
+from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
                objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 
 COARSE_NOTE = ("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
@@ -907,6 +907,36 @@ def _road_hints(j, manual, t, missed):
     return out + [RECORDS % j["track"]]
 
 
+def _prepared(track_dir, entries, errors):
+    """images.prepare, but not again for the same files: a track is often built several times in a row."""
+    try:
+        files = [os.stat(os.path.join(track_dir, e["file"])) for _, e in sorted(entries.items())]
+        key = track_dir, json.dumps(entries, sort_keys=True), tuple((f.st_ino, f.st_mtime_ns, f.st_size) for f in files)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return images.prepare(track_dir, entries, errors)           # it says what is wrong
+    if key not in _READY:
+        before = len(errors)
+        got = images.prepare(track_dir, entries, errors)
+        if len(errors) > before:
+            return got
+        _READY.clear()
+        _READY[key] = got
+    return _READY[key]
+
+
+_READY = {}
+
+
+def large_pictures(original_bytes, track_dir, out):
+    """The pictures that a build of the folder uses, in full size for the HD textures of the game (hdpack), as files in
+    out; how many. For a folder that can be built."""
+    j, errors = read_json(track_dir), []
+    slots, tiles = _prepare_images(gt.read(original_bytes), j, track_dir, errors)
+    if errors:
+        raise BuildError(errors)
+    return hdpack.write(track_dir, j, tiles, slots, out)
+
+
 def _prepare_images(t, j, track_dir, errors):
     """(slots, tiles) of the images that are used; unused entries cost no VRAM."""
     entries = j.get("images")
@@ -915,7 +945,7 @@ def _prepare_images(t, j, track_dir, errors):
     if isinstance(entries, dict):
         used = _image_names(j)
         entries = {n: v for n, v in entries.items() if n in used}
-    prepared = images.prepare(track_dir, entries, errors)
+    prepared = _prepared(track_dir, entries, errors)
     if errors:
         return {}, {}
     return images.layout(prepared, images.free_tiles(t.container), errors)
