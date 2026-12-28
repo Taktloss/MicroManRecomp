@@ -215,9 +215,11 @@ def whole(track, j):
 def complete(orig, j, hints=None, detour=True):
     """track.json j as it is built on orig (original): a new track with what it gets by itself (whole), its obstacles
     as the game tests them (blocks.bodies), and its line, where it has none of its own, round them (detour).
-    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route."""
+    Only for computing, never for the file. line.LineError where there is no way round. hints: see line.route.
+    A circuit of the game with "linie": "auto" gets its line round the obstacles as well; those without a way round stay
+    in the way, which is a hint."""
     if "strasse" not in j:
-        return j
+        return _circuit(orig, j, hints)[0] if detour and j.get("linie") == AUTO else j
     new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
     if detour and new["blocks"] and "racing_line" not in j:
         try:
@@ -230,11 +232,35 @@ def complete(orig, j, hints=None, detour=True):
     return new
 
 
+AUTO = "auto"
+FORKED = ("Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst "
+          "aus.")
+
+
+def _circuit(orig, j, hints=None):
+    """(j with the line round its obstacles, what is wrong with it) for a circuit of the game."""
+    if not j.get("blocks"):
+        return j, []
+    left, more = [], []
+    try:
+        new = dict(j, racing_line=line.rerouted(orig, j, more, left)[1])
+    except line.LineError as e:
+        new, left = j, [FORKED if m == line.FORK else m for m in e.messages]
+    if hints is not None:
+        hints += ["Hinweis: " + m for m in left] + more
+    return new, left
+
+
 def detour(stock, j):
-    """What a new track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
+    """What a track gets by itself beside its obstacles, for the editor: {"linie": [[x, y, z]], "teile", "fehler":
     [what is in the way]}, places as on the page (curve.to_view). stock: the .GT of the template, None without it."""
     out = {"linie": [], "teile": [], "fehler": []}
     if stock is None:
+        return out
+    if "strasse" not in j:
+        if j.get("linie") == AUTO:
+            new, out["fehler"] = _circuit(stock, j)
+            out["linie"] = [list(curve.to_view((e["x"], e["y"], e["z"]))) for e in new["racing_line"]]
         return out
     try:
         orig = original(stock, j)
@@ -847,6 +873,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
     round_, no_way = [], []                     # about the way of the automatic line round the obstacles
     if "strasse" in j:
         errors += [NOT_EMPTY % k for k in OF_THE_TEMPLATE if j.get(k)]
+    elif j.get("linie", AUTO) != AUTO:
+        errors.append("linie kann nur \"auto\" sein (%r)." % (j["linie"],))
     if errors:
         raise BuildError(errors)
     if "strasse" in j:
@@ -861,6 +889,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
             got = _items(j, j["blocks"], t.chunk(0, 6).payload)
             for e in range(len(t.entries)):
                 t.chunk(e, 6).payload = got
+    else:
+        j = complete(original_bytes, j, round_)
     stock = t.geometry(0)
     exported = _textures(stock.polys())
     # a new track has no textures of its own to paint, but its decor may use those of the template

@@ -1369,7 +1369,7 @@ def _detour(ob, p, q, obs, walls, floors, flat):
     return _shorter(ob, [p, q], (ccw, cw), obs, walls, floors, flat)
 
 
-def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None, hints=None):
+def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), ground=None, hints=None, left=None):
     """New track.json line (new format) that keeps margin away from every obstacle that is a wall at its height;
     LineError when a point 0 is too close, the line has a fork, or there is no room. Unchanged entries when clear.
     floors, walls: from context; stands: from stand.read, needed for obstacles with "boden" and for the floors above
@@ -1377,7 +1377,8 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
     Every piece of a way round can be driven at the height it has there, on the ground as far as the line itself could
     (_way_driven, _worse); hints: a list that gets a message for every place where the line falls and the way round as
     well, and for every obstacle that the line passes above or below. Where there is no way, but nobody on the line
-    gets to the obstacle anyway, it stays."""
+    gets to the obstacle anyway, it stays. left: a list; then an obstacle without a way round it is left in the way, and
+    the list gets the messages about it."""
     if _old_format(entries):
         raise LineError([FORK])
     own = _faces(list(faces))
@@ -1387,7 +1388,9 @@ def route(entries, blocks, floors, walls, margin=MARGIN, stands=None, faces=(), 
             out = _routed(entries, obs, floors, walls, margin)
         except LineError as e:
             if e.ob is None or not e.ob.passed([_at(v) for v in entries]):
-                raise
+                if e.ob is None or left is None:
+                    raise
+                left += e.messages
             obs = [ob for ob in obs if ob is not e.ob]
             continue
         if hints is not None:
@@ -1468,9 +1471,9 @@ def _routed(entries, obs, floors, walls, margin):
     return out if out != entries else entries
 
 
-def rerouted(orig_gt, j, hints=None):
+def rerouted(orig_gt, j, hints=None, left=None):
     """(entries, new) for track.json j on the original .GT bytes: its racing line in the new format, and route of it
-    (hints: see there).
+    (hints, left: see there).
     LineError also for what trackdir.write_json could not write afterwards."""
     from . import drive, stand, trackdir            # here: they need this module
     from .ground import Ground
@@ -1481,7 +1484,7 @@ def rerouted(orig_gt, j, hints=None):
     floors, walls = context(orig_gt, j)
     entries, faces = normalize(j.get("racing_line"), t.racing_line(0)), drive.faces(j.get("befahrbar"))
     new = route(entries, j.get("blocks", []), floors, walls, stands=stand.read(orig_gt, j), faces=faces,
-                ground=Ground(trackdir.ground_payload(t, j)), hints=hints)
+                ground=Ground(trackdir.ground_payload(t, j)), hints=hints, left=left)
     if new != entries and any(n.b != -1 for n in t.racing_line(0)):
         raise LineError([FORK])                     # the build takes no more and no fewer points there
     return entries, new
