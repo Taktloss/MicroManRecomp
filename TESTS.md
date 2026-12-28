@@ -63,7 +63,9 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
 - [ ] Infinite Lives an: Leben bleiben nach verlorener Runde auf dem
       eingestellten Wert (Option "Lives")
 - [ ] Secret Options an: alle 12 Einträge unter Optionen > Geheimoptionen
-- [ ] Beide aus: Spiel verhält sich wie das Original (Leben sinken)
+- [ ] Unlock All Characters an: in der Figurenwahl keine Fragezeichen, Dynamo, Roach, Toxin und Project-X wählbar und fahrbar
+- [ ] Unlock All Tracks an: alle Strecken wählbar
+- [ ] Alle aus: Spiel verhält sich wie das Original (Leben sinken, vier Fragezeichen)
 - [ ] (ab Phase 4) Netplay: Cheat-Auswahl des Hosts gilt für alle, kein Desync
       (2026-11-06 Direktverbindung ok: gleicher Plan → Leben 5 und Maske ffff
       auf beiden Peers, desync 0; Host-Plan über Lobby noch ungeprüft)
