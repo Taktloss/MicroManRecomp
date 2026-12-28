@@ -35,9 +35,9 @@ Eigene Strecken ersetzen keine Originalstrecke mehr. Alle 41 bleiben fahrbar, di
 - Der Editor packt künftig „zusätzlich“ als Voreinstellung; „Original ersetzen“ bleibt möglich. Alte Pakete laufen weiter.
 
 ## Offen, vor dem Bau zu klären
-- Zweite Seite: Im Versuch blieb jede Strecke auf dem Platz ihrer Vorlage. Hier muss ein Punkt des Rasters auf eine andere Nummer zeigen (die der Vorlage), sobald
-  man bestätigt. Zuerst mit einem Versuch klären; geht es nicht, blättert der Knopf stattdessen auf dem Platz der Vorlage.
-- Belegung von L1/R1 in der Streckenwahl; wo der Hinweis Platz hat und wie er gezeichnet wird.
+- Zweite Seite: **geklärt am 2026-12-29.** Punkt 0 (Soap Dodgers) zeigte den Namen einer anderen Strecke; nach X die Nummer auf die der Vorlage (13) gestellt, Tabelle
+  zurückgelegt: Ladebild und Strecke stimmen. An welcher Stelle im Code das Plugin umstellt, ist noch festzulegen (Kandidat `0x8008C538`, dort verlässt das Spiel das Menü).
+- L1, R1, L2, R2: in der Streckenwahl gedrückt, Nummer und Bild blieben gleich (Herausforderung, ein Spieler). Mehrspieler nicht geprüft.
 - Ob `.TT` der Vorlage ohne Weiteres je Strecke wechseln kann.
 - Netplay: Zwei Spieler schalten in der Streckenwahl um (`desync 0` prüfen).
 

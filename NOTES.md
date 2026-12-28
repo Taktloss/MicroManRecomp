@@ -2365,6 +2365,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - Umrisse und Bilder in `TRACKSEL.MNG` sind ebenfalls je 41.
   - Versuch 2026-12-29: Zeile der Tabelle mitten in der Streckenwahl umgebogen (32 auf Name und Datei von 13): Name wechselt, andere Strecke lädt, Rennen läuft;
     danach zurückgestellt, Original lädt wieder. Bild und Umriss bleiben die alten. Vorschlag statt Nummer 42: `docs/superpowers/specs/2026-12-29-zusatzstrecken-design.md`.
+  - Zweiter Versuch (zweite Seite): Punkt 0 mit Namen von 13, nach X Nummer auf 13 gestellt: Ladebild und Strecke stimmen. L1/R1/L2/R2 ändern in der Streckenwahl nichts
+    (Herausforderung). `0x8008C780` rückt Nummern ab 37 auf 32. Plan: `docs/superpowers/plans/2026-12-29-zusatzstrecken.md`.
   - Zugriff in der EXE: `0x8002FCA0` aktuelle Nummer, `0x8002FD28` Name, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung; `0x80046DCC` sucht die Datei.
     Listen der Welten: TRACKSEL `0x80090810`, 14 Bytes je Welt, höchstens 7 belegt. In der Nummer (6 Bits) heißt 41 „nichts gewählt“.
   - Offen: Freischaltung und Bestzeiten je Strecke (auch auf der Speicherkarte), Turniere, Zufallswahl und wie Netplay eine 42. Strecke nennt.
