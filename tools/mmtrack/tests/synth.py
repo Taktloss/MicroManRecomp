@@ -1,4 +1,5 @@
 """Synthetic test data. No game data: everything here is built from scratch."""
+import math
 import os
 import struct
 
@@ -190,3 +191,24 @@ def make_gt(extra_chunks=(), geo=None, nodes=None, vram=b"", tiles=()):
                                 4096, 4096) for n in nodes)
     data = chunk(0, 1, geo) + chunk(9, len(nodes), line) + b"".join(extra_chunks) + struct.pack("<i", -1)
     return mung.build([0, 4], [(vram, b"", data), (vram, b"", data)], list(tiles) * 2)
+
+
+def eight(lift=800, width=1000, wall=300, angle=66, sides=("links", "rechts"), flat=1800, ramp=3400, size=5200):
+    """The field strasse of a figure eight whose two ways cross at about angle degrees, the one lift above the other."""
+    high = size * math.tan(math.radians(angle / 2)) / 2
+
+    def spot(t):
+        return 16000 + size * math.cos(t), 22000 + high * math.sin(2 * t)
+    fine = 4000
+    spots, along = [spot(2 * math.pi * k / fine) for k in range(fine)], [0.0]
+    for a, b in zip(spots, spots[1:] + spots[:1]):
+        along.append(along[-1] + math.dist(a, b))
+    n, k, out = round(along[-1] / 600), 0, []
+    for i in range(n):
+        d = i * along[-1] / n
+        while along[k + 1] < d:
+            k += 1
+        share = max(0.0, min(1.0, 1 - (abs(d - along[fine // 4]) - flat) / ramp))
+        x, y = spots[k]
+        out.append({"x": round(x), "y": round(y), "z": -4194 - round(lift * share * share * (3 - 2 * share)), "breite": width})
+    return {"punkte": out, "wand": {"hoehe": wall, "links": "links" in sides, "rechts": "rechts" in sides}}

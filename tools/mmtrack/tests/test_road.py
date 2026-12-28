@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 from mmtrack import road  # noqa: E402
+from synth import eight  # noqa: E402
 
 SQUARE = [(5000, 5000), (9800, 5000), (9800, 9800), (5000, 9800)]
 # the lower side comes up to 900 below the upper one: 800 of road and two walls of 100 do not fit
@@ -54,6 +55,90 @@ def circle(wall):
                  for k in range(48)])
     j["wand"]["hoehe"] = wall
     return j
+
+
+class Crossings(unittest.TestCase):
+    def test_a_road_may_lead_over_itself(self):
+        r, problems = road.survey(eight(lift=800))
+        self.assertEqual(problems, [])
+        c, = r.crossings
+        self.assertEqual(c.room, 800)
+        self.assertLess(max(r.points[i][2] for i in c.upper), min(r.points[i][2] for i in c.lower))
+        self.assertLess(math.dist(c.place, (16000, 22000)), 60)
+        self.assertEqual(r.remarks(), [])
+
+    def test_710_is_enough_and_709_is_not(self):
+        self.assertEqual(road.survey(eight(lift=710))[1], [])
+        r, (p,) = road.survey(eight(lift=709))
+        self.assertIn("fehlen 1 Höhe", p.text)
+        self.assertEqual(len(r.crossings), 1)
+
+    def test_level_crossing(self):
+        r, (p,) = road.survey(eight(lift=0))
+        self.assertIn("fehlen 710 Höhe", p.text)
+        self.assertEqual(r.crossings[0].room, 0)
+
+    def test_room_on_slopes(self):
+        """It is the smallest distance of the two floors anywhere in the shared area."""
+        for up, down in ((.2, 0), (0, .25), (.2, -.2)):
+            j = eight(lift=0, angle=80)
+            for i, p in enumerate(j["punkte"]):
+                n = len(j["punkte"])
+                first = i < n / 2
+                p["z"] = -4194 - (900 if first else 0) + round((up if first else down) * (p["x"] - 16000))
+            r = road.Road(*road._parse(j)[:2])
+            road._check(r)
+            c = min(r.crossings, key=lambda c: math.dist(c.place, (16000, 22000)))
+            seen = []
+            for u, d in c.pairs:
+                rings = [[ring for i, ring in r.floors() if i == k] for k in (u, d)]
+                lo, hi = ([f(g(p[k] for ring in both for p in ring) for both in rings) for k in (0, 1)] for f, g in ((max, min), (min, max)))
+                for x in range(lo[0], hi[0] + 1, 20):
+                    for y in range(lo[1], hi[1] + 1, 20):
+                        z = [next((r._ring_z(ring, x, y) for ring in both if r._in(ring, x, y)), None) for both in rings]
+                        if None not in z:
+                            seen.append(z[1] - z[0])
+            self.assertLessEqual(c.room, min(seen))
+            self.assertLess(min(seen) - c.room, 80)         # the shared area counts with the walls
+
+    def test_height_by_storey(self):
+        r = road.read(eight(lift=800))
+        c, = r.crossings
+        x, y = c.place
+        top, low = r.height(x, y), r.height(x, y, r.points[c.lower[0]][2])
+        self.assertEqual((low - top, low), (800, -4194))
+
+    def test_the_start_is_never_under_a_bridge(self):
+        for angle in (40, 66, 90):
+            r = road.read(eight(angle=angle))
+            self.assertFalse(any(r.hidden(s) for s in range(-450, 451, 50)))
+            under = [s for s in range(0, int(r.length), 50) if r.hidden(s)]
+            self.assertTrue(1500 < 50 * len(under) < 5000, under)
+
+    def test_three_storeys(self):
+        """A coil whose turns lie above each other: three ways through one place."""
+        def way(k, z):
+            return [(16000 + round(6000 * math.cos(a)), 16000 + round(6000 * math.sin(a)), z, 800)
+                    for a in [math.radians(k * 60 + 180 * i / 1) for i in (0, 1)]]
+        lines = []
+        for k in range(3):
+            (ax, ay, z, b), (bx, by, _, _) = way(k, -3000 - 900 * k)
+            lines.append([(ax + (bx - ax) * i // 12, ay + (by - ay) * i // 12, z, b) for i in range(13)])
+        r = road.Road([p for line in lines for p in line], {"hoehe": 300, "links": True, "rechts": True})
+        texts = [p.text for p in road._check(r)]
+        self.assertTrue(any("drei Straßen" in t for t in texts), texts)
+
+    def test_remarks(self):
+        r, problems = road.survey(eight(angle=30, flat=4500, size=11000))
+        self.assertEqual(problems, [])
+        self.assertIn("Sekunden", r.remarks()[0].text)
+        for sides in ((), ("links",)):
+            self.assertIn("keine Wand", road.read(eight(sides=sides)).remarks()[0].text)
+
+    def test_none(self):
+        for j in (circle(300), road.oval()):
+            r = road.read(j)
+            self.assertEqual((r.crossings, r.remarks(), r.hidden(0)), ([], [], False))
 
 
 class Shape(unittest.TestCase):
@@ -223,6 +308,7 @@ class Errors(unittest.TestCase):
         heights = (lambda x, y: -4000), (lambda x, y: -4000 - (8000 - y) // 4)
         for z in heights:
             self.one(loop(WAIST, z=z), "Punkt", ", 5000)", ", 5900)", "zu nah")
+            self.assertEqual(road.survey(strasse(loop(WAIST, z=z)))[0].crossings, [])
             self.assertEqual(messages(strasse(loop(WAIST, z=z), False, False)), [])
 
     def test_bends_are_not_too_near(self):
