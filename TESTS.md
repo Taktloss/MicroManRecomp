@@ -64,9 +64,9 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
       eingestellten Wert (Option "Lives")
 - [ ] Secret Options an: alle 12 Einträge unter Optionen > Geheimoptionen
 - [ ] Unlock All Characters an: in der Figurenwahl keine Fragezeichen, Dynamo, Roach, Toxin und Project-X wählbar und fahrbar
-      (2026-12-28: ok; Dynamo allein, Project-X gegen Toxin im Netplay gefahren, desync 0; Roach nur ausgewählt)
+      (2026-12-28: ok; Dynamo allein, Project-X gegen Toxin im Netplay gefahren, Roach gegen Project-X ebenso, desync 0)
 - [ ] Unlock All Tracks an: alle Strecken wählbar
-      (2026-12-28: Streckenliste im Zeitfahren voll; Netplay ungeprüft)
+      (2026-12-28: Streckenliste im Zeitfahren voll; im Netplay auf einer sonst gesperrten Strecke gefahren, desync 0)
 - [ ] Alle aus: Spiel verhält sich wie das Original (Leben sinken, vier Fragezeichen)
 - [ ] (ab Phase 4) Netplay: Cheat-Auswahl des Hosts gilt für alle, kein Desync
       (2026-11-06 Direktverbindung ok: gleicher Plan → Leben 5 und Maske ffff
@@ -256,7 +256,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-27: Grafiktest ok, Bilinear im Netplay-Rennen auf Standbildern ok)
 - [ ] F4 im Rennen: wechselt sofort zwischen HD und Original, Einblendung oben links, auch beim Gedrückthalten nur einmal
       (2026-12-28: fünfmal im echten Fenster ok, Gedrückthalten ok)
-- [ ] F5 und Shift+F5 im Rennen: Anzeigen und Porträts bleiben scharf
+- [ ] F5 und Shift+F5 im Rennen, auch nach einem Neustart des Programms: Anzeigen und Porträts bleiben scharf (2026-12-28: ok)
+- [ ] F4 aus, Strecke wechseln, F4 an: sofort alles scharf (2026-12-28: ok)
       (2026-12-28: ok in derselben Sitzung; nach einem Neustart erst wieder, wenn das Spiel die Bilder neu lädt)
 - [ ] Anzeigen im Rennen scharf (Namen, Uhr, Plätze, Energie, GO!), Porträts nach `tools.anzeigen.eigene`
       (2026-12-28: Einzelrennen und Vs auf Standbildern ok)
