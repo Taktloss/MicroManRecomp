@@ -14,7 +14,8 @@ import json
 import math
 import re
 
-from . import base, blocks, course, curve, drive, menu, obstacles, road, stand, start, trackdir
+from . import (base, blocks, course, curve, drive, images, menu, obstacles, road, schmuck, sicht, stand,
+               start, trackdir, visual)
 from .line import _in_ring
 
 FORMAT = 1
@@ -31,6 +32,8 @@ BROKEN_STATE = "Die Angaben zur Straße sind unvollständig oder ungültig (%s).
 BROKEN_LINE = "Fahrlinie oder Start in track.json sind kaputt. „Fahrlinie und Start automatisch“ macht sie neu."
 GONE = "Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisch“ wählen."
 ON_THE_GRID = "%s: steht auf Startplatz %d; verschieben."
+CROWDED = "Die Deko hat %d Flächen, höchstens %d gehen; Teile löschen oder große Bodenflächen kleiner machen."
+NO_PICTURE = "%s: Das Bild „%s“ gibt es in dieser Strecke nicht; ein anderes wählen."
 OUTSIDE = "Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen."
 
 
@@ -103,6 +106,18 @@ def _settings(s):
     return s
 
 
+def _pictures(entries, own):
+    """"bilder" of a state: entries of "images". own: those of the file, which may be anything."""
+    _need(isinstance(entries, dict) and len(entries) <= 1000, "bilder")
+    for name, e in entries.items():
+        if name in own and e == own[name]:
+            continue
+        file = e.get("file") if isinstance(e, dict) else None
+        _need(images.NAME_RE.match(name) and isinstance(file, str) and images._size_ok(e.get("size"))
+              and not re.search(r"^[/\\]|:|\0|(^|[/\\])\.\.([/\\]|$)", file), "Bild %r" % (name,))
+    return entries
+
+
 def _marks(known):
     """herkunft from a file as curve_marks gives it."""
     _need(isinstance(known, dict) and _whole(known.get("breite"), 1, MOST_WIDTH), "herkunft")
@@ -146,11 +161,57 @@ class _Drawn:
             self.obstacles = obstacles.checked(state.get("hindernisse", project._obstacles))
         except ValueError as e:
             raise ProjectError([BROKEN_STATE % e])
+        try:
+            self.parts = schmuck.checked(state.get("deko", project._parts))
+        except ValueError as e:
+            raise ProjectError([BROKEN_STATE % e])
+        self.images = {**_pictures(state.get("bilder", project._images), project._images), **project._images}
         self.near = None if self.road is None else floors_near(self.road)
         self._over = self.road and floors_near(self.road, {i for c in self.road.crossings for i in c.upper})
         self._two = {}
         self.blocks, self.numbers = obstacles.merged(project.j.get("blocks"), [
             self._block(e, project) for e in self.obstacles])
+        self._decorate(project)
+
+    def _decorate(self, project):
+        """built[i]: the schmuck.Built of a part, or why there is none; made[i]: its entry of "decor". What nobody
+        changed keeps the faces of the file as long as the road is that of the file."""
+        old = project.j.get("decor")
+        own = {e["eintrag"]["name"]: e for e in project._parts}
+        there = {d["name"]: d for d in old if isinstance(d, dict) and d.get("name") in own} if own else {}
+        others = [d["name"] for d in old if isinstance(d, dict) and isinstance(d.get("name"), str)
+                  and d["name"] not in own] if isinstance(old, list) else []
+        self.names, self.built, self.made = schmuck.names(self.parts, others), [], []
+        same = self.places == project.j["strasse"]["punkte"]
+        sizes = {images.STYLE + n: (0, 0, *e["size"]) for n, e in self.images.items()
+                 if isinstance(e, dict) and images._size_ok(e.get("size"))}
+        if any(not s.startswith((images.STYLE, visual.COLOR)) for e in self.parts for s in e["stile"].values()):
+            sizes.update(project.rects())
+        kept = {}
+        for e, name in zip(self.parts, self.names):
+            got = None
+            if self.road is not None:
+                base = schmuck.foot(e, self.road)
+                key = json.dumps([{k: v for k, v in e.items() if k != "eintrag"}, base,
+                                  [sizes.get(s) for s in e["stile"].values()]])
+                got = kept.get(key) or project._built.get(key)
+                if got is None:
+                    try:
+                        got = schmuck.raised(e, base, sizes)
+                        got = got, _faces_view(got.faces, sizes)
+                    except ValueError as error:
+                        got = str(error), None
+                kept[key] = got
+            self.built.append(got)
+            if e == own.get(name) and same:
+                faces = there[name]["faces"]
+            elif got and got[1] is not None:
+                faces = got[0].faces
+            else:                                   # what cannot be built waits as it was
+                faces = there[name]["faces"] if name in there else []
+            self.made.append({"name": name, "faces": faces})
+        project._built = kept
+        self.decor = schmuck.merged(old, set(own), self.made)
 
     def two(self, outline):
         """Whether both storeys of the road carry the outline."""
@@ -215,6 +276,18 @@ class _Drawn:
                 "stuetzen": list(dict.fromkeys(near))}
 
 
+def _faces_view(faces, sizes):
+    """The faces of a part for the page; "uv" from 0 to 1, None for a picture that lies once over the whole face."""
+    out = []
+    for f in faces:
+        uv = f.get("uv")
+        if uv is not None:
+            u0, v0, w, h = sizes[f["style"]]
+            uv = [[(u - u0) / max(1, w - 1), (v - v0) / max(1, h - 1)] for u, v in uv]
+        out.append({"v": [_view(p) for p in f["v"]], "stil": f["style"], "uv": uv})
+    return out
+
+
 class Project:
     def __init__(self, j, side):
         """j: track.json, side: editor.json or None; ProjectError for a track that cannot be edited here."""
@@ -239,6 +312,9 @@ class Project:
         if self.mod_id and not MOD_ID.fullmatch(self.mod_id):
             self.mod_id = None
         self._obstacles = obstacles.from_file(j.get("blocks"), side.get("hindernisse"))
+        self._images = j["images"] if isinstance(j.get("images"), dict) else {}
+        self._parts, self._built = schmuck.from_file(j.get("decor"), side.get("deko")), {}
+        self.rects = dict           # () -> {style: (u0, v0, width, height)} of the textures of the template, if known
         width = None
         if side_there:
             try:
@@ -260,7 +336,7 @@ class Project:
             known = curve.curve_marks(strasse, [i for i, _, _ in fit], [a[:4] for a in anchors])
         self._anchors, self._known = anchors, known
         try:
-            props = curve.road_props(strasse)
+            props = curve.road_props(strasse, pair=True)
         except curve.CurveError as e:
             raise ProjectError(e.messages)
         self._material = props.pop("material")
@@ -288,11 +364,12 @@ class Project:
 
     def state(self):
         return copy.deepcopy({"stuetzen": _entries(self._anchors), "einstellungen": self._props,
-                              "hindernisse": self._obstacles})
+                              "hindernisse": self._obstacles, "deko": self._parts, "bilder": self._images})
 
     def changed(self, state):
         d = self._draw(state)
-        return d.anchors != self._anchors or d.settings != self._props or d.blocks != self.j.get("blocks")
+        return d.anchors != self._anchors or d.settings != self._props or d.blocks != self.j.get("blocks") \
+            or d.decor != self.j.get("decor")
 
     def _strasse(self, anchors, settings):
         old = self.j["strasse"]
@@ -300,7 +377,7 @@ class Project:
             if settings[key] == "eigen" and not self.by_hand[key]:
                 raise ProjectError([GONE % what])
         line = curve.sample_line([a[:4] for a in anchors], True, self._known)
-        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old)
+        out = curve.road_from_curve([("Straße", True, line)], dict(settings, material=self._material), [], old, pair=True)
         if anchors == self._anchors and settings["breite"] == self._props["breite"]:
             out["punkte"] = old["punkte"]
         if settings["teile"] == "aus":
@@ -338,6 +415,8 @@ class Project:
         d = self._draw(state)
         r = d.road
         bodies, faults = self._standing(d)
+        parts, more = self._decorated(d)
+        faults += more
         walls = [] if r is None else r.seen_walls()
         return {"stuetzen": _entries(d.anchors), "gueltig": r is not None and not d.problems and not faults,
                 "laenge": None if r is None else int(r.length),
@@ -351,7 +430,7 @@ class Project:
                 "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 for k in (i, i + 1)]
                                for i, side, _, _, _ in walls],
                 "teilung": [] if r is None else self._cuts(r),
-                "start": self._start(d), "hindernisse": bodies, "kreuzungen": [] if r is None else [
+                "start": self._start(d), "hindernisse": bodies, "deko": parts, "kreuzungen": [] if r is None else [
                     {"nummer": k, "ort": _view((*c.place, 0))[:2], "oben": c.upper, "unten": c.lower, "luft": c.room,
                      "fehlt": max(0, road.ROOM - c.room)} for k, c in enumerate(r.crossings, 1)],
                 "fehler": [dict(d.problem(p), **self._crossing(r, p)) for p in d.problems] + faults}
@@ -400,6 +479,49 @@ class Project:
         self._lying = lying                             # of this road only; the next one keeps what did not change
         return out, faults
 
+    def _decorated(self, d):
+        """([{"umriss", "ort", "drehung", "flaechen", "titel", "fehler"}] of the parts, messages about them)."""
+        out, faults, lowest = [], [], max(p["z"] for p in d.places)
+        for i, (e, name, got) in enumerate(zip(d.parts, d.names, d.built)):
+            title, said = schmuck.title(e["art"], name), []
+            if got and got[1] is not None:
+                b, faces = got
+                out.append({"umriss": [_view((*p, 0))[:2] for p in b.outline], "ort": _view(b.place), "drehung": b.angle,
+                            "flaechen": faces})
+            else:
+                said += [title + got[0][got[0].index(":"):]] if got else []
+                x, y = e["mitte"]
+                out.append({"umriss": [[x + a, y + b] for a, b in ((-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2))],
+                            "ort": [x, y, -lowest / 1000], "drehung": e["drehung"], "flaechen": []})
+            said += [NO_PICTURE % (title, s[len(images.STYLE):]) for s in dict.fromkeys(e["stile"].values())
+                     if s.startswith(images.STYLE) and s[len(images.STYLE):] not in d.images]
+            out[-1].update(titel=title, fehler=bool(said))
+            faults += [{"text": m, "orte": [out[-1]["ort"][:2]], "stuetzen": [], "deko": [i]} for m in said]
+        faces = sum(len(m["faces"]) for m in d.made)
+        if faces > schmuck.MOST_FACES:
+            faults.append({"text": CROWDED % (faces, schmuck.MOST_FACES), "orte": [], "stuetzen": [], "deko": []})
+        return out, faults
+
+    def pictures(self, state):
+        """{name: entry} of the own pictures that the state shows."""
+        d = self._draw(state)
+        return {n: d.images[n] for n in sorted(self._used(d)) if n in d.images}
+
+    @staticmethod
+    def _used(d):
+        return trackdir._image_names({"strasse": d.strasse, "blocks": d.blocks, "decor": d.made})
+
+    def side_parts(self):
+        """"deko" of editor.json as it was opened."""
+        return [{**e, **e["eintrag"]} for e in self._parts]
+
+    def room(self, state, container):
+        """({"belegt", "frei"} in tiles, messages) with the pictures of the state and what else the track shows."""
+        j = self.result(state)[0]
+        entries = j.get("images") if isinstance(j.get("images"), dict) else {}
+        taken, free, errors = images.room(container, entries, trackdir._image_names(j))
+        return {"belegt": taken, "frei": free}, [{"text": m, "orte": [], "stuetzen": [], "bilder": True} for m in errors]
+
     @staticmethod
     def _cuts(r):
         """For every piece of the road how its floor is cut: 0 whole, 1 from left[i] to right[i + 1], 2 the other way."""
@@ -432,12 +554,20 @@ class Project:
                 d.road, items or b"", blocks.rings(blocks.bodies(d.blocks), d.road))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
             out["hinweise"] = [d.problem(p) for p in d.road.remarks()] + [
-                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
+                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d)
         except road.RoadError as e:
             out["hinweise"] = [self.message(m, state) for m in e.messages]
         except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
             out.update(linie=[], hinweise=[{"text": BROKEN_LINE, "orte": [], "stuetzen": []}])
         return out
+
+    @staticmethod
+    def _looks(d):
+        """Hints about parts that hide the figures, stand in their way or are never seen."""
+        look = sicht.Look(d.road) if d.parts else None
+        return [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "deko": [i]}
+                for i, (e, name, made) in enumerate(zip(d.parts, d.names, d.made))
+                for m in look.hints(schmuck.title(e["art"], name), e["art"], made["faces"])]
 
     def road(self, state):
         """The road of the state, None while something is wrong with it."""
@@ -453,11 +583,16 @@ class Project:
                 out.append([_view((*p[:2], 0))[:2] for p in ring])
         for b in self._others():
             add(b.get("polygon"))
-        for key in ("decor", "befahrbar"):
-            for part in self._list(self.j, key):
-                for face in self._list(part, "faces"):
-                    add(face.get("v"))
+        for part in self._built_elsewhere():
+            for face in self._list(part, "faces"):
+                add(face.get("v"))
         return out
+
+    def _built_elsewhere(self):
+        """The decor that is not in the state, and the own floors."""
+        own = {e["eintrag"]["name"] for e in self._parts}
+        return [d for d in self._list(self.j, "decor") if not (isinstance(d.get("name"), str) and d["name"] in own)] + \
+            self._list(self.j, "befahrbar")
 
     def _others(self):
         """The obstacles that are not in the state: on bridges, and broken ones."""
@@ -473,10 +608,9 @@ class Project:
             low, top = self._ground(d.road, b) or (lowest, lowest)
             high = high if _whole(high, 1, 32767) else blocks.DEFAULT_HEIGHT
             out.append({"ring": [_view((*p[:2], 0))[:2] for p in ring], "unten": -low / 1000, "oben": (high - top) / 1000})
-        for key in ("decor", "befahrbar"):
-            for part in self._list(self.j, key):
-                out += [{"flaeche": [_view(p[:3]) for p in f["v"]]} for f in self._list(part, "faces")
-                        if self._ring(f.get("v"), 3)]
+        for part in self._built_elsewhere():
+            out += [{"flaeche": [_view(p[:3]) for p in f["v"]]} for f in self._list(part, "faces")
+                    if self._ring(f.get("v"), 3)]
         return out
 
     def _ground(self, road, b):
@@ -515,6 +649,11 @@ class Project:
             j.pop(key, None)
         if d.blocks is not None:
             j["blocks"] = copy.deepcopy(d.blocks)
+        if d.decor is not None:
+            j["decor"] = copy.deepcopy(d.decor)
+        new = {n: copy.deepcopy(e) for n, e in self.pictures(state).items() if n not in self._images}
+        if new:
+            j["images"] = {**copy.deepcopy(self._images), **new}
         if d.settings["linie"] == "eigen":
             j.update(copy.deepcopy(self.by_hand["linie"]))
         shown = {"name": d.settings["menuname"], "bild": d.settings["menubild"]}
@@ -528,11 +667,16 @@ class Project:
                 "punkte_sha256": _hash(j["strasse"]["punkte"])}
         if d.obstacles:
             side["hindernisse"] = obstacles.for_side(d.obstacles)
+        if d.parts:
+            side["deko"] = schmuck.for_side(d.parts, d.made)
         return j, side
 
     def message(self, text, state):
         """A line that the build prints: its places are the "(x, y)" in it, named by the anchors nearest to them."""
         d, near = self._draw(state), []
+        parts = list(dict.fromkeys(d.names.index(n) for n in re.findall(r"\bDeko (\w+)", text) if n in d.names))
+        for i in parts:
+            text = re.sub(r"\bDeko %s\b" % d.names[i], schmuck.title(d.parts[i]["art"], d.names[i]), text)
         places = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+), (-?\d+)\)", text)]
         for x, y in places:
             i = min(range(len(d.places)), key=lambda i: math.hypot(d.places[i]["x"] - x, d.places[i]["y"] - y))
@@ -543,4 +687,7 @@ class Project:
         if named:
             out["hindernisse"] = named
             out["orte"] = out["orte"] or [d.obstacles[i]["mitte"] for i in named]
+        if parts:
+            out["deko"] = parts
+            out["orte"] = out["orte"] or [d.parts[i]["mitte"] for i in parts]
         return out

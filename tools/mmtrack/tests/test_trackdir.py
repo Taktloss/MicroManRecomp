@@ -9,9 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from mmtrack import (bridge, decor, drive, ground, gt, images, insert, objects, ownsection, png,  # noqa: E402
-                     respawn, sections, spatial, stand, start, trackdir, vram)
+                     respawn, sections, spatial, stand, start, trackdir, visual, vram)
 import synth  # noqa: E402
 from test_drive import _section, level, with_body  # noqa: E402
+from test_visual import poly12  # noqa: E402
 
 TPAGE, CLUT = 8, 32 | (128 << 6)        # 4-bit page at x 512; CLUT at (512, 128): tile 0x410
 SHA = "ab" * 32
@@ -47,6 +48,37 @@ def walled(bbox=(100, 200, -400, 300, 900, -10)):
     objs = [synth.plane(-50), synth.box(bbox, {0x40: synth.quad_tree(1)})]
     geo = synth.section((3, 1, 1), {0: [synth.poly4(foot)], 2: [tri(4200, 100)]}, objects=objs)
     return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)])
+
+
+class StockTest(unittest.TestCase):
+    """What a circuit has to choose from: a textured triangle and a wall with a picture."""
+    WALL = [(300, 200, 0), (300, 200, -400), (300, 700, 0), (300, 700, -400)]
+
+    def track(self, code=0x2C):
+        wall = poly12(self.WALL, ((0, 130), (0, 129), (3, 130), (3, 129)), code, clut=CLUT + 1, tpage=TPAGE)
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100)], 1: [wall], 2: [tri(4200, 100)]})
+        return gt.read(synth.make_gt(geo=geo, nodes=[(0, 0, 0, 0)], vram=own_tile(), tiles=[0x410]))
+
+    def test_textures_come_whole(self):
+        # also what no face of the original shows: on a new wall the game shows it
+        track, got = self.track(), trackdir.stock_textures(self.track())
+        with tempfile.TemporaryDirectory() as tmp:
+            trackdir.export(track, "RATMAZE1", SHA, tmp)
+            with open(os.path.join(tmp, "track.json"), encoding="utf-8") as fh:
+                named = json.load(fh)["textures"]
+        self.assertEqual({t[0] for t in got}, set(named))
+        rows = {t[0]: t[3] for t in got}["%04x_%04x" % (TPAGE, CLUT)]
+        red, green, blue, clear = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (0, 0, 0, 0)
+        self.assertEqual(rows, [[red, red, green, blue], [red, clear, clear, red]])
+        self.assertEqual([-min(t[1:3]) for t in got], sorted(-min(t[1:3]) for t in got))
+
+    def test_tiles_are_the_textures_an_obstacle_can_have(self):
+        self.assertEqual(trackdir.stock_tiles(self.track()),
+                         {"%04x_%04x" % (TPAGE, CLUT + 1): {"groesse": [.5, .4], "ecken": [[0, 1], [1, 1], [0, 0], [1, 0]]}})
+
+    def test_what_the_game_lets_shine_through_is_not_offered(self):
+        # shadows and cracks of the original: taken off what is behind them, a wall of them is as good as invisible
+        self.assertEqual([t[0] for t in trackdir.stock_textures(self.track(0x2E))], ["%04x_%04x" % (TPAGE, CLUT)])
 
 
 class WallsTest(unittest.TestCase):

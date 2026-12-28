@@ -56,6 +56,8 @@ canvas:focus-visible { outline-offset: -3px; }
 #setzen { position: absolute; left: 12px; top: 10px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
 #setzen button { pointer-events: auto; }
 #setzen button[aria-pressed=true] { background: var(--griff); border-color: var(--griff); color: var(--griff-text); }
+#deko-menue { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px; max-width: 420px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--linie); border-radius: 4px; background: var(--leiste); pointer-events: auto; }
+#deko-menue button { width: 100%; text-align: left; }
 #setzen p { margin: 0; padding: 2px 8px; border-radius: 3px; background: var(--leiste); font-size: 14px; }
 #einpassen { position: absolute; right: 12px; bottom: 10px; }
 #fahrt { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
@@ -77,6 +79,9 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: #2b7263; }
 input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--linie); border-radius: 4px; background: var(--feld); }
 .farben { display: flex; gap: 6px; align-items: center; }
 .stil { grid-column: 1 / -1; justify-self: start !important; font-size: 14px; color: var(--leise); }
+button.aussehen { display: flex; align-items: center; gap: 8px; max-width: 150px; padding: 2px 10px 2px 3px; text-align: left; }
+button.aussehen span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+canvas.probe { flex: none; width: 28px; height: 28px; border-radius: 3px; background: var(--flaeche); touch-action: auto; }
 #panel section > button { margin: 6px 6px 0 0; }
 
 /* the blue of the game's menu, which the pictures end in */
@@ -113,6 +118,20 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .auswahl button:hover:not(:disabled) { background: var(--flaeche); }
 .auswahl span + span { color: var(--leise); }
 .auswahl p { margin: 10px 12px; color: var(--leise); }
+
+#auswahl-flaeche { height: 46vh; margin-top: 12px; overflow-y: auto; }
+#auswahl-flaeche p { margin: 12px 0 6px; color: var(--leise); }
+#auswahl-flaeche p.fehler { color: var(--fehler); }
+.farbwahl { display: flex; align-items: center; gap: 10px; }
+.farbwahl label { margin: 0; }
+.farbwahl input { width: 90px; height: 36px; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 8px 3px 3px; }
+.kachel { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 13px; }
+.kachel canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
+.kachel span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kachel[aria-pressed=true] { border-color: var(--griff); box-shadow: inset 0 0 0 2px var(--griff); }
+[role=tab][aria-selected=true] { background: var(--matte); border-color: var(--matte); color: #fff; z-index: 1; }
+#auswahl-platz { margin: 0 auto 0 0; align-self: center; }
 
 @media (max-width: 1100px) { #ansichten { grid-auto-flow: row; } }
 @media (max-width: 760px) {

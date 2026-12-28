@@ -6,13 +6,15 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 import synth  # noqa: E402
 import test_base  # noqa: E402
-from mmtrack import blocks, course, curve, project, road, stand, start, trackdir  # noqa: E402
+from mmtrack import blocks, course, curve, project, road, schmuck, stand, start, trackdir  # noqa: E402
+from test_schmuck import entry  # noqa: E402
 
 STOCK = b"".join(course.ITEM.pack(0, 0, 0, art) for art in (3, 7))
 
@@ -42,6 +44,173 @@ def anchors(places, radius=1.0):
 
 
 EIGHT = [(8000, 8000), (24000, 20000), (24000, 8000), (8000, 20000)]
+
+
+PICTURE = {"file": "textures/eigene/mauer.png", "size": [64, 64]}
+BLENDER = {"name": "turm", "faces": [{"v": [[9000, 21000, -4194], [9500, 21000, -4194], [9500, 21000, -5000]], "style": "bild:alt"}]}
+
+
+class DecorTest(unittest.TestCase):
+    """Parts of decor and own pictures in the state (part 23)."""
+
+    def saved(self, p, state):
+        """The project as it opens after saving the state."""
+        return project.Project(*through_json(p.result(state)))
+
+    def with_parts(self, *parts, **more):
+        p = project.Project(track(road.oval(), **more), None)
+        return p, dict(through_json(p.state()), deko=list(parts))
+
+    def test_put_saved_opened(self):
+        p, state = self.with_parts(entry("nadelbaum"), entry("haus", mitte=(12.0, -17.0), drehung=30.0, dach="flach"),
+                                   entry("nadelbaum", mitte=(4.0, -26.0)), decor=[BLENDER])
+        self.assertTrue(p.changed(state))
+        j, side = through_json(p.result(state))
+        self.assertEqual([d["name"] for d in j["decor"]], ["turm", "nadelbaum_1", "haus_1", "nadelbaum_2"])
+        self.assertEqual(j["decor"][0], BLENDER)
+        self.assertEqual(j["decor"][2]["faces"], through_json(schmuck.build(state["deko"][1], road.read(road.oval())).faces))
+        q = self.saved(p, state)
+        self.assertEqual([dict(e, eintrag=None) for e in q.state()["deko"]], state["deko"])
+        self.assertFalse(q.changed(q.state()))
+        self.assertEqual(through_json(q.result(q.state())), [j, side])
+        self.assertEqual(len(q.foreign()), 1)
+        self.assertEqual(len(p.foreign()), 1)
+
+    def test_deleted_and_the_names_of_the_rest(self):
+        p = self.saved(*self.with_parts(*(entry("kiste", mitte=(k, -20.0)) for k in (7.0, 8.0, 9.0)), decor=[BLENDER]))
+        state = through_json(p.state())
+        del state["deko"][0]
+        state["deko"].append(entry("kiste", mitte=(12.0, -20.0)))
+        j = p.result(state)[0]
+        self.assertEqual([d["name"] for d in j["decor"]], ["turm", "kiste_1", "kiste_2", "kiste_3"])
+        self.assertEqual([d["faces"][0]["v"][0][0] // 1000 for d in j["decor"][1:]], [11, 7, 8])
+        self.assertEqual(p.result(dict(state, deko=[]))[0]["decor"], [BLENDER])
+        # a state from before the last saving: the page's undo
+        old = [entry("kiste", mitte=(k, -20.0)) for k in (7.0, 8.0)]
+        self.assertEqual([d["name"] for d in p.result(dict(state, deko=old))[0]["decor"]], ["turm", "kiste_1", "kiste_2"])
+
+    def test_changed_elsewhere_belongs_to_nobody_here(self):
+        j, side = through_json((lambda p, s: p.result(s))(*self.with_parts(entry("kiste"), entry("busch"))))
+        j["decor"][0]["faces"][0]["v"][0][0] += 1
+        p = project.Project(j, side)
+        self.assertEqual([e["art"] for e in p.state()["deko"]], ["busch"])
+        self.assertEqual(len(p.foreign()), len(j["decor"][0]["faces"]))
+        self.assertFalse(p.changed(p.state()))
+        for broken in (3, [{}], [{"name": "busch_1"}], [dict(side["deko"][1], art="ufo")], [dict(side["deko"][1], name=[])]):
+            self.assertEqual(project.Project(j, dict(side, deko=broken)).state()["deko"], [])
+        twice = dict(j, decor=j["decor"] + j["decor"][1:])
+        self.assertEqual(project.Project(twice, side).state()["deko"], [])
+
+    def test_the_road_moves_and_the_part_goes_with_it(self):
+        p = self.saved(*self.with_parts(entry("kiste"), entry("bogen", mitte=(12.0, -19.4))))
+        j, side = through_json(p.result(p.state()))
+        for q in j["strasse"]["punkte"]:                        # lower, and not by the editor
+            q["z"] += 100
+        q = project.Project(j, side)
+        self.assertFalse(q.changed(q.state()))
+        self.assertEqual(q.result(q.state())[0]["decor"], j["decor"])
+        state = through_json(p.state())
+        for a in state["stuetzen"]:
+            for place in "ort", "links", "rechts":
+                a[place][2] += 0.5
+        self.assertAlmostEqual(p.shape(state)["deko"][0]["ort"][2], 4.694)
+        got = p.result(state)[0]["decor"]
+        for old, new in zip(p.j["decor"], got):
+            self.assertEqual([[v[2] - 500 for v in f["v"]] for f in old["faces"]], [[v[2] for v in f["v"]] for f in new["faces"]])
+
+    def test_pictures_go_along_when_they_are_used(self):
+        p, state = self.with_parts(entry("kiste"), images={"alt": {"file": "alt.png", "size": [8, 8], "farben": 256}})
+        self.assertEqual(state["bilder"], p.j["images"])
+        state["bilder"]["mauer"] = PICTURE
+        self.assertNotIn("mauer", p.result(state)[0]["images"])
+        for change in (lambda s: s["einstellungen"].update(wand=["bild:mauer"]), lambda s: s["einstellungen"].update(boden=["bild:mauer"]),
+                       lambda s: s["deko"][0]["stile"].update(oben="bild:mauer"),
+                       lambda s: s["hindernisse"].append({"mitte": [12.0, -24.6], "drehung": 0.0, "breite": 200, "laenge": 200, "form": None,
+                                                          "hoehe": 200, "stil": "bild:mauer", "unten": False, "eintrag": None})):
+            used = copy.deepcopy(state)
+            change(used)
+            self.assertEqual(p.result(used)[0]["images"], dict(p.j["images"], mauer=PICTURE))
+        p, state = self.with_parts()
+        self.assertNotIn("images", p.result(state)[0])
+
+    def test_two_looks_in_turn_whatever_they_are(self):
+        for pair in ["farbe:112233", "bild:a"], ["0008_21a0", "farbe:445566"], ["bild:a", "bild:b"], ["bild:a"]:
+            state = project.Project(track(road.oval()), None).state()
+            state["einstellungen"].update(boden=pair, wand=pair)
+            j, side = through_json(project.Project(track(road.oval()), None).result(state))
+            self.assertEqual(j["strasse"]["aussehen"], {"boden": pair, "wand": pair})
+            again = project.Project(j, side)
+            self.assertEqual([again.state()["einstellungen"][k] for k in ("boden", "wand")], [pair, pair])
+            self.assertFalse(again.changed(again.state()))
+
+    def test_a_picture_that_is_not_there(self):
+        p, state = self.with_parts(entry("busch"), entry("schild"))
+        state["deko"][1]["stile"]["bild"] = "bild:weg"
+        state["bilder"] = {"muster_busch": PICTURE}
+        got = p.shape(state)
+        self.assertFalse(got["gueltig"])
+        self.assertEqual([(m["text"], m["deko"]) for m in got["fehler"]],
+                         [("Schild 1: Das Bild „weg“ gibt es in dieser Strecke nicht; ein anderes wählen.", [1])])
+        self.assertEqual([d["fehler"] for d in got["deko"]], [False, True])
+
+    def test_a_backup_from_before(self):
+        p = self.saved(*self.with_parts(entry("kiste")))
+        old = {k: v for k, v in p.state().items() if k not in ("deko", "bilder")}
+        self.assertFalse(p.changed(old))
+        self.assertEqual(p.result(old), p.result(p.state()))
+
+    def test_bad_states(self):
+        p, state = self.with_parts()
+        for bad in ({"deko": 3}, {"deko": [{}]}, {"bilder": []}, {"bilder": {"Ä": PICTURE}}, {"bilder": {"a": {}}},
+                    *({"bilder": {"a": dict(PICTURE, file=f)}} for f in ("/etc/x.png", "../x.png", "a/../../x", "C:\\x", "\\\\pc\\x"))):
+            with self.assertRaises(project.ProjectError, msg=bad):
+                p.shape(dict(state, **bad))
+
+    def test_too_many_faces(self):
+        many = {"breite": 30000, "laenge": 30000}
+        p, state = self.with_parts(*(entry("boden", many, (16.0, -16.0)) for _ in range(3)),
+                                   images={"muster_gras": PICTURE})
+        got = p.shape(state)
+        self.assertFalse(got["gueltig"])
+        self.assertIn("höchstens 2000", got["fehler"][0]["text"])
+
+    def test_faces_of_the_page_and_messages(self):
+        sign = entry("schild")
+        sign["masse"]["breite"] = 1600                          # two pieces, each with its half of the picture
+        p, state = self.with_parts(sign, entry("haus", mitte=(33.0, -16.0)), images={"muster_karo": {"file": "k.png", "size": [128, 32]}, "muster_ziegel": PICTURE})
+        got = p.shape(state)
+        uv = [f["uv"] for f in got["deko"][0]["flaechen"] if f["uv"]]
+        self.assertEqual([[[round(c, 1) for c in q] for q in f] for f in uv], [[[0, 0], [.5, 0], [.5, 1], [0, 1]], [[.5, 0], [1, 0], [1, 1], [.5, 1]]])
+        self.assertEqual([m["text"] for m in got["fehler"]], ["Haus 1: ragt über den Rand der Karte hinaus; näher zur Strecke schieben."])
+        self.assertEqual(got["deko"][1]["flaechen"], [])
+        said = p.message("Deko haus_1, Fläche 2: geht nicht.", state)
+        self.assertEqual((said["text"], said["deko"]), ("Haus 1, Fläche 2: geht nicht.", [1]))
+
+    def test_a_road_that_cannot_be_built_keeps_the_parts(self):
+        p = self.saved(*self.with_parts(entry("kiste")))
+        state = through_json(p.state())
+        state["stuetzen"][0]["ort"][0] += .5
+        state["deko"].append(entry("busch"))
+        with mock.patch.object(project.road, "survey", return_value=(None, [])):
+            got = p.result(state)[0]
+            self.assertEqual(got["decor"], p.j["decor"] + [{"name": "busch_1", "faces": []}])
+            self.assertEqual(len(p.shape(state)["deko"]), 2)
+
+    def test_fast(self):
+        parts = [entry(list(schmuck.PARTS)[i % 9], mitte=(3 + i * .13, -16.0 - i % 9)) for i in range(100)]
+        p, state = self.with_parts(*parts)
+        p.shape(state)
+        best = {}
+        for n in (0, 100):
+            for k in range(5):
+                s = dict(copy.deepcopy(state), deko=copy.deepcopy(parts[:n]))
+                s["stuetzen"][0]["ort"][0] += k / 100
+                t = time.perf_counter()
+                p.shape(s)
+                best[n] = min(best.get(n, 9), time.perf_counter() - t)
+        self.assertLess(best[100] - best[0], .03)       # 10 ms on the computer of the author
+        if os.environ.get("MMTRACK_ZEITEN"):
+            print(best)
 
 
 class ProjectTest(unittest.TestCase):

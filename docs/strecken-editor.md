@@ -22,8 +22,8 @@ SLES-01921) oder baust eine ganz neue, und spielst sie als Mod. Stand Teil 19:
 - neue Strecken ohne Blender zeichnen, im eigenen Editor (Teil 18),
 - eigener Name, eigenes Bild und eigener Umriss in der Streckenauswahl des Spiels (Teil 19).
 
-Willst du gleich eine neue Strecke bauen, nimm den eigenen Editor im nächsten Abschnitt. Blender brauchst du erst für
-Hindernisse, Brücken, Bilder und umgebaute Originalstrecken.
+Willst du eine neue Strecke bauen, nimm den eigenen Editor im nächsten Abschnitt. Blender brauchst du nur für umgebaute
+Originalstrecken, frei geformte Deko und Hindernisse und für verschiedene Böden und Wände je Abschnitt.
 
 ## Der eigene Editor (Teil 18)
 
@@ -135,6 +135,57 @@ Straßen an und legt Rampen davor und dahinter. Strg+Z nimmt das in einem Schrit
 | „Unter der Brücke sieht man die Figuren hier etwa N Sekunden lang nicht.“ | nur ein Hinweis; schmaler machen oder steiler kreuzen |
 | „Die Brücke hat keine Wand.“ | nur ein Hinweis; rechts eine Wand einschalten |
 
+### Deko (Teil 23)
+
+![Eine Strecke mit Bäumen, Häusern, Schildern, zwei Bögen und einer Wiese darunter](bilder/strecken-editor-deko.png)
+
+„Deko setzen“ oben links (oder Taste D), ein Teil aussuchen, dann klicken. Das nächste Teil derselben Art sieht aus wie das letzte.
+Deko ist nur zum Ansehen: Man fährt hindurch. Was aufhalten soll, ist ein Hindernis.
+
+| Teil | Gut zu wissen |
+|---|---|
+| Laubbaum, Busch | zwei gekreuzte Bilder |
+| Nadelbaum, Haus, Kiste, Säule | Körper in der Farbe oder mit dem Bild, das du wählst. Das Haus hat ein spitzes oder flaches Dach |
+| Schild | mit oder ohne Pfosten |
+| Bogen | springt auf die Straße und richtet sich nach ihr. Unter dem Balken bleiben immer 700 frei |
+| Zaun | mit einer Farbe hat er Latten, mit einem Bild ist er eine glatte Fläche |
+| Boden | eine Fläche unter der ganzen Strecke, zum Beispiel Wiese. Er liegt von selbst 600 unter der tiefsten Straße, sonst malt ihn das Spiel über die Straße. Was über die Karte hinausragt, entfällt |
+
+Wählen, ziehen, drehen, Größe, verdoppeln und löschen gehen wie bei Hindernissen. Einen Boden musst du erst anklicken, dann lässt er sich ziehen;
+in 3D trifft man ihn nur neben der Straße. „Über der Straße“ hebt ein Teil an. Die Höhe folgt der Straße daneben. Höchstens 500 Teile mit
+zusammen 2000 Flächen; so viele kosten im Spiel kein messbares Tempo.
+
+| Meldung | Was hilft |
+|---|---|
+| „… verdeckt die Figuren auf N Länge der Straße“ | nur ein Hinweis; niedriger machen oder auf die andere Seite der Straße |
+| „… ist im Spiel nie zu sehen“ | nur ein Hinweis; näher an die Straße. Die Kamera schaut steil nach unten |
+| „… ragt in die Fahrbahn“ | nur ein Hinweis; man fährt hindurch |
+| „… ragt über den Rand der Karte hinaus“ | näher zur Strecke schieben |
+| „Die Deko hat N Flächen, höchstens 2000 gehen“ | Teile löschen oder große Böden kleiner machen |
+
+Nur aus Blender: frei geformte Deko. Der Editor zeigt sie grau und lässt sie stehen.
+
+### Farben, Muster, Bilder und Texturen (Teil 23)
+
+Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Knopf für sein Aussehen. Er öffnet überall dieselbe Auswahl:
+
+| Reiter | Was es ist |
+|---|---|
+| Farbe | eine Farbe; die Strecke ändert sich schon beim Aussuchen |
+| Muster | zehn fertige Bilder: Ziegel, Holz, Stein, Pflaster, Gras, Sand, Blech, Karo, Laub, Busch |
+| Eigenes Bild | „Bild laden“ nimmt, was der Browser öffnen kann, und macht es passend. Durchsichtige Stellen bleiben es |
+| Aus dem Spiel | die Texturen der Vorlage. Sie liegen nur auf deiner Disc; in den Streckenordner kommt nur ihr Name |
+
+- **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
+- **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit allen zehn Mustern
+  bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
+- **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
+  Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
+- Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden
+  beim nächsten Bau meist heller.
+- **Netplay:** Eine neu gebaute Strecke ist ein anderes Paket als die alte. Gebt nach einem neuen Bau allen Mitspielern dasselbe Paket.
+- Fehlt ein Bild im Ordner, sagt es der Editor und baut erst wieder, wenn ein anderes gewählt ist oder die Datei zurück ist.
+
 ### 3D-Vorschau (Teil 20)
 
 ![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
@@ -147,7 +198,7 @@ wird in der 2D-Ansicht und im Höhenprofil; die 3D-Ansicht bewegt sich dabei mit
 | Drehen und neigen | ziehen |
 | Schieben | mit der rechten Taste oder mit Umschalt ziehen |
 | Zoomen | Mausrad, auf die Stelle unter dem Zeiger zu |
-| Punkt oder Hindernis wählen | anklicken, mit Umschalt mehrere |
+| Punkt, Hindernis oder Deko wählen | anklicken, mit Umschalt mehrere |
 | Ganze Strecke zeigen | „Einpassen“ oder Taste F (für die Ansicht, die du zuletzt benutzt hast) |
 | Runde abfahren | „Fahrt“, dann „Start“; der Regler springt an eine Stelle, `1×` schaltet auf dreifaches Tempo |
 
@@ -156,7 +207,8 @@ Punkt ist die Stelle, an der die Figur wäre. Du kannst dabei weiter zeichnen. B
 
 Das zeigt die Vorschau nicht:
 
-- Texturen, Figuren und den Hintergrund der Vorlage. Eigene Bilder erscheinen in ihrer Durchschnittsfarbe, Texturen des Spiels grau.
+- Figuren und den Hintergrund der Vorlage. Bilder und Texturen zeigt nur die 3D-Ansicht, von oben steht dort ihre Durchschnittsfarbe.
+- Die Ränder von Brücken tragen kein Bild, nur eine Farbe. Hat eine Wand eine Textur mit Löchern, scheint in der Vorschau auch ihre Rückseite durch.
 - Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
 - Auf Hügeln folgt die Kamera im Spiel etwas verzögert, in der Vorschau sofort.
 
@@ -202,11 +254,11 @@ einmal neu bauen genügt.
 
 ### Editor und Blender
 
-Beide arbeiten mit demselben Streckenordner. Hindernisse auf der Straße bearbeiten beide. Deko, Brücken und was auf ihnen steht zeigt
+Beide arbeiten mit demselben Streckenordner. Hindernisse auf der Straße bearbeiten beide, ebenso die Deko aus dem Editor. Änderst du ein solches Teil in Blender, bleibt es ab dann so stehen. Andere Deko, Brücken und was auf ihnen steht zeigt
 der Editor als graue Umrisse und lässt sie stehen. Hast du die Straße in Blender geändert, setzt der Editor seine Punkte neu und sagt das.
 
 Ändert sich die Datei, während sie im Editor offen ist, fragt er beim Speichern. „Meine behalten“ nimmt den Verlauf der Straße
-aus dem Editor und alles, was du dort geändert hast, auch die Hindernisse auf der Straße. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
+aus dem Editor und alles, was du dort geändert hast, auch die Hindernisse auf der Straße und die Deko aus dem Editor. Der Rest kommt aus der Datei, auch Fahrlinie, Startplatz und Bilder.
 
 **In der anderen Richtung** fragt Blender, bevor es eine neuere Straße, Fahrlinie oder einen neueren Start überschreibt. Das gilt für
 „In Streckenordner schreiben“, „Mod bauen“ und „Fahrlinie um Hindernisse legen“. „Überschreiben“ nimmt die Straße aus Blender. Willst

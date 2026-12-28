@@ -101,6 +101,47 @@ def _textures(polys):
     return {k: (vram.rect_for(uvs), vram.coverage(uvs)) for k, uvs in sorted(groups.items())}
 
 
+def texture_rects(stock):
+    """{style: (u0, v0, width, height)} of the textures of a circuit."""
+    groups = {}
+    for p in stock.geometry(0).polys():
+        k = vram.texture_key(p)
+        if k:
+            groups.setdefault(k, []).append(p.uv)
+    return {_key_name(k): tuple(vram.rect_for(uvs)) for k, uvs in groups.items()}
+
+
+def stock_textures(stock):
+    """[(style, width, height, rows)] of the textures that the faces of a circuit show, whole, as a new face shows them; the
+    ones that look like something come first. Without those that shine through (shadows, cracks): a wall of them can hardly be
+    seen. They belong to the game: to look at, never to be written anywhere."""
+    v, out, polys = vram.Vram.from_track(stock), [], list(stock.geometry(0).polys())
+    through = {vram.texture_key(p) for p in polys if visual._semi(p)}
+    for key, (rect, _) in _textures(polys).items():
+        if key not in through and v.editable(key, rect):
+            out.append((_key_name(key), rect[2], rect[3], v.read_texture(key, rect)))
+    return sorted(out, key=lambda t: (-min(t[1:3]), -t[1] * t[2], t[0]))
+
+
+def stock_tiles(stock):
+    """{style: {"groesse", "ecken"}} of the textures that obstacles can have: how large a piece of a wall with it is, 1 = 1000
+    units, and where in the picture (0 to 1) its corners below left, below right, above left and above right are."""
+    geo, out = stock.geometry(0), {}
+    rects = {_key_name(k): rect for k, (rect, _) in _textures(geo.polys()).items()}
+    for name, t in visual.wall_styles(geo).items():
+        if t.uv is not None and name in rects and len(t.uv) == 4:
+            u, v, w, h = rects[name]
+            out[name] = {"groesse": [size / 1000 for size in t.size],
+                         "ecken": [[(t.uv[c][0] - u) / max(1, w - 1), (t.uv[c][1] - v) / max(1, h - 1)]
+                                   for c in ((0, 0), (1, 0), (0, 1), (1, 1))]}
+    return out
+
+
+def _shown(v, key, rect, cov):
+    return [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
+            for y, r in enumerate(v.read_texture(key, rect))]
+
+
 def export(track, name, disc_sha256, out_dir):
     geo = track.geometry(0)
     v = vram.Vram.from_track(track)
@@ -110,10 +151,7 @@ def export(track, name, disc_sha256, out_dir):
         if not v.editable(key, rect):
             continue
         f = "textures/%s.png" % _key_name(key)
-        rows = v.read_texture(key, rect)
-        rows = [[px if (rect[0] + x, rect[1] + y) in cov else (0, 0, 0, 0) for x, px in enumerate(r)]
-                for y, r in enumerate(rows)]
-        png.write(os.path.join(out_dir, f), rect[2], rect[3], rows)
+        png.write(os.path.join(out_dir, f), rect[2], rect[3], _shown(v, key, rect, cov))
         textures[_key_name(key)] = {"file": f, "rect": list(rect)}
     j = {"format": FORMAT, "track": name, "disc_sha256": disc_sha256,
          "lists": [{"start": pl.start, "polys": [_poly_json(p) for _, g in pl.groups for p in g]}
@@ -887,7 +925,8 @@ def _build(original_bytes, track_dir, crossings, hints, walks):
                 through += [m for m in more if m not in through]
             if not errors and not lost:                                                # drawn only
                 new = decor.apply(new, j.get("decor", []), rects, errors, images=slots,
-                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count)
+                                  drawn=drive.drawn(j.get("befahrbar")), cut=drive.cut, into=into, count=count,
+                                  anywhere="strasse" in j)
         except gt.FormatError as ex:
             errors.append("Wände/Boden: %s" % ex)
             break

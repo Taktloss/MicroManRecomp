@@ -1,0 +1,147 @@
+// What something looks like: a colour, a pattern, an own picture or a texture of the game. One button and one window for
+// road, walls, obstacles and decor.
+import { el, zeige } from "./dialoge.js";
+import { istFarbe } from "./hindernisse.js";
+
+const SEITE = 256;                  // most pixels of an own picture across; the server makes the rest fit
+export const MUSTER = "bild:muster_";
+const KEIN_BILD = "Diese Datei ist kein Bild, das der Browser öffnen kann.";
+const NAMEN = [["farbe", "Farbe"], ["muster", "Muster"], ["bild", "Eigenes Bild"], ["spiel", "Aus dem Spiel"]];
+
+const gemalt = new WeakMap();       // {b, h, punkte} from the server: the canvas with it
+
+/** The picture as a canvas of its own size. */
+export function leinwand(bild) {
+  if (!gemalt.has(bild)) {
+    const c = el("canvas", { width: bild.b, height: bild.h }), stift = c.getContext("2d"), punkte = stift.createImageData(bild.b, bild.h);
+    punkte.data.set(Uint8Array.from(atob(bild.punkte), (z) => z.charCodeAt(0)));
+    stift.putImageData(punkte, 0, 0);
+    gemalt.set(bild, c);
+  }
+  return gemalt.get(bild);
+}
+
+/** A small picture of a style; bild: what the server gave of it, nothing for a colour or while it is not here. */
+function probe(stil, bild, seite) {
+  const c = el("canvas", { className: "probe", width: seite, height: seite }), g = c.getContext("2d");
+  c.setAttribute("aria-hidden", "true");
+  if (istFarbe(stil)) {
+    g.fillStyle = "#" + stil.slice(6);
+    g.fillRect(0, 0, seite, seite);
+  } else if (bild) {
+    const k = seite / Math.max(bild.b, bild.h), [b, h] = [bild.b * k, bild.h * k];
+    g.imageSmoothingEnabled = k < 1;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(leinwand(bild), (seite - b) / 2, (seite - h) / 2, b, h);
+  }
+  return c;
+}
+
+/** What a style is called. muster: [{id, name}] */
+export function name(stil, muster) {
+  if (stil === null) return "Verschiedene";
+  if (!stil) return "Keins";
+  if (istFarbe(stil)) return "Farbe";
+  if (stil.startsWith(MUSTER)) return muster.find((m) => MUSTER + m.id === stil)?.name ?? stil.slice(5);
+  return stil.startsWith("bild:") ? stil.slice(5) : "Aus dem Spiel";
+}
+
+/** The button that shows a style and opens the choice. */
+export function knopf(id, text, stil, { bilder, muster }, onclick) {
+  const b = el("button", { id, className: "aussehen", onclick }, probe(stil, bilder.get(stil), 28), el("span", { textContent: name(stil, muster) }));
+  b.setAttribute("aria-label", `${text}: ${name(stil, muster)}. Ändern`);
+  return b;
+}
+
+/** The chosen file as base64 of a PNG, small enough: {name, png}; an Error with what is wrong. */
+async function lies(datei) {
+  let quelle;
+  try { quelle = await createImageBitmap(datei); } catch { throw new Error(KEIN_BILD); }
+  const k = Math.min(1, SEITE / Math.max(quelle.width, quelle.height));
+  const c = el("canvas", { width: Math.max(1, Math.round(quelle.width * k)), height: Math.max(1, Math.round(quelle.height * k)) }), g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(quelle, 0, 0, c.width, c.height);
+  return { name: datei.name.replace(/\.[^.]*$/, ""), png: c.toDataURL("image/png").split(",")[1] };
+}
+
+/** Gives {stil, eintrag: of "bilder", if it is a new picture} or null.
+ *  stil: the one now, null for different ones. farben: colours in use. live(stil): shows a colour at once.
+ *  eigene: [[stil, picture]] of the track. muster() -> [{id, name, b, h, punkte}], texturen() -> [{stil, b, h, punkte}],
+ *  nimmMuster(id) and lade({name, png}) -> {stil, eintrag}: from the server. platz: {belegt, frei} or null, voll: too much. */
+export function waehleAussehen({ titel, stil, farben, eigene, platz, voll, live, muster, texturen, nimmMuster, lade }) {
+  return zeige((fertig) => {
+    const flaeche = el("div", { id: "auswahl-flaeche", role: "tabpanel" }), fehler = el("p", { className: "fehler", role: "alert" });
+    const jetzt = istFarbe(stil) || !stil ? "farbe" : stil.startsWith(MUSTER) ? "muster" : stil.startsWith("bild:") ? "bild" : "spiel";
+    let offen = null, beschaeftigt = false;
+    /** One thing at a time; what goes wrong is said and the window stays open. */
+    const tu = async (was) => {
+      if (beschaeftigt) return;
+      beschaeftigt = true;
+      fehler.textContent = "";
+      try { await was(); } catch (e) { fehler.textContent = e.message; }
+      beschaeftigt = false;
+    };
+    const kachel = (s, text, bild, onclick) => {
+      const k = el("button", { type: "button", className: "kachel", onclick }, probe(s, bild, 72), el("span", { textContent: text }));
+      k.setAttribute("aria-pressed", s === stil);
+      return k;
+    };
+    const inhalt = {
+      farbe() {
+        const feld = el("input", { type: "color", id: "auswahl-farbe", value: istFarbe(stil) ? "#" + stil.slice(6) : "#a0a0a0" });
+        const wert = () => "farbe:" + feld.value.slice(1).toLowerCase();
+        feld.oninput = () => live(wert());
+        return [el("div", { className: "farbwahl" }, el("label", { htmlFor: feld.id, textContent: "Farbe" }), feld,
+          el("button", { type: "button", className: "haupt", textContent: "Nehmen", onclick: () => fertig({ stil: wert() }) })),
+        farben.length ? el("p", { textContent: "Farben dieser Strecke" }) : null,
+        el("div", { className: "kacheln" }, ...farben.map((s) => kachel(s, s.slice(6), null, () => fertig({ stil: s }))))].filter(Boolean);
+      },
+      async muster() {
+        return [el("div", { className: "kacheln" }, ...(await muster()).map((m) => kachel(MUSTER + m.id, m.name, m,
+          () => tu(async () => fertig(await nimmMuster(m.id))))))];
+      },
+      bild() {
+        const datei = el("input", { type: "file", accept: "image/*", id: "auswahl-datei", hidden: true });
+        datei.onchange = () => datei.files[0] && tu(async () => fertig(await lade(await lies(datei.files[0]))));
+        return [el("button", { type: "button", id: "auswahl-laden", textContent: "Bild laden", onclick: () => datei.click() }), datei,
+          eigene.length ? el("div", { className: "kacheln" }, ...eigene.map(([s, b]) => kachel(s, s.slice(5), b, () => fertig({ stil: s }))))
+            : el("p", { textContent: "Diese Strecke hat noch keine eigenen Bilder." })];
+      },
+      async spiel() {
+        const da = await texturen();
+        if (!da.length) return [el("p", { textContent: "Die Texturen dieser Vorlage passen nicht auf Hindernisse. Nimm ein Muster oder ein eigenes Bild." })];
+        return [el("div", { className: "kacheln" }, ...da.map((t) => kachel(t.stil, `${t.b} × ${t.h}`, t, () => fertig({ stil: t.stil }))))];
+      },
+    };
+    const reiter = NAMEN.map(([id, text]) => {
+      const b = el("button", { type: "button", id: "reiter-" + id, role: "tab", textContent: text, onclick: () => oeffne(id) });
+      b.setAttribute("aria-controls", "auswahl-flaeche");
+      return b;
+    });
+    async function oeffne(id) {
+      offen = id;
+      fehler.textContent = "";
+      for (const b of reiter) {
+        b.setAttribute("aria-selected", b.id === "reiter-" + id);
+        b.tabIndex = b.id === "reiter-" + id ? 0 : -1;
+      }
+      flaeche.replaceChildren(el("p", { textContent: "Wird geladen" }));
+      let was;
+      try { was = await inhalt[id](); } catch (e) { was = [el("p", { className: "fehler", textContent: e.message })]; }
+      if (offen === id) flaeche.replaceChildren(...was);
+    }
+    const leiste = el("div", { className: "gruppe verbunden", role: "tablist" }, ...reiter);
+    leiste.onkeydown = (e) => {
+      const um = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!um) return;
+      e.preventDefault();
+      const i = (NAMEN.findIndex(([id]) => id === offen) + um + NAMEN.length) % NAMEN.length;
+      reiter[i].focus();
+      oeffne(NAMEN[i][0]);
+    };
+    oeffne(jetzt);
+    return [el("h2", { textContent: titel }), leiste, flaeche, fehler, el("div", { className: "fuss" },
+      platz ? el("p", { id: "auswahl-platz", className: voll ? "fehler" : "", textContent: `Bilder belegen ${platz.belegt} von ${platz.belegt + platz.frei}` }) : null,
+      el("button", { type: "button", textContent: "Abbrechen", onclick: () => fertig(null) }))];
+  });
+}

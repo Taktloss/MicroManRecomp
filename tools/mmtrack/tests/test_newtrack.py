@@ -19,7 +19,7 @@ import test_base  # noqa: E402
 import test_ghost  # noqa: E402
 import test_menu  # noqa: E402
 from mmtrack import (  # noqa: E402
-    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, stand, start, trackdir)
+    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir)
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -37,6 +37,12 @@ LAP = gt.read(trackdir.original(STOCK, {"strasse": road.oval()})).racing_line(0)
 HILL = bent(z=lambda x, y: -4000 - (x - 5000) // 5)
 # the sections of the road meet at x = 10886, on the straight at y = 19400; the start is on the other one
 SEAM = 10886
+
+
+def cell_table(payload, s):
+    """The second grid of a section: where the floors, nodes and surfaces of its cells are."""
+    nx, ny, grid = struct.unpack_from("<2HI", payload, s.offset + 0xB4)
+    return payload[s.offset + grid:s.offset + grid + 8 * nx * ny]
 
 
 def rect(x0, y0, x1, y1, **more):
@@ -227,6 +233,63 @@ class BuildTest(FolderTest):
         self.assertGreater(len(t.container["tiles"]), len(plain.container["tiles"]))
         shown = {p.clut for p in t.geometry(0).polys() if p.textured}
         self.assertEqual(len(shown), 3)                                     # a, b and that of the template
+
+    def test_everything_is_painted_in_the_same_layer(self):
+        t = gt.read(STOCK)
+        geo = t.geometry(0)
+        for i, p in enumerate(geo.polys()):                     # as on Toysweep, where the meadow came before the road
+            p.raw[0x16] = 0x80 | 7 * i % 32
+        for entry in t.entries:
+            for k, c in enumerate(entry):
+                if c.type == 0:
+                    entry[k] = gt.Chunk(0, c.count, geo.encode())
+        j = self.track(dict(FLAT, aussehen={"boden": ["bild:a"], "wand": ["farbe:112233", "0015_7fc0"]}), images={"a": self.image("a")},
+                       blocks=[rect(9000, 19350, 9200, 19450, style="bild:a"), rect(12000, 19350, 12200, 19450, style="farbe:808080")],
+                       decor=[{"name": "d", "faces": [{"v": [[9000, 19000, -5000], [9400, 19000, -5000], [9400, 19300, -5000]], "style": s}
+                                                      for s in ("0015_7fc0", "farbe:112233")]}])
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc]      # what is drawn
+        self.assertGreater(len({(p.kind, p.textured) for p in polys}), 1)
+        self.assertEqual({p.raw[0x16] & 0x9F for p in polys}, {0x80 | 20})
+
+    def test_a_texture_of_the_game_is_as_bright_as_in_the_choice(self):
+        t = gt.read(STOCK)
+        geo = t.geometry(0)
+        for p in geo.polys():                                   # dark, as nearly all of them on Blade Runners
+            if p.textured:
+                p.colors = [(40, 50, 60)] * len(p.colors)
+        for entry in t.entries:
+            for k, c in enumerate(entry):
+                if c.type == 0:
+                    entry[k] = gt.Chunk(0, c.count, geo.encode())
+        style = "0015_7fc0"
+        j = self.track(dict(FLAT, aussehen={"boden": ["farbe:112233"], "wand": [style]}),
+                       blocks=[rect(12000, 19350, 12200, 19450, style=style)],
+                       decor=[{"name": "d", "faces": [{"v": [[9000, 19000, -5000], [9400, 19000, -5000], [9400, 19300, -5000]], "style": style}]}])
+        trackdir.write_json(os.path.join(self.dir, "track.json"), j)
+        polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc and p.textured]
+        self.assertGreater(len(polys), 10)
+        self.assertEqual({c for p in polys for c in p.colors}, {(128, 128, 128)})
+
+    def test_decor_changes_nothing_but_what_is_drawn(self):
+        r = road.read(FLAT)
+        decor = []
+        for i in range(20):
+            art = list(schmuck.PARTS)[i % len(schmuck.PARTS)]
+            part = schmuck.PARTS[art]
+            e = {"art": art, "mitte": [3 + 1.3 * i, -20.0 - i % 3], "drehung": 17.0 * i, "ueber": 0,
+                 "masse": {k: v[2] for k, v in part.sizes.items()}, "stile": {k: "farbe:80a0c0" for k in part.looks},
+                 "wahl": {k: v[0] for k, v in part.options.items()}, "eintrag": None}
+            decor.append({"name": "%s_%d" % (art, i), "faces": schmuck.build(e, r).faces})
+        with_, bare = (gt.read(self.build(self.track(decor=d))) for d in (decor, []))
+        a, b = (t.chunk(0, 0).payload for t in (with_, bare))
+        self.assertEqual([(o.type, o.bbox) for o in objects.read(a)], [(o.type, o.bbox) for o in objects.read(b)])
+        self.assertEqual(objects.floors(a), objects.floors(b))
+        self.assertEqual(with_.racing_line(0), bare.racing_line(0))
+        rows = [[(s.dims, cell_table(p, s)) for s in spatial.sections(p)] for p in (a, b)]
+        self.assertEqual(*rows)
+        self.assertEqual([(c.type, c.payload) for c in with_.entries[0] if c.type], [(c.type, c.payload) for c in bare.entries[0] if c.type])
+        self.assertGreater(len(with_.geometry(0).polys()), len(bare.geometry(0).polys()) + 200)
 
     def test_start(self):
         s = {"x": 9000, "y": 19400, "z": Z, "angle": 180.0}

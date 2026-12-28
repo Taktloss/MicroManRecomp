@@ -192,6 +192,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: je ein Rennen von 75 s mit 5 Figuren ok, unsichtbar gefahren)
 - [ ] Netplay auf der Acht: beide fahren über und unter der Brücke, kein Desync
       (2026-12-28: zwei Teilnehmer auf einem Rechner, 60 s Zweikampf, je zweimal oben und unten, desync 0)
+- [ ] Deko (Teil 23): jedes Teil setzen, ziehen, drehen, verdoppeln, löschen; Muster, eigenes Bild und Textur des Spiels wählen, Strg+Z bis zum Anfang, speichern und neu öffnen
+      (2026-12-28: im Browser-Test ok; Reaktion mit 100 Teilen 38 / 41 ms, bei Länge 139 564 44 / 60 ms; ohne Grafikkarte gemessen)
+- [ ] Zwei geschmückte Strecken fahren (Mice N Easy mit Mustern und eigenem Bild, Blade Runners mit Texturen des Spiels): niemand scheidet aus, jede Runde zählt, Vorschau und Spiel gleich
+      (2026-12-28: je ein Rennen von 60 s mit 5 Figuren ok, je drei Stellen verglichen, unsichtbar gefahren)
+- [ ] Netplay auf der geschmückten Strecke: kein Desync
+      (2026-12-28: zwei Teilnehmer auf einem Rechner, 60 s Zweikampf, desync 0)
 - [ ] Vorschau mit echter Grafikkarte im eigenen Browser
       (nicht geprüft)
 

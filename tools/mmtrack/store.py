@@ -7,9 +7,10 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unicodedata
 
-from . import disc, obstacles, pack, portrait, trackdir
+from . import disc, images, muster, obstacles, pack, png, portrait, schmuck, trackdir
 from .project import MOD_ID, Project, ProjectError
 
 PROGRAM = "Micro_Maniacs__Recompiled" + (".exe" if sys.platform == "win32" else "")
@@ -120,11 +121,15 @@ def folder_name(name):
     return name
 
 
-def mod_id(name):
-    short = unicodedata.normalize("NFC", name).lower()
+def _plain(name):
+    name = unicodedata.normalize("NFC", name).lower()
     for a, b in ("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"):
-        short = short.replace(a, b)
-    short = re.sub("[^a-z0-9]", "", short)
+        name = name.replace(a, b)
+    return name
+
+
+def mod_id(name):
+    short = re.sub("[^a-z0-9]", "", _plain(name))
     if not short:
         raise ProjectError(["Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer."])
     return "mmtrack." + short
@@ -183,6 +188,32 @@ def _merge(opened, mine, there, deep=("wand", "aussehen")):
     return out
 
 
+def _decor(opened, mine, there, project, side):
+    """"decor" and "images" of what is there now with what was changed here."""
+    out = {}
+    if opened.get("decor") != mine.get("decor"):
+        gone = {e["eintrag"]["name"] for e in project.state()["deko"]}
+        own = {e["name"] for e in side.get("deko", [])}
+        theirs = there.get("decor") if isinstance(there.get("decor"), list) else []
+        # what has got a name of ours meanwhile gives way: its faces are not lost, only called otherwise
+        still = {e["eintrag"]["name"] for e in schmuck.from_file(theirs, project.side_parts())}
+        names, kept = {d.get("name") for d in theirs if isinstance(d, dict)} | own, []
+        for d in theirs:
+            name = d.get("name") if isinstance(d, dict) else None
+            if isinstance(name, str) and name in own | gone and name not in still:
+                n = 2
+                while "%s_b%d" % (name, n) in names:
+                    n += 1
+                d = dict(d, name="%s_b%d" % (name, n))
+                names.add(d["name"])
+            kept.append(d)
+        out["decor"] = schmuck.merged(kept, gone, [d for d in mine["decor"] if d.get("name") in own])
+    if opened.get("images") != mine.get("images"):
+        theirs = there.get("images") if isinstance(there.get("images"), dict) else {}
+        out["images"] = {**{n: e for n, e in mine["images"].items() if n not in (opened.get("images") or {})}, **theirs}
+    return out
+
+
 def save(folder, project, state, stamp, force=False):
     """The new stamp. Conflict where track.json is not the one of the stamp any more. With force the road of the state
     goes into the file that is there now, with everything that the state changes; what else changed in it stays. After it the track has to be loaded again:
@@ -203,6 +234,7 @@ def save(folder, project, state, stamp, force=False):
                 j = {**{k: v for k, v in there.items() if k not in line}, **{k: mine[k] for k in line if k in mine}}
             if opened.get("blocks") != mine.get("blocks"):              # those from here, and what is not edited here
                 j["blocks"] = obstacles.merged(there.get("blocks"), [b for b in mine["blocks"] if obstacles.own(b)])[0]
+            j.update(_decor(opened, mine, there, project, side))
             strasse, shown = mine["strasse"], [f.get("menue", {}) for f in (opened, mine, there)]
             shown = _merge(*shown) if isinstance(shown[2], dict) else shown[1]
             j = {**{k: v for k, v in j.items() if k != "menue"}, **({"menue": shown} if shown else {})}
@@ -245,6 +277,59 @@ def add_picture(folder, data):
         os.remove(path)
         raise ProjectError([str(e)])
     return name
+
+
+PICTURES = "textures/eigene"
+LARGEST = 2048              # pixels of a side; read in Python, larger ones would take minutes
+
+
+def add_image(folder, name, data, taken=()):
+    """Puts a PNG for roads, walls and decor into the folder; (name, its entry in "images"). Nothing that is there is
+    written over: the same picture keeps its name, another one gets a number. taken: {name: entry} that are in use,
+    wherever their files are."""
+    name = re.sub(r"\.(png|jpe?g|webp|gif|bmp)$", "", _plain(name))
+    name = re.sub("[^a-z0-9]+", "_", name).strip("_")[:32].strip("_") or "bild"
+    if data[:8] != png.SIG or len(data) < 24:
+        raise ProjectError(["Das Bild ist kein PNG."])
+    w, h = (int.from_bytes(data[k:k + 4], "big") for k in (16, 20))
+    if max(w, h) > LARGEST:
+        raise ProjectError(["Das Bild ist %d × %d groß; höchstens %d × %d." % (w, h, LARGEST, LARGEST)])
+    taken = dict(taken)
+    os.makedirs(os.path.join(folder, PICTURES), exist_ok=True)
+    n = 1
+    while True:
+        tail = "_%d" % n if n > 1 else ""
+        own = name[:32 - len(tail)] + tail
+        file = "%s/%s.png" % (PICTURES, own)
+        path = os.path.join(folder, file)
+        n += 1
+        if own in taken and (not isinstance(taken[own], dict) or taken[own].get("file") != file):
+            continue
+        try:
+            with open(path, "xb") as fh:
+                fh.write(data)
+            fresh = True
+        except FileExistsError:
+            with open(path, "rb") as fh:
+                if fh.read() != data:
+                    continue
+            fresh = False
+        try:
+            w, h, _ = png.read(path)
+        except (OSError, ValueError, png.PngError):
+            if fresh:
+                os.remove(path)
+            raise ProjectError(["Das Bild lässt sich nicht lesen; vielleicht ist die Datei beschädigt."])
+        return own, {"file": file, "size": list(images.target_size(w, h))}
+
+
+def add_pattern(folder, name, taken=()):
+    """The same for one of muster.NAMES."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "muster.png")
+        png.write(path, *muster.draw(name))
+        with open(path, "rb") as fh:
+            return add_image(folder, "muster_" + name, fh.read(), taken)
 
 
 # ---- backups of what is not saved yet

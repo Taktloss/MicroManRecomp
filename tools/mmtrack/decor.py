@@ -77,6 +77,21 @@ def texture_templates(geo):
     return out
 
 
+def nearest_section(payload, point, among=None):
+    """Section with a grid (one of the numbers among, if given) that is nearest to a point outside all of them: first in
+    x/y, then in height. The game draws what hangs in a cell at its rim (driven, part 23)."""
+    best = None
+    for i, s in enumerate(spatial.sections(payload)):
+        if not s.cells or among is not None and i not in among:
+            continue
+        loc = s.to_local(point)
+        out = [max(0, -loc[k], loc[k] - (s.dims[k] * spatial.CELL - 1)) for k in range(3)]
+        rate = out[0] * out[0] + out[1] * out[1], out[2]
+        if best is None or rate < best[0]:
+            best = rate, i
+    return None if best is None else best[1]
+
+
 def section_of(payload, point, among=None):
     """Section (one of the numbers among, if given) with a grid whose cells contain the point in x/y; of
     several, the first that also contains its height, else the nearest in height (the grid ends at wall
@@ -177,7 +192,8 @@ def _check_face(where, f, errors):
     return True
 
 
-def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, into=None, count=None):
+def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, into=None, count=None,
+          anywhere=False):
     """payload with every decor face hung in; problems go to errors ("Deko <name>, Fläche <i>:")
     and leave the payload unchanged. images: {name: images.Slot} for the styles bild:<name>.
     drawn: [(where, entry)] drawn after the decor in the same way, where = their name in messages
@@ -185,7 +201,8 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
     of such a face (drive.cut: the picture then lies on the floor whatever the template's kind).
     into: {(k, i): section} for face i of entry k of drawn, both from 0, that go into a certain section
     (drive.drawn_into); all others go into one of the first count sections (section_of), or where there is none
-    into one of those named for other faces of the same entry."""
+    into one of those named for other faces of the same entry. anywhere: decor outside every grid goes to the nearest
+    one, as on a new track, whose grids are only as large as its road."""
     if decor is None or decor == []:
         if not drawn:
             return payload
@@ -278,6 +295,8 @@ def apply(payload, decor, textures, errors, images=None, drawn=(), cut=None, int
                 beside = sorted({s for (n, _), s in (into or {}).items() if n == k - len(entries)})
                 sec = section_of(payload, centre, beside) if beside else None
                 sec = beside[0] if sec is None and beside else sec
+            if sec is None and anywhere:
+                sec = nearest_section(payload, centre, None if count is None else range(count))
             if sec is None:
                 errors.append("%s: liegt in keiner Sektion mit Raster (außerhalb der Strecke)." % where)
                 continue

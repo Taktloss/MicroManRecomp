@@ -1,5 +1,6 @@
 // The track from above.
 import * as hindernisse from "./hindernisse.js";
+import * as deko from "./deko.js";
 import { trifftKreuzung, kreuzungBei, reihenfolge, stueck, oben } from "./kreuzungen.js";
 import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin } from "./modell.js";
 
@@ -123,11 +124,19 @@ export class Ansicht {
     const [x, y] = this.#vomBild(this.flaeche.ort(e)), umkreis = FANG / this.#sicher().s;
     const was = trifft(jetzt, x, y, umkreis, this.#griffe(zustand, wahl));
     if (was?.art === "punkt" || was?.art === "griff") return was;
+    const griff = deko.trifftGriff(zustand, x, y, umkreis, [...this.h.dekowahl]);
+    if (griff) return griff;
     const koerper = hindernisse.trifft(zustand, x, y, umkreis, [...auswahl], reihenfolge(form).unten);
     if (koerper) return koerper;
+    const teil = deko.trifft(form, zustand, x, y, umkreis, false);
+    if (teil) return teil;
     const nummer = passt ? trifftKreuzung(form, x, y) : null;
-    return nummer === null ? was : { ...was, art: "kreuzung", ort: form.kreuzungen[nummer - 1].ort };
+    if (nummer !== null) return { ...was, art: "kreuzung", ort: form.kreuzungen[nummer - 1].ort };
+    return was ?? deko.trifft(form, zustand, x, y, umkreis, true);
   }
+
+  /** A ground lies nearly everywhere: only the chosen one is dragged, else one could not move the picture any more. */
+  #fest(was) { return was?.boden && !this.h.dekowahl.has(was.nummer); }
 
   /** Points whose handles are shown: only one, else they lie all over each other. */
   #griffe(zustand, wahl) { return wahl.size === 1 ? [...wahl].filter((n) => n < zustand.stuetzen.length) : []; }
@@ -142,6 +151,7 @@ export class Ansicht {
       this.h.setze(zustand, true);
       return this.h.waehleHindernisse([nummer]);
     }
+    if (this.h.setztDeko && e.button === 0) return this.h.setzeDeko(this.#vomBild(start).map(imFeld));
     const was = e.button === 1 ? null : this.#treffer(e), { wahl, auswahl } = this.h;
     this.zug = { art: "schieben", start, blick: { ...this.#sicher() }, basis: this.h.zustand, von: this.#vomBild(start), gezogen: false, was };
     if (was?.art === "punkt") {
@@ -161,14 +171,22 @@ export class Ansicht {
         this.h.waehleHindernisse([...neu]);
       } else if (!auswahl.has(was.nummer)) this.h.waehleHindernisse([was.nummer]);
       this.zug.art = "hindernis";
-    } else if (was?.art === "dreh" || was?.art === "kante") this.zug.art = was.art;
+    } else if (was?.art === "deko" && !this.#fest(was)) {
+      const { dekowahl } = this.h;
+      if (e.shiftKey) {
+        const neu = new Set(dekowahl);
+        if (!neu.delete(was.nummer)) neu.add(was.nummer);
+        this.h.waehleDeko([...neu]);
+      } else if (!dekowahl.has(was.nummer)) this.h.waehleDeko([was.nummer]);
+      this.zug.art = "deko";
+    } else if (["dreh", "kante", "deko-dreh", "deko-kante"].includes(was?.art)) this.zug.art = was.art;
   }
 
   #weiter(e) {
     const z = this.zug, c = this.flaeche.canvas;
     if (!z) {
-      const art = this.h.setzt ? "setzen" : this.#treffer(e)?.art;
-      c.style.cursor = { setzen: "crosshair", hindernis: "move", dreh: "alias", kante: "ew-resize", punkt: "move", griff: "move", kreuzung: "pointer", rand: "ew-resize", strasse: "copy" }[art] ?? "grab";
+      const was = this.h.setzt || this.h.setztDeko ? { art: "setzen" } : this.#treffer(e), art = this.#fest(was) ? "boden" : was?.art;
+      c.style.cursor = { setzen: "crosshair", hindernis: "move", dreh: "alias", kante: "ew-resize", deko: "move", boden: "default", "deko-dreh": "alias", "deko-kante": "ew-resize", punkt: "move", griff: "move", kreuzung: "pointer", rand: "ew-resize", strasse: "copy" }[art] ?? "grab";
       return;
     }
     const hier = this.flaeche.ort(e);
@@ -184,9 +202,14 @@ export class Ansicht {
       this.h.setze(verschiebe(z.basis, [...this.h.wahl], x - z.von[0], y - z.von[1]), false);
     } else if (z.art === "hindernis") {
       this.h.setze(hindernisse.schiebe(z.basis, [...this.h.auswahl], x - z.von[0], y - z.von[1]), false);
-    } else if (z.art === "dreh") {
-      const { mitte, drehung } = z.basis.hindernisse[z.was.nummer], grad = ([u, v]) => Math.atan2(v - mitte[1], u - mitte[0]) * 180 / Math.PI;
-      this.h.setze(hindernisse.drehe(z.basis, z.was.nummer, Math.round(drehung + grad([x, y]) - grad(z.von)), e.shiftKey), false);
+    } else if (z.art === "deko") {
+      this.h.setze(deko.schiebe(z.basis, [...this.h.dekowahl], x - z.von[0], y - z.von[1], this.h.form), false);
+    } else if (z.art === "deko-kante") {
+      const e0 = z.basis.deko[z.was.nummer], g = deko.griffe(e0, 0)[z.was.seite];
+      this.h.setze(deko.ziehe(z.basis, z.was.nummer, z.was.seite, [g[0] + x - z.von[0], g[1] + y - z.von[1]], this.h.teil(e0.art).masse), false);
+    } else if (z.art === "dreh" || z.art === "deko-dreh") {
+      const [was, liste] = z.art === "dreh" ? [hindernisse, z.basis.hindernisse] : [deko, z.basis.deko], { mitte, drehung } = liste[z.was.nummer], grad = ([u, v]) => Math.atan2(v - mitte[1], u - mitte[0]) * 180 / Math.PI;
+      this.h.setze(was.drehe(z.basis, z.was.nummer, Math.round(drehung + grad([x, y]) - grad(z.von)), e.shiftKey), false);
     } else if (z.art === "kante") {
       const g = hindernisse.griffe(z.basis.hindernisse[z.was.nummer])[z.was.seite];
       this.h.setze(hindernisse.ziehe(z.basis, z.was.nummer, z.was.seite, [g[0] + x - z.von[0], g[1] + y - z.von[1]]), false);
@@ -207,14 +230,16 @@ export class Ansicht {
     if (z.gezogen && z.art !== "schieben") this.h.setze(this.h.zustand, true);
     else if (!z.gezogen && z.art === "punkt" && !e.shiftKey) this.h.waehle([z.was.nummer]);
     else if (!z.gezogen && z.art === "hindernis" && !e.shiftKey) this.h.waehleHindernisse([z.was.nummer]);
+    else if (!z.gezogen && z.art === "deko" && !e.shiftKey) this.h.waehleDeko([z.was.nummer]);
     else if (!z.gezogen && z.art === "schieben" && e.type === "pointerup") {
+      if (z.was?.art === "deko") return this.h.waehleDeko(e.shiftKey ? [...this.h.dekowahl, z.was.nummer] : [z.was.nummer]);
       if (z.was?.art === "kreuzung") this.h.waehleKreuzung(z.was.ort);
       else this.h.waehle([]);
     }
   }
 
   #doppelt(e) {
-    if (this.h.setzt) return;
+    if (this.h.setzt || this.h.setztDeko) return;
     const was = this.#treffer(e);
     let { stueck, t } = was ?? {};
     if (was?.art === "rand") {                      // the edge belongs to the road as well
@@ -239,10 +264,12 @@ export class Ansicht {
 
   #taste(e) {
     const weg = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    const { zustand, wahl, auswahl } = this.h;
-    if (!weg || this.zug || !wahl.size && !auswahl.size) return;
+    const { zustand, wahl, auswahl, dekowahl } = this.h;
+    if (!weg || this.zug || !wahl.size && !auswahl.size && !dekowahl.size) return;
     e.preventDefault();
-    const um = e.shiftKey ? 0.5 : 0.05, schiebe = auswahl.size ? hindernisse.schiebe : verschiebe;
+    const um = e.shiftKey ? 0.5 : 0.05;
+    if (dekowahl.size) return this.h.setze(deko.schiebe(zustand, [...dekowahl], weg[0] * um, weg[1] * um, this.h.form), true);
+    const schiebe = auswahl.size ? hindernisse.schiebe : verschiebe;
     this.h.setze(schiebe(zustand, [...(auswahl.size ? auswahl : wahl)], weg[0] * um, weg[1] * um), true);
   }
 
@@ -257,6 +284,8 @@ export class Ansicht {
     if (!form) return;
     const folgen = reihenfolge(form), koerper = folgen.oben.filter((n) => n < zustand.hindernisse.length);
     const neue = zustand.hindernisse.map((_, n) => n).slice(form.hindernisse.length);       // the form is not here yet
+    const ringe = deko.umrisse(form, zustand);
+    this.#deko(g, t, form, zustand, ringe, true);
     this.#strasse(g, t, form, zustand);
     this.#hindernisse(g, t, form, zustand, folgen.unten, false);
     this.#bruecken(g, t, form, zustand);
@@ -264,12 +293,13 @@ export class Ansicht {
     this.#ringe(g, fremd, null, t.fremd, 1.5);
     this.#hindernisse(g, t, form, zustand, [...koerper, ...neue], false);
     this.#hindernisse(g, t, form, zustand, folgen.unten, true);
+    this.#deko(g, t, form, zustand, ringe, false);
     this.#hindernisgriffe(g, t, zustand);
     if (folge && !(this.zug?.gezogen && this.zug.art !== "schieben")) this.#folge(g, t, folge);
     this.#start(g, t, form);
     this.#punkte(g, t, zustand, wahl);
     // an obstacle is red itself, and a mark would hide it
-    const stellen = [...this.h.fehler().filter((m) => !m.hindernisse), ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
+    const stellen = [...this.h.fehler().filter((m) => !m.hindernisse && !m.deko), ...(folge?.hinweise ?? [])].flatMap((m) => m.orte);
     for (const o of stellen) this.#fehler(g, t, o, 12);
     if (stelle) this.#fehler(g, t, stelle, 20);
   }
@@ -318,7 +348,7 @@ export class Ansicht {
 
   #strasse(g, t, form, zustand) {
     const { boden } = zustand.einstellungen, n = form.mitte.length, { s } = this.blick;
-    const von = (stile, i, sonst) => farbe(stile[i % stile.length], sonst[i % 2]);
+    const von = (stile, i, sonst) => farbe(stile[i % stile.length], this.h.bildfarben[stile[i % stile.length]] ?? sonst[i % 2]);
     if (!form.links.length) {                       // no road can be made of it: the middle in its width
       g.lineCap = "round";
       for (let i = 0; i < n; i++) {
@@ -336,7 +366,7 @@ export class Ansicht {
   /** Pieces of the road with their walls. */
   #stuecke(g, form, zustand, nummern) {
     const { boden, wand, links, rechts } = zustand.einstellungen, seiten = links + rechts || 1;
-    const von = (stile, i, sonst) => farbe(stile[i % stile.length], sonst[i % 2]);
+    const von = (stile, i, sonst) => farbe(stile[i % stile.length], this.h.bildfarben[stile[i % stile.length]] ?? sonst[i % 2]);
     for (const i of nummern) {
       const ton = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
       this.#ringe(g, [stueck(form, i)], ton, ton, 0.7);
@@ -388,18 +418,34 @@ export class Ansicht {
     }
   }
 
-  /** Where the handles of the one chosen obstacle are on the screen, null if there is none. */
+  /** Ready-made decor: the grounds, or the others, which one sees the road through. */
+  #deko(g, t, form, zustand, ringe, boden) {
+    const { dekowahl } = this.h, rot = new Set(this.h.fehler().flatMap((m) => m.deko ?? [])), farben = this.h.bildfarben;
+    g.lineJoin = "round";
+    zustand.deko.forEach((e, i) => {
+      if ((e.art === "boden") !== boden) return;
+      const stil = Object.values(e.stile)[0], auf = dekowahl.has(i), strich = rot.has(i) ? t["fehler-bild"] : auf ? t.griff : "#12201c";
+      g.globalAlpha = boden ? 0.8 : 0.6;
+      this.#ringe(g, [ringe[i]], farbe(stil, farben[stil] ?? HELL), null);
+      g.globalAlpha = 1;
+      this.#ringe(g, [ringe[i]], null, strich, auf || rot.has(i) ? 3 : 1);
+    });
+  }
+
+  /** Where the handles of the one chosen obstacle or part are on the screen, null if there is none. */
   griffe() {
-    const { zustand, auswahl } = this.h, h = auswahl.size === 1 ? zustand?.hindernisse[[...auswahl][0]] : null;
+    const { zustand, auswahl, dekowahl } = this.h, h = auswahl.size === 1 ? zustand?.hindernisse[[...auswahl][0]] : null;
+    const umkreis = FANG / this.#sicher().s, teil = dekowahl.size === 1 ? zustand?.deko[[...dekowahl][0]] : null;
+    if (teil) return Object.fromEntries(Object.entries(deko.griffe(teil, umkreis)).map(([k, o]) => [k, this.aufBild(o)]));
     if (!h) return null;
-    const umkreis = FANG / this.#sicher().s, { dreh, ...kanten } = hindernisse.griffe(h, umkreis);
+    const { dreh, ...kanten } = hindernisse.griffe(h, umkreis);
     return Object.fromEntries(Object.entries({ dreh, ...(hindernisse.ziehbar(h, umkreis) ? kanten : {}) }).map(([k, o]) => [k, this.aufBild(o)]));
   }
 
   /** Those with these numbers. The body one runs into, dashed, reaches further than what is seen. verdeckt: only the
    *  dashed outline of what stands under a bridge, over everything. */
   #hindernisse(g, t, form, zustand, nummern, verdeckt) {
-    const { auswahl } = this.h, rot = new Set(this.h.fehler().flatMap((m) => m.hindernisse ?? [])), farben = this.h.strecke.farben;
+    const { auswahl } = this.h, rot = new Set(this.h.fehler().flatMap((m) => m.hindernisse ?? [])), farben = this.h.bildfarben;
     g.lineJoin = "round";
     for (const i of nummern) {
       const h = zustand.hindernisse[i];
@@ -425,10 +471,11 @@ export class Ansicht {
   }
 
   #hindernisgriffe(g, t, zustand) {
-    const { auswahl } = this.h;
+    const { auswahl, dekowahl } = this.h;
     const orte = this.griffe();
-    if (!orte) return;
-    const { dreh, ...kanten } = orte, mitte = this.aufBild(zustand.hindernisse[[...auswahl][0]].mitte);
+    if (!orte?.dreh) return;                        // an arch has none
+    const eins = dekowahl.size ? zustand.deko[[...dekowahl][0]] : zustand.hindernisse[[...auswahl][0]];
+    const { dreh, ...kanten } = orte, mitte = this.aufBild(eins.mitte);
     g.strokeStyle = t.griff; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(...mitte); g.lineTo(...dreh); g.stroke();
     g.fillStyle = t.griff; g.strokeStyle = "#12201c";

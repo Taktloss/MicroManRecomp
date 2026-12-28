@@ -133,6 +133,8 @@ class RoadTest(unittest.TestCase):
                                "aussehen": {"boden": ["bild:a"], "wand": ["farbe:c83c32", "farbe:dcdcdc"]},
                                "hintergrund": False, "zielzeit": 1620})
         out["punkte"] = self.strasse["punkte"]
+        self.assertEqual(curve.road_props(dict(out, aussehen={"boden": ["bild:a", "farbe:0000FF", "x"], "wand": ["y"]}), pair=True)["boden"],
+                         ["bild:a", "farbe:0000ff"])
         again = curve.road_props(out)
         self.assertEqual((again["material"], again["zielzeit"], again["boden"]), (2, 1620, ["bild:a"]))
         # back to automatic: the keys go

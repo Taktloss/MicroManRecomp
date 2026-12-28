@@ -67,10 +67,10 @@ def _color(style):
     return re.fullmatch("farbe:[0-9a-f]{6}", style.lower()) is not None
 
 
-def road_props(strasse):
+def road_props(strasse, pair=False):
     """What the panel shows of "strasse": {"breite": the usual width, "hoehe", "links", "rechts" of the walls,
     "material" and "zielzeit" (1/100 s) or None = automatic, "boden", "wand": two colours in turn or one other style,
-    "hintergrund"}. For a road that road.read takes; CurveError lists what is wrong with the rest."""
+    "hintergrund"}. pair: two styles in turn, whatever they are. For a road that road.read takes; CurveError lists what is wrong with the rest."""
     errors, wall, looks = [], strasse["wand"], strasse.get("aussehen", {})
     for key, low, high in (("material", 0, MOST), ("zielzeit", 1, LONGEST)):
         v = strasse.get(key)
@@ -86,6 +86,9 @@ def road_props(strasse):
         styles = looks.get(part, road.oval()["aussehen"][part])
         if not isinstance(styles, list) or not styles or not all(isinstance(s, str) and s for s in styles):
             errors.append("strasse: aussehen: %s muss eine Liste von Farben oder Bildern sein (%r)." % (part, styles))
+        elif pair:
+            shown[part] = [s.lower() if _color(s) else s for s in styles[:2]]
+            shown[part] *= 2 if len(styles) == 1 and _color(styles[0]) else 1
         elif _color(styles[0]):
             shown[part] = [s.lower() for s in (styles * 2)[:2] if _color(s)]
             shown[part] = (shown[part] * 2)[:2]
@@ -458,9 +461,9 @@ def _joined(points):
     return out
 
 
-def road_from_curve(samples, props, errors, old=None):
+def road_from_curve(samples, props, errors, old=None, pair=False):
     """"strasse" (without "teile") from samples = [(object name, closed, [(co, radius)])], one for every line of every
-    road in the scene, and props as from road_props. old: "strasse" so far; what the props say no different about
+    road in the scene, and props as from road_props (with the same pair). old: "strasse" so far; what the props say no different about
     stays as it is there. Problems go into errors, the result is of use only without any."""
     out = {k: v for k, v in (old or {}).items() if k != "teile"}
     if len(samples) != 1:
@@ -486,7 +489,7 @@ def road_from_curve(samples, props, errors, old=None):
         errors.append("%s: Der Radius ist bei (%d, %d) nicht größer als 0, die Straße hätte dort keine Breite. Den Punkt "
                       "auswählen und den Radius größer machen (Alt+S; 1 = eingestellte Breite)." % (name, *thin[0]))
     out["punkte"] = [dict(zip(("x", "y", "z", "breite"), p)) for p in _joined(points)]
-    was = road_props(old) if old else {}
+    was = road_props(old, pair) if old else {}
 
     def put(key, value, *names):
         if not old or any(was[n] != props[n] for n in names):

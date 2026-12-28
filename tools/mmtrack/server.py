@@ -20,13 +20,14 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (base, blocks, bruecke, curve, disc, gt, images, job, menu, obstacles, pack, play, portrait, project, road,
-               store, trackdir)
+from . import (base, blocks, bruecke, curve, disc, gt, images, job, menu, muster, obstacles, pack, play, png, portrait,
+               project, road, schmuck, store, trackdir)
 from .aside import Aside, Gone
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "kreuzungen.js",
+                                                   "deko.js", "auswahl.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
@@ -37,6 +38,10 @@ LARGEST = 4 << 20           # body of a request
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
 NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
          "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
+
+
+PICTURE_LOST = ("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes wählen "
+                "oder die Datei zurücklegen.")
 
 
 class Refused(Exception):
@@ -50,6 +55,15 @@ def _text(args, key):
     if not isinstance(v, str) or "\0" in v:
         raise Refused("Die Anfrage ist unvollständig: %s fehlt." % key)
     return v
+
+
+def _points(rows):
+    return base64.b64encode(bytes(c for row in rows for pixel in row for c in pixel)).decode()
+
+
+def _mean(rows):
+    seen = [px for row in rows for px in row if px[3]]
+    return "#%02x%02x%02x" % (tuple(sum(px[k] for px in seen) // len(seen) for k in range(3)) if seen else portrait.GREY)
 
 
 class Later:
@@ -70,6 +84,9 @@ class Editor:
         self._items = {}            # template: payload of chunk 6
         self._places = {}           # template: menu.Places
         self._stock = {}            # template: its .GT
+        self._tracks = {}           # template: gt.Track
+        self._textures = {}         # template: trackdir.stock_textures; only here, never on the disk
+        self._pixels = {}           # (path, time, size) of a picture: what the page gets of it, None for a broken one
         self.aside = Aside(trackdir.detour)
 
     def busy(self):
@@ -105,6 +122,7 @@ class Editor:
                 p.mod_id = self._free_id(store.mod_id(p.name), folder)
             except ProjectError:
                 p.mod_id = self._free_id("mmtrack.strecke", folder)
+        p.rects = lambda: self._rects(p.j["track"])
         self._open[folder] = p, stamp
         return p, stamp
 
@@ -131,14 +149,53 @@ class Editor:
             self._stock[template] = disc.read_file(cue, disc.find(cue, template + ".GT"))
         return self._stock[template]
 
-    def _chunk(self, template):
-        if template not in self._items:
+    def _track(self, template):
+        """The template as gt.Track, None without the disc."""
+        if template not in self._tracks:
             try:
-                t = gt.read(self._template(template))
-                self._items[template] = next((c.payload for c in t.entries[0] if c.type == 6), b"")
+                self._tracks[template] = gt.read(self._template(template))
             except (disc.DiscError, gt.FormatError, OSError, Refused):
                 return None
+        return self._tracks[template]
+
+    def _chunk(self, template):
+        if template not in self._items:
+            t = self._track(template)
+            if t is None:
+                return None
+            self._items[template] = next((c.payload for c in t.entries[0] if c.type == 6), b"")
         return self._items[template]
+
+    def _rects(self, template):
+        t = self._track(template)
+        return {} if t is None else trackdir.texture_rects(t)
+
+    def _picture(self, folder, entry):
+        """{"b", "h", "punkte", "farbe"} of an entry of "images", None where it cannot be read."""
+        file = entry.get("file") if isinstance(entry, dict) else None
+        if not isinstance(file, str) or "\0" in file:
+            return None
+        path = os.path.join(folder, file)
+        try:
+            about = os.stat(path)
+            key = path, about.st_mtime_ns, about.st_size
+            if key not in self._pixels:
+                try:
+                    w, h, rows = images.shrink(*png.read(path))
+                    self._pixels[key] = {"b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows)}
+                except (ValueError, png.PngError):
+                    self._pixels[key] = None
+            return self._pixels[key]
+        except OSError:
+            return None
+
+    def _full(self, folder, p, state):
+        """({"belegt", "frei"} or None, messages) about the own pictures: whether they are there and have room."""
+        out = [{"text": PICTURE_LOST % (n, e.get("file") if isinstance(e, dict) else "?"), "orte": [], "stuetzen": [],
+                "bilder": True} for n, e in p.pictures(state).items() if self._picture(folder, e) is None]
+        t = self._track(p.j["track"])
+        room, more = (None, []) if t is None else p.room(state, t.container)
+        return room, out + more
 
     def _place(self, template):
         """The menu.Places of a template, None without the disc."""
@@ -180,8 +237,14 @@ class Editor:
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
-                            "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT],
+                            "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
+                            "deko": schmuck.MOST,
+                            "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
+                "teile": [{"art": k, "name": v.label, "masse": {n: list(q) for n, q in v.sizes.items()}, "stile": v.looks,
+                           "wahl": {n: list(q) for n, q in v.options.items()}, "drehung": v.turn}
+                          for k, v in schmuck.PARTS.items()],
+                "muster": [{"id": k, "name": v} for k, v in muster.NAMES.items()],
                 "ansicht": view if view in VIEWS else VIEWS[0]}
 
     def do_einrichten(self, args):
@@ -194,6 +257,8 @@ class Editor:
         self._open.clear()
         self._items.clear()
         self._stock.clear()
+        self._tracks.clear()
+        self._textures.clear()
         self._places.clear()
         return {}
 
@@ -250,7 +315,8 @@ class Editor:
             except ProjectError:
                 kept = None
         if kept:                                            # from before there were obstacles: those of the file
-            kept["zustand"].setdefault("hindernisse", state["hindernisse"])
+            for key in "hindernisse", "deko", "bilder":
+                kept["zustand"].setdefault(key, state[key])
         return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
                 "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
@@ -270,8 +336,10 @@ class Editor:
         return {"nr": args.get("nr"), "zustand": made}
 
     def do_folgen(self, args):
-        p = self._project(args)[1]
-        return dict(p.follow(args.get("zustand"), self._chunk(p.j["track"])), nr=args.get("nr"))
+        folder, p, _ = self._project(args)
+        out = p.follow(args.get("zustand"), self._chunk(p.j["track"]))
+        room, faults = self._full(folder, p, args.get("zustand"))
+        return dict(out, platz=room, fehler=faults, gueltig=not faults, nr=args.get("nr"))
 
     def do_linie(self, args):
         """The automatic line round the obstacles, and the items beside them. It takes a second or more: Later."""
@@ -304,6 +372,63 @@ class Editor:
             raise Refused("Das Bild ist nicht lesbar.")
         return {"bild": store.add_picture(folder, data)}
 
+    # ---- own pictures, patterns, textures of the template
+
+    def _added(self, args, add):
+        """add(folder, taken) -> (name, entry). Names of the state and of the file keep their pictures."""
+        folder, p, _ = self._project(args)
+        there = args.get("bilder") if isinstance(args.get("bilder"), dict) else {}
+        name, entry = add(folder, {**there, **p.state()["bilder"]})
+        return {"stil": images.STYLE + name, "eintrag": entry}
+
+    def do_muster(self, args):
+        name = _text(args, "name")
+        if name not in muster.NAMES:
+            raise Refused("Dieses Muster gibt es nicht.")
+        return self._added(args, lambda folder, taken: store.add_pattern(folder, name, taken))
+
+    def do_bild(self, args):
+        name = _text(args, "name")
+        try:
+            data = base64.b64decode(_text(args, "png"), validate=True)
+        except (binascii.Error, ValueError):
+            raise Refused("Das Bild ist nicht lesbar.")
+        return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken))
+
+    def do_bilder(self, args):
+        """What own pictures look like. bilder: {name: entry} of a state."""
+        folder, p, _ = self._project(args)
+        entries = project._pictures(args.get("bilder"), p.state()["bilder"])
+        return {"bilder": {images.STYLE + n: self._picture(folder, e) for n, e in entries.items()}}
+
+    def do_musterbilder(self, args):
+        """What the patterns look like, for the choice; nothing is put into a folder."""
+        out = []
+        for name in muster.NAMES:
+            if name not in self._pixels:
+                w, h, rows = muster.draw(name)
+                self._pixels[name] = {"id": name, "b": w, "h": h, "punkte": _points(rows)}
+            out.append(self._pixels[name])
+        return {"muster": out}
+
+    def do_texturen(self, args):
+        """The textures of the template, from the disc of the user to the page and nowhere else. Later: it takes a second."""
+        template = self._project(args)[1].j["track"]
+        t = self._track(template)
+        if t is None:
+            raise Refused("Die Texturen der Vorlage stehen auf der Disc, und die ist nicht lesbar.")
+        ready = self._textures.get(template)
+
+        def work():
+            on_walls = ready or trackdir.stock_tiles(t)
+            return ready or [{"stil": s, "b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows), "kachel": on_walls.get(s)}
+                             for s, w, h, rows in trackdir.stock_textures(t)]
+
+        def done(got):
+            self._textures[template] = got
+            return {"texturen": got}
+        return Later(work, done)
+
     def do_speichern(self, args):
         folder, p, _ = self._project(args)
         try:
@@ -335,6 +460,9 @@ class Editor:
         shape = p.shape(p.state())
         if not shape["gueltig"]:
             raise Refused(*(m["text"] for m in shape["fehler"]))
+        faults = self._full(folder, p, p.state())[1]
+        if faults:
+            raise Refused(*(m["text"] for m in faults))
         self._jobs = {n: e for n, e in self._jobs.items() if e[0] != folder}
         n = secrets.token_hex(8)
         try:
