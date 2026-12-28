@@ -245,7 +245,7 @@ class BuildTest(FolderTest):
         shown = {p.clut for p in t.geometry(0).polys() if p.textured}
         self.assertEqual(len(shown), 3)                                     # a, b and that of the template
 
-    def test_everything_is_painted_in_the_same_layer(self):
+    def test_the_road_is_painted_before_the_figures_and_obstacles_after_them(self):
         t = gt.read(STOCK)
         geo = t.geometry(0)
         for i, p in enumerate(geo.polys()):                     # as on Toysweep, where the meadow came before the road
@@ -261,7 +261,14 @@ class BuildTest(FolderTest):
         trackdir.write_json(os.path.join(self.dir, "track.json"), j)
         polys = [p for p in gt.read(trackdir.build(gt.write(t), self.dir)).geometry(0).polys() if p.nc]      # what is drawn
         self.assertGreater(len({(p.kind, p.textured) for p in polys}), 1)
-        self.assertEqual({p.raw[0x16] & 0x9F for p in polys}, {0x80 | 20})
+        def obstacle(p):
+            v = p.vertices
+            return (all(19350 <= q[1] <= 19450 for q in v) and any(all(x <= q[0] <= x + 200 for q in v) for x in (9000, 12000))
+                    and min(q[2] for q in v) < Z - 10)
+        inside = [p for p in polys if obstacle(p)]
+        self.assertTrue(inside)
+        self.assertEqual({p.raw[0x16] & 0x9F for p in inside}, {0x80 | 20})
+        self.assertEqual({p.raw[0x16] & 0x9F for p in polys if p not in inside}, {0x80 | 15})   # 16: as the figures
 
     def test_a_texture_of_the_game_is_as_bright_as_in_the_choice(self):
         t = gt.read(STOCK)

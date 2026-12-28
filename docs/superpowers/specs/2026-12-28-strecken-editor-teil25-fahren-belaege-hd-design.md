@@ -104,3 +104,13 @@ ins normale Menü. Hat das Spiel das Plugin noch nicht (ältere Fassung), starte
 - **Teil 26, neue Oberfläche:** schicker und leichter zu bedienen, dazu die Editorfunktionen, die noch fehlen. Ein Designvorschlag ist in Arbeit.
 - **Schrift der Figurennamen:** Das Original ist etwa 13 Punkte hoch und verwaschen, die HD-Vergrößerung macht daraus Kleckse. Möglich sind selbst gezeichnete Namensschilder oder eine sanftere Vergrößerung kleiner Schrift;
   das Zweite wäre eine allgemeine Änderung an `psxrecomp` und braucht eine eigene Zustimmung.
+
+## Ergebnis (2026-12-28)
+
+- Gebaut: Direktstart beim Fahren, Beläge je Abschnitt, 38 Muster (auch Rennstrecke und Landstraße), eigene Bilder in HD, Schalter „Skip Intro“,
+  Ladebalken beim Laden und Bauen, Kreis und Schatten der Figuren vor der Straße.
+- HD im Spiel: 114 von 114 Bildern der Burg gefunden, keines doppelt. Netplay einer mit, einer ohne HD: `desync` 0, 142 von 142 Prüfsummen gleich.
+- 41 von 41 Originalstrecken bleiben ohne Änderung bytegleich.
+- Prüfer: vier wichtige und zwei kleine Funde behoben. Zurückgestellt: sehr große Strecken werden zweimal gebaut; unter Windows ohne Verknüpfungen wird ein
+  gewählter HD-Ordner namens `replacements` samt Nachbarordnern kopiert.
+- Nicht geprüft: 26 der neuen Muster im Spiel, Windows, „Fahren“ von Hand.

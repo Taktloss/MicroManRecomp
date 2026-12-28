@@ -217,6 +217,8 @@ def rings(entries, road):
 
 
 FINE = 200, 90              # largest pieces of its sides that the camera sees: the game paints by the middle depth of a face
+ORDER = 20                  # base.ORDER of its faces: later than a figure behind it. Not under a bridge, which would
+ORDER_BELOW = 17            # let it through: only a little later there
 SUNK = 8                    # they go so far under the road, which has a hole there (base._around)
 MAX_VISIBLE_HEIGHT = 3000     # drawn heights proven in game (NOTES.md, "Teil 5: Spike")
 DEFAULT_HEIGHT = 754        # wall templates: box z from floor - 754 to floor
@@ -480,6 +482,9 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
                          visual.faces(seen, high, h, tmpl, rgb, lambda x, y: on.at(x, y) + SUNK, FINE))
                 if slot is not None:
                     polys = blockcut.split(polys, slot)
+                if road is not None:
+                    for p in polys:
+                        p.raw[visual.ORDER] = p.raw[visual.ORDER] & ~31 | (ORDER_BELOW if below(b) else ORDER)
                 out, _ = insert.add_to_cell(out, sec, polys)
         except FormatError as e:
             errors.append("%s: %s" % (name, e))

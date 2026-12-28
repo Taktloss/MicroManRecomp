@@ -76,9 +76,10 @@ NO_LOOK = "strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sein 
 NO_STYLE = "strasse: %s: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s)."
 NO_IMAGE = "strasse: %s: %s: Bild %s gibt es nicht (vorhanden: %s)."
 NO_IMAGES = "strasse: %s: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen."
-ORDER, LAYER = 0x16, 20             # bits 0-4 of this byte of a polygon: how much earlier (under 16) or later than its
+LAYER = 15                          # bits 0-4 of byte visual.ORDER of a polygon: how much earlier (under 16) or later than its
                                     # depth says the game paints it. A copied face brought that of its place along, and
-                                    # the meadow covered the road; 20 is that of RATMAZE1, where all was tried
+                                    # the meadow covered the road. Figures have 16. At 20 the road hid their shadow and
+                                    # the ring round them, at 16 parts of the disc; 15 hides nothing (2026-12-28)
 NEUTRAL = 128, 128, 128             # colours of a face that shows its texture as it is
 TOO_MANY = "Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen."
 NO_PATTERN = "Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird."
@@ -105,7 +106,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE):
         errors.append(NO_BOOL % (background,))
     geo = t.geometry(0)
     for p in geo.polys():                           # all that is drawn is a copy of one of them
-        p.raw[ORDER] = p.raw[ORDER] & ~31 | LAYER
+        p.raw[visual.ORDER] = p.raw[visual.ORDER] & ~31 | LAYER
         if p.textured:                              # and the light of its place, on most circuits half dark
             p.colors = [NEUTRAL] * len(p.colors)
     looks = _looks(geo, strasse, images or {}, errors, road is not None)

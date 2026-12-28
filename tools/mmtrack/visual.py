@@ -26,6 +26,7 @@ STYLE_KINDS = (4, 12, 28)
 COLOR = "farbe:"
 DEFAULT_COLOR = "farbe:a0a0a0"
 COLOR_KIND = 20
+ORDER = 0x16                         # byte of a polygon: bits 0-4 shift it in the order of painting, see base.LAYER
 COLOR_OPAQUE = 0x38                  # GPU code of an opaque gouraud quad (0x3A: semi-transparent)
 COLOR_TILE = (1024, 1024)
 

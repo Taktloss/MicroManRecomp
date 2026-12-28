@@ -322,7 +322,7 @@ class LookTest(unittest.TestCase):
 
     def test_coarse_faces_are_the_ones_of_before(self):
         self.assertEqual(hashlib.sha256(base.build(stock(), OVAL, tile=base.COARSE)).hexdigest(),
-                         "db7665be5c8d2b5dae758416bc466016547206151509d76659d82d613e551f48")
+                         "c0af5977e4edb1645f3d18c35dbb715e58b986f875ff9ae0fadb98ace80efb68")
 
     def test_no_face_of_the_road_is_long(self):
         def longest(tile):

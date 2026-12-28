@@ -2251,7 +2251,12 @@ Gemessen auf Ovalen und zwei Strecken aus den Funktionen des Editors, Figur per 
 - **Bodenfläche:** Das Spiel sortiert nach mittlerer Tiefe. 100 bis 200 unter der Straße scheint sie durch, ab 400 nie. `schmuck.SUNK` = 600.
 - **Menge:** 2000 Flächen: 50 Bilder/s, 24,3 Spielschritte/s (ohne 24,5), freier Heap 257 432 statt 443 008.
 - **Malreihenfolge (Code 0x8008C8B8, 0x800A74AC):** Byte +0x16 jeder Fläche, Bits 0–4, verschiebt sie in der Reihenfolge: 16 neutral, mehr = später gemalt, also näher. Beim Kopieren kam der Wert der Vorlage mit
-  (RATMAZE1 20/19, SLICDICE 8, TOYSWEEP 6 und 0/24, DIY 16/15, SK8BOARD 16/0): Auf Toysweep verdeckte die Wiese die Straße. `base.LAYER` setzt überall 20.
+  (RATMAZE1 20/19, SLICDICE 8, TOYSWEEP 6 und 0/24, DIY 16/15, SK8BOARD 16/0): Auf Toysweep verdeckte die Wiese die Straße. `base.LAYER` setzte überall 20.
+- **Kreis um die Figur im Boden (2026-12-28, vom Nutzer gemeldet, behoben):** Mit 20 malte das Spiel die Straße über den Kreis bei aktiver Fähigkeit, die Scheibe
+  der Sammelteile und die Schatten. Der Originalboden von RATMAZE1 ist dort eine Ebene (`0x8001D784`), Flächen liest `0x8001B820` ff.: Schritt 8 in der Malreihenfolge
+  je Wert. Im laufenden Spiel verglichen (20, 17, 16, 15, 14, 9; neun Stellen der Burg): ab 15 ist alles ganz zu sehen. Jetzt 15 für alles außer Hindernissen (20, sonst
+  steht die Figur dahinter scheinbar darauf; „unten“ an Kreuzungen 17). Angesehen auf der Burg und einer Kreuzung mit Hindernissen: nichts scheint durch.
+  Bereits gebaute Strecken bekommen es erst beim nächsten Bauen. Offen: ob seitdem größere Bodenflächen als 256 (`base.TILE`) reichen.
 - **Licht:** Auch die Farbe einer Texturfläche kam mit, je Vorlage im Mittel 56 bis 100 statt 128. `base.NEUTRAL` setzt 128. Das Spiel beleuchtet Bilder nicht selbst.
 - **Durchscheinende Texturen** (GPU-Modus 2, abziehend) sind auf SLICDICE 115 von 159, TOYSWEEP 61 von 158, DIY 2 von 58. Der Editor bietet sie nicht an.
 - **Hohe Flächen dicht hinter einer Wand** (Pfosten des Bogens, 800 hoch) malte das Spiel vor die Wand; in Stücken bis 160 nicht mehr.
