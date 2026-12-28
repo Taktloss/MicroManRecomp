@@ -100,8 +100,9 @@ function lage(ring, x, y) {
   return { innen, weit };
 }
 
-/** What the place hits; handles only if one alone is chosen, since only then they are to be seen. The later ones lie on top. */
-export function trifft(zustand, x, y, umkreis, gewaehlt = []) {
+/** What the place hits; handles only if one alone is chosen, since only then they are to be seen. The later ones lie on
+ *  top, and unten, the numbers of those under a bridge, below all others. */
+export function trifft(zustand, x, y, umkreis, gewaehlt = [], unten = []) {
   const alle = zustand.hindernisse;
   if (gewaehlt.length === 1 && alle[gewaehlt[0]]) {
     const [nummer] = gewaehlt, { dreh, ...kanten } = griffe(alle[nummer], umkreis);
@@ -111,7 +112,7 @@ export function trifft(zustand, x, y, umkreis, gewaehlt = []) {
     if (seite) return { art: "kante", nummer, seite };
   }
   const lagen = alle.map((h) => lage(umriss(h), x, y));
-  let nummer = lagen.findLastIndex((l) => l.innen);
-  if (nummer < 0) nummer = lagen.findLastIndex((l) => l.weit <= umkreis);
-  return nummer < 0 ? null : { art: "hindernis", nummer };
+  const folge = [...unten.filter((n) => n < alle.length), ...[...alle.keys()].filter((n) => !unten.includes(n))];
+  const nummer = folge.findLast((n) => lagen[n].innen) ?? folge.findLast((n) => lagen[n].weit <= umkreis);
+  return nummer === undefined ? null : { art: "hindernis", nummer };
 }

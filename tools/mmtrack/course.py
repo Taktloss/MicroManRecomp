@@ -57,8 +57,11 @@ def respawns(road, stock):
         want = round(road.length * k / n)
         spread = round(road.length / n / 4)
         tries = sorted(range(want - spread, want + spread + 1, STEP), key=lambda s: (abs(s - want), s))
-        rows += _first(road, nodes, along, floor, tries)
-    rows += _first(road, nodes, along, floor, [road.length - FLYING])
+        rows += _first(road, nodes, along, floor, _seen(road, tries))
+    tries = [road.length - FLYING]
+    if road.hidden(tries[0]):
+        tries = sorted(range(round(tries[0]) - 1000, round(tries[0]) + 501, STEP), key=lambda s: (abs(s - tries[0]), s))
+    rows += _first(road, nodes, along, floor, _seen(road, tries))
     out = b""
     for i, (s, distance, place, number, slots) in enumerate(rows):
         # the last entry is never found by its distance, the one before it goes on to the end of the lap
@@ -66,6 +69,11 @@ def respawns(road, stock):
         reach = floor.reach(s, place, slots, min(FARTHEST, end - distance)) if i + 1 < len(rows) else 0
         out += ENTRY.pack(*place, *road.way(s), 0, number << 24 | distance, reach, fill)
     return out, len(rows)
+
+
+def _seen(road, tries):
+    """The places tried, those under a bridge last: there nobody sees the figures."""
+    return sorted(tries, key=road.hidden) if road.crossings else tries
 
 
 def flight(road):
@@ -100,11 +108,16 @@ def flight(road):
 def default_items(road, stock, rings=()):
     """The items of a road without the field teile, in the form of that field: ITEMS in even distances, left and right
     in turn. stock: payload of the template's chunk 6, b"" where it has none; its kinds are used in their order.
-    rings: outlines of obstacles; an item in or beside one moves along the road to the next free place."""
+    rings: obstacles as blocks.rings gives them; an item in or beside one, or under a bridge, moves along the road to the next free
+    place."""
     kinds = [v[3] for v in ITEM.iter_unpack(stock)]
     if not kinds:
         return []
     out, floor = [], _Floor(road)
+
+    def free(p, s):
+        i = road._locate(s)[0] if rings else None
+        return not any(i in there and _beside(p, r) for r, there in rings)
 
     def place(s, side):
         (x, y, z), (u, v) = road.at(s), road.way(s)
@@ -112,9 +125,9 @@ def default_items(road, stock, rings=()):
         return x - v * aside // 4096, y + u * aside // 4096, z
     for i in range(ITEMS):
         s, side = 1500 + (road.length - 3000) * i / (ITEMS - 1), 1 if i % 2 else -1
-        steps = range(round(road.length / ITEMS / STEP)) if rings else (0,)
-        s = next((t for n in steps for t in (s + n * STEP, s - n * STEP) if 0 <= t < road.length
-                  and not any(_beside(place(t, side)[:2], r) for r in rings)), s)
+        steps = range(round(road.length / ITEMS / STEP)) if rings or road.crossings else (0,)
+        s = next((t for n in steps for t in (s + n * STEP, s - n * STEP) if 0 <= t < road.length and not road.hidden(t)
+                  and free(place(t, side)[:2], t)), s)
         x, y, z = place(s, side)
         under = floor.under(s, x, y)
         out.append({"x": x, "y": y, "z": z if under is None else under, "art": kinds[i * len(kinds) // ITEMS]})

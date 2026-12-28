@@ -4,11 +4,13 @@ import json
 import math
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
+import synth  # noqa: E402
 import test_base  # noqa: E402
 from mmtrack import blocks, course, curve, project, road, stand, start, trackdir  # noqa: E402
 
@@ -81,6 +83,13 @@ class ProjectTest(unittest.TestCase):
         state["stuetzen"][n]["ort"][0] += by
         state["stuetzen"] = through_json(p.shape(state)["stuetzen"])
         return state
+
+    def test_cross_sections_do_not_change_ways_at_a_crossing(self):
+        """Both ways are at the same height there: a message has to name the points of the right one."""
+        for size in 5200, 7000, 9000:
+            p = self.opened(synth.eight(lift=0, size=size))
+            begins = p._draw(through_json(p.state())).begins
+            self.assertLessEqual({b - a for a, b in zip(begins, begins[1:])}, {0, 1}, size)
 
     def test_untouched_state_changes_nothing(self):
         for s in (road.oval(), doubled(road.oval())):
@@ -458,7 +467,7 @@ class ObstacleTest(unittest.TestCase):
     def test_state(self):
         box, turned, l_shape, hidden = through_json(self.opened(*self.ALL).state())["hindernisse"]
         self.assertEqual(box, {"mitte": [12, -24.6], "drehung": 0, "laenge": 300, "breite": 200, "form": None, "hoehe": 200,
-                               "stil": None, "eintrag": self.BOX})
+                               "stil": None, "unten": False, "eintrag": self.BOX})
         self.assertAlmostEqual(turned["drehung"], 30, delta=.6)
         self.assertAlmostEqual(turned["laenge"], 200, delta=1)
         self.assertEqual((turned["breite"], turned["stil"]), (120, "farbe:102030"))
@@ -529,6 +538,13 @@ class ObstacleTest(unittest.TestCase):
         del state["hindernisse"]
         self.assertFalse(p.changed(state))
         self.assertEqual(p.result(state)[0]["blocks"], self.ALL)
+
+    def test_state_from_before_there_were_storeys(self):
+        p = self.opened(*self.ALL)
+        state = through_json(p.state())
+        for h in state["hindernisse"]:
+            del h["unten"]
+        self.assertFalse(p.changed(state))
 
     def test_start_nobody_can_read(self):
         for begin in (5, [], {"x": "a"}):
@@ -633,6 +649,63 @@ class ObstacleTest(unittest.TestCase):
         state = p.state()
         self.assertEqual(p.message("Hindernis 3 blockiert die Fahrlinie.", state)["hindernisse"], [1])
         self.assertNotIn("hindernisse", p.message("Hindernis 1 liegt nicht ganz auf steg.", state))
+
+
+class CrossingTest(unittest.TestCase):
+    def opened(self, strasse):
+        p = project.Project(track(strasse), None)
+        return p, through_json(p.state())
+
+    def test_flat(self):
+        p, state = self.opened(synth.eight(lift=0))
+        got = through_json(p.shape(state))
+        c, = got["kreuzungen"]
+        self.assertEqual((c["nummer"], c["ort"], c["luft"], c["fehlt"]), (1, [16, -22], 0, 710))
+        self.assertFalse(set(c["oben"]) & set(c["unten"]))
+        self.assertFalse(got["gueltig"])
+        self.assertEqual([f.get("kreuzung") for f in got["fehler"]], [1])
+
+    def test_enough_room(self):
+        p, state = self.opened(synth.eight(lift=800))
+        got = p.shape(state)
+        self.assertEqual([(c["luft"], c["fehlt"]) for c in got["kreuzungen"]], [(800, 0)])
+        self.assertTrue(got["gueltig"])
+        self.assertEqual(self.opened(road.oval())[0].shape(self.opened(road.oval())[1])["kreuzungen"], [])
+
+    def test_other_messages_name_no_crossing(self):
+        j = synth.eight(lift=0)
+        j["punkte"][0]["breite"] = 300
+        p, state = self.opened(j)
+        named = [("schmal" in f["text"] or "breit" in f["text"], f.get("kreuzung")) for f in p.shape(state)["fehler"]]
+        self.assertIn((True, None), named)
+        self.assertIn(1, [k for _, k in named])
+
+    def test_remarks(self):
+        p, state = self.opened(synth.eight(lift=800, sides=("links",)))
+        self.assertTrue([h for h in p.follow(state, STOCK)["hinweise"] if "keine Wand" in h["text"] and h["stuetzen"]])
+        p, state = self.opened(synth.eight(lift=800))
+        self.assertEqual([h for h in p.follow(state, STOCK)["hinweise"] if "Brücke" in h["text"]], [])
+
+    def test_time(self):
+        """With three crossings and 30 obstacles, while one point is dragged."""
+        for size, count, wind, low, high, most in (8000, 24, 0, 100, 140, .03), (14000, 160, 80, 360, 560, .07):
+            p, state = self.opened(road.oval())
+            places = [(16000 + size * math.cos(2 * math.pi * k / count) + (wind if k % 2 else -wind),
+                       16000 + size * .5 * math.sin(8 * math.pi * k / count)) for k in range(count)]
+            state["stuetzen"] = anchors(places, .8)
+            middle = p.shape(state)["mitte"]
+            state["hindernisse"] = [
+                {"mitte": q[:2], "drehung": 0, "laenge": 100, "breite": 100, "form": None, "hoehe": 200, "stil": None,
+                 "unten": k % 2 == 0, "eintrag": None} for k, q in enumerate(middle[::len(middle) // 30][:30])]
+            best = 9
+            for k in range(6):
+                state["stuetzen"][2]["ort"][0] += .01
+                begin = time.perf_counter()
+                got = p.shape(state)
+                best = min(best, time.perf_counter() - begin)
+            self.assertEqual(len(got["kreuzungen"]), 3)
+            self.assertTrue(low <= len(got["mitte"]) <= high, len(got["mitte"]))
+            self.assertLess(best, most)
 
 
 if __name__ == "__main__":

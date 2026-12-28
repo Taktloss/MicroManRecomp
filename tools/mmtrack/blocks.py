@@ -167,6 +167,7 @@ def carriers(piece):
     return polys, [(j, k) for _, j, k in edges]
 
 
+BELOW = "unten"             # the only value of "ebene"
 HOLD = 60                   # so far before the drawn outline an obstacle on the road of a new track holds the middle of a
                             # figure: at the outline itself half of her would be in it
 
@@ -202,9 +203,17 @@ def bodies(entries):
     return [body(b) for b in entries] if isinstance(entries, list) else entries
 
 
-def rings(entries):
-    """The outlines of those of the entries (bodies) that hold figures on the road."""
-    return [b["polygon"] for b in entries if isinstance(b, dict) and "gezeichnet" in b] if isinstance(entries, list) else []
+def below(b):
+    """Whether an entry stands on the lower way where the road of a new track leads over itself."""
+    return b.get("ebene") == BELOW
+
+
+def rings(entries, road):
+    """[(outline, pieces of the road (road.Road) on whose storey it stands)] of those of the entries (bodies) that hold
+    figures on the road."""
+    from . import stand                             # see apply
+    return [(b["polygon"], stand.pieces(road, clean(b["gezeichnet"]), below(b))) for b in entries
+            if isinstance(b, dict) and "gezeichnet" in b] if isinstance(entries, list) else []
 
 
 FINE = 200, 90              # largest pieces of its sides that the camera sees: the game paints by the middle depth of a face
@@ -279,6 +288,9 @@ def _read(b, name, errors):
         return None
     if b.get("boden") is not None and want is not None:
         errors.append("%s: boden und section gehen nicht zusammen; section weglassen." % name)
+        return None
+    if b.get("ebene", BELOW) != BELOW:
+        errors.append('%s: ebene kann nur "unten" sein (%r).' % (name, b["ebene"]))
         return None
     vis = b.get("visible", True)
     if not isinstance(vis, bool):
@@ -362,7 +374,10 @@ def apply(payload, blocks, errors, images=None, floors=None, source=None, drive_
         # z: of the box's lower edge, the lowest point of the floor; high: the highest, from which height counts
         on, boxes = None, None
         if road is not None:
-            on, problem = stand.on_road(payload, road, pts, seen=seen)
+            on, problem = stand.on_road(payload, road, pts, seen=seen, below=below(b))
+            if on is not None and on.most is not None and h > on.most:
+                errors.append(stand.ROOF % (n, max(on.most, 0)))
+                continue
             if on is not None:
                 sec, z, high, boxes = on.section, on.low, on.high, on.boxes
         elif floors is None:

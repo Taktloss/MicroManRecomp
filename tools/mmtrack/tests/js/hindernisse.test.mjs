@@ -77,3 +77,10 @@ test("trifft: Griffe des einen gewählten, dann das oberste", () => {
   assert.deepEqual(t(14.09, -24.09, 0.03, [2]), { art: "hindernis", nummer: 2 });
   assert.equal(t(14.09, -23.92, 0.001), null);
 });
+
+test("trifft: was unten steht, zuletzt", () => {
+  const vorher = z(kasten(), kasten());
+  assert.equal(h.trifft(vorher, 12, -24, 0.1).nummer, 1);
+  assert.equal(h.trifft(vorher, 12, -24, 0.1, [], [1]).nummer, 0);
+  assert.equal(h.trifft(z(kasten()), 12, -24, 0.1, [], [0]).nummer, 0);
+});

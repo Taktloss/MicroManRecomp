@@ -139,8 +139,8 @@ def original(stock, j, slots=None):
         return stock
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
     rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
-        got[0] for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(map(tuple, rings)))
+        (tuple(got[0]), blocks.below(b)) for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings))
 
 
 @functools.lru_cache(8)
@@ -218,7 +218,7 @@ def detour(stock, j):
 
 def _items(j, entries, stock):
     """Chunk 6 of a new track that has items by itself, beside its obstacles (complete)."""
-    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries))[0] if stock else b""
+    return course.items(road.read(j["strasse"]), j["strasse"], stock, blocks.rings(entries, road.read(j["strasse"])))[0] if stock else b""
 
 
 NEAR_ROAD = 100             # so far over or under the road the line and the start still lie on it
@@ -232,7 +232,7 @@ NOT_ROUND = ("Die Fahrlinie führt nicht genau einmal um die Straße herum, so z
 
 
 def _against(way, points):
-    """What is wrong with the direction of a line of one's own [(x, y)] on a new road, or None."""
+    """What is wrong with the direction of a line of one's own [(x, y, z)] on a new road, or None."""
     turns = cells.laps_of(way, points)
     return None if turns == 1 else AGAINST if turns == -1 else NOT_ROUND
 
@@ -244,13 +244,13 @@ def off_road(way, j, manual):
     def lies(e):
         x, y, z = e["x"], e["y"], e["z"]
         spot = {"polygon": [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]]}
-        on, own = way.height(x, y), j.get("befahrbar")
+        on, own = way.height(x, y, z), j.get("befahrbar")
         return on is not None and abs(on - z) <= NEAR_ROAD or any(
             high - NEAR_ROAD <= z <= low + NEAR_ROAD for d in (own if isinstance(own, list) else [])
             if isinstance(d, dict) for got in [stand.reached(spot, d)] if got for low, high in [got])
     out = []
     if "racing_line" in manual:
-        wrong = _against(way, [(e["x"], e["y"]) for e in j["racing_line"]])
+        wrong = _against(way, [(e["x"], e["y"], e["z"]) for e in j["racing_line"]])
         off = [e for e in j["racing_line"] if not lies(e)]
         if wrong and (wrong == AGAINST or not off):
             out.append(wrong)
@@ -412,7 +412,7 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
         return lambda e, payload: payload, []
     nodes, ids = got
     way = road.read(j["strasse"]) if "strasse" in j else None
-    if way and _against(way, [(nodes[i].x, nodes[i].y) for i in line.walk(nodes)]) == AGAINST:
+    if way and _against(way, [(nodes[i].x, nodes[i].y, nodes[i].z) for i in line.walk(nodes)]) == AGAINST:
         errors.append(AGAINST)
         return None, []
     disc, changes, names, done = gt.read(original_bytes), [], [], {}
@@ -430,16 +430,18 @@ def _apply_racing_line(t, j, original_bytes, errors, floors, walks):
         if key not in done:                             # the entries of many tracks are alike, and it takes its time
             done[key] = laps.mend(c.payload, nodes, changes[e], own)
             if way:                                     # and then every lane, not only those beside the line
-                there = cells.Cells(laps.rename(c.payload, done[key]), way, base._parts(way), _on_road(j))
+                there = cells.Cells(laps.rename(c.payload, done[key]), way, base._parts(way), _on_road(j, way))
                 done[key] = {**done[key], **there.mended(nodes)}
         names.append(done[key])
         c.payload = laps.rename(c.payload, names[e])
     return relabel, changes
 
 
-def _on_road(j):
-    """Outlines of the obstacles on a new road where nobody drives; not of those on own floors, under which one may."""
-    return [[p[:2] for p in b["polygon"]] for b in j.get("blocks") or [] if b.get("boden") is None]
+def _on_road(j, way):
+    """The obstacles on a new road where nobody drives, for cells.Cells; not those on own floors, under which one may."""
+    return [([p[:2] for p in b["polygon"]], stand.pieces(
+        way, blocks.clean(b.get("gezeichnet") or b["polygon"]), blocks.below(b)))
+            for b in j.get("blocks") or [] if b.get("boden") is None]
 
 
 class _Floors(NamedTuple):
@@ -729,7 +731,7 @@ def _lane_hints(way, t, j, manual, missed):
         if payload in seen:
             continue
         seen.add(payload)
-        there = cells.Cells(payload, way, base._parts(way), _on_road(j))
+        there = cells.Cells(payload, way, base._parts(way), _on_road(j, way))
         lost += there.faults(nodes)
         if missed or "racing_line" not in manual:
             wrong += there.astray(nodes)
@@ -744,7 +746,8 @@ def _lane_hints(way, t, j, manual, missed):
 def _road_hints(j, manual, t, missed):
     """Hints about a new track that was built (t). manual: see off_road, missed: laps.hints."""
     way = road.read(j["strasse"])
-    out = ["Hinweis: " + m for m in off_road(way, j, manual)] + _lane_hints(way, t, j, manual, missed)
+    out = ["Hinweis: " + m for m in off_road(way, j, manual) + [p.text for p in way.remarks()]]
+    out += _lane_hints(way, t, j, manual, missed)
     steep = sorted({i for i, ring in way.floors() for x, y, z in [sections._normal(*ring[:3])]
                     if 3 * (x * x + y * y) > z * z})                # tan 30 degrees, squared, is 1/3
     if steep:

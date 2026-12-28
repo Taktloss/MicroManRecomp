@@ -15,7 +15,8 @@ from typing import NamedTuple
 from .blocks import MAX_VISIBLE_HEIGHT
 from .drive import _overlap, _pieces
 from .line import _int
-from .sections import _normal, _turn
+from .limit import GAP, JUMP
+from .sections import _all, _edge, _normal, _plane, _turn
 
 MIN_WIDTH, MAX_WIDTH = 400, 3000
 START_WIDTH, START_RUN = 700, 900       # the start line lies in the middle of a stretch at least so wide and so long
@@ -27,6 +28,10 @@ BEHIND = 60                             # so far behind the line that holds the 
                                         # as on RATMAZE1: else half of the figure is in them
 FRONT = 120                             # so high at most a wall is drawn that stands across between camera and road
 SEAM = 12                               # so far the drawn road goes on under them, or slits show
+ROOM = JUMP + GAP                       # from road to road at least where one leads over the other (limit.py)
+THICK = 100                             # of the upper one
+HIDDEN = 1700                           # way of a figure in a second
+ASIDE = 300                             # so far before and behind a bridge a place still counts as under it
 UNIT = 256                              # lengths are whole numbers of 1/UNIT
 STRAIGHT = 64                           # of 4096: a stretch that turns less (about 1 degree) counts as straight
 SIDES = "links", "rechts"
@@ -42,8 +47,12 @@ TIGHT = ("Die Kurve ist zu eng für die Breite %d, der Innenrand überschlägt s
          "ziehen oder die Straße hier schmaler machen.")
 STEEP = ("Zwischen %s und %s ist die Straße zu steil, erlaubt sind höchstens 45° (in Kurven zählt der Innenrand). "
          "Den Höhenunterschied verringern oder über eine längere Strecke verteilen.")
-NEAR = ("%s und %s: Zwei Teile der Straße kommen sich hier zu nah, auch verschieden hoch geht das nicht. Sie weiter "
-        "auseinander ziehen oder schmaler machen.")
+NEAR = "%s und %s: Die Straße kreuzt sich hier. Damit eine über die andere führt, fehlen %d Höhe."
+BESIDE = "%s und %s: Zwei Teile der Straße kommen sich hier zu nah. Sie weiter auseinanderziehen oder schmaler machen."
+THREE = ("%s, %s und %s: Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei. Eine davon wegziehen.")
+UNSEEN = ("%s: Unter der Brücke sieht man die Figuren hier etwa %s Sekunden lang nicht. Schmaler machen oder steiler "
+          "kreuzen.")
+OPEN = "%s: Die Brücke hat keine Wand. Wer hinunterfällt, wird zurückgesetzt."
 RIM = "Der Rand der Straße reicht hier bis (%d, %d), das Spiel kennt nur Orte bis 32767; Punkt nach innen verschieben."
 SHORT = "Die Runde ist %d lang, nötig sind mindestens %d; die Straße größer ziehen."
 LONG = "Die Runde ist %d lang, erlaubt sind höchstens %d; die Straße kleiner ziehen."
@@ -58,6 +67,17 @@ class RoadError(Exception):
 class Problem(NamedTuple):
     text: str
     places: list            # numbers of the cross-sections, from 0; empty: it has no place
+
+
+class Crossing(NamedTuple):
+    """A place where the road leads over itself, or would have to."""
+    upper: list             # the pieces of the way above, in order
+    lower: list
+    pairs: list             # [(piece above, piece below)] that share an area in x/y, with their walls
+    room: int               # smallest distance of the two floors there, 0 where neither is above all the time
+    place: tuple            # (x, y) where the middle lines cross, else in the middle of the area
+    unseen: list            # [(from, to)] in 1/UNIT from point 0 that the way below has any of it under the other
+    way: int                # so much of its middle line is under it, in units of the game
 
 
 class Road:
@@ -83,6 +103,9 @@ class Road:
              for side, edge in zip(SIDES, (self.left, self.right))] for beyond in (BEHIND, BEHIND + SEAM))
         self._rings = None              # of floors, for height
         self._heights = None            # of seen_heights
+        self._stretches = None          # of _find_start
+        self.crossings = []             # [Crossing], by survey
+        self._tops = {}                 # {piece under a bridge: height of its walls}
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
 
@@ -101,15 +124,48 @@ class Road:
         return [(i, ring) for i in range(n) for ring in _pieces(
             [self.left[i], self.left[(i + 1) % n], self.right[(i + 1) % n], self.right[i]])[0]]
 
-    def height(self, x, y):
-        """z of the road at the place, None beside it."""
+    def height(self, x, y, z=None):
+        """z of the road at the place, None beside it. Where it leads over itself that of the upper way, or that
+        nearest to z."""
         self._rings = self._rings or [ring for _, ring in self.floors()]
+        found = []
         for ring in self._rings:
-            if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and \
-                    min(_turn(a, b, (x, y)) for a, b in zip(ring, ring[1:] + ring[:1])) >= 0:
-                (x0, y0, z0), n = ring[0], _normal(*ring[:3])
-                return z0 - (n[0] * (x - x0) + n[1] * (y - y0)) // n[2]
-        return None
+            if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and self._in(ring, x, y):
+                found.append(self._ring_z(ring, x, y))
+                if not self.crossings:
+                    break
+        return min(found, key=lambda v: v if z is None else abs(v - z), default=None)
+
+    @staticmethod
+    def _in(ring, x, y):
+        return min(_turn(a, b, (x, y)) for a, b in zip(ring, ring[1:] + ring[:1])) >= 0
+
+    @staticmethod
+    def _ring_z(ring, x, y):
+        (x0, y0, z0), n = ring[0], _normal(*ring[:3])
+        return z0 - (n[0] * (x - x0) + n[1] * (y - y0)) // n[2]
+
+    def hidden(self, s):
+        """Whether the place s lies under a bridge or less than ASIDE from it."""
+        return bool(self.crossings) and self._covers(Fraction(s) * UNIT + self._start, 0)
+
+    def _covers(self, d, length):
+        """The same for all from d to d + length, in 1/UNIT from point 0."""
+        total, aside = self._sums[-1], ASIDE * UNIT
+        return any((d - a + aside) % total <= b - a + 2 * aside or (a - aside - d) % total <= length
+                   for c in self.crossings for a, b in c.unseen)
+
+    def remarks(self):
+        """[Problem] that the build does not mind."""
+        out = []
+        for c in self.crossings:
+            below, above = ([min(ways, key=lambda i: math.dist(self.points[i][:2], c.place))] for ways in (c.lower, c.upper))
+            if c.way >= HIDDEN:
+                tenths = (10 * c.way + HIDDEN // 2) // HIDDEN
+                out.append(Problem(UNSEEN % (_name(self.points, below[0]), "%d,%d" % divmod(tenths, 10)), below))
+            if len(self.sides) < 2:
+                out.append(Problem(OPEN % _name(self.points, above[0]), above))
+        return out
 
     def walls(self):
         """[(piece, "links" or "rechts", ring, low, high)]: ring [(x, y)] clockwise; low: z of the lower end of the
@@ -131,6 +187,7 @@ class Road:
                 for u, v in self._units:                            # (v, -u) looks out to the left
                     across = sign * -(u + v) / math.sqrt(2)
                     most.append(min(self.wall_height, FRONT / across) if across > 0 else self.wall_height)
+                most = [min(m, self._tops.get(i, m)) for i, m in enumerate(most)]
                 self._heights[side] = [round(min(a, b)) for a, b in zip(most[-1:] + most, most)]
         return self._heights
 
@@ -141,7 +198,8 @@ class Road:
             z = self.points[i][2], self.points[k][2]
             for side in self.sides:
                 a, b = (left, self._outer[side]) if side == "links" else (self._outer[side], right)
-                out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z), min(z) - self.wall_height))
+                out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z),
+                            min(z) - self._tops.get(i, self.wall_height)))
         return out
 
     def _edge(self, side, beyond=0):
@@ -154,7 +212,10 @@ class Road:
 
     def _locate(self, s):
         """(piece, distance from its first point in 1/UNIT)"""
-        d = (Fraction(s) * UNIT + self._start) % self._sums[-1]
+        return self._find((Fraction(s) * UNIT + self._start) % self._sums[-1])
+
+    def _find(self, d):
+        """The same for the distance d from point 0, in 1/UNIT."""
         i = bisect_right(self._sums, d) - 1
         return i, d - self._sums[i]
 
@@ -165,9 +226,12 @@ class Road:
         return tuple(round(p + (q - p) * t) for p, q in zip(a, b))
 
     def _stretch(self, begin):
-        """(how much the road turns, how narrow it gets) on the START_RUN from begin."""
-        i, d = self._locate(begin)
-        turn, narrow = 0, min(self.width(begin), self.width(begin + START_RUN))
+        """(how much the road turns, how narrow it gets) on the START_RUN from begin, in 1/UNIT from point 0."""
+        def width(i, d):
+            a, b = self.points[i][3], self.points[(i + 1) % len(self.points)][3]
+            return a if a == b else round(a + (b - a) * Fraction(d, self._sums[i + 1] - self._sums[i]))
+        i, d = self._find(begin)
+        turn, narrow = 0, min(width(i, d), width(*self._find((begin + START_RUN * UNIT) % self._sums[-1])))
         left = START_RUN * UNIT - (self._sums[i + 1] - self._sums[i] - d)
         while left > 0:
             k = (i + 1) % len(self.points)
@@ -179,12 +243,15 @@ class Road:
 
     def _find_start(self):
         """The middle of the straightest stretch that is wide enough, of equal ones the first from point 0 on. The
-        straightest one begins or ends at a point. Without a wide one the straightest of all, which read refuses."""
+        straightest one begins or ends at a point; one under a bridge comes after all others. Without a wide one the
+        straightest of all, which read refuses."""
         total, run = self._sums[-1], START_RUN * UNIT
+        if self._stretches is None:             # survey asks again when it knows the crossings
+            self._stretches = [(begin, *self._stretch(begin)) for begin in sorted(
+                {(s - back) % total for s in self._sums[:-1] for back in (0, run)})]
         best = None
-        for begin in sorted({(s - back) % total for s in self._sums[:-1] for back in (0, run)}):
-            turn, narrow = self._stretch(Fraction(begin, UNIT))
-            rate = narrow < START_WIDTH, turn // STRAIGHT
+        for begin, turn, narrow in self._stretches:
+            rate = narrow < START_WIDTH, bool(self.crossings) and self._covers(begin, run), turn // STRAIGHT
             if best is None or rate < best[0]:
                 best = rate, begin
         return (best[1] + run // 2) % total
@@ -281,16 +348,21 @@ def _check(road):
         errors.append(Problem(SHORT % (road.length, MIN_LAP), []))
     if road.length > MAX_LAP:
         errors.append(Problem(LONG % (math.ceil(road.length), MAX_LAP), []))
-    begin = Fraction(-START_RUN, 2)
-    narrow = road._stretch(begin)[1]
-    if narrow < START_WIDTH:
-        i = road._locate(begin)[0]
-        errors.append(Problem(START % (name(i), START_RUN, START_WIDTH, narrow), [i]))
-
     rims = [road._outer[side] if side in road.sides else edge for side, edge in zip(SIDES, (road.left, road.right))]
     outline = [[p[:2] for p in (rims[0][i], rims[0][(i + 1) % n], rims[1][(i + 1) % n], rims[1][i])]
                for i in range(n)]
     tight = _tight(road, outline)
+    road.crossings, near = _crossings(road, outline, tight)
+    if road.crossings:
+        road._start, road._heights = road._find_start(), None
+        for c in road.crossings:                # no wall goes through the way above
+            road._tops.update((i, max(0, min(road.wall_height, road._tops.get(i, c.room), c.room - THICK))) for i in c.lower)
+    begin = (road._start - START_RUN * UNIT // 2) % road._sums[-1]
+    narrow = road._stretch(begin)[1]
+    if narrow < START_WIDTH:
+        i = road._find(begin)[0]
+        errors.append(Problem(START % (name(i), START_RUN, START_WIDTH, narrow), [i]))
+
     for run in _runs(road, tight):
         i = min((k % n for i in run for k in (i, i + 1)), key=lambda k: (_straightness(road, k), k))
         errors.append(Problem("%s: %s" % (name(i), TIGHT % points[i][3]), [i]))
@@ -305,8 +377,7 @@ def _check(road):
             steep.add(i)
     errors += [Problem(STEEP % (name(run[0]), name(run[-1] + 1)), [run[0] % n, (run[-1] + 1) % n])
                for run in _runs(road, steep)]
-    errors += [Problem(NEAR % (name(i), name(j)), [i, j]) for i, j in _near(road, outline, tight)]
-    return errors
+    return errors + near
 
 
 def _tight(road, outline):
@@ -319,8 +390,9 @@ def _tight(road, outline):
 
 
 def _near(road, outline, tight):
-    """[(piece, piece)]: one pair for every place where two parts of the road, with their walls, share an area in x/y,
-    the closest one. Behind a bend that is too tight its two ends overlap as well, which is no error of its own."""
+    """[[(piece, piece)]]: for every place where two parts of the road, with their walls, share an area in x/y, all pairs
+    of pieces, one way first; the pair whose middles are closest leads. Behind a bend that is too tight its two ends
+    overlap as well, which is no error of its own."""
     n, found = len(outline), set()
     order = sorted((min(p[0] for p in ring), i) for i, ring in enumerate(outline) if i not in tight)
     for a, (_, i) in enumerate(order):
@@ -338,13 +410,113 @@ def _near(road, outline, tight):
         for i, j in place:
             for di in (-1, 0, 1):
                 for dj in (-1, 0, 1):
-                    pair = tuple(sorted(((i + di) % n, (j + dj) % n)))
-                    if pair in found:
-                        found.discard(pair)
+                    pair = (i + di) % n, (j + dj) % n
+                    if tuple(sorted(pair)) in found:
+                        found.discard(tuple(sorted(pair)))
                         place.append(pair)
-        out.append(min(place, key=lambda p: (sum((road.points[p[0]][k] - road.points[p[1]][k]) ** 2
-                                                 for k in (0, 1)), p)))
-    return sorted(out)
+        place.sort(key=lambda p: (sum((road.points[p[0]][k] - road.points[p[1]][k]) ** 2 for k in (0, 1)), sorted(p)))
+        out.append(place)
+    return sorted(out, key=lambda place: sorted(place[0]))
+
+
+def _shared(*rings):
+    """The corners of the area that convex counter-clockwise rings share, [] without any."""
+    part = _all((rings[0], []), [(_edge(p, q), True) for r in rings[1:] for p, q in zip(r, r[1:] + r[:1])])
+    return part[0] if part and len(part[0]) > 2 else []
+
+
+def _cross(road, i, j):
+    """The place (x, y) where the middle lines of two pieces cross, or None."""
+    n = len(road.points)
+    a, b, c, d = (road.points[k % n][:2] for k in (i, i + 1, j, j + 1))
+    u, v, s, t = _turn(a, b, c), _turn(a, b, d), _turn(c, d, a), _turn(c, d, b)
+    if u * v > 0 or s * t > 0 or u == v:
+        return None
+    return tuple(round(p + (q - p) * Fraction(u, u - v)) for p, q in zip(c, d))
+
+
+def _crossings(road, outline, tight):
+    """([Crossing], [Problem])"""
+    places = _near(road, outline, tight)
+    if not places:
+        return [], []
+    n, errors, out, planes = len(outline), [], [], {}
+    for i, ring in road.floors():
+        planes.setdefault(i, []).append(ring)
+
+    def heights(i, spots):
+        return [[a * x + b * y + c for x, y in spots]
+                for ring in planes[i] for a, b, c in [_plane(ring[0], _normal(*ring[:3]))]]
+
+    for place in places:
+        areas, least, most = {}, [], []                 # how much the second way lies below the first
+        for i, j in place:
+            spots = _shared(outline[i], outline[j])
+            if not spots:                               # they touch
+                continue
+            areas[i, j] = spots
+            above, below = ([list(v) for v in zip(*heights(k, spots))] for k in (i, j))
+            least.append(min(min(v) - max(u) for u, v in zip(above, below)))
+            most.append(max(max(v) - min(u) for u, v in zip(above, below)))
+        i, j = place[0]
+        room = math.floor(max(min(least, default=0), -max(most, default=0), 0))
+        spot = next(filter(None, (_cross(road, *pair) for pair in place)), None)
+        if room < ROOM:
+            errors.append(Problem(NEAR % (_name(road.points, i), _name(road.points, j), ROOM - room) if spot else
+                                  BESIDE % (_name(road.points, i), _name(road.points, j)), [i, j]))
+            if not spot:
+                continue
+        lean = sum(least) + sum(most)
+        if not lean:                                    # level: the straighter way is the one to go up
+            bends = [sum(1 - _straightness(road, k) for k in {p[side] for p in place}) for side in (0, 1)]
+            lean = 1 if bends[0] <= bends[1] else -1
+        pairs = {(p if lean > 0 else p[::-1]): spots for p, spots in areas.items()}
+        middle = next(areas[p] for p in place if p in areas)
+        out.append(Crossing(*(sorted({p[side] for p in pairs}) for side in (0, 1)), sorted(pairs), room,
+                            spot or tuple(round(sum(p[k] for p in middle) / Fraction(len(middle))) for k in (0, 1)),
+                            *_unseen(road, outline, pairs)))
+    partners = {}
+    for c in out:
+        for i, j in c.pairs:
+            partners.setdefault(i, set()).add(j)
+            partners.setdefault(j, set()).add(i)
+    seen = set()
+    for i, others in sorted(partners.items()):
+        for j in sorted(others):
+            for k in sorted(others & partners[j]):
+                if i < j < k and _shared(outline[i], outline[j], outline[k]) and not seen & {
+                        (i + a, j + b, k + c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1)}:
+                    errors.append(Problem(THREE % tuple(_name(road.points, p) for p in (i, j, k)), [i, j, k]))
+                    seen.add((i, j, k))
+    return sorted(out, key=lambda c: min(c.upper[0], c.lower[0])), errors
+
+
+def _unseen(road, outline, pairs):
+    """(unseen, way) of a Crossing. pairs: {(piece above, piece below): corners of the shared area}"""
+    n, spans, way = len(outline), {}, {}
+    for (i, j), spots in pairs.items():
+        a, b = road.points[j][:2], road.points[(j + 1) % n][:2]
+        d, size = (b[0] - a[0], b[1] - a[1]), road._sums[j + 1] - road._sums[j]
+        d2 = d[0] ** 2 + d[1] ** 2
+
+        def place(p):
+            return road._sums[j] + math.floor(size * max(0, min(1, Fraction((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / d2)))
+        at = [place(p) for p in spots]
+        at += spans.get(j, [])
+        spans[j] = [min(at), max(at)]
+        # the part of the middle line inside the outline above
+        low, high = Fraction(0), Fraction(1)
+        for u, v in zip(outline[i], outline[i][1:] + outline[i][:1]):
+            e = _edge(u, v)
+            f, g = (e[0] * p[0] + e[1] * p[1] + e[2] for p in (a, b))
+            if f < 0 and g < 0:
+                high = low
+            elif f < 0 or g < 0:
+                t = Fraction(f, f - g)
+                low, high = (max(low, t), high) if f < 0 else (low, min(high, t))
+        if low < high:
+            way[j] = way.get(j, 0) + (high - low) * size
+    return [spans[j] for j in sorted(spans)], math.floor(sum(way.values()) / UNIT)
 
 
 def _beside(road, tight, i, j):

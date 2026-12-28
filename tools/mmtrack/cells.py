@@ -16,7 +16,7 @@ from collections import deque
 
 from . import spatial
 from .laps import _inside
-from .road import UNIT
+from .road import ROOM, UNIT
 from .sections import _grids, _turn
 from .spatial import far
 
@@ -30,8 +30,8 @@ STEP = 20                   # between the places looked at on the racing line
 
 
 class Cells:
-    """The cells under a road. parts: its pieces in every section from 1 on (base._parts), obstacles: outlines where
-    nobody drives."""
+    """The cells under a road. parts: its pieces in every section from 1 on (base._parts), obstacles: [(outline
+    where nobody drives, the pieces where that counts)]."""
 
     def __init__(self, payload, road, parts, obstacles=()):
         self.payload, self.road, self.length = payload, road, road._sums[-1] / UNIT
@@ -42,6 +42,11 @@ class Cells:
                       for g in _grids(payload, self.secs)]
         self.section = {i: k for k, part in enumerate(parts, 1) for i in part}
         self.spots = {}                                 # {place: (piece, cell, distance along the road)}
+        self.over = {}                                  # the same where another way of the road has the place already
+        self.partners = {}                              # {piece: those above or below it}
+        for pair in (p for c in road.crossings for p in c.pairs):
+            for i, j in pair, pair[::-1]:
+                self.partners.setdefault(i, set()).add(j)
         self.along = {}                                 # {cell: distances along the road of its places}
         for i in range(len(road.points)):
             self._look_at(i, obstacles)
@@ -52,13 +57,23 @@ class Cells:
             for d, there in (c + 1, right), (c + nx, True), (c + nx + 1, right), (c + nx - 1, c % nx):
                 if there and (k, d) in self.along and self._joined((k, c), (k, d)):
                     self._join((k, c), (k, d))
-        for (x, y), (i, cell, _) in self.spots.items():         # where a section ends the next one has the cells
+        for (x, y), (i, cell, _) in self._places():             # where a section ends the next one has the cells
             if self.section[i] != self.section[(i + 1) % len(road.points)]:
                 for a, b in ((a, b) for a in range(-SEAM, SEAM + 1) for b in range(-SEAM, SEAM + 1)):
-                    other = self.spots.get((x + a, y + b))
-                    if other and other[0] == (i + 1) % len(road.points):
-                        self._join(cell, other[1])
+                    for spots in self.spots, self.over:
+                        other = spots.get((x + a, y + b))
+                        if other and other[0] == (i + 1) % len(road.points):
+                            self._join(cell, other[1])
         self.beside = {cell: sorted(near) for cell, near in self.beside.items()}
+
+    def _places(self):
+        return [*self.spots.items(), *self.over.items()]
+
+    def spot(self, x, y, z):
+        """The entry of spots nearest to a place on the road, of two storeys that at the height z."""
+        at = (x + MESH // 2) // MESH, (y + MESH // 2) // MESH
+        one, two = self.spots.get(at), self.over.get(at)
+        return min((one, two), key=lambda s: abs(self.road.points[s[0]][2] - z)) if one and two else one or two
 
     def _join(self, a, b):
         self.beside[a].add(b)
@@ -86,7 +101,7 @@ class Cells:
         sides = list(zip(ring, ring[1:] + ring[:1]))
         sizes = [far(p, q) or 1 for p, q in sides]
         lo, hi = ([f(p[k] for p in ring) for k in (0, 1)] for f in (min, max))
-        near = [r for r in obstacles if all(min(p[k] for p in r) <= hi[k] and max(p[k] for p in r) >= lo[k]
+        near = [r for r, there in obstacles if i in there and all(min(p[k] for p in r) <= hi[k] and max(p[k] for p in r) >= lo[k]
                                             for k in (0, 1))]
         start, size = road._sums[i] / UNIT, (road._sums[i + 1] - road._sums[i]) / UNIT
 
@@ -99,9 +114,12 @@ class Cells:
             return i, cell, s
         for x in range(-(-lo[0] // MESH), hi[0] // MESH + 1):
             for y in range(-(-lo[1] // MESH), hi[1] // MESH + 1):
-                spot = (x, y) not in self.spots and look(x * MESH, y * MESH)
+                spots = self.spots
+                if (x, y) in spots and spots[x, y][0] in self.partners.get(i, ()):
+                    spots = self.over
+                spot = (x, y) not in spots and look(x * MESH, y * MESH)
                 if spot:
-                    self.spots[x, y] = spot
+                    spots[x, y] = spot
         for (a, b), long, off in zip(sides, sizes, (RIM + 2, 2) * 2):       # of some cells the road has less than MESH
             dx, dy = (b[0] - a[0]) / long, (b[1] - a[1]) / long             # at its edges and where a section ends
             for k in range(0, int(long) + 1, FINE):
@@ -119,7 +137,7 @@ class Cells:
     def names(self, nodes):
         """{cell: node} for the automatic line (course.py), for every cell of the grids."""
         order = _order(nodes)
-        ends = [along(self.road, nodes[i].x, nodes[i].y) for i in order]
+        ends = [along(self.road, nodes[i].x, nodes[i].y, nodes[i].z) for i in order]
         first = min(range(len(ends)), key=ends.__getitem__)
         order, ends = order[first:] + order[:first], ends[first:] + ends[:first]
 
@@ -129,7 +147,7 @@ class Cells:
         for cell, places in self.along.items():
             out[cell] = name(places[0] + sum(self._reach(cell, places[0])) / 2)
         out = self._even(out, nodes)
-        for (_, cell, _), (x, y) in zip(self.spots.values(), self.spots):       # a figure that flies keeps its section
+        for (x, y), (_, cell, _) in self._places():             # a figure that flies keeps its section
             for k, (x0, y0, w, h, nx, ny) in enumerate(self.grids[1:], 1):
                 column, row = (x * MESH + x0) // w, (y * MESH + y0) // h
                 if k != cell[0] and 0 <= column < nx and 0 <= row < ny:
@@ -199,7 +217,7 @@ class Cells:
             count = max(1, int(size / STEP))
             for k in range(count):
                 x, y = a.x + (b.x - a.x) * k // count, a.y + (b.y - a.y) * k // count
-                spot = self.spots.get(((x + MESH // 2) // MESH, (y + MESH // 2) // MESH))
+                spot = self.spot(x, y, a.z + (b.z - a.z) * k // count)
                 now = spot and place.get(names.get(self.cell(spot[0], x, y)))
                 if now is not None and not 0 <= _wrap(now - p - 1, n) <= 1 + (size * (count - k) < AHEAD * count):
                     out.append((x, y))
@@ -211,7 +229,7 @@ class Cells:
         order, now = _order(nodes), self.read()
         n, place = len(order), {node: p for p, node in enumerate(order)}
         out, seen = [], set()
-        for (x, y), (_, cell, _) in self.spots.items():
+        for (x, y), (_, cell, _) in self._places():
             for other in self.beside[cell]:
                 pair = min(cell, other), max(cell, other)
                 if pair not in seen:
@@ -224,8 +242,7 @@ class Cells:
         total, last, road = 0, None, self.road
         for i, (p, q) in enumerate(zip(road.points, road.points[1:] + road.points[:1])):
             for k in range(8):
-                x, y = (p[c] + (q[c] - p[c]) * k // 8 for c in (0, 1))
-                spot = self.spots.get(((x + MESH // 2) // MESH, (y + MESH // 2) // MESH))
+                spot = self.spot(*(p[c] + (q[c] - p[c]) * k // 8 for c in range(3)))
                 if spot:
                     here = place[now[spot[1]]]
                     first = here if last is None else first
@@ -244,11 +261,17 @@ def label(payload, road, parts, nodes):
     return bytes(out), not cells.astray(nodes, names)
 
 
-def along(road, x, y):
-    """Distance along the road from its point 0, beside the road that of the nearest place on its middle line."""
-    n, best = len(road.points), None
+def along(road, x, y, z=None):
+    """Distance along the road from its point 0, beside the road that of the nearest place on its middle line. z tells
+    two storeys apart."""
+    n, best, apart = len(road.points), None, ROOM // 2
+    if not road.crossings:
+        z = None
     for i in range(n):
         k = (i + 1) % n
+        if z is not None and not min(road.points[i][2], road.points[k][2]) - apart < z < \
+                max(road.points[i][2], road.points[k][2]) + apart:
+            continue
         ring = [p[:2] for p in (road.left[i], road.left[k], road.right[k], road.right[i])]
         start, size = road._sums[i] / UNIT, (road._sums[i + 1] - road._sums[i]) / UNIT
         turns = [_turn(u, v, (x, y)) for u, v in zip(ring, ring[1:] + ring[:1])]
@@ -261,16 +284,16 @@ def along(road, x, y):
         ex, ey = px + t * dx - x, py + t * dy - y
         if best is None or ex * ex + ey * ey < best[0]:
             best = ex * ex + ey * ey, start + size * t
-    return best[1]
+    return best[1] if best else along(road, x, y)
 
 
 def laps_of(road, points):
-    """How often the closed line through the points [(x, y)] goes round the road: 1 in its direction, -1 against it."""
+    """How often the closed line through the points [(x, y) or (x, y, z)] goes round the road: 1 in its direction, -1 against it."""
     length = road._sums[-1] / UNIT
     at = []
-    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):       # close enough to tell the way between two
-        count = 1 + int(far((ax, ay), (bx, by)) // 500)
-        at += [along(road, ax + (bx - ax) * k / count, ay + (by - ay) * k / count) for k in range(count)]
+    for a, b in zip(points, points[1:] + points[:1]):       # close enough to tell the way between two
+        count = 1 + int(far(a[:2], b[:2]) // 500)
+        at += [along(road, *(p + (q - p) * k / count for p, q in zip(a, b))) for k in range(count)]
     total = sum((b - a + length / 2) % length - length / 2 for a, b in zip(at, at[1:] + at[:1]))
     return round(total / length)
 

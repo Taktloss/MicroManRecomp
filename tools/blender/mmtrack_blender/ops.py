@@ -568,6 +568,7 @@ def collect(context):
     if road:
         manual = convert.drop_automatic(new, road.placed, racing, start)
         hints += convert.off_road(road.road, new, manual)
+        convert.assign_storeys(new.get("blocks") or [], [f[1] for f in feet], road.road)
     dirty = [im for im in bpy.data.images if "mm_texture" in im and im.is_dirty]
     stands = stand_messages(track, j, new, feet, not coll.get("mm_stand_ok"))
     return folder, j, new, dirty, stands + [("WARNING", m) for m in hints]

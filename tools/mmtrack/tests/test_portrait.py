@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from mmtrack import png, portrait, road  # noqa: E402
+sys.path.insert(0, os.path.dirname(__file__))
+from mmtrack import curve, png, portrait, road  # noqa: E402
 
 W, H = portrait.SIZE
 OVAL = road.oval()
@@ -50,6 +51,29 @@ class Draw(unittest.TestCase):
         def green(rows, ys):
             return sum(p[1] > 1.5 * max(p[0], p[2]) for y in ys for p in rows[y])
         self.assertGreater(green(low, range(H)), 2 * green(high, range(H)))     # the near walls hide the road
+
+    def test_the_bridge_is_above(self):
+        from test_base import StoreyTest as storeys
+        for name, j in storeys.CASES.items():
+            r = road.read(j)
+            c = r.crossings[0]
+            colours = ["farbe:ff0000" if i in c.upper else "farbe:0000ff" for i in range(len(r.points))]
+            looks = {"boden": colours, "wand": ["farbe:00ff00"]}
+            faces = portrait._faces(r, looks, {})
+            turn = max((math.radians(t) for t in portrait.TURNS), key=lambda t: portrait._placed(faces, t)[0])
+            scale, x0, y0 = portrait._placed(faces, turn)
+            rows = portrait.draw(r, looks, {})
+            seen = 0
+            for i in c.upper:                       # where the ways cross, in the middle of the upper one
+                p, q = r.points[i], r.points[(i + 1) % len(r.points)]
+                for k in range(8):
+                    spot = [p[n] + (q[n] - p[n]) * k / 8 for n in range(3)]
+                    if math.dist(spot[:2], c.place) < 200:
+                        x, y, _ = portrait._seen(curve.to_view(spot), turn)
+                        got = rows[int(H / 2 - (y - y0) * scale)][int(W / 2 + (x - x0) * scale)]
+                        seen += 1
+                        self.assertGreater(got[0], 200, (name, i, k, got))        # or the white line
+            self.assertTrue(seen, name)
 
     def test_template_texture_is_grey(self):
         rows = portrait.draw(ring(40, 4000, wall=50), {"boden": ["0123_4567"], "wand": ["farbe:ff0000"]}, {})

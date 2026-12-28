@@ -100,6 +100,41 @@ ganzen Höhe. Neue Strecken, die vor Teil 21 gebaut wurden, bekommen das und die
 
 **Viele Hindernisse auf sehr langen Strecken** brauchen Platz: Die längste Strecke (152 200) mit 30 Hindernissen verlangt das 8-MB-Paket (Teil 3b). Der Bau sagt es.
 
+### Brücken: die Straße führt über sich selbst (Teil 22)
+
+![Eine Acht mit Brücke: links von oben mit Schatten, rechts in 3D, unten das Höhenprofil, rechts die gewählte Kreuzung](bilder/strecken-editor-bruecke.png)
+
+Zieh die Straße über einen anderen Teil von sich selbst. Unten steht dann, dass sie sich dort kreuzt, daneben der Knopf **„Brücke bauen“**: Der Editor hebt eine der beiden
+Straßen an und legt Rampen davor und dahinter. Strg+Z nimmt das in einem Schritt zurück.
+
+| Aktion | Bedienung |
+|---|---|
+| Brücke bauen | Knopf neben der Meldung, oder die Kreuzung anklicken und rechts „Brücke bauen“ |
+| Kreuzung wählen | auf die Stelle klicken, an der beide Straßen übereinander liegen |
+| Oben und unten tauschen | Kreuzung wählen, Knopf rechts. Hindernisse bleiben auf ihrer Straße |
+| Höhe selbst bestimmen | die Punkte im Höhenprofil ziehen |
+| Hindernis oben oder unten | Hindernis an der Kreuzung wählen, rechts „Steht: oben“ oder „unten“ |
+
+- **Höhe:** Von Straße zu Straße müssen es mindestens **710** sein. Der Knopf nimmt **800**, mit Rampen von höchstens 15°. Rechts steht, wie viel es gerade ist.
+- **Höhenprofil:** Ein gestrichelter Strich zeigt jede Kreuzung, der kurze Querstrich die Höhe der anderen Straße. Jede Kreuzung kommt zweimal vor, einmal je Straße.
+- **Unter der Brücke** sieht man die Figuren nicht. Kreuzen sich die Straßen sehr schräg, dauert das lange; der Editor weist darauf hin.
+- **Hindernisse unten:** Sie sind von oben gestrichelt zu sehen. Es muss Platz zum Springen bleiben, darum ist die Höhe begrenzt: bei 800 Abstand auf 454.
+- **Wer herunterfällt,** landet auf der unteren Straße oder daneben und steht kurz darauf wieder oben, an derselben Stelle der Runde. Mit Wänden kommt das kaum vor.
+- Start, Sammelteile und Fahrlinie legt der Editor so, dass sie zur richtigen Straße gehören. Höchstens zwei Straßen liegen übereinander.
+- **In `track.json`** trägt ein Hindernis auf der unteren Straße `"ebene": "unten"`. Ohne das Feld steht es oben.
+
+| Meldung | Was hilft |
+|---|---|
+| „Die Straße kreuzt sich hier. Damit eine über die andere führt, fehlen N Höhe.“ | „Brücke bauen“, oder eine der Straßen wegziehen |
+| „Hier liegen drei Straßen übereinander, erlaubt sind höchstens zwei.“ | eine davon wegziehen |
+| „Für die Rampen fehlen N Länge.“ | die Straße vor oder hinter der Kreuzung verlängern |
+| „Die Rampe käme einer anderen Kreuzung in die Quere.“ | die Kreuzungen weiter auseinander legen |
+| „Hier geht es nicht höher hinauf.“ | die ganze Straße tiefer legen |
+| „Hier gelingt die Brücke nicht.“ | die Straße an der Kreuzung gerader oder schmaler machen |
+| „Hindernis N: Unter der Brücke ist es zu hoch, erlaubt sind hier höchstens M.“ | niedriger machen oder wegschieben |
+| „Unter der Brücke sieht man die Figuren hier etwa N Sekunden lang nicht.“ | nur ein Hinweis; schmaler machen oder steiler kreuzen |
+| „Die Brücke hat keine Wand.“ | nur ein Hinweis; rechts eine Wand einschalten |
+
 ### 3D-Vorschau (Teil 20)
 
 ![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
@@ -1450,7 +1485,7 @@ Klammern oder nach dem 3D-Cursor.
 | „Die Kurve ist zu eng für die Breite N, der Innenrand überschlägt sich. …“ | Die Kurve weiter ziehen oder die Straße dort schmaler machen. |
 | „Die Kurve ist zu eng für die Fahrlinie, …“ | Die Kurve weiter und runder ziehen. |
 | „… ist die Straße zu steil, erlaubt sind höchstens 45° …“ | Hügel flacher machen oder länger ziehen. |
-| „Zwei Teile der Straße kommen sich hier zu nah, …“ | Auseinanderziehen oder schmaler machen. Kreuzen darf sich die Straße nicht. |
+| „Zwei Teile der Straße kommen sich hier zu nah, …“ | Auseinanderziehen oder schmaler machen. Kreuzen darf sich die Straße nur mit genug Höhe dazwischen, siehe „Brücken: die Straße führt über sich selbst“. |
 | „x ist N, erlaubt ist 500 bis 32000; …“ (auch y und z) | Den Punkt in den erlaubten Bereich schieben. |
 | „Der Rand der Straße reicht hier bis (x, y), das Spiel kennt nur Orte bis 32767; …“ | Den Punkt weiter nach innen schieben. |
 | „Die Runde ist N lang, nötig sind mindestens 12000; …“ / „… erlaubt sind höchstens 160000; …“ | Die Straße größer oder kleiner ziehen. |
@@ -1494,7 +1529,7 @@ Meldungen zu Hindernissen, Brücken und Fahrlinie stehen in den Abschnitten davo
 
 - einen eigenen Platz, ein eigenes Vorschaubild oder eine eigene Karte im Menü haben. Dort steht weiter die Vorlage.
 - eigene Rekorde haben,
-- sich selbst kreuzen, über sich selbst führen oder sich verzweigen. Eine eigene Brücke quer darüber geht.
+- sich auf gleicher Höhe kreuzen oder sich verzweigen. Über sich selbst führen darf sie (Teil 22), aber nie drei Straßen übereinander. Extrabrücken, die nicht zur Runde gehören, gehen nur in Blender.
 - quer geneigte Kurven haben. Die Straße ist quer immer waagrecht.
 - bewegliche Teile (Ratten, Züge) oder Klangquellen an einem Ort haben,
 - eine selbst gefahrene Runde als Geist mitliefern.

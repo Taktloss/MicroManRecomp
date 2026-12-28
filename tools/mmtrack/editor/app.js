@@ -2,6 +2,7 @@
 import { ruf, lebe, Neueste } from "./api.js";
 import { Verlauf } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
+import { kreuzungBei } from "./kreuzungen.js";
 import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
@@ -18,7 +19,10 @@ const offen = {
   auswahl: new Set(),               // the chosen obstacles; never points and obstacles at once
   setzt: false,                     // the next click puts a new obstacle
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
-  setze, waehle, waehleHindernisse, stelleSetzen, verdopple, eigenesBild,
+  kreuzung: null,                   // where the chosen crossing is
+  absagen: null,                    // why there is no bridge: {zustand, ort, text}
+  absage: () => (offen.absagen?.zustand === offen.zustand ? offen.absagen.text : ""),
+  setze, waehle, waehleHindernisse, waehleKreuzung, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
   linie: () => umweg()?.linie ?? offen.folge?.linie ?? [],
   fehler: () => [...(offen.form?.fehler ?? []), ...(offen.form?.gueltig ? umweg()?.fehler ?? [] : [])],
   farben: () => ansicht.flaeche.farben,
@@ -60,7 +64,7 @@ function schluessel(zustand) {
     const { menuname, menubild, boden, wand, hintergrund, zielzeit, ...rest } = zustand.einstellungen;
     s = JSON.stringify([rest, zustand.stuetzen.map(({ ort, links, rechts, radius, art }) => (
       [ort, radius, art, art[0] === "ALIGNED" || art[0] === "FREE" ? links : 0, art[1] === "ALIGNED" || art[1] === "FREE" ? rechts : 0])),
-    zustand.hindernisse.map((h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe])]);
+    zustand.hindernisse.map((h) => [h.mitte, h.drehung, h.breite, h.laenge, h.form, h.hoehe, !!h.unten])]);
     schluessel.alle.set(zustand, s);
   }
   return s;
@@ -157,12 +161,33 @@ async function sichere() {
 }
 
 function waehle(nummern) {
-  Object.assign(offen, { wahl: new Set(nummern), auswahl: new Set(), setzt: false });
+  Object.assign(offen, { wahl: new Set(nummern), auswahl: new Set(), setzt: false, kreuzung: null });
   zeige();
 }
 
 function waehleHindernisse(nummern) {
-  Object.assign(offen, { wahl: new Set(), auswahl: new Set(nummern), setzt: false });
+  Object.assign(offen, { wahl: new Set(), auswahl: new Set(nummern), setzt: false, kreuzung: null });
+  zeige();
+}
+
+function waehleKreuzung(ort) {
+  Object.assign(offen, { wahl: new Set(), auswahl: new Set(), setzt: false, kreuzung: ort });
+  zeige();
+}
+
+/** Lets the server lift one way over the other, or change them. What it says counts only for the road it was asked about. */
+async function baueBruecke(ort, tauschen) {
+  if (tot || ansicht.zug || profil.zug) return;
+  const { ordner } = offen.strecke;
+  await formen.ruhig();
+  const { zustand } = offen, kreuzung = offen.form && kreuzungBei(offen.form, ort);
+  if (!kreuzung || offen.strecke?.ordner !== ordner) return;
+  let a;
+  try { a = await ruf("bruecke", { ordner, stand: offen.strecke.stand, zustand, nummer: kreuzung.nummer, tauschen }); } catch (e) { return melde(e); }
+  if (offen.zustand !== zustand || ansicht.zug || profil.zug) return;
+  waehleKreuzung(kreuzung.ort);
+  if (a.zustand) return setze(a.zustand, true);
+  offen.absagen = { zustand, ort: kreuzung.ort, text: a.fehler.join(" ") };
   zeige();
 }
 
@@ -253,20 +278,32 @@ function zeigeMeldungen() {
   if (arbeit) lage = arbeit;
   $("lage").textContent = lage;
   $("lage").className = !arbeit && fehler.length ? "schlecht" : "";
-  const alle = [...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.folge?.hinweise ?? []), ...notizen, ...bau];
+  const absage = offen.absage() ? [{ text: offen.absage(), art: "fehler", orte: [offen.absagen.ort] }] : [];
+  const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.folge?.hinweise ?? []), ...notizen, ...bau];
   const neu = JSON.stringify(alle);
   if (neu === alteListe) return;
   alteListe = neu;
-  $("liste").replaceChildren(...alle.map((m) => el("li", { className: m.art ?? "" }, m.orte?.length
-    ? el("button", { textContent: m.text, onclick: () => {
+  $("liste").replaceChildren(...alle.map((m) => {
+    if (m.kreuzung) {
+      const { ort } = f.kreuzungen[m.kreuzung - 1];
+      return el("li", { className: "fehler kreuzung" }, el("span", { textContent: m.text }),
+        el("button", { className: "bruecke", textContent: "Brücke bauen", onclick: () => baueBruecke(ort, false) }),
+        el("button", { className: "stelle", textContent: "Zur Stelle", onclick: () => { waehleKreuzung(ort); zeigeStelle(ort); } }));
+    }
+    return el("li", { className: m.art ?? "" }, m.orte?.length ? el("button", { textContent: m.text, onclick: () => {
       offen.stelle = m.hindernisse ? null : m.orte[0];
-      Object.assign(offen, { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), setzt: false });
+      Object.assign(offen, { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), setzt: false, kreuzung: null });
       if (offen.auswahl.size) offen.wahl.clear();
       kuerzeWahl(offen.zustand);
-      ansicht.zeigeOrt(m.orte[0]);
-      raum.zeigeOrt(m.orte[0]);
-      zeige();
-    } }) : m.text)));
+      zeigeStelle(m.orte[0]);
+    } }) : m.text);
+  }));
+}
+
+function zeigeStelle(ort) {
+  ansicht.zeigeOrt(ort);
+  raum.zeigeOrt(ort);
+  zeige();
 }
 
 const sage = (text, art) => { notizen = [{ text, art }]; zeige(); };
@@ -292,7 +329,7 @@ function aus() {
 
 function uebernimm(o) {
   Object.assign(offen, { strecke: o, zustand: o.zustand, form: o.form, folge: null, fremd: o.fremd, wahl: new Set(), stelle: null,
-    auswahl: new Set(), setzt: false, umweg: null,
+    auswahl: new Set(), setzt: false, umweg: null, kreuzung: null, absagen: null,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
   [formVon, bestellt] = [schluessel(o.zustand), null];
@@ -354,7 +391,7 @@ async function ordnerWaehlen(muss = false) {
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
   start = await ruf("start");
-  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), auswahl: new Set(), setzt: false, umweg: null });
+  Object.assign(offen, { strecke: null, zustand: null, form: null, folge: null, fremd: [], wahl: new Set(), auswahl: new Set(), setzt: false, umweg: null, kreuzung: null, absagen: null });
   zeige();
   await auswahl();
 }
@@ -542,6 +579,7 @@ async function beginne() {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
+    kreuzung: () => (offen.form && kreuzungBei(offen.form, offen.kreuzung)?.nummer) ?? null,
     menue: () => (menues.laeuft || zeichner ? null : structuredClone(panel.menue)),
   };
   await tu("", async () => {

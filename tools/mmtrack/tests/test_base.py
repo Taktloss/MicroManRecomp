@@ -234,6 +234,83 @@ class RoadTest(unittest.TestCase):
             base._parts(r)
 
 
+class StoreyTest(unittest.TestCase):
+    """The road leads over itself."""
+    CASES = {"eight": synth.eight(), "sharp": synth.eight(angle=30, flat=4500, size=11000), "tilted": synth.tilted_eight(),
+             "loop": synth.tight_loop(), "low": synth.eight(lift=710)}
+
+    def test_no_section_lies_over_itself(self):
+        for name, j in self.CASES.items():
+            r = road.read(j)
+            parts = base._parts(r)
+            self.assertEqual([i for p in parts for i in p], list(range(len(r.points))))
+            self.assertLess(len(parts), 15, name)
+            self.assertTrue(r.crossings)
+            for up, low in (p for c in r.crossings for p in c.pairs):
+                self.assertFalse(any(up in p and low in p for p in parts), name)
+
+    def test_lower_walls_end_below_the_bridge_and_above_a_jump(self):
+        for name, j in self.CASES.items():
+            r, seen = road.read(j), 0
+            over = {low: [up for u in r.crossings for up, d in u.pairs if d == low] for c in r.crossings for low in c.lower}
+            for i, ring, low, high, limit in base._walls(r):
+                a, b, c, d = ring
+                for s in range(0, 21):
+                    for t in (0, .5, 1):
+                        x, y = ((a[k] + (b[k] - a[k]) * s / 20) * (1 - t) + (d[k] + (c[k] - d[k]) * s / 20) * t for k in (0, 1))
+                        roof = [road.Road._ring_z(q, x, y) for up in over.get(i, ()) for q in base._roofs(r, up)
+                                if road.Road._in(q, x, y)]
+                        if not roof:
+                            continue
+                        self.assertIsNotNone(limit, (name, i))
+                        seen += 1
+                        k = (i + 1) % len(r.points)
+                        p, q = r.points[i][:3], r.points[k][:3]
+                        share = ((x - p[0]) * (q[0] - p[0]) + (y - p[1]) * (q[1] - p[1])) / ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)
+                        self.assertGreaterEqual(p[2] + (q[2] - p[2]) * share - limit, 600, (name, i))
+                        self.assertGreaterEqual(limit - max(roof), 15, (name, i))
+                if limit is None:                       # beside the bridge as everywhere
+                    self.assertFalse(any(base._under([(*p, 0) for p in ring], base._roofs(r, up)) for up in over.get(i, ())))
+            self.assertGreater(seen, 20, name)
+
+    def test_walls_have_no_gaps(self):
+        r = road.read(synth.tilted_eight())
+        got = {}
+        for i, ring, *_ in base._walls(r):
+            got[i] = got.get(i, 0) + abs(blocks._area2(ring))
+        for i in got:
+            whole = sum(abs(blocks._area2(ring)) for k, _, ring, _, _ in r.walls() if k == i)
+            self.assertLess(abs(got[i] - whole), 5000, i)
+
+    def test_upper_floors_are_slabs(self):
+        for name, j in self.CASES.items():
+            r, payload = road.read(j), ground_payload(j)
+            at, slabs = objects._poly_at(gt.Geometry(payload)), 0
+            for o in objects.read(payload):
+                if 0x3C in o.trees and 0x40 in o.trees:
+                    slabs += 1
+                    rings = [set(p[:2] for p in at[ref].vertices) for ref in dict.fromkeys(o.refs)]
+                    self.assertEqual(len(rings), 2)
+                    self.assertEqual(*rings)
+                    low = max(v[2] for ref in o.refs for v in at[ref].vertices)
+                    self.assertEqual(o.bbox[5], low)
+                    self.assertLessEqual(low - o.bbox[2], 250)
+            self.assertEqual(slabs, sum(slab for _, _, slab in base._floors(r)), name)
+            self.assertGreaterEqual(slabs, sum(len(c.upper) for c in r.crossings), name)
+
+    def test_the_slab_is_seen(self):
+        r = road.read(synth.eight())
+        t = gt.read(stock())
+        looks = base._looks(t.geometry(0), {}, {}, [])
+        faces = base._rims(r, set(range(len(r.points))), looks)
+        self.assertTrue(faces)
+        upper = {p[2] for c in r.crossings for i in c.upper for p in (r.points[i], r.points[(i + 1) % len(r.points)])}
+        for p in faces:
+            z = [v[2] for v in p.vertices]
+            self.assertEqual(max(z) - min(z), road.THICK)
+            self.assertLessEqual({min(z)}, upper)
+
+
 class LookTest(unittest.TestCase):
     def drawn(self, j, images=None, rings=()):
         """Polygons that a cell names, but for those without an area."""
@@ -360,7 +437,7 @@ class LookTest(unittest.TestCase):
         for look, ring in itertools.product((["farbe:102030"], ["bild:holz"]), (
                 [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x0, y0), (x1, y0), (x1, y0 + 80), (x0 + 80, y0 + 80), (x0 + 80, y1), (x0, y1)])):
             j = dict(OVAL, aussehen=dict(OVAL["aussehen"], boden=look))
-            level = [[v[:2] for v in p.vertices] for p in self.drawn(j, slot, (ring,)) if p.normal == (0, 0, -4096)]
+            level = [[v[:2] for v in p.vertices] for p in self.drawn(j, slot, ((ring, set(range(99))),)) if p.normal == (0, 0, -4096)]
             near = [q for q in level if min(x for x, _ in q) < x1 + 100 and max(x for x, _ in q) > x0 - 100
                     and min(y for _, y in q) < y1 + 100 and max(y for _, y in q) > y0 - 100]
             self.assertLessEqual(max(max(p) - min(p) for q in near for p in zip(*q)), base.NEAR + 2 * base.LIP + 2)

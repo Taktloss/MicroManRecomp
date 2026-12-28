@@ -1,6 +1,7 @@
 // The fields beside the track: of the chosen points, and of the whole road.
 import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
+import { kreuzungBei } from "./kreuzungen.js";
 import { HELL } from "./ansicht.js";
 import { el, frage } from "./dialoge.js";
 
@@ -31,13 +32,16 @@ export class Panel {
     this.spaeter = false;
     const nummern = [...wahl], punkte = nummern.map((n) => zustand.stuetzen[n]);
     const gewaehlt = [...auswahl], nummer = this.h.form?.hindernisse[gewaehlt[0]]?.nummer ?? gewaehlt[0] + 1, koerper = gewaehlt.map((n) => zustand.hindernisse[n]);
-    const bild = JSON.stringify([gewaehlt, nummer, koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
+    const lagen = gewaehlt.map((n) => this.h.form?.hindernisse[n] ?? {}), kreuzung = this.h.form && kreuzungBei(this.h.form, this.h.kreuzung);
+    const bild = JSON.stringify([gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens]), koerper.map((h) => h.unten),
+      kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art]), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
     if (bild === this.bild || ((aktiv?.type === "color" || aktiv?.id === "menuname") && !erzwingen)) return;
     this.bild = bild;
     const id = aktiv?.id, tippt = aktiv?.dataset.neu ? aktiv.value : null;
     const oben = this.ort.scrollTop;
-    this.ort.replaceChildren(gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer) : this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
+    this.ort.replaceChildren(gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer, lagen)
+      : kreuzung ? this.#kreuzung(kreuzung) : this.#punkt(zustand, nummern, punkte), this.#strecke(zustand), this.#auswahl(zustand));
     this.zeigeMenue();
     this.ort.scrollTop = oben;
     const wieder = id && document.getElementById(id);
@@ -115,7 +119,19 @@ export class Panel {
     return kasten;
   }
 
-  #hindernis(nummern, koerper, nummer) {
+  /** Where the road crosses itself: how much room there is, and the button for it. */
+  #kreuzung({ nummer, luft, fehlt }) {
+    const kasten = el("section", { id: "kreuzung" }), text = this.h.absage();
+    kasten.append(el("h2", { textContent: `Kreuzung ${nummer}` }),
+      el("div", { className: "zeile" }, el("span", { textContent: "Höhe dazwischen" }), el("output", { id: "kreuzung-luft", textContent: luft })));
+    if (fehlt) kasten.append(el("p", { textContent: `Damit eine Straße über die andere führt, fehlen ${fehlt}.` }));
+    if (text) kasten.append(el("p", { id: "kreuzung-absage", className: "schlecht", textContent: text }));
+    kasten.append(fehlt ? el("button", { id: "kreuzung-bruecke", textContent: "Brücke bauen", onclick: () => this.h.baueBruecke(false) })
+      : el("button", { id: "kreuzung-tauschen", textContent: "Oben und unten tauschen", onclick: () => this.h.baueBruecke(true) }));
+    return kasten;
+  }
+
+  #hindernis(nummern, koerper, nummer, lagen) {
     const kasten = el("section", { id: "hindernis" }), eins = nummern.length === 1;
     const stelle = (felder, fertig = true) => this.h.setze(hindernisse.stelle(this.h.zustand, nummern, felder), fertig);
     kasten.append(el("h2", { textContent: eins ? `Hindernis ${nummer}` : `${nummern.length} Hindernisse` }));
@@ -124,9 +140,14 @@ export class Panel {
         kasten.append(this.#zahl("hindernis-" + mass, text, gleich(koerper.map((h) => h[mass])), [20, 10000], (v) => stelle({ [mass]: Math.round(v) })));
       }
     } else kasten.append(el("p", { textContent: "Die Form kommt aus der Datei. Drehen und schieben geht, die Größe bleibt." }));
-    kasten.append(this.#zahl("hindernis-hoehe", "Höhe", gleich(koerper.map((h) => h.hoehe)), this.grenzen.hindernis, (v) => stelle({ hoehe: Math.round(v) })),
+    kasten.append(this.#zahl("hindernis-hoehe", "Höhe", gleich(koerper.map((h) => h.hoehe)), this.#hoechstens(lagen), (v) => stelle({ hoehe: Math.round(v) })),
       this.#zahl("hindernis-drehung", "Drehung (°)", gleich(koerper.map((h) => Math.round(h.drehung * 10) / 10)), [-360, 360],
         (v) => this.h.setze(nummern.reduce((z, n) => hindernisse.drehe(z, n, v, false), this.h.zustand), true), 1));
+    if (lagen.every((l) => l.ebenen > 1)) {
+      const steht = gleich(koerper.map((h) => (h.unten ? "unten" : "oben")));
+      kasten.append(this.#wahl("hindernis-ebene", "Steht", steht ?? "", [...(steht === null ? [["", "gemischt"]] : []),
+        ["oben", "oben"], ["unten", "unten"]], (v) => { if (v) stelle({ unten: v === "unten" }); }));
+    }
     const stil = gleich(koerper.map((h) => h.stil ?? "")), feld = el("input", { type: "color", id: "hindernis-farbe",
       value: istFarbe(stil) ? "#" + stil.slice(6).toLowerCase() : HELL });
     const nimm = (fertig) => stelle({ stil: "farbe:" + feld.value.slice(1).toLowerCase() }, fertig);
@@ -140,6 +161,12 @@ export class Panel {
     kasten.append(zeile, el("button", { id: "hindernis-doppelt", textContent: "Verdoppeln", title: "Strg+D", onclick: () => this.h.verdopple() }),
       el("button", { id: "hindernis-weg", textContent: "Löschen", title: "Entf", onclick: () => this.loesche() }));
     return kasten;
+  }
+
+  /** Under a bridge an obstacle may be less high. */
+  #hoechstens(lagen) {
+    const [von, bis] = this.grenzen.hindernis;
+    return [von, Math.max(von, Math.min(bis, ...lagen.map((l) => l.hoechstens ?? bis)))];
   }
 
   /** What is chosen, points or obstacles. */

@@ -1062,7 +1062,7 @@ def _obstacles(blocks, floors, margin, stands, own, over):
         for i in range(len(groups)):
             for k in range(i + 1, len(groups)):
                 a, c = groups[i], groups[k]
-                if a[2] != c[2] or a[2][0] is None and not _side_by_side(a[0], c[0]):
+                if a[2] != c[2] or a[2][0] in (None, ROAD) and not _side_by_side(a[0], c[0]):
                     continue
                 pa = _offset(_hull(a[1]), margin)
                 pc = _offset(_hull(c[1]), margin)
@@ -1077,7 +1077,7 @@ def _obstacles(blocks, floors, margin, stands, own, over):
 
 
 def _side_by_side(a, c):
-    """Obstacles on one bridge are on one level of it (it may cross over itself)."""
+    """Obstacles on one bridge, or on the road, are on one level of it (it may cross over itself)."""
     return any(s.touches(t.low) or t.touches(s.low) for s in a for t in c)
 
 
@@ -1409,6 +1409,8 @@ def _missed(entries, obs):
     out, pts = [], [_at(e) for e in entries]
     pieces = list(zip(pts, pts[1:] + pts[:1]))
     for ob in obs:
+        if ob.road:                                     # what leads over it or below it is another way of the road
+            continue
         wide = _offset(ob.corners, MARGIN)
         try:
             if any(ob._by_height(p, q, *c[:2]) or _hit(ob, p, q) for p, q in pieces for c in [_clip(wide, p, q)] if c):

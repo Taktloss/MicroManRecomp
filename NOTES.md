@@ -133,6 +133,9 @@ des Spiels. `project.shape` liefert Wandhöhen und Teilung des Bodens, `follow` 
 Strecken-Editor Teil 21 (Zweig teil21-hindernisse, 2026-12-27): Hindernisse im eigenen Editor (`editor/hindernisse.js`, `obstacles.py`), Fahrlinie weicht auf neuen
 Strecken von selbst aus (`trackdir.complete`), im Editor in einem Nebenprozess (`aside.py`). Vordere Wand niedrig gezeichnet, Hindernisse mit Sperre 60 (`blocks.HOLD`).
 
+Strecken-Editor Teil 22 (Zweig teil22-bruecken, 2026-12-28): Die Straße darf über sich selbst führen (`road.Crossing`, mindestens 710 von Straße zu Straße). Obere und untere Stücke sind
+getrennte Abschnitte (`base.py`, `cells.py`), Hindernisse stehen oben oder unten (`stand.py`, Feld `ebene`). `bruecke.py` hebt eine Straße an oder tauscht beide, im Editor `editor/kreuzungen.js`.
+
 ## Entscheidungen
 - 2026-12-27 – HD-Texturen: Grenze für zusätzliche Rechenzeit von 1 auf 3 ms je Bild angehoben (Nutzer: „ja“).
 <!-- Format: Datum – Entscheidung – Begründung -->
@@ -2225,6 +2228,20 @@ auch Chunk 0.
   andere Stelle der Strecke (Deko nicht im Bild).
 - Last (Spike): 2000 Flächen ohne Bildzeitverlust; 4000 Flächen in einer Sektion sprengen die
   Formatgrenze, der Build meldet das.
+### Straße über sich selbst (Teil 22, 2026-12-28)
+Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
+- **Sturz von oben auf die untere Straße** (keine Wand, Luft 800): 2 von 2 landen unten mit Kontakt, rutschen mit Tempo weiter und scheiden neben der Straße aus; 2 von 2 neben der unteren Straße scheiden gleich aus. Alle stehen etwa
+  1,1 s später wieder auf der oberen Straße, Knoten und Runde wie vorher. Wer unten zum Stehen kommt (1 Versuch), wird nach 4 s von selbst nach oben gesetzt; die Runde danach zählte (alle Knoten der Reihe nach, 0 → 1).
+  Eine Markierung der unteren Straße wie bei den Originalen ist nicht nötig.
+- **Luft genau 710:** 25 gültige Sprünge gegen beide unteren Wände unter und neben der Brücke, dazu 23 auf einer Acht mit gegenläufig geneigten Straßen (Luft 712): niemand über der Wand, niemand auf der Brücke, keiner ausgeschieden.
+  Gerade unter der Brücke stößt der Kopf an (355 statt 600 hoch), auf der geneigten sprangen sie bis 604; die Füße bleiben unter der Fahrbahn.
+- **Spitzer Winkel (30°, die untere Straße 5100 lang verdeckt oder daneben), 75 s, 5 Figuren:** niemand ausgeschieden, 2/2/2/2/1 Runden, alle zählen.
+- **Zweikampf:** einer auf der Brücke, der andere genau darunter, 3 mal 3 s gehalten: kein Punkt, kein Zurücksetzen. Der untere ist nicht zu sehen.
+- **Angehaltene Rivalen** kommen auch auf einem Ring ohne Kreuzung vor (0,5 s, `fl` 0x18808E9; auf der Acht 2,2 s, 0x18008C9). Mit der Kreuzung hat es nichts zu tun.
+- **Strecken aus dem Editor:** Acht (Länge 57 376) mit je einem Hindernis oben und unten und eine Strecke mit zwei Kreuzungen (75 078), je 75 s mit 5 Figuren: niemand ausgeschieden, Runden 2/2/2/1/1 und 1/1/1/1/0
+  (der letzte fuhr höchstens 958 und braucht so 78 s je Runde, siehe „Langsamer Rivale“). Niemand steckte an den Hindernissen fest.
+- **Netplay:** zwei Teilnehmer auf einem Rechner, Zweikampf auf der Acht, 60 s, beide je zweimal über und unter der Brücke: `desync` 0, keine abweichenden Prüfsummen.
+- **Editor:** Ziehen auf der Acht 38 / 41 ms bis zum Bild (Median / 95 %), bei Länge 133 374 mit drei Kreuzungen 50 / 74 ms.
 ### HD-Texturen beim Spielen (2026-12-27)
 - Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
   5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
@@ -2241,6 +2258,7 @@ auch Chunk 0.
      oder "Entscheidungen" verschieben. -->
 - **Strecken-Editor Teil 18:** Unter Windows nicht ausprobiert (Browser, Testordner ohne Verweise: Dort wird alles kopiert,
   auch der große `cache`).
+- **Strecken-Editor Teil 22:** Netplay mit mehr als zwei Teilnehmern und über echtes Netz nicht gefahren; ebenso keine Brücke auf der längsten Strecke (152 200). Eine 25° spitze Kreuzung nur gerechnet, gefahren mit 30°.
 - **Strecken-Editor Teil 21:** Hindernisse mit Texturen aus dem Spiel und auf Texturböden sind nicht auf Kerben am Fuß geprüft. Netplay mit so einer Strecke nicht gefahren.
   Das 8-MB-Paket der langen Strecke mit 30 Hindernissen ist gebaut, nicht gefahren.
 - **Strecken-Editor Teil 20:** Vorschau nur in Chromium ohne Grafikkarte geprüft, nicht in Firefox, nicht unter Windows.
@@ -2250,7 +2268,7 @@ auch Chunk 0.
   Dateisystemschaden nicht lesbar (Eingabe-/Ausgabefehler) und müssen ersetzt werden.
 - Strecken-Editor Teil 17 (ganz neue Strecken):
   - **Langsamer Rivale:** In drei Rennen (`gross` zweimal, RATMAZE1) fuhr je einer deutlich langsamer, auf `gross` im ersten mit 958 statt 1365 bis 1850, im zweiten mit 446 bis 958. Er hing nirgends fest und lief im ersten ab 49 s zeitweise 1600. Ursache unbekannt, nicht untersucht.
-  - **Angehaltene Rivalen:** Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.
+  - **Angehaltene Rivalen** (auch Teil 22, unabhängig von Kreuzungen; die Stelle im Code, die `fl` setzt, ist nicht gesucht): Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.
   - **Nicht geprüft im Spiel:** eine aus der Blender-Oberfläche exportierte Strecke; mehr als 5 Figuren, Teams, mehr als 2 Netplay-Teilnehmer, echtes Netz; echtes Zurückspulen im Rollback (keine Fehlvorhersage im Lauf);
     eine Strecke, die 8 MB braucht; Rivalen, deren Fahrlinie über eine Brücke führt; eine Brücke quer über die Straße; Zellen von 256; Steigungen über 30°; das Sichern eines Rekords auf der Karte; Klang.
   - **Kameraflug:** nur auf `gross` und nur als Bildfolge im Abstand von etwa 1 s angesehen. Kleine Ruckler wären nicht aufgefallen.

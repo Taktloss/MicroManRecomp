@@ -1,7 +1,7 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,8 +106,8 @@ class Seite {
   }
 }
 
-/** From the mouse to the drawn answer, in ms: [median, 95 %]. */
-async function reaktion(s) {
+/** From the mouse to the drawn answer, in ms: [median, 95 %]. weg: where the mouse is at each step. */
+async function reaktion(s, weg = (i) => [6 + i, i % 7]) {
   await s.taste("f", 0, 70);
   const [x, y] = await s.punkt(2);
   await s.maus("mousePressed", x, y);
@@ -118,8 +118,8 @@ async function reaktion(s) {
     const schau = () => (JSON.stringify(editor.form().mitte) !== alt ? requestAnimationFrame(() => zeiten.push(performance.now() - seit)) : setTimeout(schau));
     setTimeout(schau);
   }, true)`);
-  for (let i = 0; i < 50; i++) { await s.maus("mouseMoved", x + 6 + i, y + i % 7); await s.bis(`zeiten.length > ${i}`); }
-  await s.maus("mouseReleased", x + 55, y);
+  for (let i = 0; i < 50; i++) { const [u, v] = weg(i); await s.maus("mouseMoved", x + u, y + v); await s.bis(`zeiten.length > ${i}`); }
+  await s.maus("mouseReleased", x + weg(49)[0], y + weg(49)[1]);
   await s.ruhig();
   const zeiten = (await s.js("zeiten")).sort((a, b) => a - b);
   return [zeiten[25], zeiten[47]].map((v) => Math.round(v));
@@ -138,6 +138,21 @@ function lang() {
     for (let k = 0; k < n; k++) punkte.push({ x: Math.round(x + (u - x) * k / n), y: Math.round(y + (v - y) * k / n), z: -4000, breite: 800 });
   });
   return punkte;
+}
+
+/** A copy of the track in von, with a road through these places, so high. */
+function durch(von, nach, orte, breite, hoch = 4) {
+  mkdirSync(nach);
+  writeFileSync(join(nach, "track.json"), readFileSync(join(von, "track.json")));
+  const { status, stderr } = spawnSync("python3", ["-c", `import json, sys
+from tools.mmtrack import store
+p, stamp = store.load(sys.argv[1])
+s = p.state()
+s["stuetzen"] = [{"ort": [x / 1000, -y / 1000, float(sys.argv[4])], "links": [0, 0, 0], "rechts": [0, 0, 0],
+                  "radius": float(sys.argv[3]) / s["einstellungen"]["breite"], "art": ["AUTO", "AUTO"]} for x, y in json.loads(sys.argv[2])]
+s["hindernisse"] = []
+store.save(sys.argv[1], p, s, stamp)`, nach, JSON.stringify(orte), breite, hoch], { encoding: "utf8" });
+  assert.equal(status, 0, stderr);
 }
 
 const programm = browser();
@@ -188,6 +203,175 @@ try {
   await s.bis("editor.form() && !document.querySelector('dialog').open");
   await s.ruhig();
   await s.bild("3-oval");
+  const h = () => s.js("editor.hindernisse()"), umwegDa = () => s.bis("editor.stand().ruhig && !editor.hindernisse().rechnet", "Umweg");
+  const hier = (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`), stehen = async () => (await z()).hindernisse;
+  const gesperrt = () => s.js("document.querySelector('#bauen').disabled");
+  const oeffneAndere = async (name) => { await s.auf("#oeffnen"); await titel("Strecke öffnen"); await knopf(name); };
+  const ordner = join(strecken, "Küchentisch");
+  /** Another run of its own, so that both can go at the same time: MMTRACK_TEIL=kreuzung for this one, =rest for the others. */
+  async function kreuzung() {
+    let acht;
+    // a road over itself: dragged there, a bridge, its two ways changed, an obstacle below, and all of it back
+    await s.ruf("Emulation.setEmulatedMedia", { features: [] });
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    const quelle = readFileSync(join(ordner, "track.json"));
+    durch(ordner, join(strecken, "Acht"), [[7000, 7000], [20000, 4000], [26000, 8000], [7000, 24000]], 1000);
+    await oeffneAndere("Acht");
+    await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Acht')");
+    await s.ruhig();
+    const text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`), form = () => s.js("editor.form()");
+    const druecke = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)}).click()`);
+    const vorAcht = await z();
+    assert.deepEqual([(await form()).kreuzungen, await text("#kreuzung")], [[], null]);
+    await s.ziehe(await s.punkt(1), await hier([26, -24]));
+    await umwegDa();
+    await s.taste("f", 0, 70);
+    await s.bild("10a-kreuzung");
+    const gekreuzt = await z(), flach = (await form()).kreuzungen;
+    assert.deepEqual([flach.length, flach[0].luft, flach[0].fehlt], [1, 0, 710]);
+    assert.ok(await gesperrt() && (await text("#liste .kreuzung span")).includes("kreuzt sich"));
+    // the answer to a road that has moved on counts no more: asked for, and dragged at once
+    await s.js("window.gefragt = 0; window.fetchEcht = fetch; window.fetch = async (...a) => { const r = await fetchEcht(...a); if (String(a[0]).includes('bruecke')) { await new Promise((ja) => setTimeout(ja, 400)); gefragt++; } return r; }");
+    await druecke("#liste .bruecke");
+    const p4 = await s.punkt(0);
+    await s.ziehe(p4, [p4[0] - 12, p4[1]]);
+    const weiter = await z();
+    await s.bis("gefragt === 1");
+    await s.ruhig();
+    assert.deepEqual(await z(), weiter);
+    assert.equal((await form()).kreuzungen[0].fehlt, 710);
+    await s.js("window.fetch = fetchEcht");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), gekreuzt);
+    // now without moving: one step
+    await s.auf("#liste .stelle");
+    assert.deepEqual([await s.js("editor.kreuzung()"), await text("#kreuzung h2"), await text("#kreuzung-luft")], [1, "Kreuzung 1", "0"]);
+    await s.taste("f", 0, 70);
+    await s.auf("#liste .bruecke");
+    await s.bis("editor.form().kreuzungen[0]?.fehlt === 0");
+    await umwegDa();
+    const bruecke = await z(), hoch1 = (await form()).kreuzungen[0];
+    assert.ok(hoch1.luft >= 790 && hoch1.luft <= 810 && !await gesperrt() && await text("#liste .kreuzung") === null, JSON.stringify(hoch1));
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), gekreuzt);
+    await s.taste("Z", 10, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), bruecke);
+    // chosen with the mouse, and the other way round
+    await s.taste("Escape", 0, 27);
+    assert.equal(await s.js("editor.kreuzung()"), null);
+    const mitteK = hoch1.ort;
+    await s.klick(...await hier(mitteK));
+    assert.deepEqual([await s.js("editor.kreuzung()"), await text("#kreuzung-tauschen"), await text("#kreuzung-bruecke")], [1, "Oben und unten tauschen", null]);
+    await umwegDa();
+    await s.bild("10b-bruecke");
+    await s.auf("#kreuzung-tauschen");
+    await s.bis(`editor.form().kreuzungen[0].oben[0] !== ${hoch1.oben[0]} && editor.stand().ruhig`);
+    const getauscht = await z();
+    assert.equal((await form()).kreuzungen[0].fehlt, 0);
+    assert.equal(await s.js("editor.kreuzung()"), 1);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), bruecke);
+    // obstacles: above first, then below, where less height is allowed
+    await s.js(`editor.naeher(${JSON.stringify(mitteK)}, 110)`);
+    await s.taste("Escape", 0, 27);
+    for (const [n, um] of [[0, -0.12], [1, 0.12]]) {
+      await s.taste("h", 0, 72);
+      await s.klick(...await hier([mitteK[0] + um, mitteK[1]]));
+      await s.ruhig();
+      assert.deepEqual([(await stehen())[n].unten ?? false, (await form()).hindernisse[n].ebenen, await s.js("document.querySelector('#hindernis-ebene').value")], [false, 2, "oben"]);
+      if (n) continue;
+      await s.js("(() => { const f = document.querySelector('#hindernis-ebene'); f.value = 'unten'; f.dispatchEvent(new Event('change')); })()");
+      await s.ruhig();
+      const steht = (await form()).hindernisse[0];
+      assert.ok((await stehen())[0].unten && steht.darunter && steht.unten < hoch1.ort.length + 4, JSON.stringify(steht));
+      await s.tippe("#hindernis-hoehe", "2000");
+      await s.taste("Enter", 0, 13);
+      await s.ruhig();
+      assert.equal((await stehen())[0].hoehe, steht.hoechstens);
+      await s.tippe("#hindernis-hoehe", "200");
+      await s.taste("Enter", 0, 13);
+      await s.ruhig();
+      await s.js("document.activeElement.blur()");
+    }
+    // where both lie, the upper one is hit; beside it the lower one, and nothing makes it jump up
+    await s.taste("Escape", 0, 27);
+    const [o1, o2] = await stehen();
+    await s.klick(...await hier([(o1.mitte[0] + o2.mitte[0]) / 2, mitteK[1]]));
+    assert.deepEqual((await h()).auswahl, [1]);
+    await s.klick(...await hier([o1.mitte[0] - 0.05, mitteK[1]]));
+    assert.deepEqual((await h()).auswahl, [0]);
+    await umwegDa();
+    await s.bild("10c-hindernisse");
+    await s.taste("f", 0, 70);
+    await s.bild("10d-ganz");
+    await s.ruf("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    await s.bild("10e-dunkel");
+    await s.ruf("Emulation.setEmulatedMedia", { features: [] });
+    const fertigAcht = await z();
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    await s.ruf("Page.reload");
+    await titel("Strecke öffnen");
+    await knopf("Acht");
+    await s.bis("editor.form() && !document.querySelector('dialog').open");
+    await s.ruhig();
+    const wieder = await z();
+    assert.deepEqual(wieder.hindernisse.map((e) => [e.unten, e.hoehe]), [[true, 200], [false, 200]]);
+    assert.deepEqual(wieder.stuetzen, fertigAcht.stuetzen);
+    await s.js(`editor.naeher(${JSON.stringify(mitteK)}, 110)`);
+    await s.klick(...await hier([mitteK[0], mitteK[1] + 0.35]));
+    await s.auf("#kreuzung-tauschen");
+    await s.bis("!document.querySelector('#zurueck').disabled && editor.stand().ruhig");
+    assert.ok((await z()).hindernisse.every((e, i) => e.unten !== wieder.hindernisse[i].unten));      // they keep their road
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), wieder);
+    acht = await reaktion(s);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    // no bridge: why not stands at the crossing until something changes
+    durch(ordner, join(strecken, "Oben"), [[7000, 7000], [26000, 24000], [26000, 8000], [7000, 24000]], 1000, 19.6);
+    await oeffneAndere("Oben");
+    await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Oben')");
+    await s.ruhig();
+    const vorAbsage = await z(), absage = "Hier geht es nicht höher hinauf. Zuerst die ganze Straße tiefer legen.";
+    await s.auf("#liste .bruecke");
+    await s.bis("document.querySelector('#kreuzung-absage')");
+    assert.deepEqual([await text("#kreuzung-absage"), await text("#liste li"), await z()], [absage, absage, vorAbsage]);
+    await s.bild("10g-absage");
+    await s.klick(...await s.punkt(0));
+    await s.taste("ArrowUp", 0, 38);
+    await s.ruhig();
+    assert.ok(!(await text("#liste")).includes(absage));
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    // about as long as a lap may be, three crossings
+    durch(ordner, join(strecken, "Schleifen"), Array.from({ length: 160 }, (_, k) => [16000 + 14000 * Math.cos(Math.PI * k / 80) + (k % 2 ? 80 : -80),
+      16000 + 7000 * Math.sin(Math.PI * k / 20)]), 800);
+    await oeffneAndere("Schleifen");
+    await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Schleifen')");
+    await s.ruhig();
+    await umwegDa();
+    await s.taste("f", 0, 70);
+    await s.bild("10f-schleifen");
+    const viele = await reaktion(s, (i) => [i % 2, i % 3]);
+    assert.equal((await form()).kreuzungen.length, 3);
+    console.log(`Schleifen: ${(await form()).laenge} lang, ${(await form()).mitte.length} Querschnitte, ${(await form()).kreuzungen.length} Kreuzungen: ${viele[0]} / ${viele[1]} ms`);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    await oeffneAndere("Küchentisch");
+    await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Küchentisch')");
+    await s.ruhig();
+    assert.ok(quelle.equals(readFileSync(join(ordner, "track.json"))));
+    console.log(`Reaktion Acht mit Brücke und zwei Hindernissen: ${acht[0]} / ${acht[1]} ms`);
+  }
+  if (process.env.MMTRACK_TEIL !== "rest") await kreuzung();
+  if (process.env.MMTRACK_TEIL !== "kreuzung") {
   const anfang = await z();
 
   // the preview: both views, the mouse moves the camera and never the track
@@ -386,7 +570,6 @@ try {
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
   jetzt = await z();
-  const ordner = join(strecken, "Küchentisch");
   assert.deepEqual(readdirSync(ordner).sort(), ["editor.json", "menue.png", "track.json"]);
   await s.auf("#ansicht-3d");
   await s.ruf("Page.reload");
@@ -412,9 +595,6 @@ try {
   assert.deepEqual(await z(), jetzt);
 
   // obstacles: put, move, turn, pull, fields, copies, delete, and all of it back
-  const h = () => s.js("editor.hindernisse()"), umwegDa = () => s.bis("editor.stand().ruhig && !editor.hindernisse().rechnet", "Umweg");
-  const hier = (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`), stehen = async () => (await z()).hindernisse;
-  const gesperrt = () => s.js("document.querySelector('#bauen').disabled");
   await s.taste("Escape", 0, 27);
   // a wide straight to put them on
   const breit = await s.js("(() => { const f = editor.form(); return f.mitte.map((m, i) => i).filter((i) => f.stuetze[i] === 3)[2]; })()");
@@ -566,7 +746,6 @@ try {
   writeFileSync(join(kopie, "track.json"), readFileSync(join(ordner, "track.json")));
   await s.taste("s", 2, 83);
   await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
-  const oeffneAndere = async (name) => { await s.auf("#oeffnen"); await titel("Strecke öffnen"); await knopf(name); };
   await oeffneAndere("Zwei");
   await s.bis("!document.querySelector('dialog').open && document.querySelector('#titel').textContent.startsWith('Zwei')");
   await s.ruhig();
@@ -660,6 +839,8 @@ try {
   await s.taste("z", 2, 90);
   await s.ruhig();
   await s.ruf("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+  }
 
   // the server goes away
   assert.deepEqual(s.fehler, []);

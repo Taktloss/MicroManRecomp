@@ -246,6 +246,25 @@ class BuildTest(FolderTest):
         self.assertEqual(len(found), 2, hints)
         self.assertIn("Fahrlinie und Start automatisch", found[0])
 
+    def test_crossing(self):
+        """The road leads over itself: the line on both storeys is on the road, a place between them is not."""
+        for name, j in test_base.StoreyTest.CASES.items():
+            way = road.read(j)
+            own = trackdir.whole(gt.read(trackdir.original(STOCK, {"strasse": j})), {"strasse": j})["racing_line"]
+            track = self.track(j, racing_line=own)
+            self.assertEqual(trackdir.off_road(way, track, ["racing_line"]), [], name)
+            c = way.crossings[0]
+            x, y = c.place
+            low, high = (way.height(x, y, way.points[side[len(side) // 2]][2]) for side in (c.lower, c.upper))
+            lost = [dict(own[0], x=round(x), y=round(y), z=round((low + high) / 2))] + own[1:]
+            self.assertIn("neben der Straße", " ".join(trackdir.off_road(way, dict(track, racing_line=lost), [
+                "racing_line"])), name)
+            hints = []
+            self.build(self.track(j), hints)
+            for p in way.remarks():
+                self.assertIn(p.text, " ".join(hints), name)
+        self.assertTrue(any(road.read(j).remarks() for j in test_base.StoreyTest.CASES.values()))
+
     def test_line_against_the_road(self):
         """Nothing would count. The road that was turned round after the line was changed by hand."""
         own = trackdir.whole(gt.read(trackdir.original(STOCK, {"strasse": FLAT})), {"strasse": FLAT})["racing_line"]

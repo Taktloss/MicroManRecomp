@@ -116,6 +116,19 @@ def _marks(known):
             "stuetzen": [[i, *map(_place, places), float(radius)] for i, *places, radius in marks]}
 
 
+def floors_near(r, pieces=None):
+    """A function that gives the floors of the road that an outline may touch, counter-clockwise; pieces: only of these."""
+    floors = [(ring, [f(p[k] for p in ring) for f in (min, max) for k in (0, 1)])
+              for ring in stand._turned([ring for i, ring in r.floors() if pieces is None or i in pieces])
+              if blocks._area2([p[:2] for p in ring])]
+
+    def near(outline):
+        x, y = zip(*outline)
+        return [ring for ring, box in floors if box[0] <= max(x) and box[2] >= min(x)
+                and box[1] <= max(y) and box[3] >= min(y)]
+    return near
+
+
 class _Drawn:
     """The road of a state as far as it can be computed."""
 
@@ -133,7 +146,29 @@ class _Drawn:
             self.obstacles = obstacles.checked(state.get("hindernisse", project._obstacles))
         except ValueError as e:
             raise ProjectError([BROKEN_STATE % e])
-        self.blocks, self.numbers = obstacles.merged(project.j.get("blocks"), [obstacles.block(e) for e in self.obstacles])
+        self.near = None if self.road is None else floors_near(self.road)
+        self._over = self.road and floors_near(self.road, {i for c in self.road.crossings for i in c.upper})
+        self._two = {}
+        self.blocks, self.numbers = obstacles.merged(project.j.get("blocks"), [
+            self._block(e, project) for e in self.obstacles])
+
+    def two(self, outline):
+        """Whether both storeys of the road carry the outline."""
+        key = tuple(map(tuple, outline))
+        if key not in self._two:
+            self._two[key] = bool(self._over(outline)) and len(stand.storeys(outline, self.near(outline))) > 1
+        return self._two[key]
+
+    def _block(self, e, project):
+        """Its entry of "blocks". The storey is only written where there are two to choose from; what nobody changed
+        stays."""
+        b = obstacles.block(e)
+        if "ebene" not in b or self.near is None or b == e["eintrag"] and self.places == project.j["strasse"]["punkte"]:
+            return b
+        got = blocks._read(b, "", [])
+        if got and not self.two(got[0]):
+            del b["ebene"]
+        return b
 
     def _assign(self, project):
         """begins[i]: the anchor before cross-section i; nearest[i]: the one nearest to it along the road."""
@@ -149,11 +184,14 @@ class _Drawn:
         for i, (_, k) in enumerate(spots):
             first.setdefault(k, along[i])
         first[n] = along[-1]
-        self.begins, self.nearest, at = [], [], 0
+        self.begins, self.nearest, at, last = [], [], 0, None
         for p in self.places:                   # they follow each other like the spots, some of which were left out
             co = curve.to_view((p["x"], p["y"], p["z"]))
-            best = at
+            reach = along[at] + 1 + 3 * math.dist(co, last or co)       # beyond may be the other way at a crossing
+            best, last = at, co
             for i in range(at, len(spots)):
+                if along[i] > reach:
+                    break
                 far = math.dist(spots[i][0], co)
                 if far < math.dist(spots[best][0], co):
                     best = i
@@ -313,15 +351,24 @@ class Project:
                 "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 for k in (i, i + 1)]
                                for i, side, _, _, _ in walls],
                 "teilung": [] if r is None else self._cuts(r),
-                "start": self._start(d), "hindernisse": bodies,
-                "fehler": [d.problem(p) for p in d.problems] + faults}
+                "start": self._start(d), "hindernisse": bodies, "kreuzungen": [] if r is None else [
+                    {"nummer": k, "ort": _view((*c.place, 0))[:2], "oben": c.upper, "unten": c.lower, "luft": c.room,
+                     "fehlt": max(0, road.ROOM - c.room)} for k, c in enumerate(r.crossings, 1)],
+                "fehler": [dict(d.problem(p), **self._crossing(r, p)) for p in d.problems] + faults}
+
+    @staticmethod
+    def _crossing(r, p):
+        """{"kreuzung": its number} for the message that a crossing has too little room."""
+        for k, c in enumerate(r.crossings if r is not None and len(p.places) == 2 else [], 1):
+            if c.room < road.ROOM and any({*p.places} == {*pair} for pair in c.pairs):
+                return {"kreuzung": k}
+        return {}
 
     def _standing(self, d):
-        """([{"nummer", "ring", "sperre", "unten", "oben", "fehler"}] of the obstacles, messages about them)."""
+        """([{"nummer", "ring", "sperre", "unten", "oben", "darunter", "ebenen", "hoechstens", "fehler"}] of the
+        obstacles, messages about them). unten, oben: heights; darunter: it stands on the lower of two storeys; ebenen:
+        1 or 2 to choose from; hoechstens: how high it may be there, None for as high as anywhere."""
         out, faults, begin = [], [], self._start(d)
-        floors = [] if d.road is None else [
-            (ring, [f(p[k] for p in ring) for f in (min, max) for k in (0, 1)]) for _, ring in d.road.floors()]
-        floors = [(ring, box) for ring, box in floors if blocks._area2([p[:2] for p in ring])]
         grid = [] if begin is None else start.slots({
             "x": 1000 * begin["ort"][0], "y": -1000 * begin["ort"][1],
             "angle": math.degrees(math.atan2(-begin["richtung"][1], begin["richtung"][0]))})
@@ -332,19 +379,23 @@ class Project:
             seen = got[0] if got else [tuple(p) for p in b["polygon"]]
             body, spot = blocks.grown(seen, blocks.HOLD) if got else seen, None
             if got and d.road is not None:
-                x, y = zip(*body)
-                near = [ring for ring, box in floors if box[0] <= max(x) and box[2] >= min(x)
-                        and box[1] <= max(y) and box[3] >= min(y)]
-                key = json.dumps([seen, near])
-                spot = lying[key] = self._lying[key] if key in self._lying else stand.lie(body, seen, near)
+                near, below = d.near(body), blocks.below(b)
+                key = json.dumps([seen, near, below])
+                spot = lying[key] = self._lying[key] if key in self._lying else stand.lie(body, seen, near, below)
                 if spot is None:
                     said.append("%s: %s" % (name, stand.BESIDE % stand.THE_ROAD))
                 elif begin is not None and abs(spot[0] + 1000 * begin["ort"][2]) <= start.HEIGHT:
                     said += [ON_THE_GRID % (name, n) for n, p in enumerate(grid, 1)
                              if p in body or _in_ring(body, p)][:1]
-            low, high = spot or got and self._ground(d.road, b) or (lowest, lowest)
-            out.append({"nummer": number, "ring": [_view((*p, 0))[:2] for p in seen], "sperre": [_view((*p, 0))[:2] for p in body],
-                        "unten": -low / 1000, "oben": (e["hoehe"] - high) / 1000, "fehler": bool(said)})
+                if spot and spot[2] is not None and got[1] > spot[2]:
+                    said.append(stand.ROOF % (number, max(spot[2], 0)))
+            low, high = spot and spot[:2] or got and self._ground(d.road, b) or (lowest, lowest)
+            two = bool(got) and d.road is not None and d.two(seen)
+            out.append({"nummer": number, "ring": [_view((*p, 0))[:2] for p in seen],
+                        "sperre": [_view((*p, 0))[:2] for p in body],
+                        "unten": -low / 1000, "oben": (e["hoehe"] - high) / 1000, "darunter": e["unten"],
+                        "ebenen": 2 if two else 1, "hoechstens": None if not spot or spot[2] is None else max(spot[2], 0),
+                        "fehler": bool(said)})
             faults += [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "hindernisse": [i]} for m in said]
         self._lying = lying                             # of this road only; the next one keeps what did not change
         return out, faults
@@ -378,9 +429,10 @@ class Project:
             elif not out["umweg"]:                      # else it takes a while: trackdir.detour
                 out["linie"] = [_view((n.x, n.y, n.z)) for n in course.line(d.road)]
             teile = j["strasse"]["teile"] if "teile" in j["strasse"] else course.default_items(
-                d.road, items or b"", blocks.rings(blocks.bodies(d.blocks)))
+                d.road, items or b"", blocks.rings(blocks.bodies(d.blocks), d.road))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
-            out["hinweise"] = [self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
+            out["hinweise"] = [d.problem(p) for p in d.road.remarks()] + [
+                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)]
         except road.RoadError as e:
             out["hinweise"] = [self.message(m, state) for m in e.messages]
         except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
