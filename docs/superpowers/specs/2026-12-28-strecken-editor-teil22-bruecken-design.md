@@ -133,6 +133,9 @@ Alte Strecken bleiben gültig. Das Blender-Add-on nutzt denselben Bau und kann s
 4. **Stehenbleibende Computerfahrer:** Woran liegt es? Vergleich mit einer gleich langen Strecke ohne Kreuzung.
 5. **Zweikampf:** Was passiert, wenn der Führende oben ist und die anderen gerade darunter?
 
+**Ergebnisse (2026-12-28, Einzelheiten in `NOTES.md`):** 1. Das Spiel setzt jeden, der von oben fällt, wieder nach oben, auch wer unten stehen bleibt; die Runde danach zählt. 2. Ja, 5 Figuren 75 s bei 30°. 3. Ja, 48 gültige Sprünge,
+auch bei geneigten Straßen. 4. Kommt auch ohne Kreuzung vor; die Ursache bleibt offen. 5. Kein Punkt, der untere ist nur nicht zu sehen.
+
 ## Danach
 
 Deko und umgebaute Originalstrecken im eigenen Editor, dann die Webseite.

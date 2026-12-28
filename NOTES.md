@@ -2225,6 +2225,16 @@ auch Chunk 0.
   andere Stelle der Strecke (Deko nicht im Bild).
 - Last (Spike): 2000 Flächen ohne Bildzeitverlust; 4000 Flächen in einer Sektion sprengen die
   Formatgrenze, der Build meldet das.
+### Straße über sich selbst (Teil 22, 2026-12-28)
+Einzelrennen auf Achten aus `tests/synth.py`, Figur per Debug-Server gesetzt.
+- **Sturz von oben auf die untere Straße** (keine Wand, Luft 800): 2 von 2 landen unten mit Kontakt, rutschen mit Tempo weiter und scheiden neben der Straße aus; 2 von 2 neben der unteren Straße scheiden gleich aus. Alle stehen etwa
+  1,1 s später wieder auf der oberen Straße, Knoten und Runde wie vorher. Wer unten zum Stehen kommt (1 Versuch), wird nach 4 s von selbst nach oben gesetzt; die Runde danach zählte (alle Knoten der Reihe nach, 0 → 1).
+  Eine Markierung der unteren Straße wie bei den Originalen ist nicht nötig.
+- **Luft genau 710:** 25 gültige Sprünge gegen beide unteren Wände unter und neben der Brücke, dazu 23 auf einer Acht mit gegenläufig geneigten Straßen (Luft 712): niemand über der Wand, niemand auf der Brücke, keiner ausgeschieden.
+  Gerade unter der Brücke stößt der Kopf an (355 statt 600 hoch), auf der geneigten sprangen sie bis 604; die Füße bleiben unter der Fahrbahn.
+- **Spitzer Winkel (30°, die untere Straße 5100 lang verdeckt oder daneben), 75 s, 5 Figuren:** niemand ausgeschieden, 2/2/2/2/1 Runden, alle zählen.
+- **Zweikampf:** einer auf der Brücke, der andere genau darunter, 3 mal 3 s gehalten: kein Punkt, kein Zurücksetzen. Der untere ist nicht zu sehen.
+- **Angehaltene Rivalen** kommen auch auf einem Ring ohne Kreuzung vor (0,5 s, `fl` 0x18808E9; auf der Acht 2,2 s, 0x18008C9). Mit der Kreuzung hat es nichts zu tun.
 ### HD-Texturen beim Spielen (2026-12-27)
 - Kosten auf diesem Rechner (Hauptthread, ms je Bild, aus → 4x): Mice N Easy 4,3–4,7 → 6,0–6,3; eigene Strecke
   5,9–6,5 → 7,1–7,2; All Over The Shop 5,7–5,8 → 7,7–8,4. Bis +28 MB Grafikspeicher.
@@ -2250,7 +2260,7 @@ auch Chunk 0.
   Dateisystemschaden nicht lesbar (Eingabe-/Ausgabefehler) und müssen ersetzt werden.
 - Strecken-Editor Teil 17 (ganz neue Strecken):
   - **Langsamer Rivale:** In drei Rennen (`gross` zweimal, RATMAZE1) fuhr je einer deutlich langsamer, auf `gross` im ersten mit 958 statt 1365 bis 1850, im zweiten mit 446 bis 958. Er hing nirgends fest und lief im ersten ab 49 s zeitweise 1600. Ursache unbekannt, nicht untersucht.
-  - **Angehaltene Rivalen:** Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.
+  - **Angehaltene Rivalen** (auch Teil 22, unabhängig von Kreuzungen; die Stelle im Code, die `fl` setzt, ist nicht gesucht): Dreimal (RATMAZE1, `rand`) blieb einer aus voller Fahrt 1,1 s stehen und stand danach 1 bis 2 Punkte weiter hinten. Vermutlich ein Extra (Laserfalle), nicht belegt.
   - **Nicht geprüft im Spiel:** eine aus der Blender-Oberfläche exportierte Strecke; mehr als 5 Figuren, Teams, mehr als 2 Netplay-Teilnehmer, echtes Netz; echtes Zurückspulen im Rollback (keine Fehlvorhersage im Lauf);
     eine Strecke, die 8 MB braucht; Rivalen, deren Fahrlinie über eine Brücke führt; eine Brücke quer über die Straße; Zellen von 256; Steigungen über 30°; das Sichern eines Rekords auf der Karte; Klang.
   - **Kameraflug:** nur auf `gross` und nur als Bildfolge im Abstand von etwa 1 s angesehen. Kleine Ruckler wären nicht aufgefallen.
