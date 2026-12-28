@@ -267,7 +267,8 @@ einmal neu bauen genügt.
 ### Bauen, fahren, installieren
 
 - **Bauen** speichert und legt das Paket in den Unterordner `paket` der Strecke.
-- **Fahren** baut bei Bedarf und startet das Spiel mit dieser Strecke. Der Editor sagt, wo sie im Menü steht. Deine Mods, Einstellungen und
+- **Fahren** baut bei Bedarf und startet das Spiel gleich im Rennen auf dieser Strecke, ohne Vorspann und Menü.
+  Mit einer älteren Fassung des Spiels sagt der Editor, wo sie im Menü steht. Deine Mods, Einstellungen und
   Speicherkarten bleiben dabei, wie sie sind; andere eigene Strecken sind für diesen Start aus. Übersetzten Spielcode
   legt das Spiel wie immer in seinem `cache` ab.
 - **Im Spiel installieren** kopiert das Paket nach `mods/installed`. Einschalten musst du es im Launcher unter Mods.

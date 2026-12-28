@@ -592,9 +592,11 @@ class ServerTest(ServerCase):
         with mock.patch.object(play, "start") as start:
             start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
             got = self.api("fahren", ordner=self.folder)
-            self.assertEqual(got, {"laeuft": True, "strecke": play.WAYS["RATMAZE1"]})
+            self.assertEqual(got, {"laeuft": True, "strecke": play.WAYS["RATMAZE1"], "direkt": False})
             start.assert_called_once_with(self.game, self.paths["cue"], os.path.join(
-                self.folder, "paket", "mmtrack.oval", job.VERSION), run)
+                self.folder, "paket", "mmtrack.oval", job.VERSION), run, "RATMAZE1")
+            os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct"))
+            self.assertTrue(self.api("fahren", ordner=self.folder)["direkt"])
             start.return_value.wait.side_effect = None
             start.return_value.wait.return_value = 1
             self.assertIn("spiel.log", self.refused("fahren", ordner=self.folder)[0])

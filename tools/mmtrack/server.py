@@ -574,7 +574,8 @@ class Editor:
         folder = self._folder(args)
         package, run = self._package(folder), os.path.join(store.config_dir(), "testspiel")
         try:
-            game = play.start(self._setting("spiel"), self._setting("cue"), package, run)
+            game = play.start(self._setting("spiel"), self._setting("cue"), package, run,
+                              self._open[folder][0].j["track"])
         except play.PlayError as e:
             raise Refused(str(e))
         try:
@@ -584,7 +585,8 @@ class Editor:
         if code:
             raise Refused("Das Spiel ist gleich wieder ausgegangen (%d). Was es gesagt hat, steht in %s." % (
                 code, os.path.join(run, play.LOG)))
-        return {"laeuft": True, "strecke": self._way(folder, self._open[folder][0])}
+        return {"laeuft": True, "strecke": self._way(folder, self._open[folder][0]),
+                "direkt": play.direct(self._setting("spiel"))}
 
     def _way(self, folder, p):
         """The way to the track in the menu, by the name that stands there."""

@@ -647,7 +647,9 @@ async function fahre() {
   if (!(await baue(false))) return;
   arbeit = "Das Spiel startet";
   zeige();
-  sage((await ruf("fahren", { ordner: offen.strecke.ordner })).strecke);
+  const { direkt, strecke } = await ruf("fahren", { ordner: offen.strecke.ordner });
+  sage(direkt ? "Das Spiel startet gleich auf deiner Strecke."
+    : `${strecke} Mit einer neueren Fassung des Spiels geht es ohne Umweg.`);
 }
 
 /** One thing at a time, with its errors in the list. */
