@@ -142,10 +142,18 @@ def large(hd_dir):
     return sorted(n for n in os.listdir(hd_dir) if _LARGE.match(n)) if hd_dir and os.path.isdir(hd_dir) else []
 
 
+def elsewhere(replacements):
+    """The names of the files in it that did not come from here. Where the game finds a name twice it shows neither."""
+    own = os.path.join(replacements, OWN)
+    return {n for d, _, names in os.walk(replacements) if os.path.relpath(d, own).split(os.sep)[0] == os.pardir
+            for n in names}
+
+
 def install_hd(hd_dir, game_dir, mod_id):
     """The pictures of this track, in place of those it had, into the replacements of the game; how many. hd_dir: None
     for a track without. A picture that several tracks have lies there once, and goes with the last of them. Files that
-    are not in LIST are not ours: they are neither replaced nor deleted."""
+    are not in LIST are not ours: they are neither replaced nor deleted. Tracks that are no longer installed count no
+    more."""
     root, replacements = textures(game_dir)
     folder, listed = os.path.join(replacements, OWN), os.path.join(root, LIST)
     names = large(hd_dir)
@@ -154,15 +162,16 @@ def install_hd(hd_dir, game_dir, mod_id):
             tracks = json.load(fh)["strecken"]
         tracks = {k: [n for n in v if isinstance(n, str) and _LARGE.match(n)] for k, v in tracks.items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        tracks = {}
+        tracks = {mod_id: [n for n in names if os.path.isfile(os.path.join(folder, n))]} if names else {}   # the list is lost
     if not names and mod_id not in tracks:
         return 0
     ours = {n for v in tracks.values() for n in v}
     os.makedirs(folder, exist_ok=True)
     names = [n for n in names if n in ours or not os.path.lexists(os.path.join(folder, n))]
-    tracks[mod_id] = names
-    if not names:
-        del tracks[mod_id]
+    tracks[mod_id], foreign = names, elsewhere(replacements)
+    tracks = {k: [n for n in v if n not in foreign] for k, v in tracks.items()
+              if k == mod_id or os.path.isdir(os.path.join(game_dir, "mods", "installed", k))}
+    names, tracks = tracks[mod_id], {k: v for k, v in tracks.items() if v}
     needed = {n for v in tracks.values() for n in v}
     text = json.dumps({"strecken": {k: tracks[k] for k in sorted(tracks)}}, indent=1)
     if ours - needed:

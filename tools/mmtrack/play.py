@@ -159,17 +159,19 @@ def _textures(game, own, hd_dir):
             _link(e.path, os.path.join(packs, e.name))
     real, replacements = job.textures(game)
     for e in os.scandir(real) if os.path.isdir(real) else ():
-        if e.path != replacements and e.name != job.LIST:
+        if e.name in ("config.yaml", "dumps"):          # what the game reads and writes there
             _link(e.path, os.path.join(root, e.name))
     goal, installed = os.path.join(root, "replacements"), os.path.join(replacements, job.OWN)
     os.makedirs(goal)
+    new = job.large(hd_dir)
     for d, folders, files in os.walk(replacements):
         folders[:] = [n for n in folders if os.path.join(d, n) != installed]
         here = os.path.normpath(os.path.join(goal, os.path.relpath(d, replacements)))
         os.makedirs(here, exist_ok=True)
         for n in files:
-            _link(os.path.join(d, n), os.path.join(here, n))
-    for n in job.large(hd_dir):
+            if n not in new:                            # where the game finds a name twice it shows neither
+                _link(os.path.join(d, n), os.path.join(here, n))
+    for n in new:
         os.makedirs(os.path.join(goal, job.OWN), exist_ok=True)
         shutil.copy2(os.path.join(hd_dir, n), os.path.join(goal, job.OWN, n))       # it may be built anew meanwhile
 

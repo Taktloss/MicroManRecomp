@@ -1,10 +1,9 @@
 // What something looks like: a colour, a pattern, an own picture or a texture of the game. One button and one window for
 // road, walls, obstacles and decor.
-import { nahtlos } from "./nahtlos.js";
+import { nahtlos, masse } from "./nahtlos.js";
 import { el, zeige } from "./dialoge.js";
 import { istFarbe } from "./hindernisse.js";
 
-const SEITE = 1024;                 // most pixels of an own picture across: four times what the game takes, for the HD textures
 export const MUSTER = "bild:muster_";
 const KEIN_BILD = "Diese Datei ist kein Bild, das der Browser öffnen kann.";
 /** All kinds of looks; faces of a circuit of the game only show pictures. */
@@ -55,18 +54,25 @@ export function knopf(id, text, stil, { bilder, muster }, onclick) {
   return b;
 }
 
+function male(bild, width, height) {
+  const c = el("canvas", { width, height }), g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bild, 0, 0, width, height);
+  return c;
+}
+
 /** The chosen file as base64 of a PNG, small enough: {name, png}; an Error with what is wrong. */
 async function lies(datei, passend) {
   let quelle;
   try { quelle = await createImageBitmap(datei); } catch { throw new Error(KEIN_BILD); }
-  const k = Math.min(1, SEITE / Math.max(quelle.width, quelle.height));
-  const c = el("canvas", { width: Math.max(1, Math.round(quelle.width * k)), height: Math.max(1, Math.round(quelle.height * k)) }), g = c.getContext("2d");
-  g.imageSmoothingQuality = "high";
-  g.drawImage(quelle, 0, 0, c.width, c.height);
+  const { vorher, nachher } = masse(quelle.width, quelle.height, passend);
+  let c = male(quelle, ...vorher);
   if (passend) {
-    const { daten, b, h } = nahtlos({ daten: g.getImageData(0, 0, c.width, c.height).data, b: c.width, h: c.height });
+    const { daten, b, h } = nahtlos({ daten: c.getContext("2d").getImageData(0, 0, c.width, c.height).data, b: c.width, h: c.height });
     Object.assign(c, { width: b, height: h });
-    g.putImageData(new ImageData(daten, b, h), 0, 0);
+    c.getContext("2d").putImageData(new ImageData(daten, b, h), 0, 0);
+    const [b2, h2] = nachher(b, h);
+    if (b2 !== b || h2 !== h) c = male(c, b2, h2);
   }
   return { name: datei.name.replace(/\.[^.]*$/, ""), png: c.toDataURL("image/png").split(",")[1] };
 }

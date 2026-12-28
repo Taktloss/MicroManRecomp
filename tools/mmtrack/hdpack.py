@@ -17,7 +17,7 @@ KEPT = 64                               # pictures in the folder of large()
 def factor(w, h, side=images.MAX_SIDE):
     """The largest that the picture has enough pixels for; 0 for one that is hardly larger than in the game."""
     w2, h2 = images.target_size(w, h, side)
-    return next((f for f in FACTORS if w >= f * w2 and h >= f * h2), 0)
+    return next((f for f in FACTORS if max(w, h) >= f * max(w2, h2)), 0)            # the shorter one is rounded
 
 
 def _name(kind, tile, palette, x, y, w, h):

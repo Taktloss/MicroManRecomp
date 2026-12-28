@@ -136,6 +136,7 @@ class InstallTest(unittest.TestCase):
     def hd(self, mod_id, **files):
         folder = os.path.join(os.path.dirname(self.game), mod_id + "-hd")
         os.makedirs(folder, exist_ok=True)
+        os.makedirs(os.path.join(self.installed, mod_id), exist_ok=True)
         for name in os.listdir(folder):
             os.remove(os.path.join(folder, name))
         for name, text in files.items():
@@ -167,7 +168,7 @@ class InstallTest(unittest.TestCase):
                 fh.write("fremd")
         rest = {"texupload-ab.png": "fremd", "mmtrack/texupload-fremd.png": "fremd", "mmtrack/texupload-neu.png": "fremd"}
         self.assertEqual(job.install_hd(self.hd("a.a", neu="9"), self.game, "a.a"), 0)      # the first without that picture
-        self.assertEqual(self.large(), {both: "1", two: "3", **rest})
+        self.assertEqual(self.large(), {two: "3", **rest})           # twice the same name and the game shows neither
         self.assertEqual(job.install_hd(None, self.game, "a.b"), 0)
         self.assertEqual(self.large(), rest)
         job.install_hd(None, self.game, "a.a")
@@ -200,6 +201,22 @@ class InstallTest(unittest.TestCase):
             job.install_hd(None, self.game, "a.a")
             self.assertEqual(self.large(), {"mmtrack/texupload-a.png": "2"}, text)
             self.assertTrue(os.path.exists(os.path.join(self.game, "mods", "state.toml")))
+
+    def test_without_the_list_our_pictures_are_taken_over(self):
+        root = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
+        job.install_hd(self.hd("a.a", a="2", b="3"), self.game, "a.a")
+        for broken in (False, True):
+            os.remove(os.path.join(root, "mmtrack.json"))
+            if broken:
+                open(os.path.join(root, "mmtrack.json"), "w").close()
+            self.assertEqual(job.install_hd(self.hd("a.a", a="5", b="6"), self.game, "a.a"), 2)
+            self.assertEqual(self.large(), {"mmtrack/texupload-a.png": "5", "mmtrack/texupload-b.png": "6"})
+
+    def test_a_track_that_was_removed_in_the_launcher(self):
+        job.install_hd(self.hd("a.a", a="2", ab="1"), self.game, "a.a")
+        os.rmdir(os.path.join(self.installed, "a.a"))
+        job.install_hd(self.hd("a.b", b="3", ab="1"), self.game, "a.b")
+        self.assertEqual(self.large(), {"mmtrack/texupload-b.png": "3", "mmtrack/texupload-ab.png": "1"})
 
     def test_same_circuit(self):
         package(self.installed, "test.anders")

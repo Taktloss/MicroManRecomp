@@ -198,13 +198,13 @@ class PlayTest(unittest.TestCase):
     def test_textures(self):
         """The large pictures of the track beside those of the player, whose folder stays as it is."""
         real = os.path.join(self.game, "mods", "texture-packs", "SLES-01921")
-        for path in ("replacements/tief/texupload-x.png", "replacements/mmtrack/texupload-a.png", "config.yaml", "dumps/d.png"):
+        for path in ("replacements/tief/texupload-x.png", "replacements/mmtrack/texupload-a.png", "replacements/texupload-b.png", "config.yaml", "dumps/d.png", "fremd/gross.bin"):
             os.makedirs(os.path.dirname(os.path.join(real, path)), exist_ok=True)
             with open(os.path.join(real, path), "w") as fh:
                 fh.write("echt")
         hd = os.path.join(self.tmp, "hd")
         os.mkdir(hd)
-        for name in ("texupload-a.png", "LIESMICH.txt"):
+        for name in ("texupload-a.png", "texupload-b.png", "LIESMICH.txt"):
             with open(os.path.join(hd, name), "w") as fh:
                 fh.write("neu")
         state = os.path.join(self.game, "mods", "state.toml")
@@ -212,8 +212,8 @@ class PlayTest(unittest.TestCase):
             fh.write('\n[[feature]]\npackage_id = "psx.enhancement.hd-textures"\nid = "hd-textures"\nenabled = true\n'
                      '[feature.values]\nenlarge = "2x"\n[feature.resources]\npack = "%s"\n' % real)
         before = self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}
-        for own, want in ((hd, {"tief/texupload-x.png": "echt", "mmtrack/texupload-a.png": "neu"}),
-                          (None, {"tief/texupload-x.png": "echt"})):
+        for own, want in ((hd, {"tief/texupload-x.png": "echt", "mmtrack/texupload-a.png": "neu", "mmtrack/texupload-b.png": "neu"}),
+                          (None, {"tief/texupload-x.png": "echt", "texupload-b.png": "echt"})):
             play.prepare(self.game, self.package, self.run, hd=own)
             there, got = os.path.join(self.run, "mods", "texture-packs", "SLES-01921"), {}
             for d, _, names in os.walk(os.path.join(there, "replacements")):        # as the game does: not into linked folders
@@ -222,6 +222,7 @@ class PlayTest(unittest.TestCase):
                         got[os.path.relpath(os.path.join(d, n), os.path.join(there, "replacements"))] = fh.read()
             self.assertEqual(got, want)
             self.assertTrue(os.path.exists(os.path.join(there, "config.yaml")))
+            self.assertFalse(os.path.exists(os.path.join(there, "fremd")))          # not everything beside it
             text = self.there("mods", "state.toml")
             self.assertEqual(options(text)["psx.enhancement.hd-textures", "hd-textures"], {"enlarge": "2x"})
             self.assertNotIn("feature.resources", text)

@@ -637,6 +637,7 @@ try {
     await s.auf("#bauen");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    assert.ok(!(await text("#liste")).includes("nicht geklappt"), await text("#liste"));
     // a picture is gone: the button is empty; loaded again it is back at once
     const knopffarbe = () => s.js(`(() => { const c = document.querySelector("#boden-0 canvas"); return [...c.getContext("2d").getImageData(c.width * 3 / 4, c.height / 2, 1, 1).data].join(); })()`);
     const vorher = await knopffarbe(), weg = join(ordner, datenSatz.images[teppich.slice(5)].file);
@@ -812,6 +813,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.auf("#bauen");
     await s.bis("document.querySelector('#liste').textContent.includes('Gebaut.') || document.querySelector('#liste').textContent.includes('nicht geklappt')");
     assert.ok((await text("#liste")).includes("Gebaut."), await text("#liste"));
+    assert.ok(!(await text("#liste")).includes("nicht geklappt"), await text("#liste"));
     // how fast with twenty obstacles and fifty parts
     const { status, stderr } = spawnSync("python3", ["-c", `import sys
 from tools.mmtrack import disc, schmuck, store

@@ -122,6 +122,9 @@ class HdpackTest(unittest.TestCase):
                 self.assertEqual(hdpack.factor(size, size), factor)
         self.assertEqual(hdpack.factor(2048, 2048), 8)
         self.assertEqual(hdpack.factor(200, 200), 0)
+        for short in range(1, 1025):                    # the shorter side is rounded, the longer one says it
+            self.assertEqual((hdpack.factor(1024, short), hdpack.factor(short, 1024)), (4, 4), short)
+            self.assertEqual(hdpack.factor(512, min(short, 512)), 2, short)
 
     def test_colours_stay_when_it_gets_smaller(self):
         rows = picture(700, 700, lambda x, y: (200, 100, 50, 255) if x < 350 else (9, 9, 9, 0))
