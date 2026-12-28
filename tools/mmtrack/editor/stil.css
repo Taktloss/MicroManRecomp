@@ -44,6 +44,8 @@ main {
   grid-row: 3; display: grid; min-height: 0; grid-template: minmax(0, 1fr) 120px 112px / minmax(0, 1fr) 290px;
   grid-template-areas: "matte panel" "hoehe panel" "meldungen meldungen";
 }
+main[data-art=umbau] { grid-template-rows: minmax(0, 1fr) 112px; grid-template-areas: "matte panel" "meldungen meldungen"; }
+[data-art=umbau] #hoehe, [data-art=umbau] #massstab { display: none; }
 #ansichten { grid-area: matte; display: grid; min-width: 0; min-height: 0; grid-auto-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); grid-auto-flow: column; gap: 1px; background: var(--linie); }
 #matte, #raum { position: relative; min-width: 0; min-height: 0; background: var(--tisch); }
 [data-ansicht="2d"] #raum, [data-ansicht="3d"] #matte { display: none; }
@@ -117,6 +119,8 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .auswahl button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; }
 .auswahl button:hover:not(:disabled) { background: var(--flaeche); }
 .auswahl span + span { color: var(--leise); }
+.auswahl span b, .auswahl span small { display: block; }
+.auswahl span small { margin-top: 2px; color: var(--leise); font-size: 14px; }
 .auswahl p { margin: 10px 12px; color: var(--leise); }
 
 #auswahl-flaeche { height: 46vh; margin-top: 12px; overflow-y: auto; }
@@ -129,6 +133,12 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 .kachel { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 13px; }
 .kachel canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
 .kachel span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.texturen { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); max-height: 260px; padding: 3px; overflow-y: auto; }
+#textur canvas.probe { width: 72px; height: 72px; image-rendering: pixelated; }
+.texturen .kachel { position: relative; padding: 3px; }
+.texturen .kachel canvas.probe { width: 48px; height: 48px; }
+.kachel.fest { opacity: 0.55; }
+.kachel .ersetzt { position: absolute; right: 2px; top: 2px; padding: 0 4px; border-radius: 3px; background: var(--griff); color: var(--griff-text); font-size: 12px; }
 .kachel[aria-pressed=true] { border-color: var(--griff); box-shadow: inset 0 0 0 2px var(--griff); }
 [role=tab][aria-selected=true] { background: var(--matte); border-color: var(--matte); color: #fff; z-index: 1; }
 #auswahl-platz { margin: 0 auto 0 0; align-self: center; }
@@ -137,5 +147,6 @@ dialog .suche + .auswahl { max-height: 34vh; margin-top: 6px; }
 @media (max-width: 760px) {
   body { height: auto; }
   main { grid-template: 62vh 110px 140px auto / minmax(0, 1fr); grid-template-areas: "matte" "hoehe" "meldungen" "panel"; }
+  main[data-art=umbau] { grid-template-rows: 62vh 140px auto; grid-template-areas: "matte" "meldungen" "panel"; }
   #panel { border-left: 0; border-top: 1px solid var(--linie); }
 }

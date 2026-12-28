@@ -10,8 +10,9 @@ import copy
 import json
 import math
 import re
+import struct
 
-from . import (bahn, blocks, curve, gt, images, insert, limits, line, menu, objects, obstacles, schmuck, sicht, spatial, stand,
+from . import (bahn, base, blocks, curve, gt, images, insert, limits, line, menu, objects, obstacles, schmuck, sicht, spatial, stand,
                start, trackdir, visual)
 from .ground import Ground
 from .project import (BROKEN_STATE, FORMAT, GONE, NO_PICTURE, ON_THE_GRID, LONGEST_NAME, Project,
@@ -306,11 +307,25 @@ class Umbau(Project):
                 trackdir.exchangeable(self.track)
         return self._textures
 
+    def _camera(self):
+        """bahn.cameras of the circuit, None where it has none."""
+        presets = next((c.payload for c in self.track.entries[0] if c.type == 5), b"") if self.track else b""
+        return bahn.cameras(self.payload, presets) if presets else None
+
     def look(self):
         if self._sight is None:
-            presets = next((c.payload for c in self.track.entries[0] if c.type == 5), b"") if self.track else b""
-            self._sight = sicht.Look(self.way, at=bahn.cameras(self.payload, presets) if presets else None)
+            self._sight = sicht.Look(self.way, at=self._camera())
         return self._sight
+
+    def views(self):
+        """[[how far beside, how high above, degrees where it looks to]] of the camera of the game at every place of the
+        line that shape gives, as the page has them."""
+        at, out = self._camera(), []
+        for i in self._order():
+            n = self.nodes[i]
+            far, high, turn = struct.unpack_from("<2Hh", at(n.x, n.y, n.z) if at else base.CAMERA)
+            out.append([far / 1000, high / 1000, 90 - turn * 360 / 4096])
+        return out
 
     def follow(self, state, items=None):
         d = self._draw(state)

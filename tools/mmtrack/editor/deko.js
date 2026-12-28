@@ -118,6 +118,6 @@ export function trifft(form, zustand, x, y, umkreis, boden) {
 }
 
 /** The styles of a state that are own pictures or textures of the game, each once. */
-export function stile({ einstellungen: { boden, wand }, hindernisse, deko }) {
+export function stile({ einstellungen: { boden = [], wand = [] }, hindernisse, deko }) {
   return [...new Set([...boden, ...wand, ...hindernisse.map((h) => h.stil), ...deko.flatMap((e) => Object.values(e.stile))])].filter((s) => s && !istFarbe(s));
 }

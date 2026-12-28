@@ -320,7 +320,7 @@ export function trifftDing(m, form, zustand, x, y, b, h) {
     for (const { v } of flaechen) for (const t of geteilt(v)) dreieck(aus, ...t.map((k) => v[k]), [0, 0, 1], [0, 0, 0]);
     if (zustand.deko[nummer]) pruefe("deko", nummer, aus);
   });
-  if (bestes?.art === "deko" && zustand.deko[bestes.nummer].art === "boden") {
+  if (form.art !== "umbau" && bestes?.art === "deko" && zustand.deko[bestes.nummer].art === "boden") {
     const [weg] = strasse(form, { boden: [""], wand: [""], links: true, rechts: true }).values();
     if (tiefeBei(m, weg, x, y, b, h) < tiefe) return null;
   }
@@ -418,6 +418,14 @@ function projiziere(m, o, b, h) {
 
 export const aufBild = (m, o, b, h) => projiziere(m, o, b, h)?.slice(0, 2) ?? null;
 
+/** Which way one looks from the camera of a matrix at a place of the screen. */
+export function strahl(m, x, y, b, h) {
+  const [q, v] = [2 * x / b - 1, 1 - 2 * y / h], zeile = (z) => [m[z], m[z + 4], m[z + 8]];
+  // a place that lies there meets both planes (row 0 or 1) - q or v * (row 3), and the way goes along where they cross
+  const [l, o, w] = [0, 1, 3].map(zeile), n = kreuz(l.map((c, i) => c - q * w[i]), o.map((c, i) => c - v * w[i]));
+  return skalar(n, w) < 0 ? n.map((c) => 0 - c) : n;
+}
+
 /** The number of the place within fang pixels, of several the one in front. */
 export function treffer(m, orte, x, y, b, h, fang) {
   let bester = null, tiefe = Infinity;
@@ -483,9 +491,10 @@ const strecken = (mitte) => mitte.map((a, i) => Math.hypot(...minus(mitte[(i + 1
 /** How long the middle of the road is. */
 export const runde = (mitte) => strecken(mitte).reduce((a, b) => a + b, 0);
 
-/** Where the camera of the game is once this part of the lap (0 to 1) is done, from the start line on. It never turns.
- *  kamera: [how far beside, how high above, degrees where it looks to]. null without a road. */
-export function fahrt(form, anteil, [abstand, hoehe, grad]) {
+/** Where the camera of the game is once this part of the lap (0 to 1) is done, from the start line on. kamera: [how far
+ *  beside, how high above, degrees where it looks to], or a list with one for every place of the middle; between two it
+ *  goes over from the one to the other. null without a road. */
+export function fahrt(form, anteil, kamera) {
   const { mitte, start } = form, n = mitte.length;
   if (!n) return null;
   const stuecke = strecken(mitte), lang = stuecke.reduce((a, b) => a + b, 0);
@@ -494,6 +503,8 @@ export function fahrt(form, anteil, [abstand, hoehe, grad]) {
   weg = lang ? (weg % lang + lang) % lang : 0;
   while (i < n - 1 && weg > stuecke[i]) weg -= stuecke[i++];
   const a = mitte[i], b = mitte[(i + 1) % n], k = stuecke[i] ? Math.min(1, weg / stuecke[i]) : 0;
+  const [von, bis] = Array.isArray(kamera[0]) ? [kamera[i], kamera[(i + 1) % n]] : [kamera, kamera], dreh = ((bis[2] - von[2]) % 360 + 540) % 360 - 180;
+  const [abstand, hoehe, grad] = [von[0] + (bis[0] - von[0]) * k, von[1] + (bis[1] - von[1]) * k, von[2] + dreh * k];
   const ziel = a.map((v, j) => v + (b[j] - v) * k), um = grad * Math.PI / 180;
   return { ziel, auge: [ziel[0] - Math.cos(um) * abstand, ziel[1] - Math.sin(um) * abstand, ziel[2] + hoehe] };
 }

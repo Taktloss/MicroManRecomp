@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import shutil
+import string
 import struct
 import subprocess
 import sys
@@ -29,7 +30,7 @@ from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "api.js", "modell.js", "hindernisse.js", "kreuzungen.js",
-                                                   "deko.js", "auswahl.js",
+                                                   "deko.js", "auswahl.js", "kulisse.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg")}}
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
@@ -286,15 +287,24 @@ class Editor:
 
     # ---- tracks
 
+    def _called(self, track):
+        """What the game calls a circuit, or its short name without the disc."""
+        if track in NAMES:
+            return NAMES[track]
+        try:
+            return next((t["name"] for t in self.do_originale(None)["strecken"] if t["id"] == track), track)
+        except (disc.DiscError, OSError, Refused):
+            return track
+
     def do_liste(self, args):
-        return {"strecken": store.tracks(self._setting("strecken"))}
+        return {"strecken": [dict(t, strecke=self._called(t["vorlage"])) for t in store.tracks(self._setting("strecken"))]}
 
     def do_originale(self, args):
-        """The circuits of the game, with the names that the game shows."""
+        """The circuits of the game, with the names that the game shows, which has capitals only."""
         if self._originals is None:
             files = self._menu_files()
             try:
-                self._originals = {"strecken": sorted(({"id": t, "name": menu.read(*files, t).name}
+                self._originals = {"strecken": sorted(({"id": t, "name": string.capwords(menu.read(*files, t).name)}
                                                        for t in limits.MEASURED_FREE), key=lambda t: t["name"])}
             except menu.MenuError as e:
                 raise Refused(*e.messages)
@@ -362,8 +372,9 @@ class Editor:
                 kept["zustand"].setdefault(key, state[key])
             if "tausch" in state:
                 kept["zustand"].setdefault("tausch", state["tausch"])
-        return {"ordner": folder, "art": p.art, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
-                "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
+        return {"ordner": folder, "art": p.art, "name": p.name, "vorlage": p.j["track"],
+                "strecke": self._called(p.j["track"]), "mod_id": p.mod_id, "stand": stamp, "zustand": state,
+                "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
 
     def do_form(self, args):
@@ -403,7 +414,7 @@ class Editor:
 
         def done(got):
             self._scenery[p.j["track"]] = got[1]
-            return {"stuecke": got[0], "texturen": got[1]}
+            return {"stuecke": got[0], "texturen": got[1], "blicke": p.views()}
         return Later(work, done)
 
     def do_linie(self, args):
@@ -576,9 +587,7 @@ class Editor:
         return {"laeuft": True, "strecke": self._way(self._open[folder][0])}
 
     def _way(self, p):
-        track = p.j["track"]
-        places = self._place(track)
-        return play.way(track, menu.wanted(p.j)[0] or (places.name if places else track))
+        return play.way(p.j["track"], menu.wanted(p.j)[0] or self._called(p.j["track"]))
 
 
 class Handler(BaseHTTPRequestHandler):

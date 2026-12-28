@@ -164,11 +164,12 @@ class CircuitTest(ServerCase):
         self.refused("originale")
         self.files.update({server.menu.EXE: test_menu.exe(), server.menu.MNG: test_menu.mng()})
         with mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
-            self.assertEqual(self.api("originale"), {"strecken": [{"id": "RATMAZE1", "name": test_menu.places().name}]})
+            self.assertEqual(self.api("originale"), {"strecken": [{"id": "RATMAZE1", "name": "Eleven Long"}]})
 
     def test_scenery(self):
         got = self.api("kulisse", ordner=self.made()["ordner"])
-        self.assertEqual(set(got), {"stuecke", "texturen"})
+        self.assertEqual(set(got), {"stuecke", "texturen", "blicke"})
+        self.assertEqual(got["blicke"], [[2.457, 3.686, 45]] * 4)
         self.refused("kulisse", ordner=self.folder)
 
     def test_edit_and_save(self):
@@ -451,7 +452,7 @@ class ServerTest(ServerCase):
 
     def test_open_and_draw(self):
         got = self.api("oeffnen", ordner=self.folder)
-        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
+        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "strecke", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
                                     "form", "sicherung"})
         self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
         self.assertTrue(got["form"]["gueltig"])

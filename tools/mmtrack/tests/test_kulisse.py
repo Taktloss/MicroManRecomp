@@ -35,6 +35,21 @@ def corners(piece):
     return [struct.unpack_from("<8f", data, 32 * i) for i in range(piece["anzahl"])]
 
 
+def room(nodes, across, step=(1000, 0, 0), down=(0, 500, 0), origin=(100, 200, 300)):
+    """A face of chunk 10: nodes (r, g, b, u, v, w, h) or (r, g, b) without a picture, across in a row."""
+    body = b"".join(bytes((*n[:3], 0x3C)) + struct.pack("<2B H 2B H", *n[3:5], CLUT, n[5] - 1, n[6] - 1, TPAGE) if len(n) > 3
+                    else bytes((*n, 0)) + bytes(8) for n in nodes)
+    head = bytearray(92)
+    struct.pack_into("<I", head, 0, 128 + len(body))
+    struct.pack_into("<3i", head, 44, *origin)
+    return bytes(head) + struct.pack("<3iI3iI4x", *step, across, *down, len(nodes) // across) + body
+
+
+def in_a_room(*faces):
+    return gt.read(synth.make_gt([synth.chunk(10, len(faces), b"".join(faces))], geo=synth.section((3, 1, 1), {}),
+                                 nodes=[(0, 0, 0, 0)], vram=own_tile(), tiles=[0x410]))
+
+
 def near(case, got, want):
     for a, b in zip(got, want, strict=True):
         case.assertAlmostEqual(a, b, places=5)
@@ -74,6 +89,24 @@ class PiecesTest(unittest.TestCase):
         self.assertFalse(high(-1000, x=5600))                           # the line ends at 4000
         self.assertFalse(high(-1000, line=LINE + [(1000, 1000, -1000)]))        # and it drives up there as well
         self.assertFalse(high(-1000, line=()))
+
+    def test_the_room(self):
+        """Its floor and walls are grids: a node has the colour of a corner and the picture of the cell that begins there."""
+        tile, grey = (128, 64, 0, 0, 129, 4, 2), (64, 64, 64)
+        t = in_a_room(room([tile, tile, grey, grey, grey, grey], 3), room([grey] * 4, 2))
+        piece, = kulisse.pieces(t, {"lists": []}, LINE)
+        style = "raum:%04x_%04x_00810402" % (TPAGE, CLUT)
+        self.assertEqual((piece["stil"], piece["hoch"], piece["anzahl"]), (style, False, 12))
+        near(self, corners(piece)[0], (.1, -.2, -.3, 1, .5, 0, .125, .25))
+        near(self, corners(piece)[1], (1.1, -.2, -.3, 1, .5, 0, .875, .25))
+        near(self, corners(piece)[2], (.1, -.7, -.3, .5, .5, .5, .125, .75))
+        got, = kulisse.textures(t)
+        self.assertEqual((got["stil"], got["b"], got["h"], got["tauschbar"], got["flaechen"]), (style, 4, 2, False, 2))
+
+    def test_a_room_that_cannot_be_read(self):
+        good = room([(128, 64, 0, 0, 129, 4, 2)] * 4, 2)
+        for bad in (good[:100], good[:-1], struct.pack("<I", 0) + good[4:], good[:104] + struct.pack("<I", 9999) + good[108:]):
+            self.assertEqual(kulisse.pieces(in_a_room(bad), {"lists": []}), [], len(bad))
 
     def test_faces_that_blender_moved(self):
         t = track({0: [tri(100, 200)]})
