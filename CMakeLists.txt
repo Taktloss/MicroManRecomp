@@ -63,11 +63,13 @@ psxrecomp_add_game_runtime(psx-runtime
 # Title-owned trusted plugins (statically linked; activated only through the
 # packages in mods/preloaded, or by mmtrack packages). Game logic cheats:
 # mmr.cheats; own-view widescreen: mmr.widescreen; circuits larger than the
-# original file: mmr.track.<name> (tools/mmtrack pack).
+# original file: mmr.track.<name> (tools/mmtrack pack);
+# circuits beside the original ones: mmr.extra.
 target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_cheats.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_direct.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_tracks.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_extra.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_ram8.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_widescreen.c")
 

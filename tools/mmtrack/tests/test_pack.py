@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import os
+import struct
 import sys
 import tempfile
 import tomllib
@@ -293,6 +294,50 @@ class PackTest(unittest.TestCase):
             self.assertEqual(dict(m, overlay=m["overlay"] or None), dict(plain, overlay=plain.get("overlay")))
             with open(os.path.join(folder, "assets", "bild.bin"), "rb") as fh:
                 self.assertEqual(fh.read(), b"\3\4")
+
+    EXTRA = menu.Extra("KEKSRENNEN", "A", 13, 2550, bytes(range(256)), b"\x07" * 402)
+
+    def run_extra(self, place, gt_bytes=ORIG, growth=GROWTH, growth8=GROWTH, extra=EXTRA, **more):
+        return pack.pack_extra(gt_bytes, FILE, STOCK, DISC, os.path.join(self.tmp.name, "x"), "my.track", "1.0.0",
+                               "My Track", place, extra, growth=growth, growth8=growth8, **more)
+
+    def test_extra(self):
+        folder = self.run_extra(7, ghost=(GHOST, STOCK_TT, NEW_TT))
+        m = self.manifest(folder)
+        self.assertNotIn("overlay", m)
+        self.assertNotIn("patch", m)
+        self.assertEqual([p["id"] for p in m["plugin"]], ["mmr.extra.07"])
+        self.assertEqual([(r["package"], r["requires_feature"]) for r in m["requirement"]], [("mmr.extra", "page")])
+        got = {}
+        for r in m["resource"]:
+            with open(os.path.join(folder, r["default"]), "rb") as fh:
+                got[r["id"]] = fh.read()
+            self.assertEqual((len(got[r["id"]]), hashlib.sha256(got[r["id"]]).hexdigest()), (r["size"], r["sha256"]))
+        self.assertEqual(sorted(got), ["gt", "info", "tt"])
+        for raw, data in ((got["gt"], ORIG), (got["tt"], NEW_TT)):
+            self.assertEqual(len(raw) % 2336, 0)
+            sectors = [raw[i:i + 2336] for i in range(0, len(raw), 2336)]
+            self.assertTrue(all(s[:4] == s[4:8] == b"\0\0\x08\0" for s in sectors))
+            self.assertEqual(b"".join(s[8:2056] for s in sectors)[:len(data)], data)
+        info = got["info"]
+        self.assertEqual(struct.unpack_from("<4s6I", info), (b"MMX1", 13, len(ORIG), len(NEW_TT), 2550, 32, 404))
+        self.assertEqual((info[28:52].rstrip(b"\0"), info[52:64].rstrip(b"\0")), (b"KEKSRENNEN", b"A"))
+        self.assertEqual(info[64:], bytes(range(256)) + b"\x07" * 402 + b"\0\0")
+
+    def test_extra_with_8mb_ram(self):
+        m = self.manifest(self.run_extra(32, grow(8192), growth=0))
+        self.assertEqual([r["package"] for r in m["requirement"]], ["mmr.extra", "mmr.ram8"])
+
+    def test_extra_refused(self):
+        for place in (0, 33):
+            with self.assertRaises(pack.PackError):
+                self.run_extra(place)
+        with self.assertRaises(pack.PackError):
+            self.run_extra(1, grow(8193))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "x")))
+
+    def test_extra_never_touches_the_original(self):
+        self.assertNotIn("Replaces", self.manifest(self.run_extra(1))["description"])
 
     def test_ghost_rejected(self):
         other = DiscFile("MANIACS/TRACK/B.TT", 3000, 4096)

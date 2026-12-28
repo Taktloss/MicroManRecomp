@@ -8,7 +8,7 @@ length. Found and tried out in the game on 2026-12-27."""
 import os
 import struct
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import images, mdec, portrait, road as roads
 from .sprache import T
@@ -40,6 +40,17 @@ class Entry:
     """What a package changes for the track selection."""
     patches: list               # [(address, old bytes, new bytes)] in the program
     overlays: list              # [(file in the package, place on the disc, old bytes, new bytes)]
+
+
+@dataclass(frozen=True)
+class Extra:
+    """What an own circuit beside the 41 brings along for the track selection (mods/plugins/mmr_extra.c)."""
+    name: str
+    track: str                  # file name of its template
+    number: int                 # of the template in the table
+    record: int                 # to beat at first, in 1/1000 s
+    outline: bytes              # points of 8 bytes
+    picture: bytes
 
 
 @dataclass(frozen=True)
@@ -259,6 +270,24 @@ def entry(folder, j, places, mng, mng_at, name):
         except (portrait.PortraitError, mdec.MdecError) as e:
             raise MenuError([str(e)])
     return (out if out.patches or out.overlays else None), hints
+
+
+def extra(folder, j, places, mng, name, record):
+    """(Extra, hints) for a circuit beside the originals. What the track does not bring is that of its template."""
+    text, shown = wanted(j)
+    text, hints = choose(text, replace(places, room=LONGEST), name or "", os.path.basename(os.path.abspath(folder)))
+    line = mng[places.outline_at:][:8 * places.points]
+    image = mng[places.picture_at:][:places.picture_room]
+    road = None
+    if "strasse" in j:
+        road = roads.read(j["strasse"])
+        line = outline(road, places.points)
+    if shown is not None or road:
+        try:
+            image = mdec.encode(picture(folder, shown, road, j), places.picture_room)
+        except (portrait.PortraitError, mdec.MdecError) as e:
+            raise MenuError([str(e)])
+    return Extra(text, places.track, (places.entry - TABLE) // 12, record, line, image), hints
 
 
 def preview(folder, j, road, places, title):

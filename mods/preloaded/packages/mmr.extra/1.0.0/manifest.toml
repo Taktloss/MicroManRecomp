@@ -1,0 +1,23 @@
+format_version = 11
+id = "mmr.extra"
+version = "1.0.0"
+name = "Micro Maniacs own circuits"
+author = "MicroManRecomp"
+description = "A second page in the track selection (L1/R1) for circuits beside the 41 of the game. Circuit packages of the track editor enable it; in netplay the host's selection applies to every player."
+license = "PolyForm-Noncommercial-1.0.0"
+resolver = "declarative"
+
+[[target]]
+game_id = "SLES-01921"
+
+[[feature]]
+id = "page"
+name = "Second page in the track selection"
+description = "Shows the installed own circuits in time trial and versus."
+group = "Circuits"
+default_enabled = false
+hidden = true
+
+[[plugin]]
+feature = "page"
+id = "mmr.extra.core"

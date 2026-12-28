@@ -40,7 +40,20 @@ seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
 # Start code right after $sp is set: heap and stack move into 8 MB RAM (mods/plugins/mmr_ram8.c)
-mod_instruction_sites = ["0x80050EEC"]
+# The others: every access to a record, for own circuits (mods/plugins/mmr_extra.c)
+mod_instruction_sites = [
+  "0x80050EEC",
+  "0x8002EC5C", "0x8002ECF4", "0x8002F740", "0x800438D0", "0x800438F8", "0x80086C08",
+  "0x8008C6AC", "0x8008C6CC", "0x8008C70C", "0x8008C72C", "0x8009E92C", "0x8009F708",
+  "0x8009F760", "0x800A1894",
+  # and to the dots of the track selection
+  "0x800875B8", "0x8008764C", "0x80087948", "0x80087960", "0x8008796C",
+]
+# Own circuits beside the 41 of the game (mods/plugins/mmr_extra.c)
+mod_function_entry_funcs = [
+  "0x8002FD28", "0x80046DCC", "0x80052974", "0x8008BCE8", "0x8008BD10", "0x8008F6A8",
+  "0x8008C538", "0x8008E248",
+]
 
 [runtime]
 window_title = "Micro Maniacs Recompiled"
