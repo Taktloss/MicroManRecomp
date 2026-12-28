@@ -37,7 +37,7 @@ VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
          ".svg": "image/svg+xml"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-LARGEST = 4 << 20           # body of a request
+LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
 NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
          "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
@@ -636,7 +636,7 @@ class Handler(BaseHTTPRequestHandler):
     def _refuse(self, status, message):
         """Before the request was read: what is left of it goes away unread, as far as it is not endless."""
         try:
-            left = min(int(self.headers.get("Content-Length") or 0), 16 * LARGEST)
+            left = min(int(self.headers.get("Content-Length") or 0), 4 * LARGEST)
             while left > 0:
                 got = self.rfile.read(min(left, 1 << 16))
                 if not got:

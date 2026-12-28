@@ -4,7 +4,7 @@ import { nahtlos } from "./nahtlos.js";
 import { el, zeige } from "./dialoge.js";
 import { istFarbe } from "./hindernisse.js";
 
-const SEITE = 256;                  // most pixels of an own picture across; the server makes the rest fit
+const SEITE = 1024;                 // most pixels of an own picture across: four times what the game takes, for the HD textures
 export const MUSTER = "bild:muster_";
 const KEIN_BILD = "Diese Datei ist kein Bild, das der Browser öffnen kann.";
 /** All kinds of looks; faces of a circuit of the game only show pictures. */

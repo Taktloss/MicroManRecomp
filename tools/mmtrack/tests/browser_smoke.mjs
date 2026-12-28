@@ -549,6 +549,22 @@ try {
     await zu();
     const teppich = (await z()).einstellungen.boden[0];
     assert.deepEqual((await z()).bilder[teppich.slice(5)].size, [256, 128]);
+    // a large one with its rims made alike: "HD" stands at it, not at the small one, which comes back
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#auswahl-nahtlos')");
+    await s.auf("#auswahl-nahtlos");
+    await datei(600, 600, "Grosse Wiese.png", "const v = g.createLinearGradient(0, 0, 600, 0); v.addColorStop(0, '#103010'); v.addColorStop(1, '#80f080'); g.fillStyle = v; g.fillRect(0, 0, 600, 600)");
+    await s.auf("#auswahl-laden");
+    await zu();
+    assert.notEqual((await z()).einstellungen.boden[0], teppich);
+    await s.ruhig();
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#auswahl-nahtlos')");
+    assert.deepEqual(await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].map((k) => [k.textContent.includes('teppich'), !!k.querySelector('.hd')])"), [[false, true], [true, false]]);
+    await s.bild("12b-hd");
+    await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent.includes('teppich')).click()");
+    await zu();
+    assert.equal((await z()).einstellungen.boden[0], teppich);
     // a texture of the game on an obstacle
     await s.taste("h", 0, 72);
     await s.klick(...await hier(await s.js("(() => { const { mitte, links } = editor.form(); return [0, 1].map((k) => mitte[3][k] * 0.55 + links[3][k] * 0.45); })()")));
@@ -600,9 +616,9 @@ try {
     }
     await s.ruf("Emulation.clearDeviceMetricsOverride");
     const fertig = await z();
-    await zurueck(6);
+    await zurueck(8);
     assert.deepEqual(await z(), oval);
-    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    for (let i = 0; i < 8; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
     assert.deepEqual(await z(), fertig);
     // saved: the file names what is used; opened again it is the same
     await s.taste("s", 2, 83);
@@ -775,7 +791,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     const fertig = await z();
     for (let i = 0; i < 6; i++) { await s.taste("z", 2, 90); await s.ruhig(); }
     assert.deepEqual(await z(), anfang);
-    for (let i = 0; i < 6; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
+    for (let i = 0; i < 8; i++) { await s.taste("Z", 10, 90); await s.ruhig(); }
     assert.deepEqual(await z(), fertig);
     await s.taste("z", 2, 90);
     await s.ruhig();
@@ -994,6 +1010,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length === 38");
   await s.js("[...document.querySelectorAll('.kachel')].find((k) => k.textContent === 'Holz').click()");
   await s.bis("!document.querySelector('dialog').open");
+  await s.bis("editor.zustand().stuetzen[5].belag", "Belag");
   await s.ruhig();
   const mitBelag = await z(), stile = await s.js("editor.form().stile.boden");
   assert.equal(mitBelag.stuetzen[5].belag.boden, "bild:muster_holz");

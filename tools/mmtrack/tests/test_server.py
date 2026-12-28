@@ -709,7 +709,7 @@ class ServerTest(ServerCase):
             self.assertEqual(self.ask("POST", "/api/liste", body)[0], 400, body)
         for size in ("-1", "x", None):
             self.assertEqual(self.ask("POST", "/api/liste", b"{}", Content_Length=size)[0], 400, size)
-        self.assertEqual(self.ask("POST", "/api/liste", b" " * (4 << 20) + b"{}")[0], 413)
+        self.assertEqual(self.ask("POST", "/api/liste", b" " * server.LARGEST + b"{}")[0], 413)
         self.assertEqual(self.raw("gibtesnicht", {})[0], 404)
         self.assertEqual(self.raw("__init__", {})[0], 404)
         self.refused("neu")
