@@ -588,6 +588,69 @@ class AutomaticLineTest(unittest.TestCase):
         self.assertIn("linie", c.exception.messages[0])
 
 
+class ExchangeTest(unittest.TestCase):
+    """"tausch": a texture of the circuit shows an own picture everywhere, with colours of its own."""
+    NAME = "%04x_%04x" % (TPAGE, CLUT)
+
+    def track(self):
+        # two triangles with the same texture, one with another palette
+        geo = synth.section((3, 1, 1), {0: [tri(100, 100), tri(200, 100)], 2: [tri_clut(4200, 100, CLUT + 1, ((0, 129), (3, 129), (0, 130)))]})
+        return synth.make_gt(geo=geo, nodes=[(0, 0, 0, 1), (1000, 0, 0, 2), (1000, 1000, 0, 3), (0, 1000, 0, 0)],
+                             vram=own_tile(), tiles=[0x410])
+
+    def build(self, **more):
+        with tempfile.TemporaryDirectory() as d:
+            trackdir.export(gt.read(self.track()), "RATMAZE1", SHA, d)
+            os.makedirs(os.path.join(d, "textures", "eigene"))
+            png.write(os.path.join(d, "textures/eigene/a.png"), 64, 64, [[(x * 4, 200, 0, 255) for x in range(64)]] * 64)
+            j = trackdir.read_json(d)
+            j.update(images={"a": {"file": "textures/eigene/a.png", "size": [64, 64]}}, **more)
+            trackdir.write_json(os.path.join(d, "track.json"), j)
+            return trackdir.build(self.track(), d)
+
+    def test_every_face_of_it_shows_the_picture(self):
+        before, out = gt.read(self.track()), gt.read(self.build(tausch={self.NAME: "bild:a"}))
+        for e in range(2):
+            old, new = list(before.geometry(e).polys()), list(out.geometry(e).polys())
+            self.assertEqual(len(new), 3)
+            for p, q in zip(old[:2], new):
+                self.assertNotEqual((p.tpage, p.clut), (q.tpage, q.clut))
+                self.assertEqual((p.vertices, p.normal, p.colors), (q.vertices, q.normal, q.colors))
+                us, vs = zip(*q.uv)
+                self.assertEqual((max(us) - min(us), max(vs) - min(vs)), (63, 63))          # corner to corner
+                self.assertEqual([u == min(us) for u, _ in q.uv], [u == 0 for u, _ in p.uv])
+            self.assertEqual(old[2].raw, new[2].raw)
+        self.assertGreater(len(out.container["tiles"]), len(before.container["tiles"]))
+
+    def test_nothing_exchanged_nothing_changed(self):
+        self.assertEqual(self.build(tausch={}), self.track())
+        self.assertEqual(self.build(), self.track())
+
+    def test_what_is_built_with_the_texture_keeps_it(self):
+        deco = [{"name": "d", "faces": [{"v": [[300, 100, 0], [600, 100, 0], [600, 400, 0], [300, 400, 0]], "style": self.NAME}]}]
+        keys = [(p.tpage, p.clut) for p in gt.read(self.build(tausch={self.NAME: "bild:a"}, decor=deco)).geometry(0).polys()]
+        self.assertEqual(keys.count((TPAGE, CLUT)), len(keys) - 3)
+        self.assertGreater(keys.count((TPAGE, CLUT)), 0)
+
+    def test_what_does_not_go(self):
+        for tausch, text in (({"0001_0001": "bild:a"}, "Textur 0001_0001 gibt es auf dieser Strecke nicht."),
+                             ({self.NAME: "bild:b"}, "Bild b"), ({self.NAME: "farbe:ff0000"}, "tausch"), ([], "tausch"), ({"x": 5}, "tausch")):
+            with self.assertRaises(trackdir.BuildError) as c:
+                self.build(tausch=tausch)
+            self.assertIn(text, c.exception.messages[0])
+
+    def test_exchangeable(self):
+        got = trackdir.exchangeable(gt.read(self.track()))
+        self.assertEqual({k: v[2] for k, v in got.items()}, {self.NAME: 2, "%04x_%04x" % (TPAGE, CLUT + 1): 1})
+        self.assertEqual(next(iter(got)), self.NAME)                     # the largest area first
+        shining = gt.read(self.track())
+        geo = shining.geometry(0)
+        p = next(iter(geo.polys()))
+        p.raw[8 * p.nv + 8 + 3] |= 2
+        shining.set_geometry(0, geo)
+        self.assertNotIn(self.NAME, trackdir.exchangeable(shining))
+
+
 class GroundPayloadTest(unittest.TestCase):
     """The heights of the original ground as the build will have them, for Blender."""
     def setUp(self):
