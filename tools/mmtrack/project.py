@@ -590,6 +590,10 @@ class Project:
                 for i, (e, name, made) in enumerate(zip(d.parts, d.names, d.made))
                 for m in look.hints(schmuck.title(e["art"], name), e["art"], made["faces"])]
 
+    def memory(self, state):
+        """"8mb" or "voll" where the package needs more memory than the game has; None: not known to."""
+        return None
+
     def road(self, state):
         """The road of the state, None while something is wrong with it."""
         d = self._draw(state)

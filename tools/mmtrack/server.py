@@ -14,15 +14,17 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (base, blocks, bruecke, curve, disc, gt, images, job, menu, muster, obstacles, pack, play, png, portrait,
+from . import (base, blocks, bruecke, curve, disc, gt, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
                project, road, schmuck, store, trackdir)
 from .aside import Aside, Gone
+from .kulisse import mean, pixels
 from .project import ProjectError
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
@@ -57,15 +59,6 @@ def _text(args, key):
     return v
 
 
-def _points(rows):
-    return base64.b64encode(bytes(c for row in rows for pixel in row for c in pixel)).decode()
-
-
-def _mean(rows):
-    seen = [px for row in rows for px in row if px[3]]
-    return "#%02x%02x%02x" % (tuple(sum(px[k] for px in seen) // len(seen) for k in range(3)) if seen else portrait.GREY)
-
-
 class Later:
     """An answer that takes a while: work() while others are answered, then done(what it gave) as the answer."""
 
@@ -83,6 +76,8 @@ class Editor:
         self._jobs = {}             # number: (folder, Job, Project, stamp)
         self._items = {}            # template: payload of chunk 6
         self._places = {}           # template: menu.Places
+        self._originals = None      # the answer of do_originale
+        self._scenery = {}          # circuit: kulisse.textures; only here, never on the disk
         self._stock = {}            # template: its .GT
         self._tracks = {}           # template: gt.Track
         self._textures = {}         # template: trackdir.stock_textures; only here, never on the disk
@@ -112,7 +107,7 @@ class Editor:
         return folder
 
     def _load(self, folder):
-        p, stamp = store.load(folder)
+        p, stamp = store.load(folder, self._stock_of)
         if folder in self._open:                    # undo reaches back behind a saving
             p.remember(self._open[folder][0].by_hand)
         if not p.name:
@@ -149,6 +144,17 @@ class Editor:
             self._stock[template] = disc.read_file(cue, disc.find(cue, template + ".GT"))
         return self._stock[template]
 
+    def _stock_of(self, track):
+        """The .GT of a circuit, None where the disc cannot be read."""
+        try:
+            return self._template(track)
+        except (disc.DiscError, OSError, Refused):
+            return None
+
+    def _menu_files(self):
+        cue = self._setting("cue")
+        return [disc.read_file(cue, disc.find(cue, name)) for name in (menu.EXE, menu.MNG)]
+
     def _track(self, template):
         """The template as gt.Track, None without the disc."""
         if template not in self._tracks:
@@ -182,7 +188,7 @@ class Editor:
             if key not in self._pixels:
                 try:
                     w, h, rows = images.shrink(*png.read(path))
-                    self._pixels[key] = {"b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows)}
+                    self._pixels[key] = {"b": w, "h": h, "punkte": pixels(rows), "farbe": mean(rows)}
                 except (ValueError, png.PngError):
                     self._pixels[key] = None
             return self._pixels[key]
@@ -201,9 +207,7 @@ class Editor:
         """The menu.Places of a template, None without the disc."""
         if template not in self._places:
             try:
-                cue = self._setting("cue")
-                self._places[template] = menu.read(*(disc.read_file(cue, disc.find(cue, name)) for name in (
-                    menu.EXE, menu.MNG)), template)
+                self._places[template] = menu.read(*self._menu_files(), template)
             except (disc.DiscError, menu.MenuError, OSError, Refused):
                 return None
         return self._places[template]
@@ -211,7 +215,7 @@ class Editor:
     @staticmethod
     def _colours(folder, j):
         """{style: "#rrggbb"} of the own pictures on road, walls and obstacles."""
-        looks, files = j["strasse"].get("aussehen", {}), j.get("images")
+        looks, files = (j.get("strasse") or {}).get("aussehen", {}), j.get("images")
         used = {s for part in curve.ROAD_PARTS for s in looks.get(part, [])}
         used |= {b["style"] for b in j.get("blocks") or [] if obstacles.own(b) and isinstance(b.get("style"), str)}
         out = {}
@@ -260,6 +264,8 @@ class Editor:
         self._tracks.clear()
         self._textures.clear()
         self._places.clear()
+        self._scenery.clear()
+        self._originals = None
         return {}
 
     def do_ansicht(self, args):
@@ -283,8 +289,46 @@ class Editor:
     def do_liste(self, args):
         return {"strecken": store.tracks(self._setting("strecken"))}
 
+    def do_originale(self, args):
+        """The circuits of the game, with the names that the game shows."""
+        if self._originals is None:
+            files = self._menu_files()
+            try:
+                self._originals = {"strecken": sorted(({"id": t, "name": menu.read(*files, t).name}
+                                                       for t in limits.MEASURED_FREE), key=lambda t: t["name"])}
+            except menu.MenuError as e:
+                raise Refused(*e.messages)
+        return self._originals
+
     def do_neu(self, args):
-        name, template = _text(args, "name").strip(), _text(args, "vorlage")
+        template = _text(args, "vorlage")
+
+        def make(cue, folder):
+            stock = disc.read_file(cue, disc.find(cue, template + ".GT")) if template in base.TEMPLATES else None
+            trackdir.new(template, stock, disc.image_sha256(cue), folder)
+        return self._made(args, make)
+
+    def do_umbauen(self, args):
+        """A folder with a circuit of the game as it is, to go on from."""
+        track = _text(args, "track")
+        if track not in limits.MEASURED_FREE:
+            raise Refused("Diese Strecke gibt es im Spiel nicht: %s" % track)
+
+        def make(cue, folder):
+            beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=os.path.dirname(folder))      # never half a folder
+            try:
+                trackdir.export(gt.read(self._template(track)), track, disc.image_sha256(cue), beside)
+                os.chmod(beside, 0o755)
+                os.rename(beside, folder)
+            except gt.FormatError as e:
+                raise Refused("%s.GT auf der Disc ist nicht lesbar: %s" % (track, e))
+            finally:
+                shutil.rmtree(beside, ignore_errors=True)
+        return self._made(args, make)
+
+    def _made(self, args, make):
+        """make(cue, folder), then the answer of do_oeffnen."""
+        name = _text(args, "name").strip()
         folder = os.path.join(self._setting("strecken"), store.folder_name(name))
         if args.get("mod_id"):
             mod_id = _text(args, "mod_id")
@@ -297,9 +341,8 @@ class Editor:
         if os.path.lexists(folder):
             raise Refused("Eine Strecke oder einen Ordner mit diesem Namen gibt es schon: %s" % folder)
         cue = self._setting("cue")
-        stock = disc.read_file(cue, disc.find(cue, template + ".GT")) if template in base.TEMPLATES else None
-        trackdir.new(template, stock, disc.image_sha256(cue), folder)
-        p, stamp = store.load(folder)
+        make(cue, folder)
+        p, stamp = store.load(folder, self._stock_of)
         p.name, p.mod_id = name, mod_id
         store.save(folder, p, p.state(), stamp)
         return self.do_oeffnen({"ordner": folder})
@@ -317,7 +360,9 @@ class Editor:
         if kept:                                            # from before there were obstacles: those of the file
             for key in "hindernisse", "deko", "bilder":
                 kept["zustand"].setdefault(key, state[key])
-        return {"ordner": folder, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
+            if "tausch" in state:
+                kept["zustand"].setdefault("tausch", state["tausch"])
+        return {"ordner": folder, "art": p.art, "name": p.name, "vorlage": p.j["track"], "mod_id": p.mod_id, "stand": stamp,
                 "zustand": state, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
 
@@ -328,6 +373,8 @@ class Editor:
         """The crossing with this number becomes a bridge, or its two ways change places. What is in the way is an answer
         like any other: the page shows it beside the button."""
         p, number = self._project(args)[1], args.get("nummer")
+        if p.art != "neu":
+            raise Refused("Brücken gibt es im Editor nur auf neuen Strecken.")
         try:
             made = bruecke.build(p, args.get("zustand"), number - 1 if type(number) is int else -1,
                                  args.get("tauschen") is True)
@@ -339,16 +386,31 @@ class Editor:
         folder, p, _ = self._project(args)
         out = p.follow(args.get("zustand"), self._chunk(p.j["track"]))
         room, faults = self._full(folder, p, args.get("zustand"))
-        return dict(out, platz=room, fehler=faults, gueltig=not faults, nr=args.get("nr"))
+        return dict(out, platz=room, fehler=faults, gueltig=not faults, speicher=p.memory(args.get("zustand")), nr=args.get("nr"))
+
+    def do_kulisse(self, args):
+        """The circuit of the game to draw, once for every opening. Later: it takes a second."""
+        p = self._project(args)[1]
+        if p.art == "neu":
+            raise Refused("Diese Strecke ist neu; sie hat keine Kulisse.")
+        track = p.track or self._track(p.j["track"])
+        if track is None:
+            raise Refused("Die Strecke steht auf der Disc, und die ist nicht lesbar. Unter „Einstellungen“ die Disc prüfen.")
+        ready = self._scenery.get(p.j["track"])
+
+        def work():
+            return kulisse.pieces(track, p.j, p.way.points if p.way else ()), ready or kulisse.textures(track)
+
+        def done(got):
+            self._scenery[p.j["track"]] = got[1]
+            return {"stuecke": got[0], "texturen": got[1]}
+        return Later(work, done)
 
     def do_linie(self, args):
         """The automatic line round the obstacles, and the items beside them. It takes a second or more: Later."""
         p, state = self._project(args)[1], args.get("zustand")
         j = p.result(state)[0]
-        try:
-            stock = self._template(j["track"])
-        except (disc.DiscError, OSError, Refused):
-            stock = None
+        stock = self._stock_of(j["track"])
 
         def done(got):
             return dict(got, nr=args.get("nr"), fehler=[p.message(m, state) for m in got["fehler"]])
@@ -407,7 +469,7 @@ class Editor:
         for name in muster.NAMES:
             if name not in self._pixels:
                 w, h, rows = muster.draw(name)
-                self._pixels[name] = {"id": name, "b": w, "h": h, "punkte": _points(rows)}
+                self._pixels[name] = {"id": name, "b": w, "h": h, "punkte": pixels(rows)}
             out.append(self._pixels[name])
         return {"muster": out}
 
@@ -421,7 +483,7 @@ class Editor:
 
         def work():
             on_walls = ready or trackdir.stock_tiles(t)
-            return ready or [{"stil": s, "b": w, "h": h, "punkte": _points(rows), "farbe": _mean(rows), "kachel": on_walls.get(s)}
+            return ready or [{"stil": s, "b": w, "h": h, "punkte": pixels(rows), "farbe": mean(rows), "kachel": on_walls.get(s)}
                              for s, w, h, rows in trackdir.stock_textures(t)]
 
         def done(got):
@@ -511,7 +573,12 @@ class Editor:
         if code:
             raise Refused("Das Spiel ist gleich wieder ausgegangen (%d). Was es gesagt hat, steht in %s." % (
                 code, os.path.join(run, play.LOG)))
-        return {"laeuft": True, "strecke": play.WAYS[self._open[folder][0].j["track"]]}
+        return {"laeuft": True, "strecke": self._way(self._open[folder][0])}
+
+    def _way(self, p):
+        track = p.j["track"]
+        places = self._place(track)
+        return play.way(track, menu.wanted(p.j)[0] or (places.name if places else track))
 
 
 class Handler(BaseHTTPRequestHandler):

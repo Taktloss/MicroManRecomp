@@ -27,6 +27,13 @@ WAYS = {
     "DIY": WAY + "BLUEPRINT SPRINT (dritte Reihe über MICE N EASY, ganz rechts).",
     "SK8BOARD": WAY + "HALF PIPE DREAM (oberste Reihe, zweite von links).",
 }
+
+
+def way(track, name):
+    """How to get to a circuit in the menu of the game. name: the one it has there."""
+    return WAYS.get(track) or WAY + "%s." % name
+
+
 _games = []                 # subprocess.Popen
 
 

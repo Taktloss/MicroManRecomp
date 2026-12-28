@@ -18,6 +18,7 @@ import synth  # noqa: E402
 import test_menu  # noqa: E402
 import test_schmuck  # noqa: E402
 import test_trackdir  # noqa: E402
+import test_umbau  # noqa: E402
 from mmtrack import bruecke, job, play, png, road, schmuck, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
@@ -116,6 +117,104 @@ class ServerCase(unittest.TestCase):
                 return got
             time.sleep(0.02)
         self.fail("never ends")
+
+
+class CircuitTest(ServerCase):
+    """Circuits of the game."""
+
+    def setUp(self):
+        super().setUp()
+        self.files = {t + ".GT": test_umbau.circuit() for t in ("SLICDICE", "CROQUET")}
+        for patch in (mock.patch.object(server.disc, "find", side_effect=lambda cue, name: name),
+                      mock.patch.object(server.disc, "read_file", side_effect=self.read_file)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def read_file(self, cue, name):
+        if name not in self.files:
+            raise server.disc.DiscError("%s fehlt" % name)
+        return self.files[name]
+
+    def made(self, track="SLICDICE", name="Umbau"):
+        return self.api("umbauen", track=track, name=name)
+
+    def with_box(self, got, stil="bild:a"):
+        state = got["zustand"]
+        state["bilder"]["a"] = self.api("muster", ordner=got["ordner"], name="gras", bilder={})["eintrag"]
+        state["hindernisse"].append(test_umbau.box(3000, 1000, stil=stil))
+        return state
+
+    def test_begin(self):
+        got = self.made()
+        self.assertEqual((got["art"], got["name"], got["mod_id"], got["vorlage"]), ("umbau", "Umbau", "mmtrack.umbau", "SLICDICE"))
+        self.assertEqual((got["zustand"]["art"], got["form"]["art"], got["notizen"]), ("umbau", "umbau", []))
+        listed, = [t for t in self.api("liste")["strecken"] if t["name"] == "Umbau"]
+        self.assertEqual(listed["art"], "umbau")
+        self.assertEqual(self.api("oeffnen", ordner=self.folder)["art"], "neu")
+        self.assertIn("schon", self.refused("umbauen", track="SLICDICE", name="Umbau")[0])
+        self.assertEqual(self.made(name="Um-bau")["mod_id"], "mmtrack.umbau2")
+        self.refused("umbauen", track="HONEY", name="Vier")
+        self.refused("umbauen", track="../X", name="Vier")
+        self.files["DIY.GT"] = b"nonsense"
+        for track in "DIY", "BATH":                             # broken, and not on this disc
+            self.refused("umbauen", track=track, name="Vier")
+        self.assertEqual(sorted(os.listdir(self.root)), ["Um-bau", "Umbau", "oval"])
+
+    def test_names(self):
+        self.refused("originale")
+        self.files.update({server.menu.EXE: test_menu.exe(), server.menu.MNG: test_menu.mng()})
+        with mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
+            self.assertEqual(self.api("originale"), {"strecken": [{"id": "RATMAZE1", "name": test_menu.places().name}]})
+
+    def test_scenery(self):
+        got = self.api("kulisse", ordner=self.made()["ordner"])
+        self.assertEqual(set(got), {"stuecke", "texturen"})
+        self.refused("kulisse", ordner=self.folder)
+
+    def test_edit_and_save(self):
+        got = self.made()
+        folder, state = got["ordner"], self.with_box(got)
+        form = self.api("form", ordner=folder, zustand=state, nr=1)
+        self.assertEqual((form["gueltig"], form["hindernisse"][0]["unten"]), (True, .3))
+        more = self.api("folgen", ordner=folder, zustand=state, nr=2)
+        self.assertEqual((more["umweg"], more["speicher"], more["gueltig"]), (True, None, True))
+        self.assertEqual(self.api("linie", ordner=folder, zustand=state, nr=3)["nr"], 3)
+        self.assertIsNone(self.api("menue", ordner=folder, zustand=state, nr=4)["bild"])
+        self.assertIn("neuen Strecken", self.refused("bruecke", ordner=folder, zustand=state, nummer=1, nr=5)[0])
+        self.api("sichern", ordner=folder, zustand=state)
+        self.assertEqual(self.api("oeffnen", ordner=folder)["sicherung"]["zustand"], state)
+        self.api("speichern", ordner=folder, zustand=state, stand=got["stand"])
+        again = self.api("oeffnen", ordner=folder)
+        self.assertEqual((len(again["zustand"]["hindernisse"]), again["zustand"]["einstellungen"]["linie"], again["sicherung"]),
+                         (1, "auto", None))
+        with fake(BUILD):
+            self.assertTrue(self.built(folder)["ok"])
+        with mock.patch.object(play, "start") as start:
+            start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
+            self.assertEqual(self.api("fahren", ordner=folder)["strecke"], play.WAYS["SLICDICE"])
+
+    def test_no_room_in_the_memory(self):
+        got = self.made("CROQUET")
+        self.assertIsNone(self.api("folgen", ordner=got["ordner"], zustand=got["zustand"], nr=1)["speicher"])
+        self.assertEqual(self.api("folgen", ordner=got["ordner"], zustand=self.with_box(got), nr=2)["speicher"], "8mb")
+
+    def test_the_disc_goes_away(self):
+        got = self.made()
+        folder, state = got["ordner"], self.with_box(got)
+        self.files.clear()
+        self.api("speichern", ordner=folder, zustand=state, stand=got["stand"])     # it was read before
+        self.server.editor._stock.clear()
+        self.server.editor._tracks.clear()
+        again = self.api("oeffnen", ordner=folder)
+        self.assertIn("Disc", again["notizen"][0])
+        self.assertIn("Disc", self.refused("kulisse", ordner=folder)[0])
+        again["zustand"]["hindernisse"][0]["hoehe"] = 400
+        self.api("form", ordner=folder, zustand=again["zustand"], nr=1)
+        self.api("folgen", ordner=folder, zustand=again["zustand"], nr=1)
+        self.api("speichern", ordner=folder, zustand=again["zustand"], stand=again["stand"])
+        with open(os.path.join(folder, "track.json")) as fh:
+            block, = json.load(fh)["blocks"]
+        self.assertEqual((block["height"], block["bodenhoehe"]), (400, -300))
 
 
 class DecorTest(ServerCase):
@@ -352,7 +451,7 @@ class ServerTest(ServerCase):
 
     def test_open_and_draw(self):
         got = self.api("oeffnen", ordner=self.folder)
-        self.assertEqual(set(got), {"ordner", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
+        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
                                     "form", "sicherung"})
         self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
         self.assertTrue(got["form"]["gueltig"])

@@ -11,7 +11,7 @@ import json
 import math
 import re
 
-from . import (bahn, blocks, curve, gt, images, insert, line, menu, objects, obstacles, schmuck, sicht, spatial, stand,
+from . import (bahn, blocks, curve, gt, images, insert, limits, line, menu, objects, obstacles, schmuck, sicht, spatial, stand,
                start, trackdir, visual)
 from .ground import Ground
 from .project import (BROKEN_STATE, FORMAT, GONE, NO_PICTURE, ON_THE_GRID, LONGEST_NAME, Project,
@@ -20,6 +20,7 @@ from .project import (BROKEN_STATE, FORMAT, GONE, NO_PICTURE, ON_THE_GRID, LONGE
 LINES = "auto", "aus", "eigen"
 APART = 200                 # floors that lie closer above each other are one to choose
 PASSES = 1000               # so far beside a floor the line makes it a road
+OBSTACLE, FACE = 1000, 105  # bytes that the build needs for one, measured on six circuits (up to 3000 for an obstacle)
 LOW = 500                   # so far below the line an old obstacle does not stand on the road
 NO_DISC = ("Die Strecke lässt sich nicht von der Disc lesen. Höhen sind nur geschätzt, gebaut werden kann so nicht. "
            "Unter „Einstellungen“ die Disc prüfen.")
@@ -323,6 +324,14 @@ class Umbau(Project):
         if self.way:
             out["hinweise"] += self._looks(d)
         return out
+
+    def memory(self, state):
+        d, name = self._draw(state), self.j["track"]
+        if self.track is None or name not in limits.MEASURED_FREE:
+            return None
+        more = OBSTACLE * len(d.blocks or ()) + FACE * sum(
+            len(p["faces"]) for p in d.decor or () if isinstance(p, dict) and isinstance(p.get("faces"), list))
+        return "voll" if more > limits.max_data_growth_8mb(name) else "8mb" if more > limits.max_data_growth(name) else None
 
     def road(self, state):
         return None                                     # the picture for the track selection is the one of the game

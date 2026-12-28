@@ -148,8 +148,8 @@ def exchangeable(stock):
             v = p.vertices
             area[key] = area.get(key, 0) + sum(math.hypot(*sections._normal(*t)) for t in ([v[:3]] if p.nv == 3 else [v[:3], v[1:]]))
             count[key] = count.get(key, 0) + 1
-    rects = _textures([p for p in polys if vram.texture_key(p) in area])
-    return {_key_name(k): (*rects[k][0][2:], count[k]) for k in sorted(area, key=lambda k: (-area[k], k))}
+    rects = texture_rects(stock)
+    return {_key_name(k): (*rects[_key_name(k)][2:], count[k]) for k in sorted(area, key=lambda k: (-area[k], k))}
 
 
 IN_BLOCKS = "Textur %s: Bild %s hat bloecke; damit geht das Ersetzen nicht."
