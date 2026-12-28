@@ -1,6 +1,6 @@
 # Strecken-Editor Teil 24: Originalstrecken im eigenen Editor – Entwurf
 
-Stand 2026-12-28, wartet auf Freigabe.
+Stand 2026-12-28, vom Nutzer freigegeben. Beim Planen geändert: Texturen, Fahrlinie und Bodenfläche, siehe dort.
 
 ## Absicht
 
@@ -65,7 +65,7 @@ Fahrlinie, die das Werkzeug nicht umleiten kann. Diese Strecken gehen auf, und d
 ## So sieht es aus
 
 ```
- ┌ Öffnen ┬ Speichern ┬ Bauen ┬ Fahren ───────────── Slice N Dice (umgebaut) ┐
+ ┌ Öffnen ┬ Speichern ┬ Bauen ┬ Fahren ───────────── Blade Runners (umgebaut) ┐
  │                                                   │ Strecke des Spiels    │
  │   ┌───────────────┐                               │  Fahrlinie: weicht    │
  │   │ ░░ Tisch ░░░░ │      Draufsicht oder 3D,      │  Hindernissen aus     │
@@ -81,13 +81,17 @@ Fahrlinie, die das Werkzeug nicht umleiten kann. Diese Strecken gehen auf, und d
 - **Draufsicht:** die Strecke von oben, gedämpft, damit Hindernisse, Fahrlinie und Meldungen auffallen. Was hoch über der Straße hängt, etwa die Balken auf Mice N Easy, wird durchscheinend.
 - **Hindernis setzen:** Es steht auf dem Boden, der der Höhe der nächsten Fahrlinie am nächsten liegt. Wo zwei Böden übereinanderliegen, gibt es dieselbe Wahl oben/unten wie bei neuen Strecken.
 - **Texturen:** Ein Klick auf eine Fläche in 3D oder auf die Kachel in der Liste öffnet die bekannte Auswahl. „Original“ stellt sie wieder her. Eine Textur ändert sich überall, wo sie vorkommt; der Editor hebt diese
-  Stellen hervor. Bilder werden auf Größe und Farben der Textur umgerechnet, die Vorschau zeigt das Ergebnis. Farben, die es in ihrer Palette nicht gibt, werden zur nächsten vorhandenen.
+  Stellen hervor. Das neue Bild behält seine eigenen Farben: Die Flächen zeigen auf ein eigenes Bild,
+  statt dass das alte übermalt wird. Geplant war Übermalen, aber dann hätte Gras nur die Farben des alten Bodens. Dafür zählt es zum Platz für Bilder. Durchscheinende Texturen gehen nicht.
+- **Deko:** alle Teile außer „Bodenfläche“; sie läge unter dem vorhandenen Boden. Dafür gibt es das Ersetzen der Textur.
 - **Straßenwerkzeuge** (Punkte, Breite, Wände, Höhenprofil, Brücke) sind ausgeblendet.
 
 ## Fahrlinie
 
-„Weicht Hindernissen aus“ ist an, sobald ein Hindernis dasteht, und lässt sich abschalten. Der Editor rechnet den Umweg nach dem Loslassen im Hintergrund, wie bei neuen Strecken, und schreibt ihn beim Speichern in
-`track.json`. Ohne Hindernis bleibt genau die Originallinie. Eine Linie, die in Blender von Hand gesetzt wurde, bleibt unangetastet. Findet er keinen Weg, steht das da, und gebaut werden kann trotzdem.
+„Weicht Hindernissen aus“ ist an, sobald ein Hindernis dasteht, und lässt sich abschalten. Der Editor rechnet den Umweg nach dem Loslassen im Hintergrund, wie bei neuen Strecken, und zeigt ihn an. In
+`track.json` steht nur, dass er gewünscht ist; den Umweg selbst legt der Bau, wie bei neuen Strecken. Ohne Hindernis bleibt genau die Originallinie. Eine Linie, die in Blender von Hand gesetzt wurde, bleibt unangetastet. Findet er keinen Weg, steht das da, und gebaut werden kann trotzdem.
+
+Gemessen in der Wegwerf-Fassung: 19 Strecken, je zwei Hindernisse mitten auf der Linie, 25 von 38 werden umfahren, der Rest wird als zu eng gemeldet; 0,9 bis 3,4 s je Rechnung.
 
 ## Technik
 
