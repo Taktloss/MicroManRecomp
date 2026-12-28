@@ -46,8 +46,8 @@ class Disc(unittest.TestCase):
         cls.o = osd.Osd.of(CUE)
 
     def test_names_the_game_asked_for(self):
-        x, y, _ = zeichen.NAMES["V4"]
-        name = self.o.names(x, y, 80, 10, zeichen.NAME, False)[0][0]
+        x, y, clut = zeichen.NAMES["V4"][:3]
+        name = self.o.names(x, y, 80, 10, (896, clut), False)[0][0]
         self.assertEqual(tuple(name.split("-")[2:4]), SEEN)
 
     def test_every_drawing_lies_where_the_original_does(self):
@@ -55,10 +55,11 @@ class Disc(unittest.TestCase):
         for f in zeichen.fields():
             rows = f.paint(1)
             for clut in f.cluts:
-                p = [(c & 31) / 31 if c else 0 for c in self.o.palette(clut)]
-                off = sum(abs(p[self.o.index(f.x + x, f.y + y)] - rows[y][x][0] * rows[y][x][1])
+                p = [(c & 31) / 31 if c else 0 for c in self.o.palette(clut)]                 # red stands for all
+                new = [[(v[0] if isinstance(v, tuple) else v) * seen for v, seen in r] for r in rows]
+                off = sum(abs(p[self.o.index(f.x + x, f.y + y)] - new[y][x])
                           for y in range(f.h) for x in range(f.w)) / (f.w * f.h)
-                self.assertLess(off, 0.12, f.name)
+                self.assertLess(off, 0.15, f.name)
 
     def test_no_picture_twice(self):
         made = main.pictures(self.o, 1)

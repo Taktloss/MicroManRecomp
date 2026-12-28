@@ -17,8 +17,8 @@ def pictures(o, scale=zeichen.SCALE):
             b = bytearray()
             for level, visible in row:
                 # half transparent: 143 is what the game's own texels with that bit have in dumps
-                v = min(255, int(level * 255 + 0.5))
-                b += bytes((v, v, v, 143 if f.light else 255)) if visible else b"\0\0\0\0"
+                rgb = level if isinstance(level, tuple) else (level,) * 3
+                b += bytes([int(v * 255 + 0.5) for v in rgb] + [143 if f.light else 255]) if visible else b"\0\0\0\0"
             rows.append(bytes(b))
         for clut in f.cluts:
             for name, (x, y, w, h) in o.names(f.x, f.y, f.w, f.h, clut, f.light):
