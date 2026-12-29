@@ -307,6 +307,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] F10 im Rennen hält an; Taste beim Schließen gehalten: kommt erst nach dem Loslassen im Spiel an (2026-12-29: ok)
 - [ ] Netzwerkrennen: F10, dann Esc zwei Sekunden halten: Rennen läuft weiter (2026-12-29: ok, `desync 0`)
 - [ ] Im Spiel erst Schärfe, dann VSync ändern: Schärfe bleibt; Vollbild ändern, Hauptmenü: Wert steht noch da (2026-12-29: ok)
+- [ ] Maus über die Einträge links: der grüne Knopf wandert mit, die Seite öffnet erst der Klick (2026-12-29: ok)
 - [ ] Mausrad in langer Liste: nach unten drehen geht nach unten und bleibt dort (2026-12-29: ok im Test)
 - [ ] Schärfe und Lautstärke im Rennen: wirken sofort und stehen nach einem Neustart noch da (2026-12-29: Schärfe ok, Lautstärke wird gespeichert)
 - [ ] Eigene Strecken: `.psxmod` nur mit Tasten hinzufügen, einschalten, zweite Seite der Streckenwahl (2026-12-29: ok bis zum Laden des Pakets)
