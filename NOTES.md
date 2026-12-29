@@ -2487,7 +2487,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
   Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
   (1 von 5 Läufen ohne). Ursache nicht gesucht.
-- **Strecken-Editor: „Als Datei“ (2026-12-29):** Ab „Normal“ legt der Editor die gebaute Strecke als `paket/<Name>.psxmod` ab (`job.bundle`), mit `hd/` für die App. Gleicher Aufbau wie die
+- **Mehrere Strecken in einer `.psxmod` (2026-12-29):** `job.collect`: ein Paket, je Strecke ein Feature `extra-circuit-<Kennung>` mit eigenem Platz und `assets/<Kennung>/`. Die App
+  (`mm_app_tracks.cpp`) zeigt und schaltet jede einzeln und löscht nur das ganze Paket. **Apps von vor diesem Stand lehnen solche Pakete ab**, das Spiel am PC nicht. Geprüft mit allen elf Strecken
+  (36 MB): Entpacker der App nimmt es, im Spiel starten Geisterbahn und Skatepark daraus. Offen: am Tablet und über das Hauptmenü am PC hinzufügen.
+- **Strecken-Editor: „Als Datei“ (2026-12-29):** In jedem Modus legt der Editor die gebaute Strecke als `paket/<Name>.psxmod` ab (`job.bundle`), mit `hd/` für die App. Gleicher Aufbau wie die
   Pakete, die am Tablet laufen (77 Dateien verglichen, nur die Platznummer ist neu vergeben). Die Datei enthält Daten der Disc, nur für eigene Geräte; das sagt auch die Meldung.
   Am PC vergibt das Hauptmenü keinen Platz: Zwei Dateien, die auf demselben Platz stehen, vertragen sich dort nicht. Offen: Datei aus dem Editor wirklich am Tablet hinzufügen.
   Das Paket mit mehreren Strecken ohne Spieldaten (Teil 29) bleibt davon unberührt.

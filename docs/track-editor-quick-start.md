@@ -73,7 +73,8 @@ My track.psxmod
 └── hd/                      pictures in full size (only the Android app uses them)
 ```
 
-"As a file" (from "Normal" on) puts it into the folder `paket` of the track. Copy it to the other device and add it there in the start
+"As a file" puts it into the folder `paket` of the track. If you have several tracks you choose which go in; a package with several
+lies in the folder of your tracks, and each track is switched on by itself. Copy it to the other device and add it there in the start
 menu under "My tracks". The start menu on a PC does not take the pictures in `hd/`; "Install in the game" is the better way there.
 
 ## Passing tracks on

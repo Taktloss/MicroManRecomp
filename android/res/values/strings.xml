@@ -13,6 +13,7 @@
     <string name="no_tracks">None yet. Copy track packages (.psxmod, or a .zip with several) to the device and add them here.</string>
     <string name="remove">Delete</string>
     <string name="remove_ask">Delete “%1$s”?</string>
+    <string name="remove_ask_pack">Delete “%1$s” with all its tracks?</string>
     <string name="keep">Keep</string>
     <string name="adding">Adding tracks: %1$d %%</string>
     <string name="added">Added: %1$d</string>

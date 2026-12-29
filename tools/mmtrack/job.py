@@ -136,7 +136,7 @@ def _on_free_place(package, installed, mod_id):
 
 def needs_newer_game(manifest, game_dir):
     """Whether this package is for the second page of the track selection and the game does not have one yet."""
-    return any(f.get("id") == pack.EXTRA_CIRCUIT for f in _features(manifest)) and not os.path.isdir(
+    return any(str(f.get("id")).startswith(pack.EXTRA_CIRCUIT) for f in _features(manifest)) and not os.path.isdir(
         os.path.join(game_dir, "mods", "bundled", pack.EXTRA_PACKAGE))
 
 
@@ -193,16 +193,73 @@ def bundle(package, hd_dir, name, installed):
             path = os.path.join(folder, n)
             files[os.path.relpath(path, package).replace(os.sep, "/")] = path
     files.update(("hd/" + n, os.path.join(hd_dir, n)) for n in large(hd_dir))
-    goal = os.path.join(out, file_name(name, mod_id))
-    with tempfile.NamedTemporaryFile(dir=out, prefix=".mmtrack-", delete=False) as fh:
+    with open(files["manifest.toml"], encoding="utf-8") as fh:
+        text = fh.read()
+    free = free_place(installed, mod_id)
+    if free:
+        text = PLACE.sub('id = "%s"' % pack.extra_id(free), text)
+    return _zipped(os.path.join(out, file_name(name, mod_id)), text, files)
+
+
+MOST_FILES, MOST_BYTES = 4096, 256 << 20         # that the menu of the game unpacks
+
+
+def collect(tracks, out, name, mod_id, installed):
+    """Packs several tracks [(package, hd_dir)] into one file in the folder out; gives its path. Each is a feature of its
+    own, so each is switched on by itself; its ID comes from the track, so it stays switched on when the file is made
+    again. ValueError where they do not go together. A picture that several tracks have is in it once."""
+    if not MOD_ID.fullmatch(mod_id):
+        raise ValueError(mod_id)
+    taken = set(_places(installed, mod_id))
+    free = iter([n for n in range(1, pack.PLACES + 1) if n not in taken])
+    head, target, parts, files, features = None, None, [], {}, set()
+    for package, hd_dir in tracks:
+        track_id = os.path.basename(os.path.dirname(package))
+        with open(os.path.join(package, "manifest.toml"), encoding="utf-8") as fh:
+            top, _, body = fh.read().partition("[[feature]]\n")
+        whole = tomllib.loads(top + "[[feature]]\n" + body)
+        if target not in (None, whole["target"]):
+            raise ValueError(T("Die Strecken sind für verschiedene Discs gebaut. Erst alle neu bauen."))
+        head, target = head or top, whole["target"]
+        old = whole["feature"][0]["id"]
+        new = "%s-%s" % (old, track_id[:80].rstrip(".")) if old == pack.EXTRA_CIRCUIT else old
+        if new in features:
+            raise ValueError(T("Zwei der Strecken ersetzen dieselbe Strecke des Spiels, davon geht nur eine: %s")
+                             % whole["feature"][0]["name"])
+        features.add(new)
+        body = "[[feature]]\n" + body.replace('id = "%s"\n' % old, 'id = "%s"\n' % new, 1)
+        body = body.replace('\nfeature = "%s"\n' % old, '\nfeature = "%s"\n' % new)
+        body = re.sub(r'(?m)^(default|file) = "assets/', lambda m: '%s = "assets/%s/' % (m[1], track_id), body)
+        if PLACE.search(body):
+            place = next(free, None)
+            if not place:
+                raise ValueError(FULL)
+            body = PLACE.sub('id = "%s"' % pack.extra_id(place), body)
+        parts.append(body.rstrip("\n") + "\n")
+        assets = os.path.join(package, "assets")
+        files.update(("assets/%s/%s" % (track_id, n), os.path.join(assets, n)) for n in os.listdir(assets))
+        for n in large(hd_dir):
+            files.setdefault("hd/" + n, os.path.join(hd_dir, n))
+    for key, value in ("id", mod_id), ("name", name), ("description", "Several circuits. Built locally from your own disc; for "
+                                                       "personal use. Netplay: every player needs the identical package."):
+        head = re.sub("(?m)^%s = .*$" % key, lambda _: "%s = %s" % (key, pack._q(value)), head, count=1)
+    if len(files) >= MOST_FILES or sum(map(os.path.getsize, files.values())) > MOST_BYTES:
+        raise ValueError(T("Das wird für eine Datei zu groß. Weniger Strecken nehmen."))
+    return _zipped(os.path.join(out, file_name(name, mod_id)), head + "\n".join(parts), files)
+
+
+def _zipped(goal, manifest, files):
+    """Writes the file goal with this manifest and files {name in it: path}: all of it or nothing."""
+    files = {n: p for n, p in files.items() if n != "manifest.toml"}
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(goal), prefix=".mmtrack-", delete=False) as fh:
         try:
             with zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as z:
-                for n in sorted(files, key=lambda n: (n != "manifest.toml", n)):
-                    with open(files[n], "rb") as part:
-                        data = part.read()
-                    free = free_place(installed, mod_id) if n == "manifest.toml" else None
-                    if free:
-                        data = PLACE.sub('id = "%s"' % pack.extra_id(free), data.decode()).encode()
+                for n in ["manifest.toml", *sorted(files)]:
+                    if n in files:
+                        with open(files[n], "rb") as part:
+                            data = part.read()
+                    else:
+                        data = manifest.encode()
                     entry = zipfile.ZipInfo(n)              # with a fixed date
                     entry.compress_type, entry.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
                     z.writestr(entry, data)

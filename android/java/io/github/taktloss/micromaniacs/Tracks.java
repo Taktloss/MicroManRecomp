@@ -11,6 +11,7 @@ final class Tracks {
 
     static final class Track {
         String id, name;
+        String pack;            // the name of the package it shares with others, "" when it is alone
         boolean on, own;
     }
 
@@ -24,13 +25,14 @@ final class Tracks {
     static List<Track> all(File mods) {
         List<Track> out = new ArrayList<>();
         for (String line : new String(list(mods.getPath()), StandardCharsets.UTF_8).split("\n")) {
-            String[] p = line.split("\t");
-            if (p.length != 4) continue;
+            String[] p = line.split("\t", -1);
+            if (p.length != 5) continue;
             Track t = new Track();
             t.id = p[0];
             t.name = p[1];
             t.on = p[2].equals("1");
             t.own = p[3].equals("1");
+            t.pack = p[4];
             out.add(t);
         }
         return out;

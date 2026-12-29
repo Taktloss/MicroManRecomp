@@ -374,3 +374,4 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] In Einfach bei zwei Böden im Wechsel einen wählen: Beide werden ersetzt, Strg+Z holt beide zurück
 - [ ] Editor neu starten: Der gewählte Modus ist noch da
 - [ ] „Als Datei“ drücken, die `.psxmod` aufs Tablet kopieren, dort unter „Eigene Strecken“ hinzufügen, einschalten und fahren
+- [ ] Datei mit mehreren Strecken: am Tablet und am PC hinzufügen, eine ausschalten, zwei fahren, am Tablet das ganze Paket löschen

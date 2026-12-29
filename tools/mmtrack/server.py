@@ -707,6 +707,29 @@ class Editor:
         package, hd = self._package(folder)
         return {"datei": job.bundle(package, hd, self._load(folder)[0].name, os.path.join(self._setting("spiel"), "mods", "installed"))}
 
+    def do_gebaut(self, args):
+        """Whether there is a package of what is saved."""
+        try:
+            self._package(self._folder(args))
+            return {"gebaut": True}
+        except Refused:
+            return {"gebaut": False}
+
+    def do_paket(self, args):
+        """Several tracks that were built in one file, in the folder of the tracks."""
+        folders, name = args.get("ordner"), " ".join(_text(args, "name").split())
+        if not isinstance(folders, list) or len(folders) < 2 or len({*map(str, folders)}) != len(folders):
+            raise Refused(T("Mindestens zwei verschiedene Strecken wählen."))
+        built = [self._package(self._folder({"ordner": f})) for f in folders]
+        try:
+            mod_id = store.mod_id(name).replace("mmtrack.", "mmtrack.paket.", 1)
+            return {"datei": job.collect(built, self._setting("strecken"), name, mod_id,
+                                         os.path.join(self._setting("spiel"), "mods", "installed"))}
+        except ProjectError as e:
+            raise Refused(*e.messages)
+        except ValueError as e:
+            raise Refused(str(e))
+
     def do_fahren(self, args):
         folder = self._folder(args)
         (package, hd), run = self._package(folder), os.path.join(store.config_dir(), "testspiel")

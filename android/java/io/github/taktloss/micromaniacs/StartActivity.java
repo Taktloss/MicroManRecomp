@@ -275,7 +275,7 @@ public class StartActivity extends Activity {
             if (t.own) {
                 Button remove = look.row(new Button(this), getString(R.string.remove), 18);
                 remove.setTextColor(MenuLook.SKY);
-                remove.setContentDescription(getString(R.string.remove_ask, t.name));
+                remove.setContentDescription(removeAsk(t));
                 remove.setOnClickListener(v -> remove(t));
                 line.addView(remove, new LinearLayout.LayoutParams(-2, look.px(54)));
             }
@@ -355,11 +355,15 @@ public class StartActivity extends Activity {
         }));
     }
 
+    private String removeAsk(Tracks.Track t) {
+        return t.pack.isEmpty() ? getString(R.string.remove_ask, t.name) : getString(R.string.remove_ask_pack, t.pack);
+    }
+
     private void remove(Tracks.Track t) {
         set(() -> {
             clear(MenuLook.Page.BUSY);
             back = () -> page("", t.id, true);
-            label(getString(R.string.remove_ask, t.name), 426, 288, 428, 20, MenuLook.WHITE).setMaxLines(2);
+            label(removeAsk(t), 426, 288, 428, 20, MenuLook.WHITE).setMaxLines(2);
             first = entry(R.string.keep, 412, 350, 456, 46, 21, v -> onBackPressed());
             entry(R.string.remove, 412, 402, 456, 46, 21, v -> {
                 busy("", -1);          // a second tap finds nothing to press

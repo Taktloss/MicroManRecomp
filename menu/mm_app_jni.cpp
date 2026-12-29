@@ -34,12 +34,12 @@ template <class F> int guarded(F f, int failed) {
 
 #define TRACKS(type, name) extern "C" JNIEXPORT type JNICALL Java_io_github_taktloss_micromaniacs_Tracks_##name
 
-/* UTF-8 lines "id, name, 0 or 1, 0 or 1" with tabs: Java's own strings of C have another way to write some letters */
+/* UTF-8 lines "id, name, 0 or 1, 0 or 1, package" with tabs: Java's own strings of C have another way to write some letters */
 TRACKS(jbyteArray, list)(JNIEnv *env, jclass, jstring mods) {
     std::string out;
     guarded([&] {
         for (const mm::AppTrack &t : mm::AppTracks(text(env, mods)).list())
-            out += t.id + "\t" + t.name + "\t" + (t.on ? "1" : "0") + "\t" + (t.own ? "1" : "0") + "\n";
+            out += t.id + "\t" + t.name + "\t" + (t.on ? "1" : "0") + "\t" + (t.own ? "1" : "0") + "\t" + t.package + "\n";
         return 0;
     }, 0);
     jbyteArray a = env->NewByteArray((jsize)out.size());

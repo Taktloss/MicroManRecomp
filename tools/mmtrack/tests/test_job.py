@@ -6,12 +6,13 @@ import tempfile
 import time
 import tomllib
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import job  # noqa: E402
+from mmtrack import job, pack  # noqa: E402
 
 FEATURE = '[[feature]]\nid = "circuit-ratmaze1"\nname = "Oval"\n'
 STATE = """format_version = 2
@@ -272,6 +273,76 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(job.install(self.built, self.game, True)["ersetzt_strecke"], want, text)
             with open(path) as fh:
                 self.assertEqual(fh.read(), text)
+
+
+class CollectionTest(unittest.TestCase):
+    """Several tracks in one file, each to be switched on by itself."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = os.path.realpath(tmp.name)
+
+    def track(self, name, feature="extra-circuit", plugin="mmr.extra.01", disc="a" * 64, picture=b"1"):
+        folder = os.path.join(self.tmp, name, "paket", "mmtrack." + name, "1.0.0")
+        os.makedirs(os.path.join(folder, "assets"))
+        with open(os.path.join(folder, "assets", "gt.bin"), "w") as fh:
+            fh.write(name)
+        with open(os.path.join(folder, "manifest.toml"), "w") as fh:
+            fh.write("\n".join(pack._head("mmtrack." + name, "1.0.0", name.title(), disc, "DIY", feature) + [
+                "[[plugin]]", 'feature = "%s"' % feature, 'id = "%s"' % plugin, "", "[[resource]]", 'feature = "%s"' % feature,
+                'id = "gt"', 'default = "assets/gt.bin"', "", "[[requirement]]", 'feature = "%s"' % feature,
+                'package = "mmr.extra"', 'requires_feature = "page"', ""]))
+        hd = os.path.join(self.tmp, name, "paket", "mmtrack." + name + "-hd")
+        os.makedirs(hd)
+        for n in ("texupload-gleich.png", "texupload-%s.png" % name):
+            with open(os.path.join(hd, n), "wb") as fh:
+                fh.write(picture)
+        return folder, hd
+
+    def collect(self, tracks, name="Meine Zehn"):
+        return job.collect(tracks, self.tmp, name, "mmtrack.paket.meinezehn", os.path.join(self.tmp, "installed"))
+
+    def test_ten(self):
+        there = os.path.join(self.tmp, "installed", "anderes", "1.0.0")
+        os.makedirs(there)
+        with open(os.path.join(there, "manifest.toml"), "w") as fh:
+            fh.write('id = "%s"\n' % pack.extra_id(3))
+        names = ["s%d" % n for n in range(10)]
+        tracks = [self.track(n) for n in names] + [self.track("um", "circuit-diy", "mmr.track.diy")]
+        got = self.collect(tracks)
+        self.assertEqual(got, os.path.join(self.tmp, "Meine Zehn.psxmod"))
+        with zipfile.ZipFile(got) as z:
+            m = tomllib.loads(z.read("manifest.toml").decode())
+            files = z.namelist()
+            self.assertEqual((m["id"], m["name"], len(m["target"])), ("mmtrack.paket.meinezehn", "Meine Zehn", 1))
+            self.assertEqual([f["name"] for f in m["feature"]], [n.title() for n in names] + ["Um"])
+            ids = [f["id"] for f in m["feature"]]
+            self.assertEqual(ids[0], "extra-circuit-mmtrack.s0")
+            self.assertEqual((ids[-1], len(set(ids))), ("circuit-diy", 11))
+            self.assertEqual([p["id"] for p in m["plugin"]],
+                             [pack.extra_id(n) for n in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11)] + ["mmr.track.diy"])
+            for kind in ("plugin", "resource", "requirement"):
+                self.assertEqual([e["feature"] for e in m[kind]], ids)
+            self.assertEqual([z.read(r["default"]).decode() for r in m["resource"]], names + ["um"])
+        self.assertEqual(len([f for f in files if f.startswith("hd/")]), 12)
+        self.assertEqual(len(files), len(set(files)))
+        with open(got, "rb") as fh:
+            first = fh.read()
+        self.collect(tracks)
+        with open(got, "rb") as fh:
+            self.assertEqual(fh.read(), first)
+
+    def test_refused(self):
+        a = self.track("a", "circuit-diy", "mmr.track.diy")
+        for other in (self.track("b", "circuit-diy", "mmr.track.diy"), self.track("c", disc="b" * 64)):
+            with self.assertRaises(ValueError):
+                self.collect([a, other])
+        with mock.patch.object(job, "MOST_BYTES", 4), self.assertRaises(ValueError):
+            self.collect([a, self.track("d")])
+        with mock.patch.object(pack, "PLACES", 1), self.assertRaises(ValueError):
+            self.collect([self.track("e"), self.track("f")])
+        self.assertFalse([n for n in os.listdir(self.tmp) if n.endswith(".psxmod") or n.startswith(".mmtrack-")])
 
 
 if __name__ == "__main__":

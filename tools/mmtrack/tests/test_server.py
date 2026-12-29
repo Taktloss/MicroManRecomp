@@ -648,6 +648,29 @@ class ServerTest(ServerCase):
             self.assertEqual(fh.read(), text)
         self.assertEqual(os.listdir(os.path.join(self.game, "mods", "installed")), ["anderes"])
 
+    def test_several_in_a_file(self):
+        """Every one has to be built as it is saved; the file lies beside the folders of the tracks."""
+        other = self.api("neu", name="Zweite", vorlage="RATMAZE1", mod_id="")["ordner"]
+        both = [self.folder, other]
+        build = ("import os,sys\nf=os.path.join(sys.argv[2],'paket',sys.argv[4],sys.argv[5])\nos.makedirs(f+'/assets')\n"
+                 "open(os.path.join(f,'manifest.toml'),'w').write('id = \"x\"\\nname = \"x\"\\n\\n[[target]]\\ngame_id = \"g\"\\n\\n"
+                 "[[feature]]\\nid = \"extra-circuit\"\\nname = \"x\"\\n')\n")
+        with fake(build):
+            self.assertTrue(self.built()["ok"])
+            self.assertEqual([self.api("gebaut", ordner=f)["gebaut"] for f in both], [True, False])
+            self.assertIn("bauen", self.refused("paket", ordner=both, name="Alle")[0].lower())
+            number = self.api("bauen", ordner=other)["auftrag"]
+            while not self.api("auftrag", auftrag=number)["fertig"]:
+                time.sleep(0.02)
+        got = self.api("paket", ordner=both, name=" Alle  Neune ")["datei"]
+        self.assertEqual(got, os.path.join(os.path.dirname(self.folder), "Alle Neune.psxmod"))
+        with zipfile.ZipFile(got) as z:
+            text = z.read("manifest.toml").decode()
+        self.assertIn('id = "mmtrack.paket.alleneune"', text)
+        self.assertEqual(text.count("[[feature]]"), 2)
+        for bad, name in (([self.folder], "A"), ([self.folder] * 2, "A"), (both, "!"), ("x", "A"), ([self.folder, "/etc"], "A")):
+            self.refused("paket", ordner=bad, name=name)
+
     def test_name_of_the_file(self):
         for name, wanted in (("Küstenstraße", "Küstenstraße"), ("a/b\\c: d?", "a b c d"), ("../x", "x"), ("...", "m.y"), ("CON", "m.y"),
                              ("ü" * 200, "ü" * 60)):

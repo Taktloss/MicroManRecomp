@@ -3,7 +3,7 @@
 // Its seven parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache, =raum, =modi or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -1235,8 +1235,8 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
     const neu = await z(), hoch = () => s.js("document.querySelector('#ansichten').offsetHeight");
     assert.equal(await text("#verborgen"), null);
-    await pruefe("nichts gewählt", { einfach: ["#boden-0", "#wand-0", "#wand-links", "#wand-rechts", "#umgebung", "#menuname", "#eigenes-bild", "#zusaetzlich", "#fahren", "#installieren", "#zurueck", "#ansicht-3d", "#einrichten", "#sprache", "#modus", "#moebel-neu"],
-      normal: ["#datei", "#grundbreite", "#boden-1", "#wand-1", "#umdrehen", "#hoehe"], experte: ["#wandhoehe", "#teile", "#zielzeit-auto", "#bauen"] });
+    await pruefe("nichts gewählt", { einfach: ["#boden-0", "#wand-0", "#wand-links", "#wand-rechts", "#umgebung", "#menuname", "#eigenes-bild", "#zusaetzlich", "#fahren", "#installieren", "#datei", "#zurueck", "#ansicht-3d", "#einrichten", "#sprache", "#modus", "#moebel-neu"],
+      normal: ["#grundbreite", "#boden-1", "#wand-1", "#umdrehen", "#hoehe"], experte: ["#wandhoehe", "#teile", "#zielzeit-auto", "#bauen"] });
     // the room of the height profile goes to the views
     const mitProfil = await hoch();
     await modus("einfach");
@@ -1809,9 +1809,27 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   assert.ok(existsSync(join(ordner, "paket/mmtrack.kuechentisch/1.0.0/manifest.toml")));
   await s.auf("#installieren");
   await s.bis("document.querySelector('#liste').textContent.includes('Installiert.')");
+  // alone it goes into a file at once; with others one chooses, and those that are not built yet get built
+  const fertig = (name) => s.bis(`[...document.querySelectorAll('#liste li')].some((x) => x.textContent.includes('Fertig:') && x.textContent.includes(${JSON.stringify(name)}))`);
   await s.auf("#datei");
-  await s.bis("document.querySelector('#liste').textContent.includes('Fertig:')");
+  await fertig("Küchentisch.psxmod");
   assert.ok(existsSync(join(ordner, "paket/Küchentisch.psxmod")));
+  const zweite = join(strecken, "Zweite");
+  cpSync(ordner, zweite, { recursive: true, filter: (p) => !p.endsWith("/paket") });
+  writeFileSync(join(zweite, "editor.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(ordner, "editor.json"))), name: "Zweite", mod_id: "mmtrack.zweite" }));
+  await s.auf("#datei");
+  await titel("Als Datei");
+  const wahl = () => s.js("[...document.querySelectorAll('#datei-strecken input')].filter((k) => k.checked).map((k) => k.parentElement.textContent)");
+  assert.deepEqual([await wahl(), await s.js("document.querySelector('#datei-name').offsetWidth")], [["Küchentisch"], 0]);
+  await s.auf("#datei-alle");
+  assert.ok((await wahl()).length > 1);
+  await s.js("for (const k of document.querySelectorAll('#datei-strecken input')) if (k.checked && !['Küchentisch', 'Zweite'].includes(k.parentElement.textContent)) k.click()");
+  await s.bild("6-datei");
+  await knopf("Datei mit 2 Strecken");
+  await fertig("Meine Strecken.psxmod");
+  assert.ok(existsSync(join(strecken, "Meine Strecken.psxmod")) && existsSync(join(zweite, "paket/mmtrack.zweite/1.0.0/manifest.toml")));
+  if (process.env.MMTRACK_PAKET) cpSync(join(strecken, "Meine Strecken.psxmod"), process.env.MMTRACK_PAKET);
+  rmSync(zweite, { recursive: true });
   await s.taste("f", 0, 70);
   await s.bild("6-gebaut");
   await s.ruf("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });

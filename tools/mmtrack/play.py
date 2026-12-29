@@ -118,7 +118,7 @@ def _state(text, mod_id, feature, ram8, values):
                 features.add(key)
                 part = _set(part, "enabled", "true")
                 open_ = values.get(key, {})
-            elif key[1].startswith("circuit-") or key[1] == pack.EXTRA_CIRCUIT:
+            elif key[1].startswith(("circuit-", pack.EXTRA_CIRCUIT)):       # one of several in a package has more behind it
                 part = _set(part, "enabled", "false")
         out.append(part)
     if open_:

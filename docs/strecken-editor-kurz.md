@@ -73,7 +73,8 @@ Meine Strecke.psxmod
 └── hd/                      Bilder in voller Größe (nur die Android-App nutzt sie)
 ```
 
-„Als Datei“ (ab „Normal“) legt sie in den Ordner `paket` der Strecke. Kopiere sie auf das andere Gerät und füge sie dort im Startmenü unter
+„Als Datei“ legt sie in den Ordner `paket` der Strecke. Hast du mehrere Strecken, wählst du aus, welche hinein sollen; das Paket mit
+mehreren liegt dann in deinem Streckenordner, und jede Strecke lässt sich einzeln einschalten. Kopiere sie auf das andere Gerät und füge sie dort im Startmenü unter
 „Eigene Strecken“ hinzu. Am PC übernimmt das Startmenü die Bilder in `hd/` nicht; dort ist „Im Spiel installieren“ der bessere Weg.
 
 ## Strecken weitergeben
