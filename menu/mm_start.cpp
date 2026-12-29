@@ -216,12 +216,18 @@ public:
         static Uint64 last;                 /* the browser takes a moment: an impatient second press is the same wish */
         if (last && SDL_GetTicks() - last < 5000) return;
         last = SDL_GetTicks();
+        /* The one the setup put beside the game is there on every system and new enough; else that of the system. */
 #ifdef _WIN32
-        const char *python = "python";
+        std::string python = "python";
+        const char *own = "overlay_toolchain/python/python.exe";
 #else
-        const char *python = "python3";
+        std::string python = "python3";
+        const char *own = "overlay_toolchain/python/bin/python3";
 #endif
-        const char *args[] = {python, "-m", "tools.mmtrack", "edit", nullptr};
+        std::error_code ec;
+        const char *base = SDL_GetBasePath();
+        if (const fs::path at = fs::u8path(base ? base : "") / own; fs::exists(at, ec)) python = at.u8string();
+        const char *args[] = {python.c_str(), "-m", "tools.mmtrack", "edit", nullptr};
         const SDL_PropertiesID p = SDL_CreateProperties();
         SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
         SDL_SetStringProperty(p, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, editor_root().c_str());

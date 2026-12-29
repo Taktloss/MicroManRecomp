@@ -56,7 +56,18 @@ for f in CMakeLists.txt game.toml game_options.toml VERSION codegen_setup.c \
          assets/psxrecomp.png; do
   args+=(--project-file "$f")
 done
-for d in seeds aot; do args+=(--project-dir "$d"); done
+for d in seeds aot menu; do args+=(--project-dir "$d"); done
+# The track editor with its examples and guides, and the builder of the Android
+# app: the menu finds both beside the game. The tests of the editor stay out.
+for f in tools/README.md tools/mung.py tools/mm_model.py tools/android_app.py android/AndroidManifest.xml \
+         docs/hd-texturen.md docs/strecken-editor.md docs/strecken-editor-kurz.md docs/track-editor-quick-start.md \
+         assets/logo/banner.svg .github/raid-discord.png scripts/strecken-editor.sh Strecken-Editor.desktop \
+         tools/mmtrack/*.py; do
+  args+=(--project-file "$f")
+done
+for d in docs/bilder android/java android/res tools/mmtrack/editor tools/mmtrack/beispiele tools/mmtrack/texturen; do
+  args+=(--project-dir "$d")
+done
 MMR_RELEASE_VERSION="$(cat VERSION)" psxrecomp/tools/package_setup_host.sh \
   --build-dir build-ci --artifact "${ARTIFACT}" \
   --zip-prefix MicroManiacsRecomp --exe-name Micro_Maniacs__Recompiled \

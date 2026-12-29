@@ -28,10 +28,6 @@ of your own disc.
 > You must own the original game. This repository contains no game code or
 > data: the game is generated from your own disc on first start. See [Legal](#legal).
 
-> **The latest release is 0.1.4 (December 13, 2026).** Everything marked *(new)*
-> below came later. Until the next release it is only in this repository: see
-> [Building from source](#building-from-source).
-
 ## Contents
 
 - [Features](#features)
@@ -44,7 +40,7 @@ of your own disc.
 
 ## Features
 
-- *(new)* **[Track editor](#your-own-tracks)** in the browser, with seven finished
+- **[Track editor](#your-own-tracks)** in the browser, with seven finished
   examples. Your tracks get a page of their own beside the 41 of the game.
 ![The track editor with one of its examples](docs/bilder/track-editor.png)
 
@@ -54,25 +50,24 @@ of your own disc.
   - higher internal resolution, texture filtering, FSR 1 upscaling;
   - PGXP, dithering off, CRT and post-processing effects;
   - in-between frames for [smoother motion](#smooth-motion-experimental) (experimental);
-  - *(new)* HD textures: the game enlarges its own textures while you play, nothing
+  - HD textures: the game enlarges its own textures while you play, nothing
     to download. F4 switches between HD and original (OpenGL; guide in German:
     [docs/hd-texturen.md](docs/hd-texturen.md)).
 - **Mods**, switched on in the menu:
-  - widescreen, 16:9 or as wide as the window; *(new)* lap, times and faces sit at
+  - widescreen, 16:9 or as wide as the window: lap, times and faces sit at
     the edges of the picture;
-  - cheats; *(new)* unlock all characters, tracks and secret options;
-  - *(new)* skip the intro films and the language question.
+  - cheats: infinite lives, all characters, tracks and secret options;
+  - skip the intro films and the language question.
 
   In netplay the host's choice of widescreen and cheats applies to everyone, and
   skipping the intro does nothing.
-- *(new)* **Own start menu** for mouse, keyboard and gamepad, also while playing (F10).
-- *(new)* **Resume**: the game saves by itself when you leave it and goes on there.
-- *(new)* **[Android app](#android-app)** for your own phone or tablet.
+- **Own start menu** for mouse, keyboard and gamepad, also while playing (F10).
+- **Resume**: the game saves by itself when you leave it and goes on there.
+- **[Android app](#android-app)** for your own phone or tablet.
 
 ### Smooth motion (experimental)
 
-Settings → Picture → Smoother motion (release 0.1.4: Settings → Render thread +
-Smooth motion) draws in-between frames up to your
+Settings → Picture → Smoother motion draws in-between frames up to your
 display's refresh rate (races run at 25 game frames per second on PAL) from the
 game's own draw lists.
 
@@ -113,8 +108,6 @@ start menu under Settings, Controls.
 
 ### Start menu and Resume
 
-*New since release 0.1.4, which starts with the launcher of the framework.*
-
 The start menu works with mouse, keyboard or gamepad, in the five languages of
 the game. The same menu opens while playing: F10, Ctrl+L, or Select and the left
 stick pressed together. `MMR_ALTES_MENUE=1` brings back the framework's launcher.
@@ -136,9 +129,7 @@ as always.
 
 ### Android app
 
-*New since release 0.1.4.*
-
-On Linux, once the game is set up from this source folder, the start menu has a page Settings, Android app. It builds an
+On Linux, once the game is set up, the start menu has a page Settings, Android app. It builds an
 app for your own phone or tablet (Android 10 or newer, 64-bit ARM) from your game, your disc, tracks and mods, and copies
 or installs it over USB. It needs a gamepad.
 The disc goes into the app, or stays out of it: then you copy its `.bin` files to the device yourself and choose them at
@@ -150,14 +141,12 @@ new app and stay when you install one.
 
 ### Your own tracks
 
-*New since release 0.1.4.*
-
 ```bash
 python3 -m tools.mmtrack edit
 ```
 
-opens the track editor in the browser, in the five languages of the game. It runs on your PC and needs Python 3 and your
-own disc.
+opens the track editor in the browser, in the five languages of the game. So does Mods, Track editor in the start menu.
+It runs on your PC and needs your own disc; the command needs Python 3.11 or newer.
 
 - **Draw** the road from above and drag its height. Where it leads over itself, one button makes a bridge.
 - **Furnish** it: obstacles that the computer drivers go round, trees, houses, signs, arches, and whole rooms around the track.
