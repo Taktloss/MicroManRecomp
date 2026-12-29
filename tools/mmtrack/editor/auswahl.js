@@ -10,7 +10,7 @@ const KEIN_BILD = satz("Diese Datei ist kein Bild, das der Browser öffnen kann.
 /** All kinds of looks; faces of a circuit of the game only show pictures. */
 const NAMEN = [["farbe", satz("Farbe")], ["muster", satz("Muster")], ["sammlung", satz("Sammlung")], ["bild", satz("Eigenes Bild")], ["spiel", satz("Aus dem Spiel")]];
 /** Kinds of pictures in the collection. */
-const ARTEN = [["", satz("Alles")], ["strasse", satz("Straßen")], ["boden", satz("Böden")], ["wand", satz("Mauern und Fronten")], ["pflanze", satz("Pflanzen")], ["haus", satz("Häuser")], ["ding", satz("Dinge")]];
+const ARTEN = [["", satz("Alles")], ["strasse", satz("Straßen")], ["boden", satz("Böden")], ["wand", satz("Mauern und Fronten")], ["pflanze", satz("Pflanzen")], ["haus", satz("Häuser")], ["moebel", satz("Möbel")], ["ding", satz("Dinge")]];
 let art = "";                       // the one shown last
 
 const gemalt = new WeakMap();       // {b, h, punkte} from the server: the canvas with it
@@ -85,7 +85,7 @@ async function lies(datei, passend) {
 export async function hole(x) {
   const antwort = await fetch(x.bild).catch(() => null);
   if (!antwort?.ok) throw new Error(t("Dieses Bild der Sammlung ist nicht da."));
-  return { ...await lies(new File([await antwort.blob()], x.id + ".webp"), false), seite: x.art === "ding" || x.art === "pflanze" ? 64 : 128 };
+  return { ...await lies(new File([await antwort.blob()], x.id + ".webp"), false), seite: x.seite ?? (x.art === "ding" || x.art === "pflanze" ? 64 : 128) };
 }
 
 /** Gives {stil, eintrag: of "bilder", if it is a new picture} or null.

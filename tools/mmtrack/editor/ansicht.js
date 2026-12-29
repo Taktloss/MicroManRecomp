@@ -1,6 +1,7 @@
 // The track from above.
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
+import * as moebel from "./moebel.js";
 import { trifftKreuzung, kreuzungBei, reihenfolge, stueck, oben } from "./kreuzungen.js";
 import { Draufsicht } from "./kulisse.js";
 import { trifft, verschiebe, zieheGriff, setzeBreite, fuegeEin, GANZ } from "./modell.js";
@@ -138,11 +139,14 @@ export class Ansicht {
     if (teil) return teil;
     const nummer = passt ? trifftKreuzung(form, x, y) : null;
     if (nummer !== null) return { ...was, art: "kreuzung", ort: form.kreuzungen[nummer - 1].ort };
-    return (umbau ? null : was) ?? deko.trifft(form, zustand, x, y, umkreis, true);
+    const unten = (umbau ? null : was) ?? deko.trifft(form, zustand, x, y, umkreis, true), stueck = unten || umbau ? null : moebel.trifft(zustand, this.#rahmen(), x, y, umkreis / 2);
+    return stueck === null ? unten : { art: "moebel", nummer: stueck, boden: !!moebel.alle(zustand)[stueck].unter };
   }
 
   /** A ground lies nearly everywhere: only the chosen one is dragged, else one could not move the picture any more. */
-  #fest(was) { return was?.boden && !this.h.dekowahl.has(was.nummer); }
+  #fest(was) { return was?.boden && (was.art === "moebel" || !this.h.dekowahl.has(was.nummer)); }
+
+  #rahmen() { return moebel.rahmen(this.h.zustand, this.h.form); }
 
   /** Points whose handles are shown: only one, else they lie all over each other. */
   #griffe(zustand, wahl) { return wahl.size === 1 ? [...wahl].filter((n) => n < zustand.stuetzen.length) : []; }
@@ -158,6 +162,7 @@ export class Ansicht {
       return this.h.waehleHindernisse([nummer]);
     }
     if (this.h.setztDeko && e.button === 0) return this.h.setzeDeko(this.#vomBild(start).map(imFeld));
+    if (this.h.setztMoebel && e.button === 0) return this.h.setzeMoebel(this.#vomBild(start));
     const was = e.button === 1 ? null : this.#treffer(e), { wahl, auswahl } = this.h;
     this.zug = { art: "schieben", start, blick: { ...this.#sicher() }, basis: this.h.zustand, von: this.#vomBild(start), gezogen: false, was };
     if (was?.art === "punkt") {
@@ -185,14 +190,22 @@ export class Ansicht {
         this.h.waehleDeko([...neu]);
       } else if (!dekowahl.has(was.nummer)) this.h.waehleDeko([was.nummer]);
       this.zug.art = "deko";
+    } else if (was?.art === "moebel" && !this.#fest(was)) {
+      const { moebelwahl } = this.h;
+      if (e.shiftKey) {
+        const neu = new Set(moebelwahl);
+        if (!neu.delete(was.nummer)) neu.add(was.nummer);
+        this.h.waehleMoebel([...neu]);
+      } else if (!moebelwahl.has(was.nummer)) this.h.waehleMoebel([was.nummer]);
+      this.zug.art = "moebel";
     } else if (["dreh", "kante", "deko-dreh", "deko-kante"].includes(was?.art)) this.zug.art = was.art;
   }
 
   #weiter(e) {
     const z = this.zug, c = this.flaeche.canvas;
     if (!z) {
-      const was = this.h.setzt || this.h.setztDeko ? { art: "setzen" } : this.#treffer(e), art = this.#fest(was) ? "boden" : was?.art;
-      c.style.cursor = { setzen: "crosshair", hindernis: "move", dreh: "alias", kante: "ew-resize", deko: "move", boden: "default", "deko-dreh": "alias", "deko-kante": "ew-resize", punkt: "move", griff: "move", kreuzung: "pointer", rand: "ew-resize", strasse: "copy" }[art] ?? "grab";
+      const was = this.h.setzt || this.h.setztDeko || this.h.setztMoebel ? { art: "setzen" } : this.#treffer(e), art = this.#fest(was) ? "boden" : was?.art;
+      c.style.cursor = { setzen: "crosshair", hindernis: "move", dreh: "alias", kante: "ew-resize", deko: "move", moebel: "move", boden: "default", "deko-dreh": "alias", "deko-kante": "ew-resize", punkt: "move", griff: "move", kreuzung: "pointer", rand: "ew-resize", strasse: "copy" }[art] ?? "grab";
       return;
     }
     const hier = this.flaeche.ort(e);
@@ -204,7 +217,10 @@ export class Ansicht {
       return this.bitte();
     }
     const [x, y] = this.#vomBild(hier).map(imFeld);
-    if (z.art === "punkt") {
+    if (z.art === "moebel") {
+      const [u, v] = this.#vomBild(hier);           // the room reaches further than the road may
+      this.h.setze(moebel.schiebe(z.basis, [...this.h.moebelwahl], u - z.von[0], v - z.von[1], this.#rahmen()), false);
+    } else if (z.art === "punkt") {
       this.h.setze(verschiebe(z.basis, [...this.h.wahl], x - z.von[0], y - z.von[1]), false);
     } else if (z.art === "hindernis") {
       this.h.setze(hindernisse.schiebe(z.basis, [...this.h.auswahl], x - z.von[0], y - z.von[1]), false);
@@ -237,15 +253,17 @@ export class Ansicht {
     else if (!z.gezogen && z.art === "punkt" && !e.shiftKey) this.h.waehle([z.was.nummer]);
     else if (!z.gezogen && z.art === "hindernis" && !e.shiftKey) this.h.waehleHindernisse([z.was.nummer]);
     else if (!z.gezogen && z.art === "deko" && !e.shiftKey) this.h.waehleDeko([z.was.nummer]);
+    else if (!z.gezogen && z.art === "moebel" && !e.shiftKey) this.h.waehleMoebel([z.was.nummer]);
     else if (!z.gezogen && z.art === "schieben" && e.type === "pointerup") {
       if (z.was?.art === "deko") return this.h.waehleDeko(e.shiftKey ? [...this.h.dekowahl, z.was.nummer] : [z.was.nummer]);
+      if (z.was?.art === "moebel") return this.h.waehleMoebel(e.shiftKey ? [...this.h.moebelwahl, z.was.nummer] : [z.was.nummer]);
       if (z.was?.art === "kreuzung") this.h.waehleKreuzung(z.was.ort);
       else this.h.waehle([]);
     }
   }
 
   #doppelt(e) {
-    if (this.h.setzt || this.h.setztDeko) return;
+    if (this.h.setzt || this.h.setztDeko || this.h.setztMoebel) return;
     const was = this.#treffer(e);
     let { stueck, t } = was ?? {};
     if (was?.art === "rand") {                      // the edge belongs to the road as well
@@ -270,11 +288,12 @@ export class Ansicht {
 
   #taste(e) {
     const weg = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    const { zustand, wahl, auswahl, dekowahl } = this.h;
-    if (!weg || this.zug || !wahl.size && !auswahl.size && !dekowahl.size) return;
+    const { zustand, wahl, auswahl, dekowahl, moebelwahl } = this.h;
+    if (!weg || this.zug || !wahl.size && !auswahl.size && !dekowahl.size && !moebelwahl.size) return;
     e.preventDefault();
     const um = e.shiftKey ? 0.5 : 0.05;
     if (dekowahl.size) return this.h.setze(deko.schiebe(zustand, [...dekowahl], weg[0] * um, weg[1] * um, this.h.form), true);
+    if (moebelwahl.size) return this.h.setze(moebel.schiebe(zustand, [...moebelwahl], weg[0] * um, weg[1] * um, this.#rahmen()), true);
     const schiebe = auswahl.size ? hindernisse.schiebe : verschiebe;
     this.h.setze(schiebe(zustand, [...(auswahl.size ? auswahl : wahl)], weg[0] * um, weg[1] * um), true);
   }
@@ -292,6 +311,7 @@ export class Ansicht {
     const folgen = reihenfolge(form), koerper = folgen.oben.filter((n) => n < zustand.hindernisse.length);
     const neue = zustand.hindernisse.map((_, n) => n).slice(form.hindernisse.length);       // the form is not here yet
     const ringe = deko.umrisse(form, zustand);
+    if (form.art !== "umbau") this.#moebel(g, t, zustand);
     this.#deko(g, t, form, zustand, ringe, true);
     if (form.art !== "umbau") this.#strasse(g, t, form, zustand);
     this.#hindernisse(g, t, form, zustand, folgen.unten, false);
@@ -472,6 +492,19 @@ export class Ansicht {
       this.#ringe(g, [ringe[i]], farbe(stil, farben[stil] ?? HELL), null);
       g.globalAlpha = 1;
       this.#ringe(g, [ringe[i]], null, strich, auf || rot.has(i) ? 3 : 1);
+    });
+  }
+
+  /** The outlines of the furniture; what it looks like from above is in the picture of the room. */
+  #moebel(g, t, zustand) {
+    const kaesten = moebel.kaesten(zustand, this.#rahmen()), { moebelwahl, bildfarben } = this.h, zieht = this.zug?.gezogen && this.zug.art === "moebel";
+    g.lineJoin = "round";
+    kaesten.map((k, i) => [k, i]).sort(([a], [b]) => a.oben - b.oben).forEach(([{ ring }, i]) => {
+      const auf = moebelwahl.has(i), stil = moebel.alle(zustand)[i].stile.oben;
+      g.globalAlpha = 0.6;
+      this.#ringe(g, [ring], auf && zieht ? farbe(stil, bildfarben[stil] ?? HELL) : null, null);
+      g.globalAlpha = 1;
+      this.#ringe(g, [ring], null, auf ? t.griff : "#12201c", auf ? 3 : 1);
     });
   }
 

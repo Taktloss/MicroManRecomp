@@ -1,6 +1,7 @@
 // The track in space: WebGL and mouse. What is shown is worked out in raum.js; nothing is edited here.
 import { Kulissenbild } from "./kulisse.js";
-import { strasse, koerper, hindernisse, schmuck, kanten, dekoKanten, trifftDing, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, strahl, runde, fahrt, winkel, TEMPO, BREITE, Kamera } from "./raum.js";
+import * as moebel from "./moebel.js";
+import { strasse, koerper, hindernisse, schmuck, kanten, dekoKanten, trifftDing, trifftMoebel, startlinie, teile, band, matte, hoeheBei, aufBild, treffer, blickMatrix, strahl, runde, fahrt, winkel, TEMPO, BREITE, Kamera } from "./raum.js";
 import { t, satz } from "./sprache.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
@@ -284,6 +285,8 @@ export class Raumansicht {
       this.#punkte(blick, falsch.filter((n) => form.deko[n] && !dekowahl.has(n)).map((n) => form.deko[n].ort), vier(toene["fehler-bild"]), 11 * f);
     }
     if (dekowahl.size) this.#einfach(blick, this.#haben("dekokanten", [form, dekowahl], () => dekoKanten(form, [...dekowahl]), 3), gl.LINES, vier(toene.griff));
+    const { moebelwahl } = this.h;
+    if (moebelwahl.size) this.#einfach(blick, this.#haben("moebelkanten", [form, einstellungen, moebelwahl], () => kanten({ hindernisse: this.#kaesten() }, [...moebelwahl]), 3), gl.LINES, vier(toene.griff));
     if (auswahl.size) this.#einfach(blick, this.#haben("kanten", [form, auswahl], () => kanten(form, [...auswahl]), 3), gl.LINES, vier(toene.griff));
     this.#punkte(blick, punkte.filter((_, i) => !wahl.has(i)), [1, 1, 1, 1], 9 * f);
     this.#punkte(blick, stellen.map((o) => hoeheBei(form, o)), vier(toene["fehler-bild"]), 16 * f);
@@ -353,9 +356,14 @@ export class Raumansicht {
     return this.h.form ? treffer(this.#blick(), this.h.zustand.stuetzen.map((p) => p.ort), x, y, c.clientWidth, c.clientHeight, FANG) : null;
   }
 
+  #kaesten() { const { zustand, form } = this.h; return moebel.kaesten(zustand, moebel.rahmen(zustand, form)); }
+
   #ding([x, y]) {
     const c = this.canvas, { form, zustand } = this.h;
-    return form ? trifftDing(this.#blick(), form, zustand, x, y, c.clientWidth, c.clientHeight) : null;
+    if (!form) return null;
+    const ding = trifftDing(this.#blick(), form, zustand, x, y, c.clientWidth, c.clientHeight);
+    const nummer = ding || form.art === "umbau" ? null : trifftMoebel(this.#blick(), form, this.#kaesten(), x, y, c.clientWidth, c.clientHeight);
+    return nummer === null ? ding : { art: "moebel", nummer };
   }
 
   /** What the circuit of the game shows at a place of the screen: the style of the face there, "" for a plain one, or null. */
@@ -393,7 +401,7 @@ export class Raumansicht {
     if (!z || z.gezogen || !z.waehlt || e.type !== "pointerup") return;
     const punkt = this.#punkt(z.anfang), ding = punkt === null ? this.#ding(z.anfang) : { art: "punkt", nummer: punkt };
     if (!ding) return this.h.kulisse ? this.h.waehleTextur(this.#textur(z.anfang)) : this.h.waehle([]);
-    const n = ding.nummer, [alt, waehle] = { punkt: [this.h.wahl, this.h.waehle], hindernis: [this.h.auswahl, this.h.waehleHindernisse], deko: [this.h.dekowahl, this.h.waehleDeko] }[ding.art];
+    const n = ding.nummer, [alt, waehle] = { punkt: [this.h.wahl, this.h.waehle], hindernis: [this.h.auswahl, this.h.waehleHindernisse], deko: [this.h.dekowahl, this.h.waehleDeko], moebel: [this.h.moebelwahl, this.h.waehleMoebel] }[ding.art];
     if (!e.shiftKey) return waehle([n]);
     const wahl = new Set(alt);
     if (!wahl.delete(n)) wahl.add(n);

@@ -1,8 +1,9 @@
 // The page: what is open, and what happens when one presses something.
 import { ruf, lebe, Neueste } from "./api.js";
-import { Verlauf, setzeUmgebung } from "./modell.js";
+import { Verlauf, setzeUmgebung, setzeRaum } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
+import * as moebel from "./moebel.js";
 import { waehleAussehen, hole, MUSTER } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { lies, alsForm, alsRaum } from "./kulisse.js";
@@ -19,9 +20,10 @@ const BILD = 512;                   // most pixels of an own picture across; the
 
 /** Nothing chosen, nothing about to be put. */
 const nichts = () => ({
-  wahl: new Set(), auswahl: new Set(), dekowahl: new Set(),   // points, obstacles, decor; never two kinds at once
+  wahl: new Set(), auswahl: new Set(), dekowahl: new Set(), moebelwahl: new Set(),   // points, obstacles, decor, furniture; never two kinds at once
   setzt: false,                     // the next click puts a new obstacle
   setztDeko: null,                  // every click puts a part of this kind
+  setztMoebel: null,                // every click puts such a piece of furniture: one of the stock
   kreuzung: null,                   // where the chosen crossing is
   textur: null,                     // the chosen texture of a circuit of the game
 });
@@ -39,12 +41,12 @@ const offen = {
   raum: null,                       // the same of what is round a new track: its room or the ground of the template
   grundbilder: new Map(),           // {style: picture} on the ground of the template
   raumbild: (stil) => offen.bilder.get(stil) ?? offen.grundbilder.get(stil),
-  raeume: null, letzterRaum: null, nimmRaum,         // rooms that come with the editor, the last one of this track, and how to take one
+  raeume: null, vorrat: null, letzterRaum: null, nimmRaum,         // rooms and furniture that come with the editor, the last one of this track, and how to take one
   waehleTextur, ersetze, original,
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
   absagen: null,                    // why there is no bridge: {zustand, ort, text}
   absage: () => (offen.absagen?.zustand === offen.zustand ? offen.absagen.text : ""),
-  setze, waehle, waehleHindernisse, waehleDeko, waehleKreuzung, setzeDeko, aussehen, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
+  setze, waehle, waehleHindernisse, waehleDeko, waehleMoebel, waehleKreuzung, setzeDeko, setzeMoebel, aussehen, baueBruecke: (tauschen) => baueBruecke(offen.kreuzung, tauschen), stelleSetzen, verdopple, eigenesBild,
   linie: () => umweg()?.linie ?? offen.folge?.linie ?? [],
   fehler: () => [...(offen.form?.fehler ?? []), ...(offen.folge?.fehler ?? []), ...(offen.umbau() ? [] : umwegfehler())],
   farben: () => ansicht.flaeche.farben,
@@ -206,6 +208,11 @@ function waehleDeko(nummern, weiter = null) {
   zeige();
 }
 
+function waehleMoebel(nummern, weiter = null) {
+  Object.assign(offen, nichts(), { moebelwahl: new Set(nummern), setztMoebel: weiter });
+  zeige();
+}
+
 function waehleKreuzung(ort) {
   Object.assign(offen, nichts(), { kreuzung: ort });
   zeige();
@@ -231,8 +238,9 @@ async function baueBruecke(ort, tauschen) {
 function stelleSetzen(an) {
   if (!offen.zustand || tot || ansicht.zug) return;
   if (an && art() === "3d") schalteUm("beides");
-  Object.assign(offen, { setzt: an, setztDeko: null });
+  Object.assign(offen, { setzt: an, setztDeko: null, setztMoebel: null });
   dekoMenue(false);
+  moebelMenue(false);
   zeige();
 }
 
@@ -248,7 +256,8 @@ function dekoMenue(auf) {
 function dekoKnopf() {
   if (!offen.zustand || tot || ansicht.zug) return;
   const auf = $("deko-menue").hidden && !offen.setztDeko;
-  Object.assign(offen, { setzt: false, setztDeko: null });
+  Object.assign(offen, { setzt: false, setztDeko: null, setztMoebel: null });
+  moebelMenue(false);
   if (auf && art() === "3d") schalteUm("beides");
   dekoMenue(auf);
   zeige();
@@ -284,12 +293,74 @@ function setzeDeko(ort) {
   waehleDeko([nummer], teil.art);
 }
 
+// ---- furniture
+
+function moebelMenue(auf) {
+  $("moebel-menue").hidden = !auf;
+  $("moebel-neu").setAttribute("aria-expanded", auf);
+  if (auf) $("moebel-menue").querySelector("button")?.focus();
+}
+
+const moebelListe = () => $("moebel-menue").replaceChildren(...(offen.vorrat ?? []).map((x) => el("li", {}, el("button", { id: "moebel-" + x.id, textContent: x.name[sprache()] ?? x.name.de, onclick: () => beginneMoebel(x) }))));
+
+/** The button: opens the stock, or ends putting furniture. Without a room of its own there is nowhere to put it. */
+async function moebelKnopf() {
+  if (!offen.zustand || offen.umbau() || tot || ansicht.zug) return;
+  const auf = $("moebel-menue").hidden && !offen.setztMoebel;
+  Object.assign(offen, { setzt: false, setztDeko: null, setztMoebel: null });
+  dekoMenue(false);
+  if (auf && !offen.zustand.einstellungen.raum) return sage(() => t("Möbel brauchen einen Raum. Wähle rechts unter „Umgebung“ „Eigener Raum“."), "fehler");
+  if (auf && art() === "3d") schalteUm("beides");
+  if (auf && !offen.vorrat) try { await holeSammlung(); } catch (e) { return melde(e); }
+  moebelListe();
+  moebelMenue(auf);
+  zeige();
+}
+
+/** Pictures of the collection as own ones of the track: {bild: {id: style}, neu: {style: entry}}; nothing of the state is changed. */
+async function nimmBilder(namen) {
+  const { ordner } = offen.strecke, alle = await holeSammlung(), eintraege = { ...offen.zustand.bilder }, bild = {}, neu = {};
+  for (const n of new Set(namen)) {
+    const x = alle.find((b) => b.id === n);
+    if (!x) throw new Error(t("Die Sammlung der Bilder ist nicht da."));
+    const { stil, eintrag } = await ruf("bild", { ordner, ...await hole(x), bilder: eintraege });
+    [bild[n], neu[stil], eintraege[stil.slice(5)]] = [stil, eintrag, eintrag];
+  }
+  return { bild, neu };
+}
+
+/** From here on every click puts such a piece. Its pictures come into the folder first. */
+async function beginneMoebel(stueck) {
+  moebelMenue(false);
+  $("ansicht").focus({ preventScroll: true });
+  const { ordner } = offen.strecke;
+  let bilder;
+  try { bilder = await nimmBilder(Object.values(stueck.stile)); } catch (e) { return melde(e); }
+  if (offen.strecke?.ordner !== ordner || tot || !offen.zustand.einstellungen.raum) return;
+  Object.assign(offen, nichts(), { setztMoebel: { ...stueck, bilder } });
+  zeige();
+}
+
+const platzFuerMoebel = (mehr) => {
+  if (moebel.alle(offen.zustand).length + mehr <= start.grenzen.raum.moebel) return true;
+  sage(() => t("Mehr als {n} Möbelstücke hat ein Raum nicht.", { n: start.grenzen.raum.moebel }), "fehler");
+  return false;
+};
+
+function setzeMoebel(ort) {
+  const f = moebel.rahmen(offen.zustand, offen.form), stueck = offen.setztMoebel;
+  if (!f || !platzFuerMoebel(1)) return;
+  const { zustand, nummer } = moebel.setze(offen.zustand, stueck, ort, f, stueck.bilder.bild);
+  setze(mitBildern(zustand, stueck.bilder.neu), true);
+  waehleMoebel([nummer], stueck.unter ? null : stueck);
+}
+
 // ---- how something looks
 
 const nimmMuster = (name) => ruf("muster", { ordner: offen.strecke.ordner, name, bilder: offen.zustand.bilder });
 const texturen = async () => (await ruf("texturen", { ordner: offen.strecke.ordner })).texturen;
 const holeSammlung = async () => {
-  if (!sammlung) ({ sammlung, raeume: offen.raeume } = await ruf("sammlung"));
+  if (!sammlung) ({ sammlung, raeume: offen.raeume, moebel: offen.vorrat } = await ruf("sammlung"));
   return sammlung;
 };
 let musterbilder = null, sammlung = null, holtTexturen = false;
@@ -412,20 +483,19 @@ async function nimmRaum(id) {
   nimmRaum.laeuft = true;
   const { ordner } = offen.strecke;
   try {
-    const alle = await holeSammlung(), fertig = offen.raeume.find((r) => r.id === id) ?? offen.raeume[0], da = {};
+    await holeSammlung();
+    const fertig = offen.raeume.find((r) => r.id === id) ?? offen.raeume[0];
     if (!fertig) throw new Error(t("Die Sammlung der Bilder ist nicht da."));
     arbeit = () => t("Die Bilder des Raums werden geholt.");
     zeige();
-    const eintraege = { ...offen.zustand.bilder };
-    for (const n of new Set([fertig.boden, ...fertig.wand.flat()])) {
-      const { stil, eintrag } = await ruf("bild", { ordner, ...await hole(alle.find((x) => x.id === n)), bilder: eintraege });
-      da[n] = stil;
-      eintraege[stil.slice(5)] = eintrag;
-    }
+    const { reihen = {}, frei = [] } = fertig.moebel ?? {}, ids = new Set([...Object.values(reihen).flat(), ...frei.map((x) => x.id)]);
+    const { bild, neu } = await nimmBilder([fertig.boden, ...fertig.wand.flat(), ...offen.vorrat.filter((x) => ids.has(x.id)).flatMap((x) => Object.values(x.stile))]);
     await formen.ruhig();
     if (tot || offen.strecke?.ordner !== ordner) return;
-    const { bilder } = offen.zustand, neu = Object.fromEntries(Object.values(da).map((s) => [s, bilder[s.slice(5)] ?? eintraege[s.slice(5)]]));
-    setze(mitBildern(setzeUmgebung(offen.zustand, "raum", { boden: da[fertig.boden], wand: fertig.wand.map((r) => r.map((n) => da[n])), ...fertig.masse }), neu), true);
+    const leer = setzeUmgebung(offen.zustand, "raum", { boden: bild[fertig.boden], wand: fertig.wand.map((r) => r.map((n) => bild[n])), ...fertig.masse, ...(fertig.licht ? { licht: true } : {}) });
+    const f = moebel.rahmen(leer, offen.form), stuecke = f && ids.size ? moebel.einrichtung(fertig.moebel, offen.vorrat, f, bild, fertig.masse.tiefe) : [];
+    waehle([]);
+    setze(mitBildern(stuecke.length ? setzeRaum(leer, { moebel: stuecke }) : leer, Object.fromEntries(Object.entries(neu).map(([s, e]) => [s, offen.zustand.bilder[s.slice(5)] ?? e]))), true);
     holeBilder();
   } catch (e) { if (offen.strecke?.ordner === ordner) melde(e); } finally {
     [nimmRaum.laeuft, arbeit] = [false, null];
@@ -435,13 +505,21 @@ async function nimmRaum(id) {
 }
 
 /** Only what there is in a state can be chosen in it. */
-function kuerzeWahl({ stuetzen, hindernisse: alle, deko: teile }) {
+function kuerzeWahl(zustand) {
+  const { stuetzen, hindernisse: alle, deko: teile } = zustand, stuecke = moebel.alle(zustand).length;
+  offen.moebelwahl = new Set([...offen.moebelwahl].filter((n) => n < stuecke));
   offen.dekowahl = new Set([...offen.dekowahl].filter((n) => n < teile.length));
   offen.wahl = new Set([...offen.wahl].filter((n) => n < stuetzen.length));
   offen.auswahl = new Set([...offen.auswahl].filter((n) => n < alle.length));
 }
 
 function verdopple() {
+  if (offen.moebelwahl.size) {
+    if (!platzFuerMoebel(offen.moebelwahl.size)) return;
+    const a = moebel.verdopple(offen.zustand, [...offen.moebelwahl]);
+    setze(a.zustand, true);
+    return waehleMoebel(a.nummern);
+  }
   if (offen.dekowahl.size) {
     if (!nochPlatz(offen.dekowahl.size)) return;
     const a = deko.verdopple(offen.zustand, [...offen.dekowahl], offen.form);
@@ -514,6 +592,11 @@ function zeige() {
   $("deko-neu").setAttribute("aria-pressed", !!offen.setztDeko);
   $("deko-hinweis").hidden = !offen.setztDeko;
   if (offen.setztDeko) $("deko-hinweis").textContent = t("{teil}: Klicke, wohin. Esc hört auf.", { teil: offen.teil(offen.setztDeko).name });
+  $("moebel-neu").hidden = offen.umbau();
+  $("moebel-neu").disabled = !da;
+  $("moebel-neu").setAttribute("aria-pressed", !!offen.setztMoebel);
+  $("moebel-hinweis").hidden = !offen.setztMoebel;
+  if (offen.setztMoebel) $("moebel-hinweis").textContent = t("{teil}: Klicke, wohin. Esc hört auf.", { teil: offen.setztMoebel.name[sprache()] ?? offen.setztMoebel.name.de });
   zeigeMeldungen();
 }
 
@@ -555,9 +638,9 @@ function zeigeMeldungen() {
         el("button", { className: "stelle", textContent: t("Zur Stelle"), onclick: () => { waehleKreuzung(ort); zeigeStelle(ort); } }));
     }
     return el("li", { className: m.art ?? "" }, m.orte?.length ? el("button", { textContent: m.text, onclick: () => {
-      offen.stelle = m.hindernisse || m.deko ? null : m.orte[0];
-      Object.assign(offen, nichts(), { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), dekowahl: new Set(m.deko ?? []) });
-      if (offen.auswahl.size || offen.dekowahl.size) offen.wahl.clear();
+      offen.stelle = m.hindernisse || m.deko || m.moebel ? null : m.orte[0];
+      Object.assign(offen, nichts(), { wahl: new Set(m.stuetzen ?? []), auswahl: new Set(m.hindernisse ?? []), dekowahl: new Set(m.deko ?? []), moebelwahl: new Set(m.moebel ?? []) });
+      if (offen.auswahl.size || offen.dekowahl.size || offen.moebelwahl.size) offen.wahl.clear();
       kuerzeWahl(offen.zustand);
       zeigeStelle(m.orte[0]);
     } }) : m.textur ? el("button", { textContent: m.text, onclick: () => waehleTextur(m.textur) }) : m.text);
@@ -599,6 +682,7 @@ function uebernimm(o) {
   verlauf = new Verlauf(o.zustand);
   [formVon, bestellt, vorrat, holtTexturen] = [schluessel(o.zustand), null, {}, false];
   dekoMenue(false);
+  moebelMenue(false);
   $("deko-boden").parentElement.hidden = offen.umbau();      // it would lie under the ground that is there
   if (offen.umbau()) holeKulisse(o);
   else holeGrund(o), holeSammlung().then(() => panel.zeige(true), () => {});     // without them there are only the fields
@@ -826,6 +910,7 @@ async function fragNeu() {
   offen.muster = start.muster;
   if (!panel) return;
   dekoListe();
+  moebelListe();
   raum.sprich();
   $("massstab").textContent = t(MASSSTAB);
   const vomServer = notizen.some((m) => m.oeffnen), s = offen.strecke;
@@ -865,6 +950,7 @@ function verbinde() {
   $("vor").onclick = () => schritt("vor");
   $("hindernis-neu").onclick = () => stelleSetzen(!offen.setzt);
   $("deko-neu").onclick = dekoKnopf;
+  $("moebel-neu").onclick = moebelKnopf;
   dekoListe();
   $("einpassen").onclick = () => ansicht.einpassen();
   $("einpassen-3d").onclick = () => raum.einpassen();
@@ -885,7 +971,7 @@ function verbinde() {
         schritt(taste === "y" || e.shiftKey ? "vor" : "zurueck");
       } else if (taste === "d" && !feld) {
         e.preventDefault();                             // no bookmark
-        if (offen.auswahl.size + offen.dekowahl.size && !ansicht.zug && !tot) verdopple();
+        if (offen.auswahl.size + offen.dekowahl.size + offen.moebelwahl.size && !ansicht.zug && !tot) verdopple();
       }
       return;
     }
@@ -894,11 +980,13 @@ function verbinde() {
     else if (taste === "3") schalteUm(ANSICHTEN[(ANSICHTEN.indexOf(art()) + 1) % 3]);
     else if (taste === "h") stelleSetzen(!offen.setzt);
     else if (taste === "d") dekoKnopf();
+    else if (taste === "m") moebelKnopf();
     else if (taste === "escape") {
       if (!$("deko-menue").hidden) $("deko-neu").focus();
-      offen.setzt || offen.setztDeko || !$("deko-menue").hidden ? stelleSetzen(false) : waehle([]);
+      if (!$("moebel-menue").hidden) $("moebel-neu").focus();
+      offen.setzt || offen.setztDeko || offen.setztMoebel || !$("deko-menue").hidden || !$("moebel-menue").hidden ? stelleSetzen(false) : waehle([]);
     }
-    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size + offen.auswahl.size + offen.dekowahl.size && !ansicht.zug && !profil.zug) {
+    else if ((taste === "delete" || taste === "backspace") && offen.wahl.size + offen.auswahl.size + offen.dekowahl.size + offen.moebelwahl.size && !ansicht.zug && !profil.zug) {
       e.preventDefault();
       panel.loesche();
     }
@@ -949,6 +1037,7 @@ async function beginne() {
     })) }),
     umher: () => offen.raum && { eigen: offen.raum.eigen, grenzen: offen.raum.grenzen, stile: offen.raum.stuecke.map((x) => x.stil), ohne: offen.raum.stuecke.filter((x) => !offen.raumbild(x.stil)).length },
     kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...rest }) => rest), blicke: offen.kulisse.blicke.length },
+    moebel: () => ({ wahl: [...offen.moebelwahl], setzt: offen.setztMoebel?.id ?? null, kaesten: moebel.kaesten(offen.zustand, moebel.rahmen(offen.zustand, offen.form)) }),
     maleRaum: () => raum.male(),
     deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),
     kreuzung: () => (offen.form && kreuzungBei(offen.form, offen.kreuzung)?.nummer) ?? null,

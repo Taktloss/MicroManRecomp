@@ -288,6 +288,15 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Eigene Flugstrecke (Vorlage Apiary Japery): Runden zählen, Abkürzen und Hinausfliegen scheidet aus, Computerfahrer umfliegen Hindernisse
       (2026-12-29: ok, Einzelrennen und Vs-Netplay, desync 0)
 
+## R – Eigene Räume und Möbel (Teil 31)
+- [ ] Umgebung „Eigener Raum“, je einmal Garten, Küche, Kinderzimmer: in 2D und 3D zu sehen, ein Schritt für „Rückgängig“
+- [ ] Möbel setzen, stapeln, ziehen, drehen, an die Wand, Bild wechseln, verdoppeln, löschen, speichern und wieder öffnen
+- [ ] Je fertigem Raum ein Rennen: kein schwarzes Loch, Möbel richtig herum und richtig verdeckt, niemand scheidet deswegen aus
+      (2026-12-29: alle drei ok, je 17 s)
+- [ ] Kameraflug vor dem Start, HD und F4, eine zweite Vorlage
+- [ ] Netplay auf einer Strecke mit Möbeln: `desync 0`
+      (2026-12-29: ok, Zweikampf in der Küche, einer mit HD, einer ohne)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

@@ -783,6 +783,20 @@
  "Die Bilder des Raums werden geholt.": "Les images de la pièce sont en cours de chargement.",
  "Wandabstand": "Distance des murs",
  "Boden tiefer": "Sol plus bas",
- "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Pièce : koerper doit être une liste d'au plus %d boîtes : x0, y0, x1, y1, bas, haut et cinq images ou null.",
- "Möbel": "Meuble"
+ "Möbel": "Meubles",
+ "Raum: moebel muss eine Liste aus höchstens %d Möbelstücken sein.": "Pièce : moebel doit être une liste d'au plus %d meubles.",
+ "Möbelstück %d: %s stimmt nicht (%r).": "Meuble %d : %s est incorrect (%r).",
+ "Möbelstück %d ragt in die Straße.": "Le meuble %d dépasse sur la route.",
+ "Möbel setzen": "Placer des meubles",
+ "Taste M": "Touche M",
+ "Möbel brauchen einen Raum. Wähle rechts unter „Umgebung“ „Eigener Raum“.": "Les meubles ont besoin d'une pièce. Choisis « Pièce à soi » sous « Environnement » à droite.",
+ "Mehr als {n} Möbelstücke hat ein Raum nicht.": "Une pièce n'a pas plus de {n} meubles.",
+ "Tiefe": "Profondeur",
+ "Über dem Boden": "Au-dessus du sol",
+ "An der Wand": "Contre le mur",
+ "Drehen": "Tourner",
+ "Eine Vierteldrehung": "Un quart de tour",
+ "Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.": "La table est sous tout le circuit et grandit avec lui. « Sol plus bas » règle sa hauteur.",
+ "Vorne": "Devant",
+ "Licht und Schatten": "Ombres et lumière"
 }

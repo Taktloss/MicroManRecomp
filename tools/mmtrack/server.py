@@ -32,7 +32,7 @@ from .sprache import LANGUAGES, T, Text, language, translate
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "api.js", "modell.js", "hindernisse.js",
-                                                   "kreuzungen.js", "deko.js", "auswahl.js", "nahtlos.js", "kulisse.js",
+                                                   "kreuzungen.js", "deko.js", "moebel.js", "auswahl.js", "nahtlos.js", "kulisse.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
@@ -93,10 +93,12 @@ def collection():
         return []
 
 
-def rooms():
-    """[{"id", "name", "boden", "wand", "masse"}] of the rooms that come with the editor, made of pictures of the collection."""
+def stock(name):
+    """What else comes with the editor, made of pictures of the collection. raeume.json: [{"id", "name", "boden", "wand", "masse", and
+    maybe "licht", "moebel": {"reihen", "frei"}, see einrichtung in moebel.js}]; moebel.json: [{"id", "name", "form", "masse", "stile", and maybe
+    "wand", "unter"}], see room.py for them."""
     try:
-        with open(os.path.join(COLLECTION, "raeume.json"), encoding="utf-8") as fh:
+        with open(os.path.join(COLLECTION, name), encoding="utf-8") as fh:
             return json.load(fh)
     except FileNotFoundError:
         return []
@@ -288,7 +290,8 @@ class Editor:
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
                             "deko": schmuck.MOST,
-                            "raum": {"rand": [*room.NEAR_FAR, room.MARGIN], "tiefe": [*room.DEPTH, room.UNDER]},
+                            "raum": {"rand": [*room.NEAR_FAR, room.MARGIN], "tiefe": [*room.DEPTH, room.UNDER], "moebel": room.PIECES,
+                                     "masse": room.SIZE, "hoehe": room.UP},
                             "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "teile": [{"art": k, "name": v.label, "masse": {n: list(q) for n, q in v.sizes.items()}, "stile": v.looks,
@@ -574,7 +577,7 @@ class Editor:
 
     def do_sammlung(self, args):
         """The page fetches a chosen picture itself and gives it back as an own one (do_bild)."""
-        return {"sammlung": collection(), "raeume": rooms()}
+        return {"sammlung": collection(), "raeume": stock("raeume.json"), "moebel": stock("moebel.json")}
 
     def do_texturen(self, args):
         """The textures of the template, from the disc of the user to the page and nowhere else. Later: it takes a second."""

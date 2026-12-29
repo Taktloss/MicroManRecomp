@@ -259,9 +259,31 @@ Beim ersten Mal ist der eigene Raum der Garten. Mit einem Klick auf „Küche“
 - **Zweite Reihe darüber:** macht die Wände doppelt so hoch, zum Beispiel für Himmel.
 - **Wandabstand:** so weit stehen die Wände von der Straße weg, 800 bis 6000.
 - **Boden tiefer:** so weit liegt der Boden unter der tiefsten Stelle der Straße, 0 bis 3000.
+- **Licht und Schatten:** macht es in den Ecken und um die Möbel dunkler. Die fertigen Räume haben das schon an.
 
 Die Bilder zählen bei „Bilder belegen“ mit. Reicht der Platz nicht, nimm weniger verschiedene Bilder; dasselbe Bild mehrmals kostet nur einmal.
 Farben und Bilder mit 256 Farben (Block-Paletten) gehen im Raum nicht. Steht Deko hinter der Wand, sagt es ein Hinweis unten.
+
+#### Möbel
+
+Die fertigen Räume sind eingerichtet, in der Küche liegt die Strecke auf einem großen Tisch. Eigene Möbel stellst du mit „Möbel setzen“ oben links
+(oder Taste M) auf: ein Stück aussuchen, dann klicken. Dafür braucht die Strecke einen eigenen Raum.
+
+| Aktion | Bedienung |
+|---|---|
+| Etwas auf ein Möbelstück stellen | beim Setzen darauf klicken |
+| Wählen | anklicken, auch in 3D; mit Umschalt mehrere |
+| Verschieben | ziehen oder Pfeiltasten |
+| Drehen | „Drehen“, immer eine Vierteldrehung |
+| Verdoppeln, Löschen | Strg+D, Entf |
+
+Rechts stehen Breite, Tiefe, Höhe und die Bilder für vorne, die Seiten und oben. „Über dem Boden“ hebt ein Stück an.
+
+- **An der Wand:** Schränke, Betten und Ähnliches stehen mit dem Rücken an der Wand und bleiben dort, wenn der Raum wächst. Ziehst du sie zu einer anderen Wand, drehen sie sich mit.
+- **Tisch unter der Strecke:** steht unter der ganzen Strecke und wächst mit ihr. „Boden tiefer“ bestimmt, wie hoch er ist.
+- Möbel sind Kulisse, niemand stößt dagegen. Ragt eins in die Straße, sagt es ein Hinweis unten. Zum Anstoßen nimm ein Hindernis.
+- Das Spiel malt die Straße immer über die Möbel. Ein hohes Stück vor der Straße sieht deshalb falsch aus; hinter oder in die Mitte damit.
+- Bis zu 100 Stück passen in einen Raum.
 
 ### 3D-Vorschau (Teil 20)
 
@@ -275,7 +297,7 @@ wird in der 2D-Ansicht und im Höhenprofil; die 3D-Ansicht bewegt sich dabei mit
 | Drehen und neigen | ziehen |
 | Schieben | mit der rechten Taste oder mit Umschalt ziehen |
 | Zoomen | Mausrad, auf die Stelle unter dem Zeiger zu |
-| Punkt, Hindernis oder Deko wählen | anklicken, mit Umschalt mehrere |
+| Punkt, Hindernis, Deko oder Möbel wählen | anklicken, mit Umschalt mehrere |
 | Ganze Strecke zeigen | „Einpassen“ oder Taste F (für die Ansicht, die du zuletzt benutzt hast) |
 | Runde abfahren | „Fahrt“, dann „Start“; der Regler springt an eine Stelle, `1×` schaltet auf dreifaches Tempo |
 

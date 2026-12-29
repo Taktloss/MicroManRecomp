@@ -783,6 +783,20 @@
  "Die Bilder des Raums werden geholt.": "Si caricano le immagini della stanza.",
  "Wandabstand": "Distanza pareti",
  "Boden tiefer": "Pavimento più basso",
- "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Stanza: koerper deve essere una lista di al massimo %d scatole: x0, y0, x1, y1, sotto, sopra e cinque immagini o null.",
- "Möbel": "Mobile"
+ "Möbel": "Mobili",
+ "Raum: moebel muss eine Liste aus höchstens %d Möbelstücken sein.": "Stanza: moebel deve essere una lista di al massimo %d mobili.",
+ "Möbelstück %d: %s stimmt nicht (%r).": "Mobile %d: %s non è corretto (%r).",
+ "Möbelstück %d ragt in die Straße.": "Il mobile %d sporge sulla strada.",
+ "Möbel setzen": "Metti mobili",
+ "Taste M": "Tasto M",
+ "Möbel brauchen einen Raum. Wähle rechts unter „Umgebung“ „Eigener Raum“.": "I mobili hanno bisogno di una stanza. Scegli «Stanza propria» sotto «Ambiente» a destra.",
+ "Mehr als {n} Möbelstücke hat ein Raum nicht.": "Una stanza non ha più di {n} mobili.",
+ "Tiefe": "Profondità",
+ "Über dem Boden": "Sopra il pavimento",
+ "An der Wand": "Contro la parete",
+ "Drehen": "Gira",
+ "Eine Vierteldrehung": "Un quarto di giro",
+ "Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.": "Il tavolo sta sotto tutta la pista e cresce con essa. «Pavimento più basso» ne stabilisce l'altezza.",
+ "Vorne": "Davanti",
+ "Licht und Schatten": "Luci e ombre"
 }

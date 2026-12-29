@@ -1067,7 +1067,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     await fertig();
     await s.ruhig();
     const garten = (await e()).raum;
-    assert.deepEqual([(await e()).hintergrund, garten.wand.length, garten.wand[0].length, await da()], [false, 1, 8, true]);
+    assert.deepEqual([(await e()).hintergrund, garten.wand.length, garten.wand[0].length, garten.licht, garten.moebel.length > 4, await da()], [false, 1, 4, true, true, true]);
     await s.bis("editor.raum().dreiecke > 400");
     assert.deepEqual(await s.js("[editor.umher().eigen, editor.umher().ohne]"), [true, 0]);
     await s.bild("20a-garten");
@@ -1076,7 +1076,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     assert.deepEqual(await z(), vorher);
     await art("raum");
     await fertig();
-    for (const [id, viele] of [["kueche", 7], ["kinderzimmer", 7]]) {
+    for (const [id, viele] of [["kueche", 3], ["kinderzimmer", 4]]) {
       const alt = JSON.stringify((await e()).raum);
       await s.auf("#raum-" + id);
       await s.bis(`JSON.stringify(editor.zustand().einstellungen.raum) !== ${JSON.stringify(alt)}`);
@@ -1093,11 +1093,11 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     await s.js("document.querySelector('#raum-rand').focus()");
     await s.taste("ArrowRight", 0, 39);
     await s.ruhig();
-    assert.equal((await e()).raum.rand, 2700);
+    assert.equal((await e()).raum.rand, 3100);
     assert.equal(await s.js("document.activeElement.id"), "raum-rand");
     await s.taste("z", 2, 90);
     await s.ruhig();
-    assert.equal((await e()).raum.rand, undefined);
+    assert.equal((await e()).raum.rand, 3000);
     // another floor out of the window with the pictures, and a second row
     await s.auf("#raum-boden");
     await s.bis("document.querySelector('#auswahl-flaeche')");
@@ -1116,6 +1116,64 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
       assert.deepEqual(await s.js("(() => { const p = document.querySelector('#panel'), r = p.getBoundingClientRect(); return [...p.querySelectorAll('*')].filter((e) => e.offsetWidth && e.getBoundingClientRect().right > r.right + 1).map((e) => e.tagName + '#' + e.id + ' ' + e.textContent.slice(0, 30)); })()"), [], sprache);
       assert.equal(await s.js("(() => { const p = document.querySelector('#panel'), a = p.closest('aside') ?? p; return a.scrollWidth - a.clientWidth; })()"), 0, sprache);
     }
+    // furniture: put, on top of each other, pulled, turned, changed, copied, deleted
+    const m = async () => (await e()).raum.moebel, wo = () => s.js("editor.moebel()"), viele = (await m()).length;
+    const mitteVon = async (n) => { const { ring } = (await wo()).kaesten[n]; return [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[2][1]) / 2]; };
+    const auf2d = async (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`);
+    // every piece is drawn where the room of the server has it
+    assert.ok(await s.js(`(() => { const [[x0, y0], [x1, y1]] = editor.umher().grenzen, k = editor.moebel().kaesten; return k.every(({ ring }) => ring.every(([x, y]) => x > x0 - 0.002 && x < x1 + 0.002 && y > y0 - 0.002 && y < y1 + 0.002)); })()`));
+    await s.auf("#moebel-neu");
+    await s.bis("document.querySelectorAll('#moebel-menue button').length > 15");
+    await s.bild("20f-vorrat");
+    await s.auf("#moebel-klotz_b");
+    await s.bis("editor.moebel().setzt === 'klotz_b'");
+    const frei = await s.js(`(() => { const [[x0, y0], [x1, y1]] = editor.umher().grenzen, k = editor.moebel().kaesten, f = editor.form().mitte;
+      for (let x = x0 + 1; x < x1 - 1; x += 0.4) for (let y = y0 + 1; y < y1 - 1; y += 0.4) {
+        const r = document.querySelector("#matte canvas").getBoundingClientRect(), [u, v] = editor.aufBild([x, y]);
+        if (u > r.left + 40 && u < r.right - 40 && v > r.top + 90 && v < r.bottom - 60 && f.every(([a, b]) => Math.hypot(a - x, b - y) > 1.6)
+          && k.every(({ ring }) => x < ring[0][0] - 1 || x > ring[1][0] + 1 || y < ring[0][1] - 1 || y > ring[2][1] + 1)) return [x, y];
+      }
+      return null; })()`);
+    assert.ok(frei, "Platz für ein Möbelstück");
+    await s.klick(...await auf2d(frei));
+    await s.ruhig();
+    await s.klick(...await auf2d(frei));                   // on top of the first
+    await s.ruhig();
+    assert.deepEqual((await m()).slice(viele).map((p) => p.hoehe), [0, 600]);
+    await s.taste("Escape", 0, 27);
+    assert.equal((await wo()).setzt, null);
+    await s.klick(...await auf2d(frei));
+    assert.deepEqual((await wo()).wahl, [viele + 1]);
+    const vor = (await m())[viele + 1], [u, v] = await auf2d(frei);
+    await s.maus("mousePressed", u, v);
+    for (const k of [5, 15, 25]) await s.maus("mouseMoved", u + k, v);
+    await s.maus("mouseReleased", u + 25, v);
+    await s.ruhig();
+    const nach = (await m())[viele + 1];
+    assert.ok(nach.ort[0] > vor.ort[0] + 100 && Math.abs(nach.ort[1] - vor.ort[1]) < 60, JSON.stringify([vor, nach]));
+    await s.bild("20g-moebel");
+    await s.auf("#moebel-drehen");
+    await s.ruhig();
+    assert.equal((await m())[viele + 1].drehung, 1);
+    await s.auf("#moebel-wand");
+    await s.ruhig();
+    assert.equal((await m())[viele + 1].wand, true);
+    await s.auf("#moebel-doppelt");
+    await s.ruhig();
+    assert.deepEqual([(await m()).length, (await wo()).wahl], [viele + 3, [viele + 2]]);
+    await s.taste("Delete", 0, 46);
+    await s.ruhig();
+    assert.equal((await m()).length, viele + 2);
+    // chosen in space as well
+    const [px, py] = await s.js(`editor.aufBild3d([${await mitteVon(viele - 1)}, editor.moebel().kaesten[${viele - 1}].oben])`);
+    await s.klick(px, py);
+    assert.deepEqual((await wo()).wahl, [viele - 1]);
+    await s.bild("20h-gewaehlt");
+    await s.js("document.querySelector('#raum-licht').click()");
+    await s.ruhig();
+    assert.equal((await e()).raum.licht, false);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
     // away and back: the room of before
     const mein = (await e()).raum;
     await art("nichts");

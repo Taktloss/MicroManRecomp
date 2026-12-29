@@ -783,6 +783,20 @@
  "Die Bilder des Raums werden geholt.": "The pictures of the room are being fetched.",
  "Wandabstand": "Wall distance",
  "Boden tiefer": "Floor lower",
- "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Room: koerper must be a list of at most %d boxes: x0, y0, x1, y1, bottom, top and five pictures or null.",
- "Möbel": "Furniture"
+ "Möbel": "Furniture",
+ "Raum: moebel muss eine Liste aus höchstens %d Möbelstücken sein.": "Room: moebel must be a list of at most %d pieces of furniture.",
+ "Möbelstück %d: %s stimmt nicht (%r).": "Piece of furniture %d: %s is wrong (%r).",
+ "Möbelstück %d ragt in die Straße.": "Piece of furniture %d stands in the road.",
+ "Möbel setzen": "Place furniture",
+ "Taste M": "M key",
+ "Möbel brauchen einen Raum. Wähle rechts unter „Umgebung“ „Eigener Raum“.": "Furniture needs a room. Choose “Own room” under “Surroundings” on the right.",
+ "Mehr als {n} Möbelstücke hat ein Raum nicht.": "A room has no more than {n} pieces of furniture.",
+ "Tiefe": "Depth",
+ "Über dem Boden": "Above the floor",
+ "An der Wand": "Against the wall",
+ "Drehen": "Turn",
+ "Eine Vierteldrehung": "A quarter turn",
+ "Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.": "The table stands under the whole track and grows with it. “Floor lower” sets how high it is.",
+ "Vorne": "Front",
+ "Licht und Schatten": "Light and shadow"
 }

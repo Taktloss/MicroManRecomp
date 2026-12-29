@@ -643,7 +643,7 @@ class Project:
                 d.road, items or b"", blocks.rings(blocks.bodies(d.blocks), d.road))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
             out["hinweise"] = [d.problem(p) for p in d.road.remarks()] + [
-                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d) + self._behind(d)
+                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d) + self._behind(d) + self._in_road(d)
         except road.RoadError as e:
             out["hinweise"] = [self.message(m, state) for m in e.messages]
         except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
@@ -665,6 +665,15 @@ class Project:
         x0, y0, x1, y1 = (v / 1000 for v in room.bounds(d.road.points, d.strasse["raum"]))
         out = [i for i, e in enumerate(d.parts) if not (x0 <= e["mitte"][0] <= x1 and y0 <= -e["mitte"][1] <= y1)]
         return [{"text": BEHIND % len(out), "orte": [d.parts[i]["mitte"] for i in out], "stuetzen": [], "deko": out}] if out else []
+
+    def _in_road(self, d):
+        """Hints about furniture that stands where the road is."""
+        if "raum" not in d.strasse or self._room_faults(d):
+            return []
+        points, raum = d.road.points, d.strasse["raum"]
+        spots = room.places(points, raum)
+        return [{"text": m, "orte": [_view(((x0 + x1) / 2, (y0 + y1) / 2, 0))], "stuetzen": [], "moebel": [i]}
+                for i, m in room.in_road(points, raum) for x0, y0, x1, y1, *_ in [spots[i]]]
 
     def memory(self, state):
         """"8mb" or "voll" where the package needs more memory than the game has; None: not known to."""

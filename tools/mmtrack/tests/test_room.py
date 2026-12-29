@@ -111,32 +111,69 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(len(self.check(points=[(0, 0, 32000), (0, 9000, 0)], tiefe=768)), 1)
         self.assertEqual(len(self.check(points=[(0, 0, -31000), (0, 9000, -31000)])), 1)
 
-    def test_boxes(self):
-        z = "bild:zaun"
-        bodies = [[0, 0, 1000, 600, 0, 900, [z] * 5], [3000, 100, 8000, 700, 700, 900, [z, None, None, None, z]]]
-        self.assertEqual(self.check(koerper=bodies), [])
+    def piece(self, **changed):
+        return {"form": "kasten", "ort": [500, 300], "hoehe": 0, "masse": [1000, 600, 900], "drehung": 0,
+                "stile": {"vorn": "bild:gras", "seite": "bild:zaun", "oben": "bild:zaun"}, **changed}
+
+    def test_furniture_is_made_of_boxes(self):
+        wide = self.piece(ort=[5500, 400], hoehe=700, masse=[5000, 600, 200])
+        raum = dict(RAUM, moebel=[self.piece(), wide])
+        self.assertEqual(self.check(moebel=raum["moebel"]), [])
         plain, _ = room.build(ROAD, RAUM, SLOTS)
-        payload, count = room.build(ROAD, dict(RAUM, koerper=bodies), SLOTS)
+        payload, count = room.build(ROAD, raum, SLOTS)
         self.assertTrue(payload.startswith(plain))
         got = list(faces(payload[len(plain):]))
-        self.assertEqual((len(got), count), (7, len(list(faces(plain))) + 7))
+        self.assertEqual((len(got), count), (10, len(list(faces(plain))) + 10))
         low = max(p[2] for p in ROAD) + room.UNDER
         corners = [[struct.unpack_from("<3h", f, 12 + 8 * k) for k in range(4)] for f in got]
         # the farther box first, of each the sides that no race shows, the top at last
-        self.assertEqual([{c[0] for c in f} <= {0, 1000} for f in corners], [False] * 2 + [True] * 5)
+        self.assertEqual([{c[0] for c in f} <= {0, 1000} for f in corners], [False] * 5 + [True] * 5)
         self.assertEqual({c[2] for c in corners[-1]}, {low - 900})
-        self.assertEqual({c[1] for c in corners[2]}, {0})
-        self.assertEqual({c[1] for c in corners[4]}, {600})
-        for wrong in ({}, [[0, 0, 9, 9, 0, 9]], [[9, 0, 0, 9, 0, 9, [z] * 5]], [[0, 0, 9, 9, 5, 5, [z] * 5]], [[0, 0, 9, 9, 0, 9, [z] * 4]],
-                      [[0, 0, 9, True, 0, 9, [z] * 5]], [[0, 0, 9, 9, 0, 9, ["bild:weg"] * 5]], bodies * 101):
-            with self.subTest(str(wrong)[:60]):
-                self.assertEqual(len(self.check(koerper=wrong)), 1)
-        self.assertEqual(room.styles({"raum": {"koerper": [None, [], [1, 2], bodies[1]]}}), [z, z])
+        self.assertEqual({c[1] for c in corners[5]}, {0})
+        self.assertEqual({c[1] for c in corners[7]}, {600})
+        self.assertEqual(room.styles({"raum": {"moebel": [None, {}, {"stile": 3}, self.piece()]}}), ["bild:gras", "bild:zaun", "bild:zaun"])
+
+    def test_turned_against_a_wall_and_kept_inside(self):
+        x0, y0, x1, y1 = room.bounds(ROAD, RAUM)
+        for turn, spot, front in ((0, (0, y0, 1000, y0 + 600), 0), (1, (x1 - 600, -200, x1, 800), 1), (2, (0, y1 - 600, 1000, y1), 2),
+                                  (3, (x0, -200, x0 + 600, 800), 3)):
+            raum = dict(RAUM, moebel=[self.piece(drehung=turn, wand=True)])
+            self.assertEqual(room.places(ROAD, raum), [(*spot, 0, 900)])
+            self.assertEqual(room.bodies(ROAD, raum)[0][0][6].index("bild:gras"), front)
+        self.assertEqual(room.places(ROAD, dict(RAUM, moebel=[self.piece(ort=[32000, -32000])]))[0][:4], (x1 - 1000, y0, x1, y0 + 600))
+
+    def test_table(self):
+        table = self.piece(form="tisch", masse=[3000, 1200, 800], stile={"seite": "bild:zaun", "oben": "bild:gras"})
+        plate, *legs = room.bodies(ROAD, dict(RAUM, moebel=[table]))[0]
+        self.assertEqual((plate[4:6], len(legs), {b[4:6] for b in legs}, {b[6][4] for b in legs}), ((640, 800), 4, {(0, 640)}, {None}))
+        below = dict(RAUM, tiefe=2200, moebel=[dict(table, unter=True)])
+        self.assertEqual(self.check(tiefe=2200, moebel=below["moebel"]), [])
+        self.assertEqual(room.places(ROAD, below), [(-1100, -1100, 10100, 8100, 0, 2160)])
+        self.assertEqual(room.in_road([(*p, 800) for p in ROAD], below), [])
+        self.assertTrue(all(g.n <= room.MOST and g.m <= room.MOST for g in room.grids([(0, 0, 0), (28000, 0, 0), (28000, 28000, 0)], dict(below, rand=800))))
+
+    def test_one_picture_over_a_tall_piece(self):
+        for size, cells in ((300, (1, 1)), (900, (2, 2)), (2900, (8, 8)), (4096, (8, 8)), (4097, (12, 4))):
+            self.assertEqual(room._cells(size), cells)
+
+    def test_furniture_in_the_road(self):
+        road = [(*p, 800) for p in ROAD]
+        for piece, there in ((self.piece(), True), (self.piece(ort=[4500, 5500]), False), (self.piece(hoehe=1000), False), (self.piece(masse=[1000, 600, 50]), False)):
+            self.assertEqual([i for i, _ in room.in_road(road, dict(RAUM, moebel=[piece]))], [0] * there, piece)
+
+    def test_wrong_furniture(self):
+        for wrong in ({}, [3], [self.piece()] * 101):
+            self.assertEqual(self.check(moebel=wrong), [room.NO_PIECES % 100])
+        for field, value in (("form", "ball"), ("form", []), ("ort", [1]), ("ort", [1.5, 2]), ("ort", [40000, 0]), ("hoehe", -1), ("masse", [30, 50, 50]),
+                             ("masse", [50, 50, True]), ("drehung", 4), ("drehung", None), ("stile", {"vorn": "bild:gras"}), ("wand", "ja"), ("unter", 1)):
+            self.assertEqual(self.check(moebel=[self.piece(**{field: value})]), [room.NO_PIECE % (1, field, value)])
+        self.assertIn("weg", self.check(moebel=[self.piece(stile={"vorn": "bild:weg", "seite": "bild:zaun", "oben": "bild:zaun"})])[0])
+        self.assertEqual(self.check(moebel=[self.piece()] * 100), [])
 
     def test_light(self):
         self.assertIsNone(room.light(ROAD, RAUM))
-        at = room.light(ROAD, dict(RAUM, licht=True, koerper=[[4000, 3000, 5000, 4000, 0, 900, ["bild:zaun"] * 5]]))
+        at = room.light(ROAD, dict(RAUM, licht=True, moebel=[self.piece(ort=[4500, 3500], masse=[1000, 1000, 900])]))
         x0, y0, x1, y1 = room.bounds(ROAD, RAUM)
-        low, middle = max(p[2] for p in ROAD) + room.UNDER, ((x0 + x1) / 2, (y0 + y1) / 2)
+        low = max(p[2] for p in ROAD) + room.UNDER
         self.assertLess(at(x0, y0, low), at(x0 + 3000, y0 + 3000, low))
         self.assertLess(at(4500, 3500, low), at(7500, 3500, low))

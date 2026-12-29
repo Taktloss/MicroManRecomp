@@ -1442,12 +1442,15 @@ auch Chunk 0.
   offen, bei anderen Flächen 0 bis 31), Drehung 3 × 3 (s16, 4096 = 1) ab 60, Verschiebung ab 80. Acht Flächen des Spiels nachgebaut: gleich bis auf Rundung der Ecken und einmal die 17.
   Kacheln von 3000 zeichnet das Spiel nicht, bei 1024 fehlen am Bildrand welche (schwarz), bei 512 auf den Standbildern keine. Bienenstrecke: Deko 725 statt 1819 Flächen, eine
   beobachtete Runde (40 s) mit fünf Figuren ohne Rücksetzer und ohne schwarze Stellen auf zwölf Bildern.
-- **Möbel im Raum (Versuch 2026-12-29, offscreen, Oval auf RATMAZE1):** `strasse.raum.koerper` = Kästen `[x0, y0, x1, y1, unten, oben, [Bild +y, −x, −y, +x, Deckel]]`, Höhen über dem Boden; `licht: true`
-  rechnet Helligkeit in die Ecken der Gitter (dunkel an Wandfuß und Ecken, Schatten um Möbel). Küchenzeile, Kühlschrank, großer Tisch unter der Strecke, Packungen darauf: 118 Gitter, 3053 Kacheln,
-  fünf Figuren, zwei Runden ohne Ausscheiden (`tiefe` 2200), auf 20 Bildern kein schwarzes Loch.
+- **Möbel im Raum (Teil 31, 2026-12-29):** `strasse.raum.moebel` = Liste aus `art`, `form` (kasten, tisch), `ort`, `hoehe`, `masse`, `drehung`, `wand`, `unter`, `stile`; `licht: true` rechnet Helligkeit in die
+  Ecken der Gitter. `room.places` (Python) und `platz` in `moebel.js` müssen dasselbe rechnen, `moebel.test.mjs` und `test_room.py` halten dieselben Zahlen fest.
+  Vorrat: `texturen/moebel.json`, eingerichtete Räume: `texturen/raeume.json`; Bilder für Kleines tragen in `texturen.json` `seite: 64`, das kostet 4 statt 16 Plätze.
+- Gemessen (offscreen, Oval): Küche 21 Stück, 126 Gitter, 3295 Kacheln, 120 von 176 Bildplätzen; Kinderzimmer 124, Garten 128. Je ein Rennen von 17 s mit fünf Figuren, niemand schied aus.
+  Bildrate Küche mit und ohne Raum gleich (23,83 im Mittel samt Laden). Kinderzimmer auch auf SLICDICE, TOYSWEEP, DIY, SK8BOARD (je 12 s). Küche in HD und Kameraflug auf Standbildern richtig.
+  Netplay, Zweikampf in der Küche, einer mit HD, einer ohne: `desync 0`, `core_desync 0`.
 - **Chunk 10 malt das Spiel in der Reihenfolge der Datei**, Späteres über Früheres, ohne Tiefe und ohne Rückseiten wegzulassen (belegt: Schrift auf einer Packung war spiegelverkehrt, bis die Folge stimmte).
-  Darum sortiert `room._far_first` für die Blickrichtung des Rennens (+x, −y, nach unten). Beim Kameraflug vor dem Start kann die Folge falsch sein, noch nicht angesehen.
-- Offen bei Räumen: Möbel im Editor bedienen, andere Vorlagen, HD, Netplay, Kameraflug, Bildrate im Vergleich zu ohne Möbel. Die vordere Bande mit Bild zeigt stellenweise die Straße durch (Sortierung).
+  Darum sortiert `room._far_first` für die Blickrichtung des Rennens (+x, −y, nach unten). Der Anfang des Kameraflugs sah richtig aus (5 s, Küche), der Rest ist nicht angesehen.
+- Offen bei Räumen: ganzer Kameraflug, F4 im möblierten Raum, übrige Vorlagen. Die vordere Bande mit Bild zeigt stellenweise die Straße durch (Sortierung).
 - **Wunsch des Nutzers (2026-12-29), für später:** alles Wissen zum Editor in einer MD-Datei beim Editor, damit auch eine andere KI ihn bedienen kann;
   ob der Editor ein eigenes Repo bekommt, ist offen. Außerdem eigene Räume/Kulissen (wie die Küche der Originale) für neue Strecken.
   Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.

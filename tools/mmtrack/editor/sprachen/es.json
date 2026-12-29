@@ -783,6 +783,20 @@
  "Die Bilder des Raums werden geholt.": "Se están cargando las imágenes de la sala.",
  "Wandabstand": "Distancia de paredes",
  "Boden tiefer": "Suelo más bajo",
- "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Sala: koerper debe ser una lista de como máximo %d cajas: x0, y0, x1, y1, abajo, arriba y cinco imágenes o null.",
- "Möbel": "Mueble"
+ "Möbel": "Muebles",
+ "Raum: moebel muss eine Liste aus höchstens %d Möbelstücken sein.": "Sala: moebel debe ser una lista de como máximo %d muebles.",
+ "Möbelstück %d: %s stimmt nicht (%r).": "Mueble %d: %s no es correcto (%r).",
+ "Möbelstück %d ragt in die Straße.": "El mueble %d invade la carretera.",
+ "Möbel setzen": "Colocar muebles",
+ "Taste M": "Tecla M",
+ "Möbel brauchen einen Raum. Wähle rechts unter „Umgebung“ „Eigener Raum“.": "Los muebles necesitan una sala. Elige «Sala propia» en «Entorno», a la derecha.",
+ "Mehr als {n} Möbelstücke hat ein Raum nicht.": "Una sala no tiene más de {n} muebles.",
+ "Tiefe": "Fondo",
+ "Über dem Boden": "Sobre el suelo",
+ "An der Wand": "Contra la pared",
+ "Drehen": "Girar",
+ "Eine Vierteldrehung": "Un cuarto de vuelta",
+ "Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.": "La mesa está bajo toda la pista y crece con ella. «Suelo más bajo» fija su altura.",
+ "Vorne": "Delante",
+ "Licht und Schatten": "Luz y sombra"
 }
