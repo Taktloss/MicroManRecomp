@@ -8,7 +8,7 @@
     <string name="wrong_disc">That was not the right file, or it is damaged.</string>
     <string name="play">Play</string>
     <string name="add_tracks">Add tracks</string>
-    <string name="tracks">Tracks of your own</string>
+    <string name="tracks">My tracks</string>
     <string name="no_tracks">None yet. Copy track packages (.psxmod, or a .zip with several) to the device and add them here.</string>
     <string name="remove">Delete</string>
     <string name="remove_ask">Delete “%1$s”?</string>

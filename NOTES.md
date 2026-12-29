@@ -2437,6 +2437,17 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   dafür nicht: Es benutzt den Weg mit zwei Quellen selbst.
 - Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
 
+### Startseite der App und Streckenpakete am Gerät (2026-12-29)
+- Seite in Java (`StartActivity`, Aussehen in `MenuLook`, Maße wie `menu/mm_draw.cpp`: wer dort etwas ändert, ändert es auch hier). Schrift, Figur und Strecken
+  kommen über `Tracks` aus `libmain.so` (`menu/mm_app_jni.cpp`, `mm_app_tracks.cpp`); geprüft und geschaltet wird mit dem `ModPackageManager` des Spiels.
+- Angenommen werden `.psxmod` und eine `.zip` mit mehreren davon. Ein belegter Platz auf der zweiten Seite wird durch einen freien ersetzt, wie in `job.py`.
+- **Ordner `hd/` im Paket** (neu, nur die App kennt ihn): die HD-Bilder der Strecke. Bei eingeschalteter Strecke liegen sie in `mods/texture-packs/SLES-01921/replacements/strecken`,
+  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Der Editor schreibt noch keine `.psxmod`, das Hauptmenü am PC übergeht `hd/`.
+- Am Gerät hinzugefügte Pakete stehen in `mods/own.txt`. Eine neue App lässt sie in Ruhe; ihre Schalter kommen über `mods/state.old` in die neue Auswahl.
+- Die Gruppe „Circuits“ enthält auch 8 MB RAM, Skip Intro und die zweite Seite selbst: Eine Strecke erkennt man am Merkmal `extra-circuit` oder `circuit-…`.
+- Elf eigene Strecken gepackt: 36 MB, 756 HD-Bilder, im Spiel 297 MB entpackt, App 493 MB (Emulator). Pakete enthalten Daten der Disc, nie weitergeben.
+- Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
+
 ## Offene Fragen / unsichere Annahmen
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
