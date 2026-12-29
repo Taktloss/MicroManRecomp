@@ -1,0 +1,11 @@
+{
+ "name": "Geisterbahn",
+ "platz": 10,
+ "text": {
+  "de": "Schwer. Alte Holzbahn über den Geisterjahrmarkt, mit Kürbissen, Gespenstern, Grabsteinen, zwei Kreuzungen und vielen Kurven.",
+  "en": "Hard. An old wooden track over the haunted fairground, with pumpkins, ghosts, gravestones, two crossings and many bends.",
+  "fr": "Difficile. Une vieille piste en bois dans la fête foraine hantée, avec citrouilles, fantômes, tombes, deux croisements et beaucoup de virages.",
+  "es": "Difícil. Una vieja pista de madera por la feria encantada, con calabazas, fantasmas, lápidas, dos cruces y muchas curvas.",
+  "it": "Difficile. Una vecchia pista di legno nel luna park stregato, con zucche, fantasmi, lapidi, due incroci e molte curve."
+ }
+}

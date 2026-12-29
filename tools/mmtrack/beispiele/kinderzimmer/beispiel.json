@@ -1,0 +1,11 @@
+{
+ "name": "Kinderzimmer",
+ "platz": 8,
+ "text": {
+  "de": "Mittel. Spielzeugbahn quer durchs Kinderzimmer, vorbei an Teddys, Enten und Bauklötzen und über eine Brücke aus Buntstiften.",
+  "en": "Medium. A toy track right across the nursery, past teddies, ducks and building blocks and over a bridge of coloured pencils.",
+  "fr": "Moyen. Un circuit jouet à travers la chambre d'enfant, entre peluches, canards et cubes, avec un pont de crayons de couleur.",
+  "es": "Media. Una pista de juguete por el cuarto de los niños, entre ositos, patos y bloques, con un puente de lápices de colores.",
+  "it": "Media. Una pista giocattolo attraverso la cameretta, tra orsetti, paperelle e mattoncini, con un ponte di matite colorate."
+ }
+}
