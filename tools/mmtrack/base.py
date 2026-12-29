@@ -540,7 +540,7 @@ def _drawn(road, pieces, looks, rings=(), tile=TILE, lines=False):
             out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
     for i, _, ring in road.lines() if lines else []:
         if i in inside:
-            out += _patch(looks["wand"][i % len(looks["wand"])], ring, (WALL_TILE,) * 2, True)
+            out += _patch(looks["wand"][i % len(looks["wand"])], ring, (WALL_TILE,) * 2, False)
     return out + _rims(road, inside, looks)
 
 

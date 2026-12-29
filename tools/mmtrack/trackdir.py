@@ -977,7 +977,18 @@ def _prepare_images(t, j, track_dir, errors):
     prepared = _prepared(track_dir, entries, errors)
     if errors:
         return {}, {}
-    return images.layout(prepared, images.free_tiles(t.container), errors)
+    return images.layout(prepared, images.free_tiles(t.container) + spare_tiles(t, j), errors)
+
+
+def spare_tiles(stock, j):
+    """images.spare_tiles for track.json j on the template stock: only for a new track without the background of the
+    template, and never one of a texture that j names."""
+    strasse = j.get("strasse")
+    if not isinstance(strasse, dict) or strasse.get("hintergrund", True):
+        return []
+    text = json.dumps(j)
+    keys = {vram.texture_key(p) for e in range(len(stock.entries)) for p in stock.geometry(e).polys()} - {None}
+    return images.spare_tiles(stock, {k for k in keys if _key_name(k) in text})
 
 
 def build(original_bytes, track_dir, hints=None):

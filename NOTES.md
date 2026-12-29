@@ -1423,7 +1423,22 @@ auch Chunk 0.
   Rand **ohne** Wände (`wand` links/rechts false): Sie fliegt hinaus und wird bei x 18 900 bis 19 300, rund 3000 neben der Straße, zurückgesetzt (4 von 4), etwa 1 s später
   geht es weiter. Wunsch des Nutzers: so wie im Original, nur Linien am Boden, wer zu weit weg fliegt oder abkürzt, scheidet aus. 3000 ist dafür eher weit,
   ob es sich enger stellen lässt und ob Abkürzen innen (Oval) auffällt, ist offen.
-  Nicht geprüft: Zieleinlauf im Rennen, Hügel, Brücken, Hindernisse, Netplay, Speicher.
+- **Biene als Vorlage im Editor (Teil 30, 2026-12-29, alles offscreen):**
+  - Ohne Wände zeichnet der Bau Linien am Boden (`road.LINE` 70 breit, Aussehen der Wände). Mehr als `base.LEASH` = 700 neben der Straße nennt das Zellraster die
+    tödliche Oberfläche 44: Sie wirkt auch auf fliegende Figuren. Geradeaus hinaus und quer durch die Mitte des Ovals: beide Male zurückgesetzt (je 2 von 2).
+  - Neben der Straße liegt unsichtbarer Boden auf ihrer Höhe (`Road.aprons`), sonst sackt eine Biene am Berg auf das Netz ab.
+  - Hindernisse: Der eckige Umweg für Läufer trägt Bienen aus der nächsten Kurve. Beim Fliegen führt die Linie in weichen Bögen vorbei (`course._bows`, `SWING` 2400) und
+    entsteht schon beim Bau: Nachträglich verlegt nannten die Zellen falsche Punkte, und alle verfehlten die nächste Kurve. Danach 0 Rücksetzer bei fünf Figuren.
+    Hindernisse bis 700 Höhe (`trackdir.LOW`) werden überflogen. Berg und Tal bis über 30° ohne Rücksetzer.
+  - Kreuzungen lehnt der Bau ab: Die Bienen fliegen so hoch, dass sie an die Brücke stoßen.
+  - Netzspiel zu zweit: desync 0, 132 Prüfsummen auf beiden Seiten gleich.
+  - Geist: 2550 je Sekunde, 1400 über der Linie. Sein Bild im Zeitfahren ist noch nicht angesehen.
+- **Mehr Platz für eigene Bilder (Teil 30):** Kacheln, die nur Flächen der Vorlage zeigen, sind auf einer neuen Strecke ohne deren Hintergrund frei
+  (`images.spare_tiles`): RATMAZE1 +4, SLICDICE +76, TOYSWEEP +114, DIY +110, SK8BOARD +58, FLYONBEE +132. Kacheln mit Paletten und benutzte Texturen bleiben.
+  Gegenprobe im Spiel auf Vorlage FLYONBEE, DIY, SLICDICE, TOYSWEEP, SK8BOARD: diese Kacheln mit Rauschen gefüllt, je ein kurzes Rennen mit fünf Figuren, auf den Standbildern
+  kein Bildfehler. RATMAZE1 (nur 4 Kacheln) und selten gezeigte Effekte sind nicht geprüft.
+- **Wunsch des Nutzers (2026-12-29), für später:** alles Wissen zum Editor in einer MD-Datei beim Editor, damit auch eine andere KI ihn bedienen kann;
+  ob der Editor ein eigenes Repo bekommt, ist offen. Außerdem eigene Räume/Kulissen (wie die Küche der Originale) für neue Strecken.
   Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.
 
 **Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**

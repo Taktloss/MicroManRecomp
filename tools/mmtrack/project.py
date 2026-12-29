@@ -581,11 +581,12 @@ class Project:
         """"deko" of editor.json as it was opened."""
         return [{**e, **e["eintrag"]} for e in self._parts]
 
-    def room(self, state, container):
+    def room(self, state, stock):
         """({"belegt", "frei"} in tiles, messages) with the pictures of the state and what else the track shows."""
         j = self.result(state)[0]
         entries = j.get("images") if isinstance(j.get("images"), dict) else {}
-        taken, free, errors = images.room(container, entries, trackdir._image_names(j))
+        taken, free, errors = images.room(stock.container, entries, trackdir._image_names(j),
+                                          trackdir.spare_tiles(stock, j))
         return {"belegt": taken, "frei": free}, [{"text": m, "orte": [], "stuetzen": [], "bilder": True} for m in errors]
 
     @staticmethod

@@ -212,6 +212,9 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 - **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
 - **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit den ersten zehn Mustern
   (bis Busch) bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
+  Ohne „Umgebung der Vorlage zeigen“ kommt der Platz der alten Texturen dazu: Toysweep 114, Blueprint Sprint 110, Blade Runners 76, Half Pipe Dream 58, Apiary Japery 132 Kacheln.
+- **Fliegen (Vorlage Apiary Japery, Teil 30):** Alle Figuren sitzen auf Bienen. Statt Wänden liegen Linien am Boden; wer sich mehr als 700 von der Straße entfernt oder abkürzt,
+  scheidet aus. Hindernisse über 700 Höhe umfliegen die Computerfahrer in weiten Bögen, über niedrigere fliegen sie hinweg. Die Straße darf hier nicht über sich selbst führen.
 - **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
   Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
 - Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden

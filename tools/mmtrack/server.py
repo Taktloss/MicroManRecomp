@@ -236,7 +236,7 @@ class Editor:
         out = [{"text": PICTURE_LOST % (n, e.get("file") if isinstance(e, dict) else "?"), "orte": [], "stuetzen": [],
                 "bilder": True} for n, e in p.pictures(state).items() if self._picture(folder, e) is None]
         t = self._track(p.j["track"])
-        room, more = (None, []) if t is None else p.room(state, t.container)
+        room, more = (None, []) if t is None else p.room(state, t)
         return room, out + more
 
     def _place(self, template):

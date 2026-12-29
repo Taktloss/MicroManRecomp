@@ -285,6 +285,9 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
       (2026-12-27: ok, 0 Dateien)
 
+- [ ] Eigene Flugstrecke (Vorlage Apiary Japery): Runden zählen, Abkürzen und Hinausfliegen scheidet aus, Computerfahrer umfliegen Hindernisse
+      (2026-12-29: ok, Einzelrennen und Vs-Netplay, desync 0)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)
