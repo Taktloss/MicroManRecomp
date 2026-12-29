@@ -1,0 +1,81 @@
+/* The pages of the menu, the same before the start and inside the game. What the computer and the game can do is
+ * behind Host; the mods come through recomp-ui's own interface to them. */
+#ifndef MM_PAGES_H
+#define MM_PAGES_H
+
+#include <map>
+#include <memory>
+
+#include "mm_core.h"
+#include "recomp_launcher.h"
+
+namespace mm {
+
+enum class Set { Fullscreen, Vsync, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
+struct Choice { std::vector<std::string> names; int now = 0; };
+
+class Host {
+public:
+    virtual ~Host() = default;
+    virtual bool in_game() const { return false; }
+    virtual bool netplay() const { return false; }
+    virtual const RecompLauncherCModProvider *mods() const { return nullptr; }
+
+    virtual bool has(Set) const { return false; }
+    virtual Choice get(Set) const { return {}; }
+    virtual void set(Set, int) {}
+
+    /* option null: the switch itself, "true" or "false" */
+    virtual bool mod_set(const std::string &package, const std::string &feature, const char *option, const std::string &value) = 0;
+    virtual bool mod_live(const std::string &, const std::string &) const { return false; }
+    virtual std::string mod_error() const { return ""; }
+    virtual bool add_package(const std::string &) { return false; }
+
+    virtual void language_changed() {}
+    virtual std::string disc() const { return ""; }              /* its path; empty: none */
+    virtual void choose_disc(const std::string &) {}
+    virtual bool has_editor() const { return false; }
+    virtual void open_editor() {}
+
+    enum class Go { Play, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
+    virtual void go(Go) = 0;
+};
+
+class Pages : public Source {
+public:
+    explicit Pages(Host &host) : host_(host) {}
+    Screen screen(const std::string &id, const std::string &tab) override;
+    void change(Menu &, const std::string &screen, const std::string &row, int dir) override;
+    void accept(Menu &, const std::string &screen, const std::string &row) override;
+    void leave(Menu &) override;
+    std::string back_label() override;
+
+    void say(const std::string &message) { message_ = message; }
+
+private:
+    struct Feature { RecompLauncherCModFeature f; std::vector<RecompLauncherCModOption> options; };
+    void read_mods();
+    const Feature *find(const std::string &feature) const;
+    std::string value(const Feature &, const RecompLauncherCModOption &) const;
+    bool enabled(const Feature &) const;
+    void set_mod(const Feature &, const char *option, const std::string &value);
+    std::vector<std::string> choices(const Feature &, const RecompLauncherCModOption &, std::vector<std::string> *names) const;
+
+    Row feature_row(const Feature &) const;
+    Row option_row(const Feature &, const RecompLauncherCModOption &) const;
+    void add_feature(Screen &, const char *feature, std::vector<const char *> options = {});
+    void add_set(Screen &, Set, const std::string &label, const std::string &help);
+    void picture(Screen &), sound(Screen &), controls(Screen &), game(Screen &);
+    void cheats(Screen &), others(Screen &), tracks(Screen &);
+    void files(Screen &, const std::string &folder);
+    void turn_mod(const std::string &row, int dir);
+
+    Host &host_;
+    std::vector<std::unique_ptr<Feature>> features_;
+    std::map<std::string, std::string> posted_;   /* in the game a change is done a moment later */
+    std::string message_, folder_;
+    bool for_disc_ = false;
+};
+
+}
+#endif

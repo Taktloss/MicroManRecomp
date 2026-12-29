@@ -1,0 +1,126 @@
+/* Every page in every language and at three sizes, drawn without a window or a graphics card. Fails when one of the
+ * menu's own texts does not fit. bilder <folder> writes the pictures (PPM), without a folder it only checks. */
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+#include "imgui.h"
+#include "../mm_draw.h"
+#include "fake_host.h"
+
+using namespace mm;
+
+struct Picture {
+    int w, h;
+    std::vector<float> px;
+    Picture(int w_, int h_) : w(w_), h(h_), px((size_t)w_ * h_ * 3, 0.f) {}
+};
+
+/* triangles with colours, texture and clipping, as a graphics card would */
+static void raster(Picture &out, const ImDrawList &d, const unsigned char *tex, int tw, int th) {
+    for (const ImDrawCmd &c : d.CmdBuffer) {
+        const ImDrawIdx *ix = d.IdxBuffer.Data + c.IdxOffset;
+        for (unsigned i = 0; i + 2 < c.ElemCount; i += 3) {
+            const ImDrawVert *v[3];
+            for (int k = 0; k < 3; k++) v[k] = &d.VtxBuffer[(int)(ix[i + k] + c.VtxOffset)];
+            const ImVec2 a = v[0]->pos, b = v[1]->pos, e = v[2]->pos;
+            const float area = (b.x - a.x) * (e.y - a.y) - (b.y - a.y) * (e.x - a.x);
+            if (std::fabs(area) < 1e-6f) continue;
+            const int x0 = std::max({(int)std::floor(std::min({a.x, b.x, e.x})), (int)c.ClipRect.x, 0}), x1 = std::min({(int)std::ceil(std::max({a.x, b.x, e.x})), (int)c.ClipRect.z, out.w});
+            const int y0 = std::max({(int)std::floor(std::min({a.y, b.y, e.y})), (int)c.ClipRect.y, 0}), y1 = std::min({(int)std::ceil(std::max({a.y, b.y, e.y})), (int)c.ClipRect.w, out.h});
+            const float s = area > 0 ? 1.f : -1.f;
+            const auto edge = [&](ImVec2 p, ImVec2 q, float x, float y) { return s * ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x)); };
+            const auto own = [&](ImVec2 p, ImVec2 q) { const float dx = s * (q.x - p.x), dy = s * (q.y - p.y); return dy < 0 || (dy == 0 && dx > 0); };
+            const bool o0 = own(b, e), o1 = own(e, a), o2 = own(a, b);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) {
+                    float w0 = edge(b, e, x + .5f, y + .5f), w1 = edge(e, a, x + .5f, y + .5f), w2 = edge(a, b, x + .5f, y + .5f);
+                    if (w0 < 0 || w1 < 0 || w2 < 0 || (w0 == 0 && !o0) || (w1 == 0 && !o1) || (w2 == 0 && !o2)) continue;
+                    w0 /= std::fabs(area); w1 /= std::fabs(area); w2 = 1 - w0 - w1;
+                    const float u = (v[0]->uv.x * w0 + v[1]->uv.x * w1 + v[2]->uv.x * w2) * tw - .5f, t = (v[0]->uv.y * w0 + v[1]->uv.y * w1 + v[2]->uv.y * w2) * th - .5f;
+                    const int iu = (int)std::floor(u), it = (int)std::floor(t);
+                    const auto at = [&](int p, int q) { return (float)tex[std::clamp(q, 0, th - 1) * tw + std::clamp(p, 0, tw - 1)]; };
+                    const float fu = u - iu, ft = t - it;
+                    const float cover = ((at(iu, it) * (1 - fu) + at(iu + 1, it) * fu) * (1 - ft) + (at(iu, it + 1) * (1 - fu) + at(iu + 1, it + 1) * fu) * ft) / 255;
+                    const auto part = [&](int sh) { return (v[0]->col >> sh & 255) * w0 + (v[1]->col >> sh & 255) * w1 + (v[2]->col >> sh & 255) * w2; };
+                    const float alpha = part(IM_COL32_A_SHIFT) / 255 * cover;
+                    float *p = &out.px[((size_t)y * out.w + x) * 3];
+                    p[0] += (part(IM_COL32_R_SHIFT) - p[0]) * alpha;
+                    p[1] += (part(IM_COL32_G_SHIFT) - p[1]) * alpha;
+                    p[2] += (part(IM_COL32_B_SHIFT) - p[2]) * alpha;
+                }
+        }
+    }
+}
+
+static void save(const Picture &p, const std::string &file) {
+    FILE *f = std::fopen(file.c_str(), "wb");
+    if (!f) { std::perror(file.c_str()); std::exit(1); }
+    std::fprintf(f, "P6 %d %d 255\n", p.w, p.h);
+    std::vector<unsigned char> b(p.px.size());
+    for (size_t i = 0; i < b.size(); i++) b[i] = (unsigned char)std::clamp(p.px[i] + .5f, 0.f, 255.f);
+    std::fwrite(b.data(), 1, b.size(), f);
+    std::fclose(f);
+}
+
+int main(int argc, char **argv) {
+    const std::string folder = argc > 1 ? argv[1] : "";
+    const struct { int w, h; } sizes[] = {{854, 480}, {1280, 800}, {3440, 1440}};
+    const struct { const char *name; bool inside; const char *screen, *tab; int down; } pages[] = {
+        {"start", false, "", "", 0}, {"bild", false, "settings", "picture", 5}, {"ton", false, "settings", "sound", 0},
+        {"steuerung", false, "settings", "controls", 0}, {"spiel", false, "settings", "game", 1}, {"cheats", false, "mods", "cheats", 0},
+        {"mods", false, "mods", "others", 0}, {"strecken", false, "tracks", "list", 0}, {"dazu", false, "tracks", "more", 0},
+        {"imspiel", true, "", "", 4}, {"imspiel_bild", true, "settings", "picture", 2}, {"laden", false, "", "", 0}};
+    int bad = 0;
+    for (const auto &size : sizes) {
+        ImGui::CreateContext();
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::GetIO().DisplaySize = {(float)size.w, (float)size.h};
+        ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+        const Fonts fonts = add_fonts(ImGui::GetIO().Fonts, scale_of((float)size.w, (float)size.h));
+        unsigned char *tex; int tw, th;
+        ImGui::GetIO().Fonts->GetTexDataAsAlpha8(&tex, &tw, &th);
+        for (int l = 0; l < (int)Lang::Count; l++)
+            for (const auto &p : pages) {
+                set_language((Lang)l);
+                FakeHost host;
+                host.inside = p.inside;
+                Pages source(host);
+                Menu menu(source, "start");
+                if (*p.screen) {
+                    menu.open(p.screen, p.tab);
+                    menu.key(Key::Right, Device::Keyboard);
+                }
+                for (int i = 0; i < p.down; i++) menu.key(Key::Down, l % 2 ? Device::Gamepad : Device::Keyboard);
+                if (std::string(p.name) == "imspiel") menu.key(Key::Accept, Device::Gamepad);   /* asks */
+                /* the longest explanation counts too */
+                const int rows = (int)menu.screen().rows.size();
+                for (int r = 0; r < std::max(1, rows); r++) {
+                    ImGui::NewFrame();
+                    ImDrawList *d = ImGui::GetForegroundDrawList();
+                    View v;
+                    v.w = (float)size.w; v.h = (float)size.h; v.time = 1; v.in_game = p.inside;
+                    v.backdrop = p.inside ? .78f : 1;
+                    v.pad = (Pad)(l % 3);
+                    v.busy = std::string(p.name) == "laden"; v.progress = .4f; v.can_cancel = true;
+                    draw(d, fonts, menu, v);
+                    ImGui::Render();
+                    for (const std::string &t : take_cut()) {
+                        std::printf("cut: %s %s %dx%d: %s\n", language_name((Lang)l), p.name, size.w, size.h, t.c_str());
+                        bad++;
+                    }
+                    if (r == 0 && !folder.empty() && (l == (int)Lang::De || (size.w == 1280 && l == (int)Lang::Fr))) {
+                        Picture out(size.w, size.h);
+                        if (p.inside) for (size_t i = 0; i < out.px.size(); i++) out.px[i] = (i / 3 % size.w / 40 + i / 3 / size.w / 40) % 2 ? 200.f : 90.f;
+                        raster(out, *d, tex, tw, th);
+                        save(out, folder + "/" + p.name + "_" + language_option((Lang)l) + "_" + std::to_string(size.w) + ".ppm");
+                    }
+                    menu.key(Key::Down, Device::Gamepad);
+                }
+            }
+        ImGui::DestroyContext();
+    }
+    std::printf(bad ? "%d texts do not fit\n" : "bilder ok\n", bad);
+    return bad != 0;
+}

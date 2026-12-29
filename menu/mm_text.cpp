@@ -1,0 +1,84 @@
+#include "mm_text.h"
+
+#include <cstring>
+
+namespace mm {
+namespace {
+
+const char *const words[][(int)Lang::Count] = {
+#define MM_TEXT(id, en, fr, de, es, it) {en, fr, de, es, it},
+#include "mm_text.inc"
+#undef MM_TEXT
+};
+Lang now = Lang::En;
+
+const struct { const char *name, *option, *locale; } languages[] = {
+    {"English", "english", "en"}, {"Français", "french", "fr"}, {"Deutsch", "german", "de"},
+    {"Español", "spanish", "es"}, {"Italiano", "italian", "it"},
+};
+
+struct Mod { const char *feature, *option; const char *name[5], *help[5]; };
+const Mod mods[] = {
+#define H(...) {__VA_ARGS__}
+    {"infinite-lives", "", H("Lives do not run out", "Vies illimitées", "Leben gehen nicht aus", "Vidas sin fin", "Vite infinite"),
+     H("Player 1 always keeps the lives chosen below.", "Le joueur 1 garde toujours les vies choisies dessous.", "Spieler 1 behält immer die unten gewählten Leben.", "El jugador 1 conserva siempre las vidas elegidas abajo.", "Il giocatore 1 tiene sempre le vite scelte sotto.")},
+    {"infinite-lives", "count", H("Lives", "Vies", "Leben", "Vidas", "Vite"), H("", "", "", "", "")},
+    {"all-characters", "", H("All characters", "Tous les personnages", "Alle Figuren", "Todos los personajes", "Tutti i personaggi"),
+     H("The hidden characters can be chosen right away.", "Les personnages cachés sont disponibles tout de suite.", "Die geheimen Figuren sind sofort wählbar.", "Los personajes ocultos se pueden elegir ya.", "I personaggi segreti si possono scegliere subito.")},
+    {"all-tracks", "", H("All tracks", "Tous les circuits", "Alle Strecken", "Todos los circuitos", "Tutte le piste"),
+     H("Every track of the game can be chosen right away.", "Tous les circuits du jeu sont disponibles tout de suite.", "Jede Strecke des Spiels ist sofort wählbar.", "Todos los circuitos del juego se pueden elegir ya.", "Ogni pista del gioco si può scegliere subito.")},
+    {"secret-options", "", H("Secret options", "Options secrètes", "Geheime Optionen", "Opciones secretas", "Opzioni segrete"),
+     H("Opens the hidden entries of the game's options.", "Ouvre les entrées cachées des options du jeu.", "Öffnet die versteckten Einträge in den Optionen des Spiels.", "Abre las entradas ocultas de las opciones del juego.", "Apre le voci nascoste nelle opzioni del gioco.")},
+    {"skip-intro", "", H("Skip the intro", "Passer l'intro", "Intro überspringen", "Saltar la intro", "Salta l'intro"),
+     H("Without films and without the question for the language.", "Sans les films ni la question de la langue.", "Ohne Filme und ohne die Frage nach der Sprache.", "Sin vídeos y sin la pregunta del idioma.", "Senza filmati e senza la domanda sulla lingua.")},
+    {"hd-textures", "", H("HD textures", "Textures HD", "HD-Texturen", "Texturas HD", "Texture HD"),
+     H("Sharper pictures and displays. F4 switches between HD and original while you play.", "Images et affichages plus nets. F4 passe de HD à l'original en jeu.", "Schärfere Bilder und Anzeigen. F4 schaltet beim Spielen zwischen HD und Original um.", "Imágenes e indicadores más nítidos. F4 cambia entre HD y original al jugar.", "Immagini e indicatori più nitidi. F4 passa da HD all'originale mentre giochi.")},
+    {"hd-textures", "enlarge", H("Enlarge textures", "Agrandir les textures", "Texturen vergrößern", "Ampliar texturas", "Ingrandisci texture"),
+     H("Smooths the game's own pictures where there is no HD picture.", "Lisse les images du jeu là où il n'y a pas d'image HD.", "Glättet die Bilder des Spiels, wo es kein HD-Bild gibt.", "Suaviza las imágenes del juego donde no hay imagen HD.", "Leviga le immagini del gioco dove manca quella HD.")},
+    {"internal-resolution", "resolution", H("Sharpness", "Netteté", "Schärfe", "Nitidez", "Nitidezza"),
+     H("How finely the game is drawn. 1x is the original; more needs a stronger computer.", "La finesse du dessin. 1x est l'original ; plus demande un ordinateur plus puissant.", "Wie fein das Spiel gezeichnet wird. 1x ist das Original, mehr braucht einen stärkeren Rechner.", "Con qué detalle se dibuja. 1x es el original; más pide un ordenador más potente.", "Quanto è fine il disegno. 1x è l'originale; di più chiede un computer più potente.")},
+    {"crt-filter", "", H("Old TV look", "Effet vieille télé", "Röhrenbild", "Aspecto de tele antigua", "Effetto TV d'epoca"),
+     H("Makes the picture look like on an old television.", "L'image ressemble à celle d'une vieille télévision.", "Lässt das Bild aussehen wie auf einem alten Fernseher.", "La imagen se ve como en un televisor antiguo.", "L'immagine sembra quella di un vecchio televisore.")},
+    {"enhanced-audio", "", H("Better sound", "Meilleur son", "Besserer Klang", "Mejor sonido", "Suono migliore"),
+     H("Calculates the sounds more finely than the console did.", "Calcule les sons plus finement que la console.", "Rechnet die Klänge feiner als die Konsole.", "Calcula los sonidos con más detalle que la consola.", "Calcola i suoni più finemente della console.")},
+    {"rewind", "", H("Rewind", "Rembobiner", "Zurückspulen", "Rebobinar", "Riavvolgi"),
+     H("F8 goes back a few seconds. Not in network games.", "F8 revient de quelques secondes. Pas en réseau.", "F8 springt ein paar Sekunden zurück. Nicht im Netzwerkspiel.", "F8 vuelve unos segundos atrás. No en red.", "F8 torna indietro di qualche secondo. Non in rete.")},
+#undef H
+};
+
+}
+
+static_assert(sizeof words / sizeof *words == (size_t)Text::Count, "a text without words");
+
+const char *text_in(Lang l, Text t) { return words[(int)t][(int)l]; }
+const char *T(Text t) { return text_in(now, t); }
+void set_language(Lang l) { now = l; }
+Lang language() { return now; }
+const char *language_name(Lang l) { return languages[(int)l].name; }
+const char *language_option(Lang l) { return languages[(int)l].option; }
+
+Lang pick_language(const char *saved, const char *game_option, const char *locale) {
+    for (const char *s : {saved, game_option})
+        for (int i = 0; s && i < (int)Lang::Count; i++)
+            if (!std::strcmp(s, languages[i].option)) return (Lang)i;
+    for (int i = 0; locale && i < (int)Lang::Count; i++)
+        if (!std::strncmp(locale, languages[i].locale, 2) && !(locale[2] >= 'a' && locale[2] <= 'z')) return (Lang)i;
+    return Lang::En;
+}
+
+ModText mod_text(const std::string &feature, const std::string &option) {
+    for (const Mod &m : mods)
+        if (feature == m.feature && option == m.option) return {m.name[(int)now], m.help[(int)now]};
+    return {};
+}
+
+std::string fill(const char *pattern, const std::string &a, const std::string &b) {
+    std::string out;
+    for (const char *p = pattern; *p; p++) {
+        if (p[0] == '%' && (p[1] == '1' || p[1] == '2')) out += *++p == '1' ? a : b;
+        else out += *p;
+    }
+    return out;
+}
+
+}

@@ -1,0 +1,18 @@
+# The start menu's tests, without the game:  cmake -S menu/tests -B build/menutest-ctest && cmake --build ... && ctest
+cmake_minimum_required(VERSION 3.20)
+project(mm_menu_tests CXX)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
+set(IMGUI ${ROOT}/recomp-ui/src/third_party/imgui)
+add_library(menu STATIC ../mm_core.cpp ../mm_text.cpp ../mm_pages.cpp ../mm_draw.cpp
+    ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp)
+target_include_directories(menu PUBLIC ${ROOT}/recomp-ui/src ${IMGUI})
+enable_testing()
+foreach(name test_core test_text test_pages bilder)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE menu)
+    add_test(NAME ${name} COMMAND ${name})
+endforeach()
