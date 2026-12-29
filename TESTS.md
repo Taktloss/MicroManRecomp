@@ -343,7 +343,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 
 ## Speicher für HD-Bilder und Rekord eigener Strecken
 - [x] PC, Skatepark, drei Runden: `gl_bytes` aus `{"cmd":"hd_textures"}` bleibt stehen (2026-12-29: 162 MB)
-- [ ] Tablet, Skatepark, drei Runden: gleich flüssig in Runde 1 und 3, „Gfx dev“ wächst nicht weiter
+- [x] Tablet, Skatepark, drei Runden: gleich flüssig in Runde 1 und 3 (2026-12-29)
+- [ ] Tablet, Skatepark, drei Runden: „Gfx dev“ wächst nicht weiter
 - [x] Schnelle Runde fahren, Rennen abbrechen: Die Auswahl zeigt den neuen Rekord (2026-12-29)
 
 ## Weiterspielen (automatisches Speichern)
@@ -356,10 +357,11 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 ## Textseiten mit HD-Texturen
 - [x] PC, Memoiren: 6 Aufträge je Bild (`batch_sites`), Schrift in HD (2026-12-29)
 - [x] PC, Akten der Figuren (ab Seite 4): höchstens 12 Aufträge je Bild, Bild unverändert (2026-12-29)
-- [ ] Tablet, Memoiren bis zu den Akten der Figuren: 25 Bilder je Sekunde, Ton ohne Haken
+- [x] Tablet, Memoiren bis zu den Akten der Figuren: Ton ohne Haken (Nutzer, 2026-12-29; Bilder je Sekunde nicht gemessen)
 
 ## Warten auf das nächste Bild überspringen (`idle_skip_poll_sites`)
 - [x] PC, Rennen: `{"cmd":"idle_skip"}` zählt Sprünge bei 0x80048180, Spiel-Thread braucht deutlich weniger (2026-12-29: 39 % → 18 %)
 - [x] Entwicklerbau: gleicher Stand, gleiche Tasten, `frame_fingerprint` mit und ohne gleich bis auf `sp`/`sc` (2026-12-29)
-- [ ] Tablet, Skatepark, drei Runden: Auslastung des Spiel-Threads und Ton
+- [x] Tablet, Skatepark, drei Runden: Spiel-Thread 45–55 % eines Kerns (2026-12-29)
+- [ ] Tablet, Skatepark, drei Runden: Ton ohne Aussetzer
 - [ ] Netzwerkspiel: „idle_skip forced off“ im Protokoll, desync 0

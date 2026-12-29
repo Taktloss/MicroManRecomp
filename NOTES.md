@@ -2491,8 +2491,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   Schrift benutzt Mischart 2, und die malte der Renderer immer einzeln (583 Aufträge je Bild, die Seiten davor 3). Jetzt dürfen sich solche Dreiecke einen Auftrag
   teilen, solange sie sich nicht überdecken (`tb_overlaps`, exakt auf ganzen Bildpunkten; `apart` in `gl_batch_policy.h`). 6 bis 12 Aufträge je Bild.
   Der HD-Test läuft jetzt auch mit der HLE-Stufe (`--batch-hle`), vorher deckte er die halbdurchsichtigen Stapel gar nicht ab.
-  Offen: Der Tempogewinn ist noch nicht belegt. Auf dem PC (Xvfb, daneben zwei fremde Rechenprogramme) zeigte die Akte von V4 neu 21–23, alt 24–37 Bilder je
-  Sekunde, zwei Seiten weiter neu 39–48, alt 34–40. Belegt sind nur weniger Aufträge und gleiches Bild; entscheiden muss die Messung am Tablet.
+  Tablet (App von 19:05): Ton in den Akten sauber, Urteil des Nutzers; dort nicht gemessen. Der Vergleich auf dem PC taugte nicht (fremde Last daneben).
+  Skatepark, 3 Runden, HD-Texturen an, Schärfe 3x: durchgehend 25 Bilder je Sekunde bis ins Rennergebnis (so schnell läuft das Rennen im Original), Spiel-Thread 45–55 %,
+  zweiter Thread meist 35–60 % eines Kerns, eine Pause von 0,2 s vor der ersten Runde, sonst drei Bilder unter 0,08 s zu spät. 50 Bilder je Sekunde zeigen dort nur Menüs.
   Lehre: beim ersten Mal nur bis zur ersten Textseite gemessen; `build/skate/seiten.py` misst jede Seite.
 - **Automatisches Speichern, „Weiterspielen“ (2026-12-29):** Eigener Platz `SAVESTATE_AUTO_SLOT` (Datei `…_auto.pst`), geschrieben beim Öffnen des Menüs, beim Schließen
   des Fensters und in der App in `onPause()`. Nur ein laufendes Spiel erreicht eine Stelle, an der gespeichert werden kann, deshalb wartet die Pause darauf (höchstens 400 ms).
