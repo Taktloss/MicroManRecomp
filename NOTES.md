@@ -2456,8 +2456,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
-- **Android, Videos am Anfang:** Laut Sprachmitschnitt flackern Codemasters-Film und Intro auf dem Xiaomi Pad 6 (Adreno, 144 Hz) und ruckeln. Im Emulator nicht nachzustellen: 24 s
-  aufgenommen (1440 Bilder), kein zurückspringendes oder schwarzes Bild. Ursache offen; nächster Schritt ist eine Aufnahme auf dem Tablet.
+- **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), Bestätigung auf dem Tablet offen. Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
+  zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
+  `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
+  Puffer dort das vorige Bild ist. Test: `test_gl_fmv_chroma.c` (vorher 3 Fehler, jetzt 0 von 22).
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
