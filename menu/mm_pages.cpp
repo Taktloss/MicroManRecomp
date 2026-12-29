@@ -408,7 +408,7 @@ void Pages::accept(Menu &menu, const std::string &, const std::string &id) {
         menu.open("files");
     };
     if (id == "settings" || id == "mods" || id == "tracks") menu.open(id);
-    else if (id == "play") host_.go(Go::Play);
+    else if (id == "play") host_.disc().empty() ? choose(true) : host_.go(Go::Play);
     else if (id == "netplay") host_.go(Go::Netplay);
     else if (id == "resume") host_.go(Go::Resume);
     else if (id == "restart") host_.go(Go::Restart);

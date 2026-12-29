@@ -6,6 +6,26 @@
  */
 #include "mm_start.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+
+#ifdef LNG_SDL3
+#include <SDL3/SDL_opengl.h>
+#endif
+
+#include "launcher_binds.h"
+#include "launcher_debug.h"
+#include "launcher_gl.h"
+#include "launcher_input.h"
+#include "launcher_mod_preparation.h"
+#include "mm_common.h"
+#include "mod_plugins.h"
+
+namespace fs = std::filesystem;
+
 namespace {
 LauncherModel *g_old;  /* the model of the old page that is open, else null */
 bool g_back;           /* the player left it for the old start page */
@@ -14,7 +34,8 @@ bool g_back;           /* the player left it for the old start page */
 /* The old interface has no way out of a page but its start page. Reaching that is "back" here. */
 extern "C" void mmr_old_present(LauncherPlatform *p) {
     launcher_platform_present(p);
-    if (g_old && g_old->view == LNG_VIEW_DASHBOARD && g_old->action == LNG_ACTION_NONE && !p->should_quit) {
+    if (g_old && g_old->view == LNG_VIEW_DASHBOARD && g_old->action == LNG_ACTION_NONE && !p->should_quit &&
+        !g_old->setup_wizard_open && !g_old->setup_wizard_suspended_for_bios && !g_old->setup_preparing) {
         g_back = true;
         p->should_quit = true;
     }
@@ -32,6 +53,320 @@ LngAction mm_old_page(LauncherPlatform *p, LauncherModel *m, const LauncherTheme
     return LNG_ACTION_NONE;
 }
 
+namespace {
+
+using namespace mm;
+
+class StartHost : public Host {
+public:
+    explicit StartHost(LauncherModel *m) : m_(m) {}
+
+    const RecompLauncherCModProvider *mods() const override { return m_->mods; }
+
+    bool has(Set s) const override {
+        if (s == Set::Vsync) return m_->has_vsync;
+        if (s == Set::AudioDevice) return m_->num_audio_devices > 0 && m_->audio_device_labels;
+        if (s >= Set::Player1 && s <= Set::Player4) return player(s) < launcher_model_visible_player_count(m_);
+        return true;
+    }
+
+    Choice get(Set s) const override {
+        const std::string off = T(Text::Off), on = T(Text::On);
+        switch (s) {
+        case Set::Fullscreen: {     /* the third kind, chosen in the old menu, stays until it is changed */
+            Choice c{{off, on}, m_->s.fullscreen};
+            if (c.now == 2) c.names.push_back(T(Text::Exclusive));
+            return c;
+        }
+        case Set::Vsync: {
+            Choice c{{off, on, T(Text::Adaptive)}, 0};
+            if (m_->has_vsync_vrr) c.names.push_back("VRR");
+            for (int i = 0; i < 4; i++)
+                if (kVsync[i] == m_->s.vsync) c.now = i;
+            return c;
+        }
+        case Set::Volume: {
+            Choice c;
+            for (int i = 0; i <= 20; i++) c.names.push_back(std::to_string(i * 5) + " %");
+            c.now = (m_->s.volume + 2) / 5;
+            c.names[c.now] = std::to_string(m_->s.volume) + " %";
+            return c;
+        }
+        case Set::AudioDevice: {
+            Choice c{{T(Text::SystemDefault)}, 0};
+            for (int i = 0; i < m_->num_audio_devices; i++) {
+                c.names.push_back(m_->audio_device_labels[i] ? m_->audio_device_labels[i] : "?");
+                if (m_->audio_device_labels[i] && !std::strcmp(m_->audio_device_labels[i], m_->s.audio_device)) c.now = i + 1;
+            }
+            if (m_->s.audio_device[0] && !c.now) {
+                c.now = (int)c.names.size();
+                c.names.push_back(fill(T(Text::NotConnected), m_->s.audio_device));
+            }
+            return c;
+        }
+        case Set::Card1: case Set::Card2: return {{off, on}, m_->s.memcard_enabled[s == Set::Card2] ? 1 : 0};
+        default: break;
+        }
+        Choice c;
+        for (const Source &x : sources(player(s), &c.now)) c.names.push_back(x.name);
+        return c;
+    }
+
+    void set(Set s, int i) override {
+        switch (s) {
+        case Set::Fullscreen: launcher_model_set_fullscreen(m_, i); return;
+        case Set::Vsync: launcher_model_set_vsync(m_, kVsync[i]); return;
+        case Set::Volume: launcher_model_volume_delta(m_, i * 5 - m_->s.volume); return;
+        case Set::AudioDevice:
+            if (i <= m_->num_audio_devices) launcher_model_set_audio_device(m_, i ? m_->audio_device_labels[i - 1] : nullptr);
+            return;
+        case Set::Card1: case Set::Card2: launcher_model_toggle_memcard(m_, s == Set::Card2); return;
+        default: break;
+        }
+        int now;
+        const auto all = sources(player(s), &now);
+        if (i < 0 || i >= (int)all.size() || i == now) return;
+        const Source &x = all[i];
+        if (x.kind == 2) launcher_model_set_source(m_, player(s), 2, x.id, x.name.c_str(), x.guid.c_str());
+        else launcher_model_set_source(m_, player(s), x.kind, 0, nullptr, nullptr);
+        launcher_binds_refresh(m_);
+    }
+
+    bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
+        const RecompLauncherCModProvider *x = m_->mods;
+        const bool ok = !x ? false
+            : o ? x->feature_set_option && x->feature_set_option(x->ctx, p.c_str(), f.c_str(), o, v.c_str())
+                : x->feature_enable && x->feature_enable(x->ctx, p.c_str(), f.c_str(), v == "true");
+        mods_changed = mods_changed || ok;
+        return ok;
+    }
+    std::string mod_error() const override {
+        const char *e = m_->mods && m_->mods->last_error ? m_->mods->last_error(m_->mods->ctx) : nullptr;
+        return e && *e ? e : "?";
+    }
+    bool add_package(const std::string &path) override {
+        const RecompLauncherCModProvider *x = m_->mods;
+        const bool ok = x && x->install_archive && x->install_archive(x->ctx, path.c_str());
+        mods_changed = mods_changed || ok;
+        return ok;
+    }
+    /* The game keeps the choice in memory until it starts; leaving without a game must not lose it. */
+    void save_mods() {
+        if (mods_changed) psx_mod_save_selection();
+        mods_changed = false;
+    }
+
+    void language_changed() override { save_language(); }
+    std::string disc() const override { return m_->rom_present ? m_->rom_full : ""; }
+    void choose_disc(const std::string &path) override { launcher_model_set_rom(m_, path.c_str()); }
+
+    /* The editor belongs to the source, not to the game: only there where it lies beside it. */
+    static std::string editor_root() {
+        const char *base = SDL_GetBasePath();
+        std::error_code ec;
+        for (fs::path at = fs::u8path(base ? base : ""); ; at = at.parent_path().parent_path()) {
+            if (at.empty()) return "";
+            if (fs::exists(at / "tools/mmtrack/__main__.py", ec)) return at.u8string();
+            if (at != fs::u8path(base)) return "";
+        }
+    }
+    bool has_editor() const override {
+        static const bool there = !editor_root().empty();
+        return there;
+    }
+    void open_editor() override {
+#ifdef _WIN32
+        const char *python = "python";
+#else
+        const char *python = "python3";
+#endif
+        const char *args[] = {python, "-m", "tools.mmtrack", "edit", nullptr};
+        const SDL_PropertiesID p = SDL_CreateProperties();
+        SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
+        SDL_SetStringProperty(p, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, editor_root().c_str());
+        SDL_SetBooleanProperty(p, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+        if (SDL_Process *run = SDL_CreateProcessWithProperties(p)) SDL_DestroyProcess(run);
+        else std::fprintf(stderr, "menu: the editor does not start: %s\n", SDL_GetError());
+        SDL_DestroyProperties(p);
+    }
+
+    void go(Go g) override { wanted = (int)g; }
+
+    void poll_pads() {
+        if (m_->has_gyro_controls) count_ = launcher_input_poll(pads_, LNG_MAX_PADS, 1);
+        else count_ = launcher_input_poll(pads_, LNG_MAX_PADS, 0);
+        launcher_binds_sync_psx_pad_sources(m_, pads_, count_);
+    }
+    void keep_pads() { launcher_binds_prepare_psx_launch(m_, pads_, count_); }
+
+    int wanted = -1;
+    bool mods_changed = false;
+
+private:
+    struct Source { int kind; uint32_t id; std::string name, guid; };
+    static int player(Set s) { return (int)s - (int)Set::Player1; }
+
+    std::vector<Source> sources(int p, int *now) const {
+        std::vector<Source> out = {{0, 0, T(Text::Nothing), ""}, {1, 0, T(Text::Keyboard), ""}};
+        const auto &s = m_->s;
+        *now = s.player_src[p] == 1 ? 1 : 0;
+        for (int i = 0; i < count_; i++) {
+            const bool mine = s.player_src[p] == 2 && !std::strcmp(s.player_gamepad_guid[p], pads_[i].guid);
+            bool other = false;          /* one gamepad, one player */
+            for (int q = 0; q < m_->player_count; q++)
+                other = other || (q != p && s.player_src[q] == 2 && !std::strcmp(s.player_gamepad_guid[q], pads_[i].guid));
+            if (other && !mine) continue;
+            if (mine) *now = (int)out.size();
+            out.push_back({2, pads_[i].id, pads_[i].name, pads_[i].guid});
+        }
+        if (s.player_src[p] == 2 && *now == 0) {
+            const char *name = m_->player_pad_name[p][0] ? m_->player_pad_name[p] : T(Text::Gamepad);
+            *now = (int)out.size();
+            out.push_back({2, 0, fill(T(Text::NotConnected), name), s.player_gamepad_guid[p]});
+        }
+        return out;
+    }
+
+    static constexpr int kVsync[4] = {RECOMP_LAUNCHER_VSYNC_OFF, RECOMP_LAUNCHER_VSYNC_ON, RECOMP_LAUNCHER_VSYNC_ADAPTIVE, RECOMP_LAUNCHER_VSYNC_VRR};
+    LauncherModel *m_;
+    LauncherPad pads_[LNG_MAX_PADS]{};
+    int count_ = 0;
+};
+
+/* Our menu. NONE: the drawing does not work here, the old menu has to do. */
+LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+    StartHost host(m);
+    Pages pages(host);
+    load_language(m->mods);
+    Menu menu(pages, "start");
+    Input input;
+    Canvas canvas;
+    LauncherModPreparation work;
+    bool close = false;
+    const Uint64 began = SDL_GetTicks();
+    launcher_debug_init();
+
+    const auto old_page = [&](LngView view) {
+        host.save_mods();
+        canvas.close();                       /* the old interface wants the only ImGui context */
+        const LngAction act = mm_old_page(p, m, th, view);
+        input.clear();
+        menu.refresh();
+        return act;
+    };
+
+    if (m->setup_wizard_open || m->view != LNG_VIEW_DASHBOARD) {      /* first setup, or back in the room of a network game */
+        const LngAction act = old_page(m->view);
+        if (act != LNG_ACTION_NONE) return act;
+    }
+
+    while (m->action == LNG_ACTION_NONE || work.job.pending()) {
+        using Completion = LauncherModPreparation::Completion;
+        switch (work.finish(close || p->should_quit)) {
+        case Completion::None: break;
+        case Completion::Closed: p->should_quit = true; break;
+        case Completion::Prepared: break;
+        case Completion::Launch: m->action = LNG_ACTION_LAUNCH; break;
+        case Completion::Failed:
+            if (!work.job.cancelled()) pages.say(fill(T(Text::StartFailed), work.error()));
+            menu.refresh();
+            break;
+        }
+        if (!work.job.pending() && (p->should_quit || m->action != LNG_ACTION_NONE)) break;
+
+        const bool busy = work.job.pending();
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(p->window, &ww, &wh);
+        SDL_Event e;
+        if (SDL_WaitEventTimeout(&e, 16)) do {
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                if (busy) close = true;
+                else p->should_quit = true;
+            } else if (busy) {
+                if ((e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) || (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST))
+                    work.job.request_cancel();
+            } else if (host.wanted < 0) {
+                input.event(e, menu, (float)ww, (float)wh);
+            }
+        } while (SDL_PollEvent(&e));
+        if (busy && close) work.job.request_cancel();
+
+        launcher_platform_refresh_metrics(p);
+        if (!busy) {
+            host.poll_pads();
+            input.tick(menu, SDL_GetTicks());
+            menu.refresh();
+        }
+
+        View v;
+        v.w = (float)p->pixel_w;
+        v.h = (float)p->pixel_h;
+        v.time = (SDL_GetTicks() - began) / 1000.0;
+        v.pad = input.pad();
+        v.busy = busy;
+        if (busy) {
+            v.progress = work.job.status().fraction;
+            v.can_cancel = work.job.can_cancel();
+        }
+        glViewport(0, 0, p->pixel_w, p->pixel_h);
+        glClearColor(0.04f, 0.14f, 0.47f, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        if (!canvas.draw(menu, v)) {
+            std::fprintf(stderr, "menu: cannot draw here, the old menu opens\n");
+            return LNG_ACTION_NONE;
+        }
+        if (busy) {
+            if (launcher_debug_step_pending(p)) close = true;
+        } else {
+            launcher_debug_step(p, m);
+        }
+        launcher_platform_present(p);
+
+        const int wanted = busy ? -1 : host.wanted;
+        host.wanted = -1;
+        LngAction act = LNG_ACTION_NONE;
+        switch (wanted < 0 ? Host::Go::Resume : (Host::Go)wanted) {
+        case Host::Go::Play:
+            if (launcher_model_bios_blocks_play(m) || !launcher_model_can_launch(m) || !launcher_model_prepare_rom_patch(m)) {
+                host.save_mods();             /* the old menu knows what is missing, and says it */
+                canvas.close();
+                return launcher_backend_run(p, m, th);
+            }
+            switch (work.launch(m->mods, m->in_session, launcher_model_effective_rom_path(m))) {
+            case LauncherModPreparation::Request::Ready: m->action = LNG_ACTION_LAUNCH; break;
+            case LauncherModPreparation::Request::Failed: pages.say(fill(T(Text::StartFailed), work.error())); menu.refresh(); break;
+            default: break;
+            }
+            break;
+        case Host::Go::Netplay: act = old_page(LNG_VIEW_NETPLAY_MODE); break;
+        case Host::Go::OldKeys: act = old_page(LNG_VIEW_CONTROLLER); break;
+        case Host::Go::OldSettings: act = old_page(LNG_VIEW_SETTINGS); break;
+        case Host::Go::OldMenu:
+            host.save_mods();
+            canvas.close();
+            return launcher_backend_run(p, m, th);
+        case Host::Go::Quit: m->action = LNG_ACTION_QUIT; break;
+        default: break;
+        }
+        if (act != LNG_ACTION_NONE) return act;
+        if (work.job.queued()) work.job.start();
+    }
+
+    host.save_mods();
+    canvas.close();
+    if (m->action == LNG_ACTION_NONE) m->action = LNG_ACTION_QUIT;
+    if (m->action == LNG_ACTION_LAUNCH || m->action == LNG_ACTION_RELAUNCH) host.keep_pads();
+    launcher_input_shutdown();
+    return m->action;
+}
+
+}
+
 extern "C" LngAction mmr_menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+    const char *old = SDL_getenv("MMR_ALTES_MENUE");
+    if (!(old && *old == '1') && !m->in_session) {
+        const LngAction act = run(p, m, th);
+        if (act != LNG_ACTION_NONE) return act;
+    }
     return launcher_backend_run(p, m, th);
 }

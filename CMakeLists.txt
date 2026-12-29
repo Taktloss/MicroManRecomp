@@ -81,7 +81,9 @@ if(PSX_RECOMP_UI)
     if(RECOMP_UI_ROOT)
         set(_mm_rui "${RECOMP_UI_ROOT}/src/common")
     endif()
-    target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_start.cpp")
+    foreach(_mm_part core text pages draw common start)
+        target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
+    endforeach()
     set_property(SOURCE "${_mm_rui}/launcher_ng_capi.c"
         APPEND PROPERTY COMPILE_DEFINITIONS "launcher_backend_run=mmr_menu_run")
     set_property(SOURCE "${_mm_rui}/backends/imgui/launcher_imgui.cpp"

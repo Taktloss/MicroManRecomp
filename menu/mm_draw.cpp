@@ -262,7 +262,7 @@ void foot(const Painter &q, const Menu &m, const View &v) {
     } else {
         const Cursor c = m.cursor();
         const Row *row = c.zone == Zone::Rows && c.index >= 0 && c.index < (int)s.rows.size() ? &s.rows[c.index] : nullptr;
-        hints.push_back({Sign::Back, !s.start ? Text::HintBack : v.in_game ? Text::HintResume : Text::HintQuit});
+        if (!s.start || v.in_game) hints.push_back({Sign::Back, s.start ? Text::HintResume : Text::HintBack});
         if (row && (row->kind == Kind::Choice || row->kind == Kind::Switch)) hints.push_back({Sign::Change, Text::HintChange});
         else hints.push_back({Sign::Accept, Text::HintSelect});
         if (s.tabs.size() > 1) hints.push_back({Sign::Pages, Text::HintPages});

@@ -39,6 +39,9 @@ int main() {
         CHECK(h.gone.back() == Host::Go::Quit);
         h.disc_path = ""; m.refresh();
         CHECK(m.screen().status == "Noch keine Disc gewählt");
+        const size_t before = h.gone.size();
+        go_to(m, "play"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().id == "files" && h.gone.size() == before);  /* playing needs a disc: choose one */
     }
     {   /* language: the menu's own, and the game's for a skipped intro, which stays off */
         FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");

@@ -16,7 +16,6 @@ MM_TEXT(AskMainMenu, "Press once more to go to the main menu. The race is lost."
 MM_TEXT(HintSelect, "select", "choisir", "nehmen", "elegir", "scegli")
 MM_TEXT(HintChange, "change", "changer", "ändern", "cambiar", "cambia")
 MM_TEXT(HintBack, "back", "retour", "zurück", "atrás", "indietro")
-MM_TEXT(HintQuit, "quit", "quitter", "beenden", "salir", "esci")
 MM_TEXT(HintResume, "resume", "reprendre", "weiterspielen", "continuar", "riprendi")
 MM_TEXT(HintPages, "page", "page", "Seite", "página", "pagina")
 
