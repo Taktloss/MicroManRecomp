@@ -782,5 +782,7 @@
  "Die Sammlung der Bilder ist nicht da.": "The collection of pictures is not there.",
  "Die Bilder des Raums werden geholt.": "The pictures of the room are being fetched.",
  "Wandabstand": "Wall distance",
- "Boden tiefer": "Floor lower"
+ "Boden tiefer": "Floor lower",
+ "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Room: koerper must be a list of at most %d boxes: x0, y0, x1, y1, bottom, top and five pictures or null.",
+ "Möbel": "Furniture"
 }

@@ -782,5 +782,7 @@
  "Die Sammlung der Bilder ist nicht da.": "La collection d'images est absente.",
  "Die Bilder des Raums werden geholt.": "Les images de la pièce sont en cours de chargement.",
  "Wandabstand": "Distance des murs",
- "Boden tiefer": "Sol plus bas"
+ "Boden tiefer": "Sol plus bas",
+ "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Pièce : koerper doit être une liste d'au plus %d boîtes : x0, y0, x1, y1, bas, haut et cinq images ou null.",
+ "Möbel": "Meuble"
 }

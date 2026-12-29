@@ -28,25 +28,35 @@ BLOCKS = T("Raum: %s: Bild %s hat Block-Paletten, das geht hier nicht.")
 UNEVEN = T("Raum: %s: Breite und Höhe von Bild %s müssen durch %d teilbar sein.")
 NO_WALLS = T("Raum: wand braucht 1 bis %d Reihen mit je 1 bis %d Bildern.")
 NO_NUMBER = T("Raum: %s muss eine ganze Zahl von %d bis %d sein (%r).")
+BODIES = 200                # at most, in a room
+NO_BODIES = T("Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.")
 NO_PATCHES = T("Raum: flecken muss eine Liste aus x0, y0, x1, y1 und Bild sein.")
 TOO_LARGE = T("Der Raum wird zu groß für das Spiel. Die Strecke kleiner machen oder die Wände näher heranholen.")
 
 
-def _node(slot):
+def _node(slot, light=1):
+    grey = [min(255, round(128 * light))] * 3
     if slot is None:
-        return struct.pack("<4B2BH2BH", 128, 128, 128, NONE, 0, 0, 0, 0, 0, 0)
-    return struct.pack("<4B2BH2BH", 128, 128, 128, SHOWN, slot.u0, slot.v0, slot.clut, slot.w - 1, slot.h - 1, slot.page | slot.mode << 7)
+        return struct.pack("<4B2BH2BH", *grey, NONE, 0, 0, 0, 0, 0, 0)
+    return struct.pack("<4B2BH2BH", *grey, SHOWN, slot.u0, slot.v0, slot.clut, slot.w - 1, slot.h - 1, slot.page | slot.mode << 7)
+
+
+def pair(parts):
+    """parts of a cell: one number, or across and down."""
+    return parts if isinstance(parts, tuple) else (parts, parts)
 
 
 def _part(slot, i, j, parts):
     """The piece of a picture that goes over parts cells each way."""
-    i, j = i % parts, j % parts
-    w, h = slot.w // parts, slot.h // parts
+    across, down = pair(parts)
+    i, j = i % across, j % down
+    w, h = slot.w // across, slot.h // down
     return dataclasses.replace(slot, u0=slot.u0 + i * w, v0=slot.v0 + j * h, w=w, h=h)
 
 
-def face(origin, right, down, n, m, picture):
-    """One grid of n by m cells. right, down: the steps from cell to cell, each along one axis. picture(i, j): images.Slot."""
+def face(origin, right, down, n, m, picture, light=lambda x, y, z: 1):
+    """One grid of n by m cells. right, down: the steps from cell to cell, each along one axis. picture(i, j): images.Slot;
+    light: how bright a corner is, 1 as in the picture."""
     corner = lambda i, j: [o + i * a + j * b for o, a, b in zip(origin, right, down)]
     unit = lambda v: [(c > 0) - (c < 0) for c in v]
     r, d = unit(right), unit(down)
@@ -61,7 +71,7 @@ def face(origin, right, down, n, m, picture):
     data += struct.pack("<3iI3iI4x", *right, n + 1, *down, m + 1)
     for j in range(m + 1):
         for i in range(n + 1):
-            data += _node(picture(i, j) if i < n and j < m else None)
+            data += _node(picture(i, j) if i < n and j < m else None, light(*corner(i, j)))
     return struct.pack("<I", len(data)) + data[4:]
 
 
@@ -114,7 +124,68 @@ def grids(points, raum):
                 row = rows[j // WALL]
                 return row[(i // WALL + shift) % len(row)], i % WALL, j % WALL, WALL
             grid((x, y, low - high * CELL), right, (0, 0, CELL), count, high, wall)
+    for body in _far_first(raum.get("koerper", ())):
+        out += _body(low, *body)
     return out
+
+
+def _cells(length):
+    """(how many cells go along a side, how many of them a picture goes over): a power of two, and over again after WALL."""
+    if length > WALL * CELL:
+        return -(-length // (WALL * CELL)) * WALL, WALL
+    return (2 ** max(0, math.ceil(math.log2(length / CELL))),) * 2
+
+
+def _far_first(bodies):
+    """The game paints the faces of a room in the order of the file, whatever their distance. So the boxes come as the camera
+    of a race sees them, which always looks towards +x, -y and down: the farther one first."""
+    def behind(a, b):
+        """Whether a must be painted before b."""
+        return a[5] <= b[4] or a[0] >= b[2] or a[3] <= b[1]
+    rest, out = list(bodies), []
+    while rest:
+        k = next((k for k, a in enumerate(rest) if all(behind(a, b) or not behind(b, a) for b in rest if b is not a)), 0)
+        out.append(rest.pop(k))
+    return out
+
+
+def _body(low, x0, y0, x1, y1, under, over, styles):
+    """[Grid] of a box in the room. under, over: heights above the floor; styles: of the sides towards +y, -x, -y, +x and of
+    the top, None: there is none. The sides that the camera of a race never sees come first, see _far_first."""
+    (n, pn), (m, pm), (k, pk) = _cells(x1 - x0), _cells(y1 - y0), _cells(over - under)
+    a, b, c = (x1 - x0) // n, (y1 - y0) // m, (over - under) // k
+    top, front, left, back, right, lid = low - over, *styles
+    return [Grid(origin, along, down, i, j, lambda p, q, style=style, parts=parts: (style, p, q, parts))
+            for style, origin, along, down, i, j, parts in (
+                (back, (x1, y0, top), (-a, 0, 0), (0, 0, c), n, k, (pn, pk)),
+                (right, (x1, y1, top), (0, -b, 0), (0, 0, c), m, k, (pm, pk)),
+                (front, (x0, y1, top), (a, 0, 0), (0, 0, c), n, k, (pn, pk)),
+                (left, (x0, y0, top), (0, b, 0), (0, 0, c), m, k, (pm, pk)),
+                (lid, (x0, y0, top), (a, 0, 0), (0, b, 0), n, m, (pn, pm))) if style]
+
+
+def light(points, raum):
+    """light(x, y, z) of face, as if lamps hung over the middle: dark in the corners, at the foot of walls and round what
+    stands on the floor. None: the room has none."""
+    if not raum.get("licht"):
+        return None
+    x0, y0, low, n, m = _size(points, raum)
+    x1, y1, bodies = x0 + n * CELL, y0 + m * CELL, raum.get("koerper", ())
+    near = lambda d, reach: max(0, min(1, d / reach))
+
+    def at(x, y, z):
+        above = low - z
+        got = .7 + .34 * near(min(x - x0, x1 - x, y - y0, y1 - y) + above * .6, 2600)
+        far = math.hypot((x - (x0 + x1) / 2) / (x1 - x0), (y - (y0 + y1) / 2) / (y1 - y0))
+        got *= 1.06 - .3 * far
+        for a, b, c, d, under, over, _ in bodies:
+            away = math.hypot(max(a - x, 0, x - c), max(b - y, 0, y - d))
+            if above < 1:                                          # on the floor: the shadow, weaker under what has legs
+                got *= 1 - (.45 if under < 100 else .3) * (1 - near(away, 900))
+            elif away < 1 and above < over:
+                got *= .8 + .2 * near(above, 700)
+        return got
+    return at
 
 
 def build(points, raum, slots):
@@ -124,8 +195,17 @@ def build(points, raum, slots):
             style, *piece = cell(i, j)
             return _part(slots[style[len(images.STYLE):]], *piece)
         return slot
-    out = [face(g.origin, g.right, g.down, g.n, g.m, picture(g.cell)) for g in grids(points, raum)]
+    lit = light(points, raum) or (lambda x, y, z: 1)
+    out = [face(g.origin, g.right, g.down, g.n, g.m, picture(g.cell), lit) for g in grids(points, raum)]
     return b"".join(out), len(out)
+
+
+def _is_body(k):
+    if not isinstance(k, list) or len(k) != 7 or not isinstance(k[6], list) or len(k[6]) != 5:
+        return False
+    if any(isinstance(v, bool) or not isinstance(v, int) or abs(v) > 32767 for v in k[:6]):
+        return False
+    return k[0] < k[2] and k[1] < k[3] and 0 <= k[4] < k[5]
 
 
 def check(raum, points, sizes):
@@ -164,6 +244,14 @@ def check(raum, points, sizes):
         patches = []
     for f in patches:
         look(f[4], TILE, T("Boden"))
+    bodies = raum.get("koerper", [])
+    if not isinstance(bodies, list) or len(bodies) > BODIES or not all(map(_is_body, bodies)):
+        errors.append(NO_BODIES % BODIES)
+        bodies = []
+    for body in bodies:
+        for style in body[6]:
+            if style is not None:
+                look(style, WALL, T("Möbel"))
     if points and not errors:
         x0, y0, low, n, m = _size(points, raum)
         if min(x0, y0, low - len(rows) * WALL * CELL) < -32768 or max(x0 + n * CELL, y0 + m * CELL, low) > 32767:
@@ -176,6 +264,7 @@ def styles(strasse):
     raum = strasse.get("raum") if isinstance(strasse, dict) else None
     if not isinstance(raum, dict):
         return []
-    rows, patches = (raum.get(k) if isinstance(raum.get(k), list) else [] for k in ("wand", "flecken"))
-    found = [raum.get("boden"), *(s for r in rows if isinstance(r, list) for s in r), *(f[-1] for f in patches if isinstance(f, list) and f)]
+    rows, patches, bodies = (raum.get(k) if isinstance(raum.get(k), list) else [] for k in ("wand", "flecken", "koerper"))
+    found = [raum.get("boden"), *(s for r in rows if isinstance(r, list) for s in r), *(f[-1] for f in patches if isinstance(f, list) and f),
+             *(s for k in bodies if isinstance(k, list) and k and isinstance(k[-1], list) for s in k[-1])]
     return [s for s in found if isinstance(s, str)]

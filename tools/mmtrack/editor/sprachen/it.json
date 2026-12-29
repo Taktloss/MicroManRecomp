@@ -782,5 +782,7 @@
  "Die Sammlung der Bilder ist nicht da.": "La raccolta di immagini non c'è.",
  "Die Bilder des Raums werden geholt.": "Si caricano le immagini della stanza.",
  "Wandabstand": "Distanza pareti",
- "Boden tiefer": "Pavimento più basso"
+ "Boden tiefer": "Pavimento più basso",
+ "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Stanza: koerper deve essere una lista di al massimo %d scatole: x0, y0, x1, y1, sotto, sopra e cinque immagini o null.",
+ "Möbel": "Mobile"
 }

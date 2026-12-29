@@ -110,3 +110,33 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(len(self.check(points=[(-30000, 0, 0), (0, 9000, 0)], rand=2769)), 1)
         self.assertEqual(len(self.check(points=[(0, 0, 32000), (0, 9000, 0)], tiefe=768)), 1)
         self.assertEqual(len(self.check(points=[(0, 0, -31000), (0, 9000, -31000)])), 1)
+
+    def test_boxes(self):
+        z = "bild:zaun"
+        bodies = [[0, 0, 1000, 600, 0, 900, [z] * 5], [3000, 100, 8000, 700, 700, 900, [z, None, None, None, z]]]
+        self.assertEqual(self.check(koerper=bodies), [])
+        plain, _ = room.build(ROAD, RAUM, SLOTS)
+        payload, count = room.build(ROAD, dict(RAUM, koerper=bodies), SLOTS)
+        self.assertTrue(payload.startswith(plain))
+        got = list(faces(payload[len(plain):]))
+        self.assertEqual((len(got), count), (7, len(list(faces(plain))) + 7))
+        low = max(p[2] for p in ROAD) + room.UNDER
+        corners = [[struct.unpack_from("<3h", f, 12 + 8 * k) for k in range(4)] for f in got]
+        # the farther box first, of each the sides that no race shows, the top at last
+        self.assertEqual([{c[0] for c in f} <= {0, 1000} for f in corners], [False] * 2 + [True] * 5)
+        self.assertEqual({c[2] for c in corners[-1]}, {low - 900})
+        self.assertEqual({c[1] for c in corners[2]}, {0})
+        self.assertEqual({c[1] for c in corners[4]}, {600})
+        for wrong in ({}, [[0, 0, 9, 9, 0, 9]], [[9, 0, 0, 9, 0, 9, [z] * 5]], [[0, 0, 9, 9, 5, 5, [z] * 5]], [[0, 0, 9, 9, 0, 9, [z] * 4]],
+                      [[0, 0, 9, True, 0, 9, [z] * 5]], [[0, 0, 9, 9, 0, 9, ["bild:weg"] * 5]], bodies * 101):
+            with self.subTest(str(wrong)[:60]):
+                self.assertEqual(len(self.check(koerper=wrong)), 1)
+        self.assertEqual(room.styles({"raum": {"koerper": [None, [], [1, 2], bodies[1]]}}), [z, z])
+
+    def test_light(self):
+        self.assertIsNone(room.light(ROAD, RAUM))
+        at = room.light(ROAD, dict(RAUM, licht=True, koerper=[[4000, 3000, 5000, 4000, 0, 900, ["bild:zaun"] * 5]]))
+        x0, y0, x1, y1 = room.bounds(ROAD, RAUM)
+        low, middle = max(p[2] for p in ROAD) + room.UNDER, ((x0 + x1) / 2, (y0 + y1) / 2)
+        self.assertLess(at(x0, y0, low), at(x0 + 3000, y0 + 3000, low))
+        self.assertLess(at(4500, 3500, low), at(7500, 3500, low))

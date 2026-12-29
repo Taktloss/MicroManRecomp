@@ -782,5 +782,7 @@
  "Die Sammlung der Bilder ist nicht da.": "La colección de imágenes no está.",
  "Die Bilder des Raums werden geholt.": "Se están cargando las imágenes de la sala.",
  "Wandabstand": "Distancia de paredes",
- "Boden tiefer": "Suelo más bajo"
+ "Boden tiefer": "Suelo más bajo",
+ "Raum: koerper muss eine Liste aus höchstens %d Kästen sein: x0, y0, x1, y1, unten, oben und fünf Bilder oder null.": "Sala: koerper debe ser una lista de como máximo %d cajas: x0, y0, x1, y1, abajo, arriba y cinco imágenes o null.",
+ "Möbel": "Mueble"
 }

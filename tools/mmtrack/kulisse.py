@@ -127,16 +127,16 @@ def _square(corners, colours, rect):
 def room_pieces(points, raum, sizes):
     """The room of a new track like pieces, one square for every picture on it. sizes: as for room.check, which finds
     nothing in it."""
-    out = {}
+    out, light = {}, room.light(points, raum) or (lambda x, y, z: 1)
     for g in room.grids(points, raum):
-        _, _, _, parts = g.cell(0, 0)               # a grid begins and ends with whole pictures
-        for j in range(0, g.m, parts):
-            for i in range(0, g.n, parts):
+        across, down = room.pair(g.cell(0, 0)[3])   # a grid begins and ends with whole pictures
+        for j in range(0, g.m, down):
+            for i in range(0, g.n, across):
                 style = g.cell(i, j)[0]
                 corners = [tuple(o + a * r + b * d for o, r, d in zip(g.origin, g.right, g.down))
-                           for a, b in ((i, j), (i + parts, j), (i, j + parts), (i + parts, j + parts))]
+                           for a, b in ((i, j), (i + across, j), (i, j + down), (i + across, j + down))]
                 w, h, _ = sizes[style[len(images.STYLE):]]
-                out.setdefault((style, False, False), bytearray()).extend(_square(corners, [(1, 1, 1)] * 4, (0, 0, w, h)))
+                out.setdefault((style, False, False), bytearray()).extend(_square(corners, [(light(*c),) * 3 for c in corners], (0, 0, w, h)))
     return _pieces(out)
 
 
