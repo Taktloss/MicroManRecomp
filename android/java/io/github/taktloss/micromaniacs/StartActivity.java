@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.zip.GZIPInputStream;
 
 /** Unpacks the game on the first start and after an update, then starts it. */
 public class StartActivity extends Activity {
@@ -53,12 +54,12 @@ public class StartActivity extends Activity {
         super.onDestroy();
     }
 
-    /** Read as a file: open() would map the whole disc into memory, and Android ends apps that take that much. */
+    /** The disc is packed as .gz. Read as a file: open() would map the whole disc into memory, and Android ends apps that take that much. */
     private InputStream asset(String path) throws IOException {
         try {
             return getAssets().openFd(path).createInputStream();
         } catch (FileNotFoundException packed) {
-            return getAssets().open(path);
+            return new GZIPInputStream(getAssets().openFd(path + ".gz").createInputStream(), 1 << 16);
         }
     }
 

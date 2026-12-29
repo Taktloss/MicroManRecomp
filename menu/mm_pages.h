@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 
+#include "mm_android.h"
 #include "mm_core.h"
 #include "recomp_launcher.h"
 
@@ -39,6 +40,7 @@ public:
     virtual void choose_disc(const std::string &) {}
     virtual bool has_editor() const { return false; }
     virtual void open_editor() {}
+    virtual AndroidView *android() { return nullptr; }           /* null: no app can be built here */
 
     enum class Go { Play, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
     virtual void go(Go) = 0;
@@ -53,6 +55,7 @@ public:
     void leave(Menu &) override;
     std::string back_label() override;
 
+    void tick(Menu &);      /* once a picture: what the work on the app wants of the menu */
     void say(const std::string &message) { message_ = message; }
 
 private:

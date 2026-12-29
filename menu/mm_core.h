@@ -10,7 +10,7 @@ namespace mm {
 
 enum class Key { Up, Down, Left, Right, Accept, Back, TabPrev, TabNext };
 enum class Device { Keyboard, Gamepad, Mouse };
-enum class Kind { Action, Switch, Choice, Progress, Info };
+enum class Kind { Action, Switch, Choice, Progress, Info, Text };   /* from Progress on only to read; Text: over two lines */
 enum class Zone { Tabs, Rows };
 
 struct Row {
@@ -67,10 +67,12 @@ public:
     void back();
     void reset();              /* to the first page */
     void refresh();            /* ask the source again; the cursor stays on its row */
+    void stand(const std::string &row);   /* put the cursor there, if it is among the rows */
 
     const Screen &screen() const { return now_; }
     const Cursor &cursor() const { return at_.cursor; }
     int open_tab() const { return tab_index(); }  /* counted with the way back at 0 */
+    const std::string &tab() const { return at_.tab; }
     int first_row() const { return at_.scroll; }
     int visible_rows() const;
     size_t depth() const { return stack_.size() + 1; }

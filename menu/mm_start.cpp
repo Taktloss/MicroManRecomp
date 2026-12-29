@@ -68,7 +68,20 @@ using namespace mm;
 
 class StartHost : public Host {
 public:
-    explicit StartHost(LauncherModel *m) : m_(m) {}
+    explicit StartHost(LauncherModel *m) : m_(m), droid_possible_(AndroidJob::possible(editor_root())), droid_job_(editor_root(), program_folder()) {
+        if (droid_possible_) AndroidJob::look_at_app(droid_, program_folder());
+    }
+    AndroidView *android() override { return droid_possible_ && m_->rom_present ? &droid_ : nullptr; }
+    /* once a picture */
+    void work_on_app(bool page_open) {
+        if (!droid_possible_) return;
+        if (droid_.wanted == Task::Build) save_mods();      /* the tool reads the files, not our memory */
+        droid_job_.tick(droid_, m_->rom_full, page_open);
+    }
+    void stop_app() {
+        droid_.stop = droid_.working();
+        droid_.wanted = Task::None;
+    }
 
     const RecompLauncherCModProvider *mods() const override { return m_->mods; }
 
@@ -175,6 +188,8 @@ public:
     std::string disc() const override { return m_->rom_present ? m_->rom_full : ""; }
     void choose_disc(const std::string &path) override { launcher_model_set_rom(m_, path.c_str()); }
 
+    static std::string program_folder() { const char *base = SDL_GetBasePath(); return base ? base : ""; }
+
     /* The editor belongs to the source, not to the game: only there where it lies beside it. */
     static std::string editor_root() {
         const char *base = SDL_GetBasePath();
@@ -249,6 +264,9 @@ private:
     LauncherModel *m_;
     LauncherPad pads_[LNG_MAX_PADS]{};
     int count_ = 0;
+    AndroidView droid_;
+    bool droid_possible_;
+    AndroidJob droid_job_;
 };
 
 bool g_volume_known;
@@ -322,9 +340,11 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         if (busy && close) work.job.request_cancel();
 
         launcher_platform_refresh_metrics(p);
+        host.work_on_app(!busy && menu.screen().id == "settings" && menu.tab() == "android");
         if (!busy) {
             host.poll_pads();
             input.tick(menu, SDL_GetTicks());
+            pages.tick(menu);
             menu.refresh();
             figure.want(host.disc(), host.mod_on("mmr.cheats", "all-characters"));
         }
@@ -362,6 +382,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         LngAction act = LNG_ACTION_NONE;
         switch (wanted < 0 ? Host::Go::Resume : (Host::Go)wanted) {
         case Host::Go::Play:
+            host.stop_app();
             if (launcher_model_bios_blocks_play(m) || !launcher_model_can_launch(m) || !launcher_model_prepare_rom_patch(m)) {
                 host.save_mods();             /* the old menu knows what is missing, and says it */
                 close_picture();

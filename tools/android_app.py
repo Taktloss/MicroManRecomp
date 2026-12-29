@@ -16,6 +16,8 @@ The app holds the game: it is only for the player's own devices.
 """
 from __future__ import annotations
 
+import contextlib
+import gzip
 import hashlib
 import http.client
 import json
@@ -47,6 +49,7 @@ APP = "MicroManiacs.apk"
 ON_DEVICE = "/sdcard/Download/" + APP
 KEY_PASS = "micromaniacs"       # guards nothing: whoever has the file can sign, therefore 0600
 CHUNK = 1 << 20
+PACK_LEVEL = 6
 BUILD_BYTES = 1_300_000_000     # one architecture takes 0.7 to 0.9 GB, measured
 SPARE_BYTES = 200_000_000
 
@@ -556,7 +559,10 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
             z.write(stage / lib.name, f"lib/{abi}/{lib.name}")
         for name, what in files:
             digest, size = hashlib.sha256(), 0
-            with z.open(zipfile.ZipInfo("assets/" + name), "w", force_zip64=False) as to:
+            # The disc is packed on its own, not by the zip: the app can then read it as a stream (StartActivity.asset).
+            pack = isinstance(what, Path) and name.startswith("disc/")
+            with (z.open(zipfile.ZipInfo("assets/" + name + (".gz" if pack else "")), "w") as inside,
+                  gzip.GzipFile("", "wb", PACK_LEVEL, inside, mtime=0) if pack else contextlib.nullcontext(inside) as to):
                 for chunk in chunks(what):
                     job.check()
                     to.write(chunk)

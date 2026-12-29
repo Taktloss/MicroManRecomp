@@ -236,6 +236,7 @@ void Pages::game(Screen &s) {
         add_set(s, (Set)((int)Set::Card1 + i), fill(T(Text::Card), std::to_string(i + 1)), T(Text::CardHelp));
     s.rows.push_back(row("old-settings", T(Text::OldSettings), Kind::Action, T(Text::OldSettingsHelp)));
     s.rows.push_back(row("old-menu", T(Text::OldMenu), Kind::Action, T(Text::OldMenuHelp)));
+    if (const AndroidView *v = host_.android(); v && v->working()) s.rows.back().confirm = T(Text::AskStopApp);
 }
 
 void Pages::cheats(Screen &s) {
@@ -322,6 +323,7 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
     s.id = id;
     read_mods();
     const bool inside = host_.in_game();
+    AndroidView *droid = inside ? nullptr : host_.android();
     if (id == "start") {
         s.start = true;
         if (inside) {
@@ -337,14 +339,18 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
             s.rows = {row("play", T(Text::Play)), row("tracks", T(Text::Tracks)), row("netplay", T(Text::Netplay)),
                       row("mods", T(Text::Mods)), row("settings", T(Text::Settings)), row("quit", T(Text::Quit))};
             s.status = T(host_.disc().empty() ? Text::DiscMissing : Text::DiscFound);
+            if (droid && droid->working())
+                for (int i : {0, 2, 5}) s.rows[i].confirm = T(Text::AskStopApp);
         }
     } else if (id == "settings") {
         s.tabs = {{"picture", T(Text::TabPicture)}, {"sound", T(Text::TabSound)}, {"controls", T(Text::TabControls)}, {"game", T(Text::TabGame)}};
         if (inside) s.tabs.erase(s.tabs.begin() + 2);
+        if (droid) s.tabs.push_back({"android", T(Text::TabAndroid)});
         const std::string at = tab.empty() ? "picture" : tab;
         if (at == "picture") picture(s);
         else if (at == "sound") sound(s);
         else if (at == "controls") controls(s);
+        else if (at == "android" && droid) android_rows(*droid, s);
         else game(s);
     } else if (id == "mods") {
         s.tabs = {{"cheats", T(Text::TabCheats)}, {"others", T(Text::TabMods)}};
@@ -358,6 +364,8 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
         } else {
             tracks(s);
         }
+    } else if (id == "license" && droid) {
+        android_license(*droid, s);
     } else if (id == "files") {
         s.title = T(for_disc_ ? Text::ChooseDisc : Text::ChooseFile);
         files(s, folder_);
@@ -367,12 +375,31 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
         for (const Tab &t : s.tabs)
             if (t.id == tab || (tab.empty() && &t == &s.tabs[0])) s.title = t.label;
     if (!s.start && id != "files" && s.status.empty() && host_.netplay()) s.status = T(Text::NotOnline);
+    if (droid && !android_status(*droid).empty()) s.status = android_status(*droid);
     if (!message_.empty()) s.status = message_;
     return s;
 }
 
-void Pages::change(Menu &, const std::string &, const std::string &id, int dir) {
+void Pages::tick(Menu &menu) {
+    AndroidView *v = host_.in_game() ? nullptr : host_.android();
+    if (!v || (v->open.empty() && v->stand.empty())) return;
+    const Screen &s = menu.screen();
+    const bool here = s.id == "settings" && std::any_of(s.rows.begin(), s.rows.end(), [](const Row &r) { return r.id == "app"; });
+    if (here && !v->open.empty()) menu.open(v->open);
+    if (here && !v->stand.empty()) {
+        menu.refresh();
+        menu.stand(v->stand);
+    }
+    v->open.clear();
+    v->stand.clear();
+}
+
+void Pages::change(Menu &, const std::string &screen, const std::string &id, int dir) {
     message_.clear();
+    if (AndroidView *v = host_.android(); v && (id == "device" || screen == "license")) {
+        android_change(*v, id, dir);
+        return;
+    }
     if (id == "language") {
         const int n = (int)Lang::Count;
         set_language((Lang)(((int)language() + dir + n) % n));
@@ -408,9 +435,13 @@ void Pages::change(Menu &, const std::string &, const std::string &id, int dir) 
     }
 }
 
-void Pages::accept(Menu &menu, const std::string &, const std::string &id) {
+void Pages::accept(Menu &menu, const std::string &screen, const std::string &id) {
     using Go = Host::Go;
     message_.clear();
+    if (AndroidView *v = host_.android(); v && (screen == "license" || id == "app" || id == "device" || id == "push" || id == "install")) {
+        if (android_accept(*v, id)) menu.back();
+        return;
+    }
     const auto choose = [&](bool disc) {
         for_disc_ = disc;
         const fs::path now = fs::u8path(host_.disc());

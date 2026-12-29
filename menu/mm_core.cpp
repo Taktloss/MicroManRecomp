@@ -20,7 +20,7 @@ int Menu::tab_index() const {
 }
 
 bool Menu::can_stand(int row) const {
-    return row >= 0 && row < (int)now_.rows.size() && now_.rows[row].enabled && now_.rows[row].kind != Kind::Info;
+    return row >= 0 && row < (int)now_.rows.size() && now_.rows[row].enabled && now_.rows[row].kind < Kind::Progress;
 }
 
 int Menu::near_row(int from, int dir) const {
@@ -69,6 +69,12 @@ void Menu::show() {
 }
 
 void Menu::refresh() { show(); }
+
+void Menu::stand(const std::string &row) {
+    if (at_.cursor.zone != Zone::Rows) return;
+    for (int i = 0; i < (int)now_.rows.size(); i++)
+        if (now_.rows[i].id == row && can_stand(i)) set_row(i);
+}
 
 void Menu::open(const std::string &screen, const std::string &tab) {
     stack_.push_back(at_);
@@ -142,6 +148,10 @@ void Menu::act() {
     const Row r = now_.rows[at_.cursor.index];
     if (r.kind == Kind::Switch || r.kind == Kind::Choice) {
         turn(1);
+        return;
+    }
+    if (r.confirm.empty() && asked_ == r.id) {      /* the question is no longer one: its yes means nothing else */
+        asked_.clear();
         return;
     }
     if (!r.confirm.empty() && asked_ != r.id) {

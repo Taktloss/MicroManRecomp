@@ -2422,7 +2422,20 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   Cheat „alle Figuren“ (die Speicherkarte kennt die Freischaltung nicht). Nichts davon liegt im Repo.
 - Die Menüdateien übersetzen auch mit MinGW; einen ganzen Windows-Bau gab es dazu noch nicht (`build-ci-win` ist unbrauchbar, seine SDL-Quelle lag in `/tmp`).
 
+### Android-App (Teil 30, 2026-12-29)
+- Dasselbe Projekt baut PC und Android (`if(ANDROID)` in `CMakeLists.txt` und `psxrecomp`). Hülle in `android/`, Bau, Kopieren und Installieren in `tools/android_app.py`,
+  Seite „Android-App“ unter Einstellungen in `menu/mm_android*`. Ohne Netzwerkspiel, Tasten auf dem Bildschirm und VR.
+- Die App enthält Spielcode, Strecken, Mods und die ganze Disc. Sie bleibt beim Programm in `android/`, der Schlüssel in `~/.local/share/micromaniacs-recomp/`. Mit einem
+  anderen Schlüssel nimmt das Gerät keine neue Fassung an, und ein Löschen dort nimmt die Spielstände mit.
+- Platz auf der Disc: Musik etwa 268 MB, Videos 165 MB, zweite Spur 34 MB fast nur Stille. Die App hat die Spuren als `.gz` (546 auf 304 MB); ausgepackt sind sie wieder bytegleich.
+- Gemessen (Ryzen, 5 bis 6 Compiler): erster Bau für `arm64-v8a` 1:18 min, höchstens 1,8 GB je Prozess, 0,7 GB Zwischenstand; danach 15 bis 25 s.
+- Ohne `GL_EXT_blend_func_extended` (Emulator, manche Grafikchips) zeichnet das Framework halbdurchsichtige Texturen einzeln in zwei Zügen. `gl_batch_policy_lle` passt
+  dafür nicht: Es benutzt den Weg mit zwei Quellen selbst.
+- Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
+
 ## Offene Fragen / unsichere Annahmen
+- **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
+  echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
 - **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).

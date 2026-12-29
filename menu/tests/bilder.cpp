@@ -64,6 +64,28 @@ static void save(const Picture &p, const std::string &file) {
     std::fclose(f);
 }
 
+/* the app's page in the states it can be in */
+static void dress(AndroidView &v, const std::string &name) {
+    v.checked = true;
+    if (name == "app_leer") v.devices_known = true;
+    if (name == "app_werkzeuge" || name == "app_laedt") v.missing = {{"license", "", "", 0}, {"ndk", "ndk.zip", "dl.google.com", 1010000000}, {"SDL3", "SDL3", "github.com", 21000000}};
+    if (name == "app_java") v.missing = {{"jdk", "Java 17+", "sudo dnf install java-latest-openjdk-devel", 0}};
+    if (name == "app_lizenz") {
+        std::string text;
+        for (int i = 0; i < 40; i++) text += "3." + std::to_string(i) + " Subject to the terms of the License Agreement, Google grants you a limited, worldwide, royalty-free, non-assignable, non-exclusive, and non-sublicensable license to use the SDK solely to develop applications for compatible implementations of Android.\n\nTERMS AND CONDITIONS WHICH ARE WRITTEN IN CAPITALS ALL THE WAY MAY BE WIDER THAN THE OTHERS, AND NO WARRANTY OF MERCHANTABILITY IS GIVEN OR MADE.\n";
+        v.license = text;
+        v.license_page = 2;
+    }
+    if (name == "app_laedt") { v.task = Task::Fetch; v.done = 430000000; v.total = 1010000000; }
+    if (name == "app_baut" || name == "app_start") { v.task = Task::Build; v.step = "compile"; v.done = 310; v.total = 640; }
+    if (name == "app_fertig" || name == "app_gesperrt") {
+        v.app_size = 606310322; v.app_time = "29.12. 14:55"; v.devices_known = true;
+        v.devices = {{"A", "Xiaomi Pad 6", "device", ""}, {"B", "Pixel 6", "device", ""}};
+    }
+    if (name == "app_fertig") v.finished = Task::Push;
+    if (name == "app_gesperrt") { v.error = "blocked"; v.failed = Task::Install; }
+}
+
 int main(int argc, char **argv) {
     const std::string folder = argc > 1 ? argv[1] : "";
     const struct { int w, h; } sizes[] = {{854, 480}, {1280, 800}, {3440, 1440}};
@@ -71,7 +93,10 @@ int main(int argc, char **argv) {
         {"start", false, "", "", 0}, {"bild", false, "settings", "picture", 5}, {"ton", false, "settings", "sound", 0},
         {"steuerung", false, "settings", "controls", 0}, {"spiel", false, "settings", "game", 1}, {"cheats", false, "mods", "cheats", 0},
         {"mods", false, "mods", "others", 0}, {"strecken", false, "tracks", "list", 0}, {"dazu", false, "tracks", "more", 0},
-        {"imspiel", true, "", "", 4}, {"imspiel_bild", true, "settings", "picture", 2}, {"laden", false, "", "", 0}};
+        {"imspiel", true, "", "", 4}, {"imspiel_bild", true, "settings", "picture", 2}, {"laden", false, "", "", 0},
+        {"app_leer", false, "settings", "android", 1}, {"app_werkzeuge", false, "settings", "android", 0}, {"app_java", false, "settings", "android", 0},
+        {"app_lizenz", false, "license", "", 0}, {"app_laedt", false, "settings", "android", 0}, {"app_baut", false, "settings", "android", 0},
+        {"app_fertig", false, "settings", "android", 0}, {"app_gesperrt", false, "settings", "android", 1}, {"app_start", false, "", "", 0}};
     int bad = 0;
     for (const auto &size : sizes) {
         ImGui::CreateContext();
@@ -86,6 +111,9 @@ int main(int argc, char **argv) {
                 set_language((Lang)l);
                 FakeHost host;
                 host.inside = p.inside;
+                AndroidView droid;
+                dress(droid, p.name);
+                host.droid = &droid;
                 Pages source(host);
                 Menu menu(source, "start");
                 if (*p.screen) {

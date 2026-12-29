@@ -312,6 +312,15 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netzwerkspiel, alte Tastenbelegung und alte Einstellungen öffnen und mit „Zurück“ verlassen; Fenster dort schließen beendet
 - [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
 
+## A – Android-App (Teil 30)
+- [ ] `python3 -m unittest tools.tests.test_android_app` (2026-12-29: 33 von 33) und `ctest` wie in N (7 von 7)
+- [ ] Bauen, mittendrin abbrechen, neu bauen, nur mit Tasten (2026-12-29: ok); Menü hart beendet: kein Compiler läuft weiter, alte App ganz (ok)
+- [ ] „Nach Download kopieren“: Größe auf dem Gerät gleich (2026-12-29: ok im Emulator)
+- [ ] Erster Start packt aus, dann Intro, Menüs, Rennen; Farben wie am PC (2026-12-29: ok im Emulator)
+- [ ] Zurück-Taste öffnet das Menü, Hintergrund und zurück: Ton aus und an, Bild da (2026-12-29: ok im Emulator)
+- [ ] Neue App über die alte: Spielstände und Einstellungen bleiben (2026-12-29: ok im Emulator)
+- [ ] Auf einem echten Gerät: Tempo, Ton, Gamepad vor und nach dem Start, sperrt es die Installation?
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

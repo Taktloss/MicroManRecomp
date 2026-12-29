@@ -1,4 +1,5 @@
 """tools/android_app.py against made-up tools, archives and devices: python3 -m unittest tools.tests.test_android_app"""
+import gzip
 import hashlib
 import io
 import json
@@ -243,7 +244,7 @@ class Build(Case):
         self.assertEqual(events[-2], {"event": "apk", "path": str(apk), "size": apk.stat().st_size})
         with zipfile.ZipFile(apk) as z:
             names = z.namelist()
-            for n in ("disc/track1.bin", "disc/track2.bin", "bios/b.bin", "mods/bundled/a/m.toml",
+            for n in ("disc/track1.bin.gz", "disc/track2.bin.gz", "bios/b.bin", "mods/bundled/a/m.toml",
                       "mods/texture-packs/S/p.png", "mods/installed/mmr.track.on/1/t.bin", "game.toml"):
                 self.assertIn("assets/" + n, names)
             self.assertFalse([n for n in names if "track.off" in n])
@@ -254,9 +255,13 @@ class Build(Case):
             self.assertIn(b'resolution = "2x"', z.read("assets/mods/state.toml"))
             for line in z.read("assets/files.txt").decode().splitlines():
                 size, sha, name = line.split(" ", 2)
-                data = z.read("assets/" + name)
+                packed = "assets/" + name if "assets/" + name in names else "assets/" + name + ".gz"
+                data = z.read(packed)
+                if packed.endswith(".gz"):
+                    self.assertLess(len(data), int(size))
+                    data = gzip.decompress(data)
                 self.assertEqual((int(size), sha), (len(data), hashlib.sha256(data).hexdigest()))
-                self.assertEqual(z.getinfo("assets/" + name).compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(z.getinfo(packed).compress_type, zipfile.ZIP_STORED)
         self.assertFalse((self.root / "build/android/app").exists())
 
     def test_same_key_every_time(self):

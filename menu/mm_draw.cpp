@@ -55,11 +55,12 @@ struct Painter {
         const ImVec2 at = p(x - width(font, u) * align, y);
         d->AddText(font, font->FontSize, {std::round(at.x), std::round(at.y - font->FontSize * .5f)}, c, u.c_str());
     }
-    void wrapped(ImFont *font, float x, float y, ImU32 c, const std::string &t, float max, int lines) const {
+    void wrapped(ImFont *font, float x, float y, ImU32 c, const std::string &t, float max, int lines, float pitch = 0) const {
+        if (!pitch) pitch = font->FontSize * 1.28f / s;
         const char *at = t.c_str(), *end = at + t.size();
         for (int i = 0; i < lines && at < end; i++) {
             const char *next = i == lines - 1 ? end : font->CalcWordWrapPositionA(1, at, end, max * s);
-            text(font, x, y + i * font->FontSize * 1.28f / s, c, std::string(at, next), max + 1);
+            text(font, x, y + i * pitch, c, std::string(at, next), max + 1);
             for (at = next; at < end && *at == ' ';) at++;
         }
     }
@@ -327,6 +328,10 @@ void page(const Painter &q, const Menu &m) {
         if (here) {
             q.box(b.x, b.y, b.w, b.h, b.h / 2, rgb(0x78cdff, 61));
             q.frame(b.x, b.y, b.w, b.h, b.h / 2, LIME, 3);
+        }
+        if (r.kind == Kind::Text) {
+            q.wrapped(q.f.small, b.x, b.y + 12, PALE, r.label, b.w, 2, 25.5f);
+            continue;
         }
         const float room = r.kind == Kind::Choice || r.kind == Kind::Progress ? 405 : r.kind == Kind::Switch ? 630 : r.value.empty() ? 708 : 300;
         q.text(q.f.row, b.x + 18, b.y + b.h / 2, r.enabled && r.kind != Kind::Info ? PALE : DIM, r.label, room);

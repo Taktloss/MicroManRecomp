@@ -103,6 +103,13 @@ framework tools and OpenBIOS.
   or run `python3 psxrecomp/psxrecomp_cli.py ensure-toolchain`.
 - **Windows**: downloads its build toolchain (cmake-clang-v1) on first start.
 
+### Android app
+
+On Linux, once the game is set up from this source folder, the start menu has a page Settings, Android app. It builds an
+app for your own phone or tablet (Android 10 or newer, 64-bit ARM) from your game, your disc, tracks and mods, and copies
+or installs it over USB. It needs a gamepad. Missing tools are downloaded from Google and GitHub after you have read and
+accepted Google's licence. The app contains your game: do not pass it on.
+
 ### Your own tracks
 
 `python3 -m tools.mmtrack edit` opens a track editor in the browser: draw a new track, build it from your own disc and
