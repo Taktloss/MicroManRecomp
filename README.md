@@ -91,6 +91,12 @@ The start menu works with mouse, keyboard or gamepad, in the five languages of
 the game. The same menu opens while playing: F10, Ctrl+L, or Select and the left
 stick pressed together. `MMR_ALTES_MENUE=1` brings back the framework's launcher.
 
+The game saves by itself when that menu opens, when the window is closed, and on
+Android when another app comes to the front. "Resume" at the top of the start menu
+goes on there. Your own save states stay untouched. After an update the last
+automatic save may no longer fit; then the entry is missing and the game starts
+as always.
+
 The release zip contains **no game code**: only the runtime setup host, the
 framework tools and OpenBIOS.
 

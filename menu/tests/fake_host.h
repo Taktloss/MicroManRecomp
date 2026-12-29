@@ -112,6 +112,7 @@ public:
     bool add_package(const std::string &p) override { added = p; return p.find("bad") == p.npos; }
     std::string mod_error() const override { return "not a package"; }
     std::string disc() const override { return disc_path; }
+    bool has_kept() const override { return kept; }
     void choose_disc(const std::string &p) override { disc_path = p; }
     bool has_editor() const override { return true; }
     mm::AndroidView *android() override { return droid; }
@@ -124,6 +125,7 @@ public:
     std::vector<std::string> calls;
     std::vector<std::unique_ptr<std::string>> keep;
     std::vector<Go> gone;
+    bool kept = false;
     std::string disc_path = "/games/Micro Maniacs (Europe) (En,Fr,De,Es,It).cue", added;
     bool inside = false, online = false, main_menu = true;
 };

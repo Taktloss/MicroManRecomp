@@ -6,6 +6,7 @@
     <string name="need_disc">This app plays your own disc. Copy its files to the device, then choose them here. Still missing:%1$s</string>
     <string name="choose_disc">Choose files</string>
     <string name="wrong_disc">That was not the right file, or it is damaged.</string>
+    <string name="resume">Resume</string>
     <string name="play">Play</string>
     <string name="add_tracks">Add tracks</string>
     <string name="tracks">My tracks</string>

@@ -38,12 +38,13 @@ public:
 
     virtual void language_changed() {}
     virtual std::string disc() const { return ""; }              /* its path; empty: none */
+    virtual bool has_kept() const { return false; }              /* where the player left off is saved, and can go on */
     virtual void choose_disc(const std::string &) {}
     virtual bool has_editor() const { return false; }
     virtual void open_editor() {}
     virtual AndroidView *android() { return nullptr; }           /* null: no app can be built here */
 
-    enum class Go { Play, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
+    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
     virtual void go(Go) = 0;
 };
 

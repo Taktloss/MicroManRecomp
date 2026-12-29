@@ -345,3 +345,10 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] PC, Skatepark, drei Runden: `gl_bytes` aus `{"cmd":"hd_textures"}` bleibt stehen (2026-12-29: 162 MB)
 - [ ] Tablet, Skatepark, drei Runden: gleich flüssig in Runde 1 und 3, „Gfx dev“ wächst nicht weiter
 - [x] Schnelle Runde fahren, Rennen abbrechen: Die Auswahl zeigt den neuen Rekord (2026-12-29)
+
+## Weiterspielen (automatisches Speichern)
+- [x] PC: Im Rennen F10, Beenden, neu starten, „Weiterspielen“: dieselbe Stelle, angehalten im Menü (2026-12-29)
+- [x] PC: Fenster mitten in der Fahrt schließen, neu starten: ebenso; eigene Plätze unverändert (2026-12-29)
+- [x] PC: Beschädigter oder fremder Stand: Meldung, das Spiel startet normal; „Intro überspringen“ geht weiter (2026-12-29)
+- [ ] Tablet: Im Rennen auf eine andere App wechseln, das Spiel beenden, neu starten: „Weiterspielen“ steht oben und geht
+- [ ] Netzwerkspiel: Es wird nichts gespeichert, desync 0

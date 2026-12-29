@@ -2478,6 +2478,13 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   (2026-12-29, 16:45 bis 16:48, je 30 s mit gedrücktem Gas): Mice N Easy 40,00 ms je Bild, Fäden 72 % und 45 %; Tortenschlacht (HD) 40,04 ms, 75 % und 67 %; beide 0 neue Tonlücken laut
   `dumpsys media.audio_flinger`, 5 s Ton dauern 5,0 s. Nur in den ersten rund 20 s nach dem Laden von Tortenschlacht liefen 5 s Ton noch 5,1 bis 5,3 s lang, ohne gemeldete Lücke.
   Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen, derzeit nicht nötig: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
+- **Automatisches Speichern, „Weiterspielen“ (2026-12-29):** Eigener Platz `SAVESTATE_AUTO_SLOT` (Datei `…_auto.pst`), geschrieben beim Öffnen des Menüs, beim Schließen
+  des Fensters und in der App in `onPause()`. Nur ein laufendes Spiel erreicht eine Stelle, an der gespeichert werden kann, deshalb wartet die Pause darauf (höchstens 400 ms).
+  `autosave.txt` neben dem Programm nennt Datei und Baukennung; daran sieht das Startmenü, ob der Stand noch passt. Laden über `PSX_LOAD_SLOT=auto`. Im Rennen geht es angehalten im Menü weiter.
+  Fallen: `MODULE` ist im Intro zeitweise 0 und 0xA, taugt dort also nicht als Zeichen; „Intro überspringen“ drückte nach dem Laden weiter Start und hört jetzt auf, sobald ein Stand
+  geladen ist. `SDL_getenv` (SDL3) sieht nicht, was später mit `setenv` gesetzt wird. Alte Testspiele am selben Port verfälschen jede Messung: `build/skate/auto.sh` beendet sie.
+- **Tablet nach der Korrektur des Bilderspeichers (2026-12-29, 18:1x):** Während der Nutzer fuhr, 25 Bilder je Sekunde über 17 s, keines zu spät, Zeichenfaden 15 bis 36 % (vorher 96 %).
+  Urteil des Nutzers: flüssig; der Rekord in der Auswahl stimmt auch dort. Offen: ein kleiner Ruckler „ganz am Ende“ (Schärfe hatte der Nutzer gerade verstellt), Ursache unbekannt.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.

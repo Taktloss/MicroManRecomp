@@ -84,6 +84,19 @@ void save_app_disc(bool inside) {
 
 int saved_volume() { return read_ini().volume; }
 
+void put_environment(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
+void go_on_where_left(bool yes) {
+    const char *now = std::getenv("PSX_LOAD_SLOT");
+    if (yes || (now && !std::strcmp(now, "auto"))) put_environment("PSX_LOAD_SLOT", yes ? "auto" : "");
+}
+
 void save_volume(int percent) {
     Ini i = read_ini();
     i.volume = percent;

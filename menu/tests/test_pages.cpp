@@ -37,6 +37,24 @@ int main() {
         CHECK(h.gone.size() == 1);                                   /* back never quits before the game runs */
         go_to(m, "quit"); m.key(Key::Accept, Device::Keyboard);
         CHECK(h.gone.back() == Host::Go::Quit);
+        {   /* left in the middle of something: going on there is the first choice, the plain start stays */
+            FakeHost k; k.kept = true; Pages q(k); Menu n(q, "start");
+            CHECK(n.screen().rows.size() == 7 && n.screen().rows[0].id == "continue" && n.screen().rows[0].label == "Weiterspielen");
+            CHECK(n.screen().rows[1].id == "play" && n.screen().rows[n.cursor().index].id == "continue");
+            n.key(Key::Accept, Device::Keyboard);
+            CHECK(k.gone.size() == 1 && k.gone[0] == Host::Go::Continue);
+            go_to(n, "play"); n.key(Key::Accept, Device::Keyboard);
+            CHECK(k.gone.back() == Host::Go::Play);
+            k.inside = true; n.refresh();
+            CHECK(n.screen().rows[0].id == "resume" && n.screen().rows[5].confirm.find("Weiterspielen") != std::string::npos);
+            k.kept = false; n.refresh();
+            CHECK(n.screen().rows[5].confirm.find("verloren") != std::string::npos);
+            k.kept = true; k.online = true; n.refresh();
+            CHECK(n.screen().rows[5].confirm.find("verloren") != std::string::npos);     /* a network game is never kept */
+            k.inside = k.online = false;
+            k.disc_path = ""; n.refresh();
+            CHECK(n.screen().rows[0].id == "play");                  /* without the disc there is nothing to go on with */
+        }
         h.disc_path = ""; m.refresh();
         CHECK(m.screen().status == "Noch keine Disc gewählt");
         const size_t before = h.gone.size();

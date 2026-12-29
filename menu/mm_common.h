@@ -25,6 +25,9 @@ void save_language();
 bool saved_app_disc();                  /* the Android app is built with the disc inside */
 void save_app_disc(bool inside);
 int saved_volume();
+/* What the game that starts next loads: the automatic save, or nothing. */
+void go_on_where_left(bool yes);
+void put_environment(const char *name, const char *value);
 void save_volume(int percent);
 
 /* Keys, gamepads and the mouse -> the menu. Everything on the main thread. */

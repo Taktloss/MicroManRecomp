@@ -25,6 +25,7 @@
 
 #include "mod_plugins.h"
 #include "psx_netplay.h"
+#include "savestate.h"
 
 #define LOAD_DATA   0x80068A58u /* u8: the module takes data from the last one */
 #define LOAD_BUSY   0x80068A59u /* u8 */
@@ -72,12 +73,21 @@ static const struct { uint32_t at, value; } k_choice[] = {
 
 static int g_state = OVER, g_race;
 static int g_language = -1;
-static uint32_t g_track, g_wait, g_button;
+static uint32_t g_track, g_wait, g_button, g_states;
+
+/* A saved game was loaded meanwhile: its buttons belong to the player. MODULE does not tell, it is
+ * M_GAME during the intro, too. */
+static int saved_game(void)
+{
+    PSXSavestateStatus now;
+    savestate_get_status(&now);
+    return now.generation != g_states && now.last_load && now.last_ok;
+}
 
 static int press_button(const PSXModPadFrame *frame, PSXModPadOutput *out)
 {
     (void)frame;
-    if (g_wait % EVERY < PRESSED) out->buttons &= ~g_button;
+    if (g_wait % EVERY < PRESSED && !saved_game()) out->buttons &= ~g_button;
     return 1;
 }
 
@@ -109,6 +119,14 @@ static void ask(uint32_t module, uint32_t done)
     psx_mod_write_byte(LOAD_ASKED, 1); /* last: the main loop looks at it */
 }
 
+static void begin(void)
+{
+    PSXSavestateStatus now;
+    savestate_get_status(&now);
+    g_states = now.generation;
+    go(WAIT_INTRO);
+}
+
 static void skip_activate(void)
 {
     static const char *const names[] = {"english", "french", "german", "spanish", "italian"};
@@ -117,7 +135,7 @@ static void skip_activate(void)
     if (psx_mod_current_option_value("language", value, sizeof value))
         for (int i = 0; i < 5; i++)
             if (!strcmp(value, names[i])) g_language = i;
-    if (!g_race) go(WAIT_INTRO);
+    if (!g_race) begin();
 }
 
 static void direct_activate(void)
@@ -129,12 +147,16 @@ static void direct_activate(void)
         if (n >= 0 && n <= 40) g_track = (uint32_t)n;
     }
     g_race = 1;
-    go(WAIT_INTRO);
+    begin();
 }
 
 static void step(void)
 {
     if (g_state == OVER || !psx_mod_game_started()) return;
+    if (saved_game()) {
+        go(OVER);
+        return;
+    }
     if (psx_netplay_active()) { /* psx_mod_netplay_is_active() is for games with a profile */
         go(OVER);
         return;
