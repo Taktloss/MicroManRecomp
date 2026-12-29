@@ -16,7 +16,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 import synth  # noqa: E402
 import test_course  # noqa: E402
 import test_decor  # noqa: E402
-from mmtrack import base, blocks, decor, gt, images, laps, objects, road, sections, spatial, visual  # noqa: E402
+from mmtrack import base, blocks, decor, gt, images, laps, objects, road, room, sections, spatial, visual  # noqa: E402
 from mmtrack.ground import Ground  # noqa: E402
 from test_road import loop, strasse  # noqa: E402
 
@@ -111,6 +111,18 @@ class BuildTest(unittest.TestCase):
         self.assertIsNone(chunk(t, 6))
         self.assertIsNone(chunk(track(OVAL, c10=None), 10))
         self.assertIsNone(chunk(track(OVAL, c6=None), 6))
+
+    def test_room_of_its_own(self):
+        j = dict(OVAL, raum={"boden": "bild:a", "wand": [["bild:a"]]}, hintergrund=False)
+        got = gt.read(base.build(stock(), j, {"a": images.Slot("a", 64, 64, 5, 1, 0, 0)}))
+        chunk = next(c for c in got.entries[0] if c.type == 10)
+        self.assertEqual((chunk.payload, chunk.count), room.build(road.read(j).points, j["raum"], {"a": images.Slot("a", 64, 64, 5, 1, 0, 0)}))
+
+    def test_room_with_faults_is_a_message(self):
+        for raum in ({"boden": "bild:weg", "wand": [["bild:weg"]]}, {}, None, 7):
+            with self.assertRaises(road.RoadError) as e:
+                base.build(stock(), dict(OVAL, raum=raum))
+            self.assertIn("Raum", e.exception.messages[0])
 
     def test_background_lies_under_the_road(self):
         raw = chunk(track(OVAL), 10).payload

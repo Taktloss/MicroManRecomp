@@ -1,3 +1,5 @@
+import copy
+import hashlib
 import struct
 import unittest
 
@@ -56,3 +58,55 @@ class RoomTest(unittest.TestCase):
     def test_styles(self):
         self.assertEqual(set(room.styles({"raum": RAUM})), {"bild:gras", "bild:zaun"})
         self.assertEqual(room.styles({}), [])
+
+    def test_same_bytes_as_the_first_room(self):    # as it was seen in the game, 2026-12-29
+        raum = {"boden": "bild:gras", "wand": [["bild:zaun"], ["bild:zaun", "bild:gras", "bild:gras"]], "rand": 1900, "tiefe": 500,
+                "flecken": [[0, 0, 3000, 3000, "bild:zaun"]]}
+        payload, count = room.build([(0, 0, 0), (28000, 0, 0), (28000, 20000, 0)], raum, SLOTS)
+        self.assertEqual((count, hashlib.sha256(payload).hexdigest()),
+                         (12, "87e777dfc521db38d0efb0effa5887417097664cd326ec53008a82d44454a9ea"))
+
+    def test_grids_say_which_piece_of_which_picture(self):
+        floor, *walls = room.grids(ROAD, RAUM)
+        self.assertEqual([floor.cell(i, 0) for i in range(3)], [("bild:gras", i, 0, room.TILE) for i in (0, 1, 0)])
+        self.assertEqual(len(walls), 4)
+        self.assertEqual(walls[0].cell(5, 3), ("bild:zaun", 1, 3, room.WALL))
+
+
+SIZES = {"gras": (64, 64, False), "zaun": (128, 128, False), "krumm": (63, 64, False), "bunt": (64, 64, True)}
+
+
+class CheckTest(unittest.TestCase):
+    def check(self, points=ROAD, **changed):
+        raum = {k: v for k, v in {**copy.deepcopy(RAUM), **changed}.items() if v is not None}
+        return room.check(raum, points, SIZES)
+
+    def test_good(self):
+        self.assertEqual(self.check(), [])
+        self.assertEqual(self.check(points=None), [])
+        self.assertEqual(self.check(rand=800, tiefe=0, flecken=[[0, 0.5, 9, 9, "bild:zaun"]], wand=[["bild:gras"] * 12] * 2), [])
+        self.assertEqual(self.check(rand=6000, tiefe=3000), [])
+
+    def test_no_object(self):
+        for raum in (None, [], "bild:gras", True):
+            self.assertEqual(len(room.check(raum, ROAD, SIZES)), 1, raum)
+
+    def test_each_fault_is_one_message(self):
+        wrong = [{"boden": None}, {"boden": 5}, {"boden": "farbe:00ff00"}, {"boden": "bild:weg"}, {"boden": "bild:krumm"},
+                 {"boden": "bild:bunt"}, {"wand": "bild:zaun"}, {"wand": []}, {"wand": [[]]}, {"wand": [["bild:zaun"] * 13]},
+                 {"wand": [["bild:zaun"]] * 3}, {"wand": [["bild:krumm"]]}, {"wand": [["bild:weg", "bild:weg"]]},
+                 {"rand": 799}, {"rand": 6001}, {"rand": True}, {"tiefe": -1}, {"tiefe": 3001}, {"tiefe": 1.5}, {"flecken": {}},
+                 {"flecken": [[0, 0, 9, "bild:zaun"]]}, {"flecken": [[0, 0, float("nan"), 9, "bild:zaun"]]},
+                 {"flecken": [[0, 0, 9, 9, "bild:weg"]]}]
+        for changed in wrong:
+            with self.subTest(changed):
+                self.assertEqual(len(self.check(**changed)), 1, self.check(**changed))
+
+    def test_names_the_picture(self):
+        self.assertIn("weg", self.check(boden="bild:weg")[0])
+
+    def test_must_fit_the_numbers_of_the_game(self):
+        self.assertEqual(self.check(points=[(-30000, 0, 0), (0, 9000, 0)], rand=2768), [])
+        self.assertEqual(len(self.check(points=[(-30000, 0, 0), (0, 9000, 0)], rand=2769)), 1)
+        self.assertEqual(len(self.check(points=[(0, 0, 32000), (0, 9000, 0)], tiefe=768)), 1)
+        self.assertEqual(len(self.check(points=[(0, 0, -31000), (0, 9000, -31000)])), 1)

@@ -13,7 +13,7 @@ liefert die Stücke mit `folgen`, gezeichnet wird mit `Kulissenbild` und `Draufs
 
 ## Global Constraints
 - `track.json`: `strasse.raum = {"boden": stil, "wand": [[stil, …] je Reihe, oben zuerst], "rand": int, "tiefe": int, "flecken": [[x0, y0, x1, y1, stil], …]}`; Stil immer `bild:<name>`.
-- 1 oder 2 Wandreihen, je 1 bis 6 Bilder. `rand` 800 bis 6000, `tiefe` 0 bis 3000. Jede Ecke im Bereich −32768 bis 32767.
+- 1 oder 2 Wandreihen, je 1 bis 12 Bilder. `rand` 800 bis 6000, `tiefe` 0 bis 3000. Jede Ecke im Bereich −32768 bis 32767.
 - Ein Raum schreibt `hintergrund: false`. `flecken` bleibt beim Laden und Speichern erhalten und hat keine Bedienung.
 - Strecken ohne `raum` werden Byte für Byte gebaut wie vorher. Die Blender-Teile und `curve.py` ändern ihr Verhalten nicht.
 - Alle Texte in fünf Sprachen, deutscher Text ist der Schlüssel. Keine Änderung an `psxrecomp/` und `recomp-ui/`. Keine Bilder aus dem Spiel im Repo.
@@ -45,7 +45,7 @@ liefert die Stücke mit `folgen`, gezeichnet wird mit `Kulissenbild` und `Draufs
 - `room.build(points, raum, slots)` wie bisher, jetzt aus `grids`
 
 - [ ] Tests zuerst: Bytes von `build` gleich wie vor dem Umbau (Prüfsumme aus dem Versuch festhalten). `check` meldet je einmal: kein Objekt, fehlendes Bild, Farbe statt Bild, leere Reihe,
-  7 Bilder, 3 Reihen, `rand` 799 und 6001, `tiefe` −1 und 3001, `true` als Zahl, Bild mit Blockpaletten, Bildmaß nicht durch 4 teilbar, Ecke bei 32768. Gültiges ergibt `[]`.
+  13 Bilder, 3 Reihen, `rand` 799 und 6001, `tiefe` −1 und 3001, `true` als Zahl, Bild mit Blockpaletten, Bildmaß nicht durch 4 teilbar, Ecke bei 32768. Gültiges ergibt `[]`.
 - [ ] Umsetzen; `base.build` nimmt die Meldungen in `errors` auf, bevor gebaut wird. Test: unbekanntes Bild ergibt `RoadError` statt `KeyError`.
 - [ ] Test: Strecke ohne `raum` auf allen sechs Vorlagen bytegleich mit dem Stand davor. `test_room`, `test_base`, `test_newtrack` grün. Commit.
 
@@ -79,7 +79,7 @@ liefert die Stücke mit `folgen`, gezeichnet wird mit `Kulissenbild` und `Draufs
 **Produces:** in `modell.js`: `setzeUmgebung(zustand, art, zuletzt)` mit `art` `"keine" | "vorlage" | "raum"`, `setzeRaum(zustand, aenderung)`, `setzeWand(zustand, reihe, stelle, stil)`; `stil` `null` entfernt
 
 - [ ] Tests zuerst (JS): die drei Arten ergeben `hintergrund`/`raum` = false/null, true/null, false/Objekt; letztes Bild der unteren Reihe lässt sich nicht entfernen; leere obere Reihe verschwindet;
-  höchstens 6; `flecken` bleibt bei jeder Änderung.
+  höchstens 12; `flecken` bleibt bei jeder Änderung.
 - [ ] Auswahl „Umgebung“, darunter bei „Eigener Raum“: Boden, Wände, Wände oben, Regler Abstand und Tiefe. Der zuletzt benutzte Raum bleibt für die Sitzung gemerkt.
 - [ ] Browser: umschalten, Wand tauschen, Strg+Z, speichern, neu öffnen, alles wieder da. Bedienung nur mit Tastatur prüfen. `test_sprache` grün. Commit.
 

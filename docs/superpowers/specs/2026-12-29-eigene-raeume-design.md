@@ -13,8 +13,8 @@ Im Bedienfeld der ganzen Strecke wird aus dem Haken „Umgebung der Vorlage zeig
 Umgebung    [ Keine | Wie die Vorlage | Eigener Raum ]
 Raum        [Garten] [Küche] [Kinderzimmer]      <- ein Klick füllt alles darunter aus
   Boden        [Bild]
-  Wände        [Bild] [Bild] [Bild] [+]          reihum, 1 bis 6 Bilder
-  Wände oben   [keine] [+]                       zweite Reihe darüber, 0 bis 6
+  Wände        [Bild] [Bild] [Bild] [+]          reihum, 1 bis 12 Bilder
+  Wände oben   [keine] [+]                       zweite Reihe darüber, 0 bis 12
   Abstand      [----o-----]                      Strecke bis Wand
   Tiefe        [--o-------]                      Boden unter dem tiefsten Punkt der Strecke
 ```

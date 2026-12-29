@@ -119,6 +119,8 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
         if p.textured:                              # and the light of its place, on most circuits half dark
             p.colors = [NEUTRAL] * len(p.colors)
     looks = _looks(geo, strasse, images or {}, errors, road is not None)
+    if "raum" in strasse:
+        errors += room.check(strasse["raum"], road and road.points, {n: (s.w, s.h, bool(s.block)) for n, s in (images or {}).items()})
     if template.flies and road is not None:
         errors += [NO_BRIDGE % tuple(map(round, c.place)) for c in road.crossings]
     if errors:
@@ -153,7 +155,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
         return first[kind].payload if kind in first else b""
     new = {0: (payload, 1 + len(sections)), 1: _flight_object(first[1]), 5: presets,
            6: course.items(road, strasse, stocked(6)),
-           10: room.build(road.points, strasse["raum"], images) if strasse.get("raum")
+           10: room.build(road.points, strasse["raum"], images) if "raum" in strasse
            else _background(road, first.get(10), template.background) if background else None,
            11: course.respawns(road, stocked(11), past), 12: None, 15: None, 19: (course.flight(road), 1),
            20: (patterns, len(patterns) // 64)}
