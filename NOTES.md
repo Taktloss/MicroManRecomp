@@ -2462,8 +2462,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   Puffer dort das vorige Bild ist. Test: `test_gl_fmv_chroma.c` (vorher 3 Fehler, jetzt 0 von 22).
 - **Android, Tonaussetzer:** Gemessen auf dem Xiaomi Pad 6 (2026-12-29, vor der Änderung): Der Hauptfaden lastet einen Kern zu 93–99 % aus. Bildabstand im Mittel 41,8 ms auf Mice N Easy,
   eigene HD-Strecke meist 20–25 Bilder/s, 40 ms wären richtig. Drossel wegen Hitze keine. Der Ton bekommt zu wenig Nachschub. Post-Processing aus half nicht. Jetzt zeichnet in der App ein
-  zweiter Faden (`PSX_RENDER_THREAD=1` in `GameActivity`); im Emulator 38 % und 32 % statt eines Fadens, Menü, Rennen und Menü im Spiel ok. **Wirkung auf dem Tablet offen.**
-  Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
+  zweiter Faden (`PSX_RENDER_THREAD=1` in `GameActivity`); im Emulator 38 % und 32 % statt eines Fadens, Menü, Rennen und Menü im Spiel ok. **Auf dem Tablet nachgemessen**
+  (2026-12-29, 16:45 bis 16:48, je 30 s mit gedrücktem Gas): Mice N Easy 40,00 ms je Bild, Fäden 72 % und 45 %; Tortenschlacht (HD) 40,04 ms, 75 % und 67 %; beide 0 neue Tonlücken laut
+  `dumpsys media.audio_flinger`, 5 s Ton dauern 5,0 s. Nur in den ersten rund 20 s nach dem Laden von Tortenschlacht liefen 5 s Ton noch 5,1 bis 5,3 s lang, ohne gemeldete Lücke.
+  Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen, derzeit nicht nötig: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
