@@ -10,7 +10,8 @@
 namespace mm {
 
 struct AppTrack {
-    std::string id, name;
+    std::string id, name;    /* id: of the package, with "/" and the feature where it has several tracks */
+    std::string package;     /* the name of that package, "" where the track is alone in it */
     bool on = false;
     bool own = false;        /* added by the player here: can be taken away again */
 };
@@ -28,7 +29,7 @@ public:
      * "" when not known. A track whose place on the second page is taken gets a free one. Nothing is changed unless the answer is Ok. */
     Added add(const std::filesystem::path &file, const std::string &disc);
     bool set(const std::string &id, bool on);
-    bool remove(const std::string &id);
+    bool remove(const std::string &id);      /* the whole package, with its other tracks */
     /* After a new app has brought its own choice (GameFiles.java keeps the old one in state.old): the tracks the
      * player added keep theirs. */
     bool merge();      /* at every start; also puts right what an app ended halfway has left, and looks after the pictures */

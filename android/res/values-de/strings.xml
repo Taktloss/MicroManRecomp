@@ -13,6 +13,7 @@
     <string name="no_tracks">Noch keine. Kopiere Streckenpakete (.psxmod oder eine .zip mit mehreren) aufs Gerät und füge sie hier hinzu.</string>
     <string name="remove">Löschen</string>
     <string name="remove_ask">„%1$s“ löschen?</string>
+    <string name="remove_ask_pack">„%1$s“ mit allen Strecken darin löschen?</string>
     <string name="keep">Behalten</string>
     <string name="adding">Strecken werden hinzugefügt: %1$d %%</string>
     <string name="added">Hinzugefügt: %1$d</string>

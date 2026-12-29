@@ -11,7 +11,7 @@ import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
 import { Panel } from "./panel.js";
-import { el, frage, einrichten, neueStrecke, waehleStrecke, sprachwahl, beiSprache } from "./dialoge.js";
+import { el, frage, einrichten, neueStrecke, waehleFuerDatei, waehleStrecke, sprachwahl, beiSprache } from "./dialoge.js";
 import { mitModus, sieht, woSteht } from "./modus.js";
 import { SPRACHEN, passend, satz, sprache, sprich, t, tn, feste } from "./sprache.js";
 
@@ -586,9 +586,9 @@ function zeige() {
   $("speichern").disabled = !da || !!arbeit;
   $("zurueck").disabled = !da || !verlauf.kannZurueck;
   $("vor").disabled = !da || !verlauf.kannVor;
-  for (const id of ["bauen", "installieren", "fahren"]) {
+  for (const id of ["bauen", "installieren", "datei", "fahren"]) {
     $(id).disabled = !geht;
-    $(id).title = da && offen.form && !baubar() ? t("Erst die Fehler unten beheben") : "";
+    $(id).title = da && offen.form && !baubar() ? t("Erst die Fehler unten beheben") : id === "datei" ? t("Die Strecke als eine Datei, etwa für dein Tablet") : "";
   }
   $("hindernis-neu").disabled = !da;
   $("hindernis-neu").setAttribute("aria-pressed", offen.setzt);
@@ -841,6 +841,39 @@ async function installiere() {
       : t("Installiert. Im Launcher unter Mods einschalten.")));
 }
 
+/** Builds a track that is not open, as it is saved; whether there is a package now. What went wrong is said with its name. */
+async function baueAndere({ ordner, name }) {
+  if ((await ruf("gebaut", { ordner })).gebaut) return true;
+  const sag = (texte) => { for (const x of texte) sage(`${name}: ${x}`, "fehler"); return false; };
+  try {
+    const { auftrag } = await ruf("bauen", { ordner });
+    for (;;) {
+      const s = await ruf("auftrag", { auftrag });
+      if (s.fertig) return s.ok || sag([t("Das Bauen hat nicht geklappt."), ...s.zeilen.filter((m) => m.art === "fehler").map((m) => m.text)]);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  } catch (e) {
+    if (!e.status) throw e;                                          // the server is gone
+    return sag(e.meldungen);
+  }
+}
+
+/** One track or several as one file that the game takes on another device. */
+async function alsDatei() {
+  if (!(await baue(false))) return;
+  const hier = offen.strecke.ordner, { strecken } = await ruf("liste");
+  const was = strecken.length > 1 ? await waehleFuerDatei(strecken, hier) : { ordner: [hier] };
+  if (!was) return;
+  const andere = strecken.filter((s) => s.ordner !== hier && was.ordner.includes(s.ordner));
+  for (const [i, s] of andere.entries()) {
+    arbeit = () => t("„{name}“ wird gebaut, {n} von {alle}", { name: s.name, n: i + 1, alle: andere.length });
+    zeige();
+    if (!(await baueAndere(s))) return;
+  }
+  const { datei } = await (was.ordner.length > 1 ? ruf("paket", was) : ruf("datei", { ordner: was.ordner[0] }));
+  sage(() => t("Fertig: {datei}. Im Startmenü des anderen Geräts unter „Eigene Strecken“ hinzufügen. Nur für dich: Darin stecken Daten deiner Disc, gib die Datei nicht weiter.", { datei }));
+}
+
 async function fahre() {
   if (!(await baue(false))) return;
   arbeit = () => t("Das Spiel startet");
@@ -963,7 +996,8 @@ function verbinde() {
   const knoepfe = {
     neu: [satz("Neue Strecke"), neu], oeffnen: [satz("Strecke öffnen"), auswahl], einrichten: [satz("Ordner wählen"), () => ordnerWaehlen()],
     speichern: [satz("Speichern"), speichereMitText], bauen: [satz("Die Strecke wird gebaut"), () => baue(true)],
-    installieren: [satz("Die Strecke wird gebaut"), installiere], fahren: [satz("Die Strecke wird gebaut"), fahre],
+    installieren: [satz("Die Strecke wird gebaut"), installiere],
+    datei: [satz("Die Strecke wird gebaut"), alsDatei], fahren: [satz("Die Strecke wird gebaut"), fahre],
   };
   for (const [id, [text, was]] of Object.entries(knoepfe)) $(id).onclick = () => tu(text, was);
   $("zurueck").onclick = () => schritt("zurueck");

@@ -185,6 +185,34 @@ int main() {
     CHECK(t.merge() && t.set("t.new", true));
     SAME(now(t), "App+app C-own Neu+app Oval 2+own X-app ");
 
+    /* several in one package: each by itself, on places of their own, taken away together */
+    const auto several = [](const char *a, const char *b) {
+        std::string text = manifest("t.many", "Alle", a, "Circuits", kDisc, "extra-circuit-t.a");
+        const std::string more = manifest("t.many", "Zweite", b, "Circuits", kDisc, "extra-circuit-t.b");
+        text.replace(text.rfind("name = \"Alle\""), 13, "name = \"Erste\"");
+        return text + more.substr(more.find("[[feature]]"));
+    };
+    const std::string rest = now(t);
+    CHECK(t.add(package("many.psxmod", several("11", "01"), "many", "texupload-m"), kDisc) == Added::Ok);
+    SAME(now(t), "App+app C-own Erste+own Neu+app Oval 2+own X-app Zweite+own ");
+    const std::string placed = read(mods / "installed/t.many/1.0.0/manifest.toml");
+    CHECK(placed.find("\"mmr.extra.02\"") < placed.find("\"mmr.extra.01\"") && placed.find("\"mmr.extra.11\"") == std::string::npos);
+    CHECK(t.list()[2].id == "t.many/extra-circuit-t.a" && t.list()[2].package == "Alle" && t.list()[0].package.empty());
+    CHECK(!t.set("t.many", false) && t.set("t.many/extra-circuit-t.a", false) && fs::exists(hd / "strecken/texupload-m.png"));
+    SAME(now(t), "App+app C-own Erste-own Neu+app Oval 2+own X-app Zweite+own ");
+    fs::create_directories(mods / "state.old");
+    fs::copy_file(mods / "state.toml", mods / "state.old/state.toml");
+    write(mods / "state.toml", choice);
+    CHECK(t.merge());
+    SAME(now(t), "App+app C-own Erste-own Neu-app Oval 2+own X-app Zweite+own ");
+    CHECK(t.set("t.new", true));
+    /* built again with its places the other way round: it keeps those it had */
+    CHECK(t.add(package("many.psxmod", several("01", "02"), "many", "texupload-m"), kDisc) == Added::Ok);
+    CHECK(read(mods / "installed/t.many/1.0.0/manifest.toml") == placed && starts());
+    CHECK(t.set("t.many/extra-circuit-t.a", false) && t.set("t.many/extra-circuit-t.b", false) && !fs::exists(hd / "strecken/texupload-m.png"));
+    CHECK(t.remove("t.many/extra-circuit-t.b") && !fs::exists(mods / "installed/t.many"));
+    SAME(now(t), rest);
+
     fs::remove_all(desk);
     if (!failed) std::puts("app tracks ok");
     return failed;

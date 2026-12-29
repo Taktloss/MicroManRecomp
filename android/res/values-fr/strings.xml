@@ -13,6 +13,7 @@
     <string name="no_tracks">Aucun pour le moment. Copiez des paquets de circuits (.psxmod, ou un .zip qui en contient plusieurs) sur l’appareil et ajoutez-les ici.</string>
     <string name="remove">Supprimer</string>
     <string name="remove_ask">Supprimer « %1$s » ?</string>
+    <string name="remove_ask_pack">Supprimer « %1$s » avec tous ses circuits ?</string>
     <string name="keep">Garder</string>
     <string name="adding">Ajout des circuits : %1$d %%</string>
     <string name="added">Ajoutés : %1$d</string>

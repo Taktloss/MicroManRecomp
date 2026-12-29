@@ -20,10 +20,25 @@ using PSXRecompV4::ModPackageManager;
 const char *const kGame = "SLES-01921";
 const char *const kReplaced = ".replaced";
 
-const ModFeature *track_of(const ModPackage *p) {
+/* The tracks of a package: one, or several that job.collect() of tools/mmtrack has put together. */
+std::vector<const ModFeature *> tracks_of(const ModPackage *p) {
+    std::vector<const ModFeature *> out;
     if (p)
         for (const ModFeature &f : p->features)
-            if (f.id == "extra-circuit" || f.id.rfind("circuit-", 0) == 0) return &f;      /* others are in the group, too */
+            if (f.id == "extra-circuit" || f.id.rfind("extra-circuit-", 0) == 0 || f.id.rfind("circuit-", 0) == 0) out.push_back(&f);      /* others are in the group, too */
+    return out;
+}
+
+/* AppTrack::id -> the package and the feature, "" where it is the only one */
+std::pair<std::string, std::string> split(const std::string &id) {
+    const size_t at = id.find('/');
+    return at == std::string::npos ? std::make_pair(id, std::string()) : std::make_pair(id.substr(0, at), id.substr(at + 1));
+}
+
+const ModFeature *track_of(const ModPackage *p, const std::string &feature) {
+    const auto all = tracks_of(p);
+    for (const ModFeature *f : all)
+        if (f->id == feature || (feature.empty() && all.size() == 1)) return f;
     return nullptr;
 }
 
@@ -38,17 +53,21 @@ bool same_place(const ModPackage &a, const ModFeature &fa, const ModPackage &b, 
     return false;
 }
 
-bool switch_on(ModPackageManager &m, const std::string &id) {
+bool switch_on(ModPackageManager &m, const std::string &id, const ModFeature *f) {
     const ModPackage *p = m.selected_package(id);
-    const ModFeature *f = track_of(p);
-    if (!f) return false;
+    if (!p || !f) return false;
     for (const auto &other : m.packages()) {
         const ModPackage *q = other.first == id ? nullptr : m.selected_package(other.first);
-        const ModFeature *g = track_of(q);
-        if (g && m.feature_enabled(q->id, g->id) && same_place(*p, *f, *q, *g) && !m.set_feature_enabled(q->id, g->id, false))
-            return false;
+        for (const ModFeature *g : tracks_of(q))
+            if (m.feature_enabled(q->id, g->id) && same_place(*p, *f, *q, *g) && !m.set_feature_enabled(q->id, g->id, false))
+                return false;
     }
     return m.set_feature_enabled(id, f->id, true);
+}
+
+bool switch_all_on(ModPackageManager &m, const std::string &id) {
+    const auto all = tracks_of(m.selected_package(id));
+    return !all.empty() && std::all_of(all.begin(), all.end(), [&](const ModFeature *f) { return switch_on(m, id, f); });
 }
 
 const std::regex kPlace("\"mmr\\.extra\\.([0-9][0-9])\"");
@@ -61,35 +80,62 @@ std::string read(const fs::path &at) {
     return s.str();
 }
 
-int place_of(const std::string &manifest) {
+/* the feature -> its place on the second page */
+std::map<std::string, int> places_of(const ModPackage &p) {
+    std::map<std::string, int> out;
     std::smatch m;
-    return std::regex_search(manifest, m, kPlace) ? std::atoi(m[1].str().c_str()) : 0;
+    for (const auto &x : p.plugins) {
+        const std::string id = "\"" + x.id + "\"";
+        if (std::regex_match(id, m, kPlace)) out[x.feature_id] = std::atoi(m[1].str().c_str());
+    }
+    return out;
 }
 
-/* The same as _on_free_place() of tools/mmtrack/job.py: the place it had, else its own, else the first free one. */
-bool settle(const ModPackageManager &m, const std::string &id, const fs::path &manifest) {
-    const std::string text = read(manifest);
-    const int wish = place_of(text);
-    if (!wish) return true;
+/* The same as _on_free_place() of tools/mmtrack/job.py: the place it had, else its own, else the first free one; for
+ * each track of the package. fresh: the package that the manifest is of. */
+bool settle(const ModPackageManager &m, const ModPackage &fresh) {
+    const std::string id = fresh.id;
+    const fs::path manifest = fresh.root / "manifest.toml";
+    const auto wish = places_of(fresh);
+    if (wish.empty()) return true;
     std::set<int> taken;
-    int had = 0;
+    std::map<std::string, int> had, to;
     for (const auto &e : m.packages())
-        for (const auto &v : e.second) {
-            const int n = place_of(read(v.second.root / "manifest.toml"));
-            if (e.first == id) had = n;
-            else taken.insert(n);
-        }
-    int to = had && !taken.count(had) ? had : !taken.count(wish) ? wish : 1;
-    while (taken.count(to)) to++;
-    if (to > kPlaces) return false;
+        for (const auto &v : e.second)
+            for (const auto &x : places_of(v.second)) {
+                if (e.first == id) had[x.first] = x.second;
+                else taken.insert(x.second);
+            }
+    for (const auto *first : {static_cast<const std::map<std::string, int> *>(&had), &wish})
+        for (const auto &x : *first)
+            if (wish.count(x.first) && !to.count(x.first) && taken.insert(x.second).second) to[x.first] = x.second;
+    for (const auto &x : wish) {
+        if (to.count(x.first)) continue;
+        int n = 1;
+        while (taken.count(n)) n++;
+        taken.insert(to[x.first] = n);
+    }
+    if (std::any_of(to.begin(), to.end(), [](const auto &x) { return x.second > kPlaces; })) return false;
     if (to == wish) return true;
-    char name[24];
-    std::snprintf(name, sizeof name, "\"mmr.extra.%02d\"", to);
+
+    /* in the order of the file, each once: a new place may be the old one of the next */
+    std::string text = read(manifest), out;
+    std::vector<int> next;
+    for (const auto &x : fresh.plugins)
+        if (wish.count(x.feature_id) && x.id.rfind("mmr.extra.", 0) == 0) next.push_back(to[x.feature_id]);
+    size_t i = 0;
+    for (std::smatch hit; std::regex_search(text, hit, kPlace); text = hit.suffix()) {
+        if (i == next.size()) return false;
+        char name[24];
+        std::snprintf(name, sizeof name, "\"mmr.extra.%02d\"", next[i++]);
+        out += hit.prefix().str() + name;
+    }
+    if (i != next.size()) return false;
     const fs::path half = fs::path(manifest) += ".new";
     {
-        std::ofstream out(half, std::ios::binary | std::ios::trunc);
-        out << std::regex_replace(text, kPlace, name);
-        if (!out.flush()) return false;
+        std::ofstream file(half, std::ios::binary | std::ios::trunc);
+        file << out << text;
+        if (!file.flush()) return false;
     }
     std::error_code ec;
     fs::rename(half, manifest, ec);
@@ -156,13 +202,17 @@ std::vector<AppTrack> AppTracks::list() const {
     const auto mine = own();
     for (const auto &e : m.packages()) {
         const ModPackage *p = m.selected_package(e.first);
-        const ModFeature *f = track_of(p);
-        if (!f) continue;
-        AppTrack t{p->id, p->name.empty() ? p->id : p->name, m.feature_enabled(p->id, f->id),
-                   std::find(mine.begin(), mine.end(), p->id) != mine.end()};
-        for (char &c : t.name)
-            if ((unsigned char)c < ' ') c = ' ';
-        out.push_back(t);
+        const auto all = tracks_of(p);
+        for (const ModFeature *f : all) {
+            const std::string whole = p->name.empty() ? p->id : p->name;
+            const bool alone = all.size() == 1;
+            AppTrack t{alone ? p->id : p->id + "/" + f->id, alone || f->name.empty() ? whole : f->name, alone ? "" : whole,
+                       m.feature_enabled(p->id, f->id), std::find(mine.begin(), mine.end(), p->id) != mine.end()};
+            for (std::string *text : {&t.name, &t.package})
+                for (char &c : *text)
+                    if ((unsigned char)c < ' ') c = ' ';
+            out.push_back(t);
+        }
     }
     std::sort(out.begin(), out.end(), [](const AppTrack &a, const AppTrack &b) { return a.name < b.name; });
     return out;
@@ -196,8 +246,7 @@ Added AppTracks::add(const fs::path &file, const std::string &disc) {
     std::string id, version;
     if (!fresh.install_archive(file, &id, &version)) return Added::Broken;
     const ModPackage &p = fresh.packages().at(id).at(version);
-    const ModFeature *f = track_of(&p);
-    if (!f) return Added::NoTrack;
+    if (tracks_of(&p).empty()) return Added::NoTrack;
     if (!fits(p, disc)) return Added::OtherDisc;
     if (!open(m)) return Added::Failed;
     const auto bundled = m.packages().find(id);
@@ -205,7 +254,7 @@ Added AppTracks::add(const fs::path &file, const std::string &disc) {
         for (const auto &v : bundled->second)
             if (v.second.origin == PSXRecompV4::ModPackageOrigin::Bundled) return Added::Failed;
 
-    if (!settle(m, id, p.root / "manifest.toml")) return Added::Full;
+    if (!settle(m, p)) return Added::Full;
 
     recover();
     if (!open(m)) return Added::Failed;
@@ -221,7 +270,7 @@ Added AppTracks::add(const fs::path &file, const std::string &disc) {
     if (replaces) fs::rename(home, away, ec);
     Added answer = Added::Failed;
     if (!ec && fs::create_directories(home, ec) && (fs::rename(p.root, home / version, ec), !ec) && m.scan() &&
-        m.select_version(id, version) && switch_on(m, id)) {
+        m.select_version(id, version) && switch_all_on(m, id)) {
         const auto after = troubles(m, disc);
         if (!std::includes(before.begin(), before.end(), after.begin(), after.end())) answer = Added::Broken;
         else if (m.save_state()) answer = Added::Ok;
@@ -241,8 +290,9 @@ Added AppTracks::add(const fs::path &file, const std::string &disc) {
 bool AppTracks::set(const std::string &id, bool on) {
     ModPackageManager m(mods_);
     if (!open(m)) return false;
-    const ModFeature *f = track_of(m.selected_package(id));
-    if (!f || !(on ? switch_on(m, id) : m.set_feature_enabled(id, f->id, false)) || !m.save_state()) return false;
+    const auto [package, feature] = split(id);
+    const ModFeature *f = track_of(m.selected_package(package), feature);
+    if (!f || !(on ? switch_on(m, package, f) : m.set_feature_enabled(package, f->id, false)) || !m.save_state()) return false;
     pictures();
     return true;
 }
@@ -256,8 +306,8 @@ void AppTracks::pictures() const {
     std::map<std::string, fs::path> want;
     for (const auto &e : m.packages()) {
         const ModPackage *p = m.selected_package(e.first);
-        const ModFeature *f = track_of(p);
-        if (!f || !m.feature_enabled(p->id, f->id)) continue;
+        const auto all = tracks_of(p);
+        if (std::none_of(all.begin(), all.end(), [&](const ModFeature *f) { return m.feature_enabled(p->id, f->id); })) continue;
         for (fs::directory_iterator it(p->root / "hd", ec), end; !ec && it != end; it.increment(ec)) {
             const std::string name = it->path().filename().string();
             if (name.rfind("texupload-", 0) == 0 && it->path().extension() == ".png") want.emplace(name, it->path());
@@ -282,12 +332,19 @@ void AppTracks::pictures() const {
     }
 }
 
-bool AppTracks::remove(const std::string &id) {
+bool AppTracks::remove(const std::string &track) {
+    const std::string id = split(track).first;
     auto mine = own();
     const auto at = std::find(mine.begin(), mine.end(), id);
-    if (at == mine.end() || !set(id, false)) return false;
+    if (at == mine.end()) return false;
     ModPackageManager m(mods_);
     if (!open(m)) return false;
+    const auto all = tracks_of(m.selected_package(id));
+    if (all.empty()) return false;
+    for (const ModFeature *f : all)
+        if (!m.set_feature_enabled(id, f->id, false)) return false;
+    if (!m.save_state()) return false;
+    pictures();
     auto now = m.selections();         /* the app may bring one of the same name in another version */
     now.erase(id);
     m.exchange_selections(now);
@@ -313,13 +370,13 @@ bool AppTracks::merge() {
     const auto mine = own();
     /* a new app may bring a track for a place that one of the player's has: that one moves */
     for (const std::string &id : mine)
-        if (const ModPackage *p = m.selected_package(id)) settle(m, id, p->root / "manifest.toml");
+        if (const ModPackage *p = m.selected_package(id)) settle(m, *p);
     if (!m.scan()) return false;
     bool changed = mend(m);
     ModPackageManager old(before);
     if (fs::exists(before, ec) && old.load_state()) {
         auto now = m.selections();
-        std::vector<std::string> on;
+        std::vector<std::pair<std::string, std::string>> on;
         for (const std::string &id : mine) {
             const auto was = old.selections().find(id);
             if (was != old.selections().end()) now[id] = was->second;
@@ -327,13 +384,14 @@ bool AppTracks::merge() {
         m.exchange_selections(now);
         mend(m);
         for (const std::string &id : mine) {
-            const ModFeature *f = track_of(m.selected_package(id));
             const auto was = old.selections().find(id);
-            if (!f || was == old.selections().end()) continue;
-            const auto had = was->second.features.find(f->id);
-            if (had != was->second.features.end() && had->second.enabled) on.push_back(id);
+            if (was == old.selections().end()) continue;
+            for (const ModFeature *f : tracks_of(m.selected_package(id))) {
+                const auto had = was->second.features.find(f->id);
+                if (had != was->second.features.end() && had->second.enabled) on.emplace_back(id, f->id);
+            }
         }
-        for (const std::string &id : on) switch_on(m, id);
+        for (const auto &x : on) switch_on(m, x.first, track_of(m.selected_package(x.first), x.second));
         changed = true;
     }
     if (changed && !m.save_state()) return false;

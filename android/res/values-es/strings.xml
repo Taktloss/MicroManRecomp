@@ -13,6 +13,7 @@
     <string name="no_tracks">Todavía no hay ninguno. Copia paquetes de circuitos (.psxmod o un .zip con varios) al dispositivo y añádelos aquí.</string>
     <string name="remove">Borrar</string>
     <string name="remove_ask">¿Borrar «%1$s»?</string>
+    <string name="remove_ask_pack">¿Borrar «%1$s» con todos sus circuitos?</string>
     <string name="keep">Conservar</string>
     <string name="adding">Añadiendo circuitos: %1$d %%</string>
     <string name="added">Añadidos: %1$d</string>

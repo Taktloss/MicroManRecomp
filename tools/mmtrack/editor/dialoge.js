@@ -157,3 +157,27 @@ export function waehleStrecke(strecken, vorlagen, abbrechen, beispiele = []) {
   el("div", { className: "fuss" }, abbrechen ? el("button", { textContent: t("Abbrechen"), onclick: () => fertig(null) }) : null,
     el("button", { className: "haupt", textContent: t("Neue Strecke"), onclick: () => fertig("neu") }))]), true);
 }
+
+/** Which tracks go into one file: { ordner: [folders], name } or null. hier: the one that is open. */
+export const waehleFuerDatei = (strecken, hier) => zeige((fertig) => {
+  const name = el("input", { type: "text", id: "datei-name", maxLength: 60, value: t("Meine Strecken") });
+  const kasten = strecken.map((s) => el("input", { type: "checkbox", value: s.ordner, checked: s.ordner === hier }));
+  const namen = el("div", {}, el("label", { htmlFor: "datei-name", textContent: t("Name des Pakets") }), name);
+  const los = el("button", { className: "haupt" });
+  const gewaehlt = () => kasten.filter((k) => k.checked).map((k) => k.value);
+  const neu = () => {
+    const n = gewaehlt().length;
+    namen.hidden = n < 2;
+    name.required = n > 1;
+    los.disabled = !n;
+    los.textContent = n > 1 ? t("Datei mit {n} Strecken", { n }) : t("Datei erstellen");
+  };
+  for (const k of kasten) k.onchange = neu;
+  neu();
+  return [el("h2", { textContent: t("Als Datei") }), el("p", { textContent: t("Welche Strecken sollen hinein? Im Spiel schaltest du jede einzeln ein.") }),
+    el("form", { onsubmit: (e) => { e.preventDefault(); fertig({ ordner: gewaehlt(), name: name.value }); } },
+      el("ul", { id: "datei-strecken", className: "auswahl" }, ...strecken.map((s, i) => el("li", {}, el("label", {}, kasten[i], s.name)))),
+      el("button", { type: "button", id: "datei-alle", textContent: t("Alle auswählen"), onclick: () => { for (const k of kasten) k.checked = true; neu(); } }),
+      namen,
+      el("div", { className: "fuss" }, el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }), los))];
+});

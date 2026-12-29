@@ -13,6 +13,7 @@
     <string name="no_tracks">Ancora nessuna. Copia i pacchetti di piste (.psxmod o uno .zip con più piste) sul dispositivo e aggiungili qui.</string>
     <string name="remove">Elimina</string>
     <string name="remove_ask">Eliminare “%1$s”?</string>
+    <string name="remove_ask_pack">Eliminare “%1$s” con tutte le sue piste?</string>
     <string name="keep">Conserva</string>
     <string name="adding">Aggiunta delle piste: %1$d %%</string>
     <string name="added">Aggiunte: %1$d</string>

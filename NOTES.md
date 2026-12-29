@@ -564,7 +564,15 @@ Strecken-Editor Teil 24 (Zweig teil24-originalstrecken, 2026-12-28): Der eigene 
     technisch möglich, verletzt aber den Grundsatz → verworfen.
   - Endgültig (ohne Klasse): beide 16:9, ganzes Vs-Rennen bis Ergebnis,
     desync 0; Host 16:9 + Gast 4:3 → Sitzung startet nicht (content_mismatch).
-- HUD bleibt an den 4:3-Positionen (nicht an die breiten Ecken verschoben).
+- **Anzeigen am Rand (2026-12-29):** Runde, Zeiten, Fähigkeit, Namen und Gesichter sitzen im breiten Bild am Bildrand statt im 4:3-Bereich.
+  - `0x80099A00` (GAME.BIN) malt die Anzeigen des Rennens, je Spielart (Bits 6–8 von `0x80065A10`) mit einer Funktion: 0 Vs `0x800B8060`,
+    1 Vs Teams `0x800B82C8`, 2 Herausforderung `0x80086570`, 3 Zeitfahren `0x800B72B8`, 4 (Zeit läuft ab, Zähler) `0x80085EC8`. Danach folgt immer `0x80023690`.
+  - Paketspeicher: `0x80068AFC` zeigt auf das nächste freie Paket. Alles zwischen den beiden Einsprüngen ist Anzeige (`mods/plugins/mmr_hud.h`).
+    `mmr_widescreen.c` nennt dem Renderer für jedes Teil den Rand (`psx_mod_anchor_hud_primitive`). Die Pakete im RAM bleiben, wie sie sind.
+  - Gemeldet wird erst beim Einsprung von DrawOTag (`0x8004E104`): Der Renderer vergisst eine Meldung nach zwei VBlanks, ein langsames Bild braucht länger.
+  - Das mittlere Viertel bleibt stehen: Bei genau zwei Spielern malt `0x80098A90` eine mittige Punkteleiste, die sonst zerreißt.
+  - Mittige Meldungen, Countdown, Pause und Menüs malt das Spiel außerhalb davon, sie bleiben in der Mitte.
+  - Neue Einsprungpunkte in game.toml ändern den erzeugten Code: Savestates aus älteren Bauten laden nicht mehr, Speicherkarten und Rekorde schon.
 
 ### Disc
 - Redump-Dump, 2 Tracks: Track 1 MODE2/2352 (Daten), Track 2 AUDIO.
@@ -2456,7 +2464,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   kommen über `Tracks` aus `libmain.so` (`menu/mm_app_jni.cpp`, `mm_app_tracks.cpp`); geprüft und geschaltet wird mit dem `ModPackageManager` des Spiels.
 - Angenommen werden `.psxmod` und eine `.zip` mit mehreren davon. Ein belegter Platz auf der zweiten Seite wird durch einen freien ersetzt, wie in `job.py`.
 - **Ordner `hd/` im Paket** (neu, nur die App kennt ihn): die HD-Bilder der Strecke. Bei eingeschalteter Strecke liegen sie in `mods/texture-packs/SLES-01921/replacements/strecken`,
-  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Der Editor schreibt noch keine `.psxmod`, das Hauptmenü am PC übergeht `hd/`.
+  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Das Hauptmenü am PC übergeht `hd/`.
 - Am Gerät hinzugefügte Pakete stehen in `mods/own.txt`. Eine neue App lässt sie in Ruhe; ihre Schalter kommen über `mods/state.old` in die neue Auswahl.
 - Die Gruppe „Circuits“ enthält auch 8 MB RAM, Skip Intro und die zweite Seite selbst: Eine Strecke erkennt man am Merkmal `extra-circuit` oder `circuit-…`.
 - Elf eigene Strecken gepackt: 36 MB, 756 HD-Bilder, im Spiel 297 MB entpackt, App 493 MB (Emulator). Pakete enthalten Daten der Disc, nie weitergeben.
@@ -2487,6 +2495,13 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
   Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
   (1 von 5 Läufen ohne). Ursache nicht gesucht.
+- **Mehrere Strecken in einer `.psxmod` (2026-12-29):** `job.collect`: ein Paket, je Strecke ein Feature `extra-circuit-<Kennung>` mit eigenem Platz und `assets/<Kennung>/`. Die App
+  (`mm_app_tracks.cpp`) zeigt und schaltet jede einzeln und löscht nur das ganze Paket. **Apps von vor diesem Stand lehnen solche Pakete ab**, das Spiel am PC nicht. Geprüft mit allen elf Strecken
+  (36 MB): Entpacker der App nimmt es, im Spiel starten Geisterbahn und Skatepark daraus. Offen: am Tablet und über das Hauptmenü am PC hinzufügen.
+- **Strecken-Editor: „Als Datei“ (2026-12-29):** In jedem Modus legt der Editor die gebaute Strecke als `paket/<Name>.psxmod` ab (`job.bundle`), mit `hd/` für die App. Gleicher Aufbau wie die
+  Pakete, die am Tablet laufen (77 Dateien verglichen, nur die Platznummer ist neu vergeben). Die Datei enthält Daten der Disc, nur für eigene Geräte; das sagt auch die Meldung.
+  Am PC vergibt das Hauptmenü keinen Platz: Zwei Dateien, die auf demselben Platz stehen, vertragen sich dort nicht. Offen: Datei aus dem Editor wirklich am Tablet hinzufügen.
+  Das Paket mit mehreren Strecken ohne Spieldaten (Teil 29) bleibt davon unberührt.
 - **Strecken-Editor: Modi Einfach, Normal, Experte (2026-12-29):** Der Modus blendet nur Felder aus, er ändert nie die Strecke. Gespeichert als `modus` in den Editor-Einstellungen
   (`server.py`: `do_modus`, `_mode`). Erstes Einrichten: Einfach; schon eingerichtet ohne gültigen Wert: Experte. `editor/modus.js`: `sieht(modus, ab)`, `verborgen()` für den
   Hinweis unten im Panel, `mitModus()` für Meldungen. Neue Meldungen, die eine verborgene Einstellung nennen, dort in `MELDUNGEN` eintragen, neue Felder in `verborgen()`.
