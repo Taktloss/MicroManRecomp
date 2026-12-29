@@ -212,7 +212,7 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 - **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
 - **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit den ersten zehn Mustern
   (bis Busch) bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
-  Ohne „Umgebung der Vorlage zeigen“ kommt der Platz der alten Texturen dazu: Toysweep 114, Blueprint Sprint 110, Blade Runners 76, Half Pipe Dream 58, Apiary Japery 132 Kacheln.
+  Steht „Umgebung“ nicht auf „Wie die Vorlage“, kommt der Platz der alten Texturen dazu: Toysweep 114, Blueprint Sprint 110, Blade Runners 76, Half Pipe Dream 58, Apiary Japery 132 Kacheln.
 - **Fliegen (Vorlage Apiary Japery, Teil 30):** Alle Figuren sitzen auf Bienen. Statt Wänden liegen Linien am Boden; wer sich mehr als 700 von der Straße entfernt oder abkürzt,
   scheidet aus. Hindernisse über 700 Höhe umfliegen die Computerfahrer in weiten Bögen, über niedrigere fliegen sie hinweg. Die Straße darf hier nicht über sich selbst führen.
 - **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
@@ -241,6 +241,28 @@ Der Knopf „Fahrt“ fährt die Runde mit der Kamera ab, die das Spiel an jeder
 
 Noch nicht möglich: Brücken und Rampen, Fahrlinie und Start von Hand, Teile der Strecke verschieben. Das geht weiter in Blender; der Editor zeigt es und lässt es stehen.
 
+### Räume: was um die Strecke herum ist (Teil 31)
+
+Rechts unter „Ganze Strecke“ steht „Umgebung“. Das gilt für neue Strecken; umgebaute behalten den Raum des Spiels.
+
+| Umgebung | Was man sieht |
+|---|---|
+| Keine | nichts, im Spiel schwarz |
+| Wie die Vorlage | den Boden der Vorlage weit unter der Straße |
+| Eigener Raum | einen Boden und vier Wände mit Bildern, im Spiel und in beiden Ansichten |
+
+Beim ersten Mal ist der eigene Raum der Garten. Mit einem Klick auf „Küche“ oder „Kinderzimmer“ tauschst du alles aus, das ist ein Schritt für
+„Rückgängig“. Danach änderst du, was du möchtest:
+
+- **Boden des Raums:** ein Bild, es liegt gekachelt auf dem ganzen Boden.
+- **Wände des Raums:** ein bis zwölf Bilder, sie laufen der Reihe nach um den Raum und fangen dann von vorn an. Ein Klick auf ein Bild ändert es, `×` nimmt es weg, `+` hängt eins an.
+- **Zweite Reihe darüber:** macht die Wände doppelt so hoch, zum Beispiel für Himmel.
+- **Wandabstand:** so weit stehen die Wände von der Straße weg, 800 bis 6000.
+- **Boden tiefer:** so weit liegt der Boden unter der tiefsten Stelle der Straße, 0 bis 3000.
+
+Die Bilder zählen bei „Bilder belegen“ mit. Reicht der Platz nicht, nimm weniger verschiedene Bilder; dasselbe Bild mehrmals kostet nur einmal.
+Farben und Bilder mit 256 Farben (Block-Paletten) gehen im Raum nicht. Steht Deko hinter der Wand, sagt es ein Hinweis unten.
+
 ### 3D-Vorschau (Teil 20)
 
 ![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
@@ -262,7 +284,7 @@ Punkt ist die Stelle, an der die Figur wäre. Du kannst dabei weiter zeichnen. B
 
 Das zeigt die Vorschau nicht:
 
-- Figuren und den Hintergrund der Vorlage. Bilder und Texturen zeigt nur die 3D-Ansicht, von oben steht dort ihre Durchschnittsfarbe.
+- Figuren. Bilder und Texturen zeigt nur die 3D-Ansicht, von oben steht dort ihre Durchschnittsfarbe.
 - Die Ränder von Brücken tragen kein Bild, nur eine Farbe. Hat eine Wand eine Textur mit Löchern, scheint in der Vorschau auch ihre Rückseite durch.
 - Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
 - Auf Hügeln folgt die Kamera im Spiel etwas verzögert, in der Vorschau sofort.
@@ -1529,7 +1551,7 @@ Die Einstellungen erscheinen im Panel, wenn die Kurve **Straße** angeklickt ist
 | Material | `material` | Untergrund aus der Tabelle der Vorlage | −1 = automatisch (im Ordner fehlt das Feld) | RATMAZE1 0 bis 2, SLICDICE 0 bis 14, TOYSWEEP 0 bis 16, DIY 0 bis 17, SK8BOARD 0 bis 12 |
 | Zielzeit (s) | `zielzeit` in Hundertstelsekunden | Zeit, die man im Zeitfahren (Turnier) schlagen muss | 0 = automatisch (im Ordner fehlt das Feld) | bis 96 s |
 | Sammelteile | `teile` | aus = keine (leere Liste). Aus- und wieder einschalten verteilt sie neu. | an, 10 Stück | höchstens 30 |
-| Hintergrund der Vorlage | `hintergrund` | eine Bodenfläche der Vorlage weit unter der Straße; aus = schwarz | an | an oder aus |
+| Hintergrund der Vorlage | `hintergrund` | eine Bodenfläche der Vorlage weit unter der Straße; aus = schwarz. Einen eigenen Raum (`raum`) gibt es nur im eigenen Editor. | an | an oder aus |
 
 **Grenzen der Form**, in Spieleinheiten (1000 = 1 m in Blender):
 
