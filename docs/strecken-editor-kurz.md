@@ -73,8 +73,8 @@ Meine Strecke.psxmod
 └── hd/                      Bilder in voller Größe (nur die Android-App nutzt sie)
 ```
 
-Der Editor erzeugt diese Datei noch nicht selbst: Packe den Inhalt von `paket/<Kennung>/1.0.0/` in ein ZIP, dazu die `.png` aus
-`<Kennung>-hd/` als Ordner `hd`, und ändere die Endung.
+„Als Datei“ (ab „Normal“) legt sie in den Ordner `paket` der Strecke. Kopiere sie auf das andere Gerät und füge sie dort im Startmenü unter
+„Eigene Strecken“ hinzu. Am PC übernimmt das Startmenü die Bilder in `hd/` nicht; dort ist „Im Spiel installieren“ der bessere Weg.
 
 ## Strecken weitergeben
 

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import tomllib
+import zipfile
 
 from . import pack
 from .pack import GAME_ID
@@ -167,6 +168,50 @@ def install(package, game_dir, replace=False):
               if f.get("enabled") is True and f.get("id") in own}
     return {"ordner": goal, "ersetzt_strecke": sorted(
         i for i in others if isinstance(i, str) and i != mod_id and os.path.isdir(os.path.join(installed, i)))}
+
+
+# ---- the package as one file
+
+_RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?\Z", re.IGNORECASE)
+
+
+def file_name(name, mod_id):
+    """The name of the file for a track of this name, one that Windows and Android take as well."""
+    name = " ".join(re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', " ", name).split()).strip(" .")[:60].strip(" .")
+    return (mod_id if not name or _RESERVED.match(name) else name) + ".psxmod"
+
+
+def bundle(package, hd_dir, name, installed):
+    """Packs a package <id>/<version> and its pictures into one file beside it, for the menu of the game on another
+    device; gives its path. A circuit beside the originals gets a place that is free in this game: the app chooses
+    one itself, the game on the PC takes the one that is written there. The same input gives the same bytes. It holds
+    data of the disc, like the package itself."""
+    out, mod_id = os.path.dirname(os.path.dirname(package)), os.path.basename(os.path.dirname(package))
+    files = {}
+    for folder, _, names in os.walk(package):
+        for n in names:
+            path = os.path.join(folder, n)
+            files[os.path.relpath(path, package).replace(os.sep, "/")] = path
+    files.update(("hd/" + n, os.path.join(hd_dir, n)) for n in large(hd_dir))
+    goal = os.path.join(out, file_name(name, mod_id))
+    with tempfile.NamedTemporaryFile(dir=out, prefix=".mmtrack-", delete=False) as fh:
+        try:
+            with zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as z:
+                for n in sorted(files, key=lambda n: (n != "manifest.toml", n)):
+                    with open(files[n], "rb") as part:
+                        data = part.read()
+                    free = free_place(installed, mod_id) if n == "manifest.toml" else None
+                    if free:
+                        data = PLACE.sub('id = "%s"' % pack.extra_id(free), data.decode()).encode()
+                    entry = zipfile.ZipInfo(n)              # with a fixed date
+                    entry.compress_type, entry.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
+                    z.writestr(entry, data)
+        except BaseException:
+            os.unlink(fh.name)
+            raise
+    os.chmod(fh.name, 0o644)
+    os.replace(fh.name, goal)
+    return goal
 
 
 # ---- pictures in full size

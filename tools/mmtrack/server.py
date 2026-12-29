@@ -701,6 +701,12 @@ class Editor:
         except ValueError as e:
             raise Refused(str(e))
 
+    def do_datei(self, args):
+        """The package that was built as one file, for the menu of the game on another device."""
+        folder = self._folder(args)
+        package, hd = self._package(folder)
+        return {"datei": job.bundle(package, hd, self._load(folder)[0].name, os.path.join(self._setting("spiel"), "mods", "installed"))}
+
     def do_fahren(self, args):
         folder = self._folder(args)
         (package, hd), run = self._package(folder), os.path.join(store.config_dir(), "testspiel")

@@ -373,3 +373,4 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Wandhöhe in Experte ändern, auf Einfach schalten: Unten im Panel steht, dass sie in Experte sichtbar ist
 - [ ] In Einfach bei zwei Böden im Wechsel einen wählen: Beide werden ersetzt, Strg+Z holt beide zurück
 - [ ] Editor neu starten: Der gewählte Modus ist noch da
+- [ ] „Als Datei“ drücken, die `.psxmod` aufs Tablet kopieren, dort unter „Eigene Strecken“ hinzufügen, einschalten und fahren

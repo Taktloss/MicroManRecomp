@@ -580,15 +580,16 @@ function zeige() {
       : t("ersetzt {strecke}", { strecke: start.vorlagen.find((v) => v.id === s.vorlage)?.name }) })] : []));
   Object.assign(document.querySelector("main").dataset, { art: s?.art ?? "neu", modus: offen.modus });
   $("bauen").hidden = !offen.sieht("experte");
+  $("datei").hidden = !offen.sieht("normal");
   document.title = s ? `${geaendert ? "* " : ""}${s.name} – ${t("Strecken-Editor")}` : t("Strecken-Editor");
   for (const id of ["neu", "oeffnen", "einrichten"]) $(id).disabled = tot || !!arbeit;
   $("sprache").disabled = $("modus").disabled = tot;
   $("speichern").disabled = !da || !!arbeit;
   $("zurueck").disabled = !da || !verlauf.kannZurueck;
   $("vor").disabled = !da || !verlauf.kannVor;
-  for (const id of ["bauen", "installieren", "fahren"]) {
+  for (const id of ["bauen", "installieren", "datei", "fahren"]) {
     $(id).disabled = !geht;
-    $(id).title = da && offen.form && !baubar() ? t("Erst die Fehler unten beheben") : "";
+    $(id).title = da && offen.form && !baubar() ? t("Erst die Fehler unten beheben") : id === "datei" ? t("Die Strecke als eine Datei, etwa für dein Tablet") : "";
   }
   $("hindernis-neu").disabled = !da;
   $("hindernis-neu").setAttribute("aria-pressed", offen.setzt);
@@ -841,6 +842,13 @@ async function installiere() {
       : t("Installiert. Im Launcher unter Mods einschalten.")));
 }
 
+/** The package as one file that the game takes on another device. */
+async function alsDatei() {
+  if (!(await baue(false))) return;
+  const { datei } = await ruf("datei", { ordner: offen.strecke.ordner });
+  sage(() => t("Fertig: {datei}. Im Startmenü des anderen Geräts unter „Eigene Strecken“ hinzufügen. Nur für dich: Darin stecken Daten deiner Disc, gib die Datei nicht weiter.", { datei }));
+}
+
 async function fahre() {
   if (!(await baue(false))) return;
   arbeit = () => t("Das Spiel startet");
@@ -963,7 +971,8 @@ function verbinde() {
   const knoepfe = {
     neu: [satz("Neue Strecke"), neu], oeffnen: [satz("Strecke öffnen"), auswahl], einrichten: [satz("Ordner wählen"), () => ordnerWaehlen()],
     speichern: [satz("Speichern"), speichereMitText], bauen: [satz("Die Strecke wird gebaut"), () => baue(true)],
-    installieren: [satz("Die Strecke wird gebaut"), installiere], fahren: [satz("Die Strecke wird gebaut"), fahre],
+    installieren: [satz("Die Strecke wird gebaut"), installiere],
+    datei: [satz("Die Strecke wird gebaut"), alsDatei], fahren: [satz("Die Strecke wird gebaut"), fahre],
   };
   for (const [id, [text, was]] of Object.entries(knoepfe)) $(id).onclick = () => tu(text, was);
   $("zurueck").onclick = () => schritt("zurueck");

@@ -376,6 +376,8 @@ einmal neu bauen genügt.
   legt das Spiel wie immer in seinem `cache` ab.
 - **Im Spiel installieren** kopiert das Paket nach `mods/installed`. Einschalten musst du es im Launcher unter Mods. Große eigene Bilder kommen
   in den Ordner der HD-Texturen, nach `replacements/mmtrack`; deine anderen Bilder dort bleiben unberührt.
+- **Als Datei** (ab „Normal“) packt alles in eine Datei `paket/<Name>.psxmod`, mit den großen Bildern. Damit kommt die Strecke auf dein Tablet: dort im Startmenü unter
+  „Eigene Strecken“ hinzufügen. Die Datei enthält Daten deiner Disc, sie ist nur für deine eigenen Geräte.
 - **Strecke weitergeben:** `python3 -m tools.mmtrack pack` legt neben das Paket einen Ordner `<id>-hd` mit den großen Bildern und einer `LIESMICH.txt`,
   die sagt, wohin sie gehören. Gib nur Bilder weiter, die du weitergeben darfst.
 

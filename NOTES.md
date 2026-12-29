@@ -2456,7 +2456,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   kommen über `Tracks` aus `libmain.so` (`menu/mm_app_jni.cpp`, `mm_app_tracks.cpp`); geprüft und geschaltet wird mit dem `ModPackageManager` des Spiels.
 - Angenommen werden `.psxmod` und eine `.zip` mit mehreren davon. Ein belegter Platz auf der zweiten Seite wird durch einen freien ersetzt, wie in `job.py`.
 - **Ordner `hd/` im Paket** (neu, nur die App kennt ihn): die HD-Bilder der Strecke. Bei eingeschalteter Strecke liegen sie in `mods/texture-packs/SLES-01921/replacements/strecken`,
-  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Der Editor schreibt noch keine `.psxmod`, das Hauptmenü am PC übergeht `hd/`.
+  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Das Hauptmenü am PC übergeht `hd/`.
 - Am Gerät hinzugefügte Pakete stehen in `mods/own.txt`. Eine neue App lässt sie in Ruhe; ihre Schalter kommen über `mods/state.old` in die neue Auswahl.
 - Die Gruppe „Circuits“ enthält auch 8 MB RAM, Skip Intro und die zweite Seite selbst: Eine Strecke erkennt man am Merkmal `extra-circuit` oder `circuit-…`.
 - Elf eigene Strecken gepackt: 36 MB, 756 HD-Bilder, im Spiel 297 MB entpackt, App 493 MB (Emulator). Pakete enthalten Daten der Disc, nie weitergeben.
@@ -2487,6 +2487,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
   Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
   (1 von 5 Läufen ohne). Ursache nicht gesucht.
+- **Strecken-Editor: „Als Datei“ (2026-12-29):** Ab „Normal“ legt der Editor die gebaute Strecke als `paket/<Name>.psxmod` ab (`job.bundle`), mit `hd/` für die App. Gleicher Aufbau wie die
+  Pakete, die am Tablet laufen (77 Dateien verglichen, nur die Platznummer ist neu vergeben). Die Datei enthält Daten der Disc, nur für eigene Geräte; das sagt auch die Meldung.
+  Am PC vergibt das Hauptmenü keinen Platz: Zwei Dateien, die auf demselben Platz stehen, vertragen sich dort nicht. Offen: Datei aus dem Editor wirklich am Tablet hinzufügen.
+  Das Paket mit mehreren Strecken ohne Spieldaten (Teil 29) bleibt davon unberührt.
 - **Strecken-Editor: Modi Einfach, Normal, Experte (2026-12-29):** Der Modus blendet nur Felder aus, er ändert nie die Strecke. Gespeichert als `modus` in den Editor-Einstellungen
   (`server.py`: `do_modus`, `_mode`). Erstes Einrichten: Einfach; schon eingerichtet ohne gültigen Wert: Experte. `editor/modus.js`: `sieht(modus, ab)`, `verborgen()` für den
   Hinweis unten im Panel, `mitModus()` für Meldungen. Neue Meldungen, die eine verborgene Einstellung nennen, dort in `MELDUNGEN` eintragen, neue Felder in `verborgen()`.

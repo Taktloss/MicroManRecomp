@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +20,7 @@ import test_menu  # noqa: E402
 import test_schmuck  # noqa: E402
 import test_trackdir  # noqa: E402
 import test_umbau  # noqa: E402
-from mmtrack import bruecke, job, play, png, road, schmuck, server, store, trackdir  # noqa: E402
+from mmtrack import bruecke, job, pack, play, png, road, schmuck, server, store, trackdir  # noqa: E402
 from test_job import fake  # noqa: E402
 from test_project import track  # noqa: E402
 
@@ -612,6 +613,45 @@ class ServerTest(ServerCase):
         self.api("speichern", ordner=self.folder, zustand=state, stand=self.api("oeffnen", ordner=self.folder)["stand"])
         self.assertIn("bauen", self.refused("installieren", ordner=self.folder, ersetzen=True)[0].lower())
         self.refused("auftrag", auftrag="99")
+
+    def test_as_a_file(self):
+        """One file with the package and its pictures in HD, the same bytes every time; the game is not touched."""
+        self.assertIn("bauen", self.refused("datei", ordner=self.folder)[0].lower())
+        build = BUILD + ("\nhd=os.path.join(sys.argv[2],'paket',sys.argv[4]+'-hd');os.makedirs(hd)\n"
+                         "[open(os.path.join(hd,n),'w').close() for n in ('texupload-a.png','notiz.txt')]\n")
+        with fake(build):
+            self.assertTrue(self.built()["ok"])
+        package = os.path.join(self.folder, "paket", "mmtrack.oval", job.VERSION)
+        with open(os.path.join(package, "manifest.toml"), "a") as fh:
+            fh.write('\n[[requirement]]\nid = "%s"\n' % pack.extra_id(1))
+        with open(os.path.join(package, "manifest.toml")) as fh:
+            text = fh.read()
+        there = os.path.join(self.game, "mods", "installed", "anderes", "1.0.0")
+        os.makedirs(there)
+        with open(os.path.join(there, "manifest.toml"), "w") as fh:
+            fh.write('id = "%s"\n' % pack.extra_id(1))
+        got = self.api("datei", ordner=self.folder)["datei"]
+        self.assertEqual(os.path.dirname(got), os.path.join(self.folder, "paket"))
+        self.assertTrue(got.endswith(".psxmod"))
+        with zipfile.ZipFile(got) as z:
+            names = z.namelist()
+            self.assertIsNone(z.testzip())
+            self.assertEqual(z.read("manifest.toml").decode(), text.replace(pack.extra_id(1), pack.extra_id(2)))
+        self.assertIn("hd/texupload-a.png", names)
+        self.assertFalse([n for n in names if "notiz" in n or n.startswith("/") or ".." in n])
+        with open(got, "rb") as fh:
+            first = fh.read()
+        self.api("datei", ordner=self.folder)
+        with open(got, "rb") as fh:
+            self.assertEqual(fh.read(), first)
+        with open(os.path.join(package, "manifest.toml")) as fh:
+            self.assertEqual(fh.read(), text)
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods", "installed")), ["anderes"])
+
+    def test_name_of_the_file(self):
+        for name, wanted in (("Küstenstraße", "Küstenstraße"), ("a/b\\c: d?", "a b c d"), ("../x", "x"), ("...", "m.y"), ("CON", "m.y"),
+                             ("ü" * 200, "ü" * 60)):
+            self.assertEqual(job.file_name(name, "m.y"), wanted + ".psxmod")
 
     def test_large_pictures(self):
         """Those of the build go along with driving and installing; the page says it when the player cannot see them."""

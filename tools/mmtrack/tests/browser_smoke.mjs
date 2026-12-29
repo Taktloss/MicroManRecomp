@@ -1227,6 +1227,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
         for (const [ab, liste] of Object.entries(felder)) for (const f of liste) assert.equal(await da(f), MODI.indexOf(m) >= MODI.indexOf(ab), `${was}, ${m}: ${f}`);
         assert.deepEqual(await lage(), vorher, `${was}, ${m}`);
       }
+      for (let i = 0; i < 60 && einstellungen().modus !== "normal"; i++) await pause(50);        // it is written after the page has changed
       await pause(50);
       assert.equal(einstellungen().modus, "normal");
     };
@@ -1235,7 +1236,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     const neu = await z(), hoch = () => s.js("document.querySelector('#ansichten').offsetHeight");
     assert.equal(await text("#verborgen"), null);
     await pruefe("nichts gewählt", { einfach: ["#boden-0", "#wand-0", "#wand-links", "#wand-rechts", "#umgebung", "#menuname", "#eigenes-bild", "#zusaetzlich", "#fahren", "#installieren", "#zurueck", "#ansicht-3d", "#einrichten", "#sprache", "#modus", "#moebel-neu"],
-      normal: ["#grundbreite", "#boden-1", "#wand-1", "#umdrehen", "#hoehe"], experte: ["#wandhoehe", "#teile", "#zielzeit-auto", "#bauen"] });
+      normal: ["#datei", "#grundbreite", "#boden-1", "#wand-1", "#umdrehen", "#hoehe"], experte: ["#wandhoehe", "#teile", "#zielzeit-auto", "#bauen"] });
     // the room of the height profile goes to the views
     const mitProfil = await hoch();
     await modus("einfach");
@@ -1808,6 +1809,9 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   assert.ok(existsSync(join(ordner, "paket/mmtrack.kuechentisch/1.0.0/manifest.toml")));
   await s.auf("#installieren");
   await s.bis("document.querySelector('#liste').textContent.includes('Installiert.')");
+  await s.auf("#datei");
+  await s.bis("document.querySelector('#liste').textContent.includes('Fertig:')");
+  assert.ok(existsSync(join(ordner, "paket/Küchentisch.psxmod")));
   await s.taste("f", 0, 70);
   await s.bild("6-gebaut");
   await s.ruf("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
