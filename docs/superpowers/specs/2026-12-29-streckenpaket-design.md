@@ -33,6 +33,10 @@ die Strecke mit klarer Meldung abgelehnt.
 Heute steht der Platz (1 bis 32) fest im Paket und wird beim Installieren vergeben. Pakete aus dem Hauptmenü gehen daran vorbei und würden sich überschneiden.
 Neu: Das Spiel verteilt die Plätze beim Start selbst, der Reihe nach über alle eingeschalteten Strecken. Sind es mehr als 32, bleiben die übrigen weg, mit Hinweis. Alte Pakete behalten ihren Platz.
 
+**Hürde:** `psxrecomp` lehnt den Start ab, wenn zwei eingeschaltete Merkmale dieselbe Plugin-Kennung nennen (`MOD_PACKAGES.md`). Heute ist die Kennung der Platz (`mmr.extra.01` bis `.32`),
+zwei fremde Pakete mit Platz 1 schließen sich also aus. Lösung im eigenen Projekt: viele Kennungen für dieselbe Funktion anmelden und jeder Strecke eine aus ihrem Namen berechnete geben.
+Wie viele es braucht, damit ein Zusammenstoß praktisch nie vorkommt, und ob das den Start bremst, klärt der Versuch.
+
 ## Nicht dabei
 - Hochladen oder Teilen aus dem Editor heraus, Bewertungen, automatische Aktualisierung.
 - Umgebaute Bonusstrecken und Strecken, die das Original ersetzen.
@@ -46,7 +50,7 @@ Neu: Das Spiel verteilt die Plätze beim Start selbst, der Reihe nach über alle
 
 ## Vor dem Bau zu klären (kurzer Versuch)
 - Ob `prepare` Dateien liefern kann, die das Spiel danach wie heute hinter das Disc-Ende hängt, und wie lange 10 Strecken dauern.
-- Ob dasselbe Plugin für mehrere Merkmale und Pakete einmal je Strecke aufgerufen wird und in fester Reihenfolge, auch im Netplay.
+- Ob viele Kennungen für eine Funktion gehen und die Strecken immer in derselben Reihenfolge kommen, auch im Netplay.
 - Ob der Schalter je Strecke im Hauptmenü bei 32 Strecken übersichtlich bleibt.
 
 ## Prüfen
