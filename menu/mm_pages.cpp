@@ -351,6 +351,7 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
             s.status = T(host_.disc().empty() ? Text::DiscMissing : Text::DiscFound);
             if (droid && droid->working())
                 for (int i : {0, 2, 5}) s.rows[i].confirm = T(Text::AskStopApp);
+            if (host_.has_editor()) s.rows.insert(s.rows.begin() + 2, row("editor", T(Text::Editor)));
             if (host_.has_kept() && !host_.disc().empty()) {
                 s.rows.insert(s.rows.begin(), row("continue", T(Text::Resume)));
                 s.rows[0].confirm = s.rows[1].confirm;

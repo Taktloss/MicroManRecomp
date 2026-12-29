@@ -400,6 +400,13 @@ class ServerTest(ServerCase):
         self.refused("menuebild", ordner=self.tmp, png=good)
         self.assertEqual(sorted(os.listdir(self.folder)), ["menue.png", "track.json"])
 
+    def test_the_menu_of_the_game_names_disc_and_folder(self):
+        with mock.patch.dict(os.environ, MMTRACK_CUE=__file__, MMTRACK_GAME=self.game):
+            got = self.api("start")["vorschlag"]
+        self.assertEqual((got["cue"], got["spiel"]), (__file__, self.game))
+        with mock.patch.dict(os.environ, MMTRACK_CUE=__file__ + ".gone"):
+            self.assertEqual(self.api("start")["vorschlag"]["cue"], "")
+
     def test_begin(self):
         got = self.api("start")
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))

@@ -8,14 +8,11 @@ You need the game, set up and running, and your own disc of Micro Maniacs (PAL, 
 
 ## 1. Start
 
-In the folder of the project:
+Choose "Track editor" in the main menu of the game. The editor opens in your browser.
 
-```bash
-python3 -m tools.mmtrack edit
-```
-
-On Linux you can also double-click `Strecken-Editor.desktop`. The first time, the editor asks for the `.cue` of your disc, the folder
-of the game and a folder for your tracks. Choose the language at the top right. Beside it you
+On Linux you can also double-click `Strecken-Editor.desktop`, or run `python3 -m tools.mmtrack edit` in the folder of the
+game. The first time, the editor asks for the `.cue` of your disc, the folder
+of the game and a folder for your tracks; from the main menu the first two are already filled in. Choose the language at the top right. Beside it you
 choose how many settings are shown: "Simple", "Normal" or "Expert". This never changes the track.
 
 ## 2. Begin with an example

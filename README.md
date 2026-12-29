@@ -141,12 +141,8 @@ new app and stay when you install one.
 
 ### Your own tracks
 
-```bash
-python3 -m tools.mmtrack edit
-```
-
-opens the track editor in the browser, in the five languages of the game. So does Mods, Track editor in the start menu.
-It runs on your PC and needs your own disc; the command needs Python 3.11 or newer.
+"Track editor" in the main menu opens the editor in your browser, in the five languages of the game. It runs on your PC
+and needs your own disc. Without the game: `python3 -m tools.mmtrack edit` (Python 3.11 or newer).
 
 - **Draw** the road from above and drag its height. Where it leads over itself, one button makes a bridge.
 - **Furnish** it: obstacles that the computer drivers go round, trees, houses, signs, arches, and whole rooms around the track.

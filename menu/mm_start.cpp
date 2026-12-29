@@ -232,9 +232,16 @@ public:
         SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
         SDL_SetStringProperty(p, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, editor_root().c_str());
         SDL_SetBooleanProperty(p, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+        /* What it asks for the first time is known here: the disc and the folder of the game. */
+        SDL_Environment *env = SDL_CreateEnvironment(true);
+        const std::string rom = disc();
+        if (!rom.empty()) SDL_SetEnvironmentVariable(env, "MMTRACK_CUE", fs::absolute(fs::u8path(rom), ec).u8string().c_str(), true);
+        if (base) SDL_SetEnvironmentVariable(env, "MMTRACK_GAME", base, true);
+        SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env);
         if (SDL_Process *run = SDL_CreateProcessWithProperties(p)) SDL_DestroyProcess(run);
         else std::fprintf(stderr, "menu: the editor does not start: %s\n", SDL_GetError());
         SDL_DestroyProperties(p);
+        SDL_DestroyEnvironment(env);
     }
 
     void go(Go g) override { wanted = (int)g; }

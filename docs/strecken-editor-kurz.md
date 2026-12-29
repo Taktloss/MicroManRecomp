@@ -8,14 +8,11 @@ Du brauchst das fertig eingerichtete Spiel und deine eigene Disc von Micro Mania
 
 ## 1. Starten
 
-Im Ordner des Projekts:
+Im Hauptmenü des Spiels auf „Strecken-Editor“ gehen. Der Editor öffnet sich in deinem Browser.
 
-```bash
-python3 -m tools.mmtrack edit
-```
-
-Unter Linux geht auch ein Doppelklick auf `Strecken-Editor.desktop`. Beim ersten Mal fragt der Editor nach der `.cue` deiner Disc, dem
-Ordner des Spiels und einem Ordner für deine Strecken. Die Sprache wählst du oben rechts. Daneben steht,
+Unter Linux geht auch ein Doppelklick auf `Strecken-Editor.desktop`, oder im Ordner des Spiels der Befehl
+`python3 -m tools.mmtrack edit`. Beim ersten Mal fragt der Editor nach der `.cue` deiner Disc, dem
+Ordner des Spiels und einem Ordner für deine Strecken; aus dem Hauptmenü heraus trägt er die ersten beiden schon ein. Die Sprache wählst du oben rechts. Daneben steht,
 wie viele Einstellungen zu sehen sind: „Einfach“, „Normal“ oder „Experte“. An der Strecke ändert das nichts.
 
 ## 2. Mit einem Beispiel anfangen

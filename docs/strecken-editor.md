@@ -32,6 +32,8 @@ noch für Brücken, Rampen und eine Fahrlinie von Hand auf Strecken des Spiels, 
 
 ### Starten
 
+Im Hauptmenü des Spiels auf „Strecken-Editor“ gehen. Ohne das Spiel:
+
 ```bash
 python3 -m tools.mmtrack edit
 ```

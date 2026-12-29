@@ -29,6 +29,7 @@ static SDL_Event key(SDL_Keycode k, bool repeat = false) {
 int main() {
     set_language(Lang::De);
     FakeHost host;
+    host.editor = false;                                      /* the third row takes the player away from the menu */
     Pages pages(host);
     Menu m(pages, "start");
     Input in;

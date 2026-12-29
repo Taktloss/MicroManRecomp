@@ -30,7 +30,7 @@ int main() {
     set_language(Lang::De);
     {   /* the start page does what it says */
         FakeHost h; Pages p(h); Menu m(p, "start");
-        CHECK(m.screen().start && m.screen().rows.size() == 6 && m.screen().status == "Disc erkannt");
+        CHECK(m.screen().start && m.screen().rows.size() == 7 && m.screen().status == "Disc erkannt");
         m.key(Key::Accept, Device::Keyboard);
         CHECK(h.gone.size() == 1 && h.gone[0] == Host::Go::Play);
         m.key(Key::Back, Device::Keyboard);
@@ -39,7 +39,7 @@ int main() {
         CHECK(h.gone.back() == Host::Go::Quit);
         {   /* left in the middle of something: going on there is the first choice, the plain start stays */
             FakeHost k; k.kept = true; Pages q(k); Menu n(q, "start");
-            CHECK(n.screen().rows.size() == 7 && n.screen().rows[0].id == "continue" && n.screen().rows[0].label == "Weiterspielen");
+            CHECK(n.screen().rows.size() == 8 && n.screen().rows[0].id == "continue" && n.screen().rows[0].label == "Weiterspielen");
             CHECK(n.screen().rows[1].id == "play" && n.screen().rows[n.cursor().index].id == "continue");
             n.key(Key::Accept, Device::Keyboard);
             CHECK(k.gone.size() == 1 && k.gone[0] == Host::Go::Continue);
@@ -60,6 +60,15 @@ int main() {
         const size_t before = h.gone.size();
         go_to(m, "play"); m.key(Key::Accept, Device::Gamepad);
         CHECK(m.screen().id == "files" && h.gone.size() == before);  /* playing needs a disc: choose one */
+    }
+    {   /* the track editor is one press away, and only there where it is installed */
+        FakeHost h; Pages p(h); Menu m(p, "start");
+        go_to(m, "editor"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.opened == 1 && m.screen().id == "start" && m.screen().status == T(Text::EditorOpened));
+        h.editor = false; m.refresh();
+        for (const Row &r : m.screen().rows) CHECK(r.id != "editor");
+        h.editor = h.inside = true; m.refresh();
+        for (const Row &r : m.screen().rows) CHECK(r.id != "editor");
     }
     {   /* language: the menu's own, and the game's for a skipped intro, which stays off */
         FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");

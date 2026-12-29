@@ -114,7 +114,10 @@ public:
     std::string disc() const override { return disc_path; }
     bool has_kept() const override { return kept; }
     void choose_disc(const std::string &p) override { disc_path = p; }
-    bool has_editor() const override { return true; }
+    bool has_editor() const override { return editor; }
+    void open_editor() override { opened++; }
+    bool editor = true;
+    int opened = 0;
     mm::AndroidView *android() override { return droid; }
     mm::AndroidView *droid = nullptr;
     void go(Go g) override { gone.push_back(g); }

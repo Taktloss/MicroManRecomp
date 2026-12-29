@@ -290,10 +290,11 @@ class Editor:
         view, spoken = s.get("ansicht"), s.get("sprache")
         whole, mode, usual = self._whole(s), self._mode(s), road.oval()
         s = {k: s[k] for k in ("cue", "spiel", "strecken")} if whole else None
-        game = os.path.join(job.REPOSITORY, "build-release")
+        game = os.environ.get("MMTRACK_GAME") or os.path.join(job.REPOSITORY, "build-release")
+        cue = os.environ.get("MMTRACK_CUE", "")             # both from the menu of the game
         far, high, turn, _ = struct.unpack("<2H2h", base.CAMERA)
         return {"einstellungen": s, "fehler": store.check_settings(**s) if s else [],
-                "vorschlag": {"cue": "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
+                "vorschlag": {"cue": cue if os.path.isfile(cue) else "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
                               "strecken": os.path.join(os.path.expanduser("~"), "strecken")},
                 "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],

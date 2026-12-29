@@ -11,9 +11,10 @@
 #     Builds inside an Ubuntu 24.04 container (podman), as the old CI job did,
 #     so the kit runs on glibc 2.39 and newer rather than on this host's glibc.
 #     KIT_IMAGE=<local image> takes an image that is already here instead and
-#     needs no network: it has to bring g++, cmake, ninja, python3 and the
+#     needs no network (give LIBWEBP_SOURCE too): it has to bring g++, cmake, ninja, python3 and the
 #     X11/Wayland/audio headers; Vulkan headers and glslc come from this host.
-#   SDL3_TARBALL=<SDL3-x.y.z.tar.gz> saves the download of SDL3 (checksum tested).
+#   SDL3_TARBALL=<SDL3-x.y.z.tar.gz> saves the download of SDL3 (checksum tested),
+#   LIBWEBP_SOURCE=<folder> that of libwebp (unpacked, the pinned commit).
 #
 # The zip lands in dist/. Upload it with:
 #   gh release upload vX.Y.Z dist/MicroManiacsRecomp-X.Y.Z-<artifact>.zip
@@ -49,6 +50,11 @@ if [[ -n "${SDL3_TARBALL:-}" ]]; then
   tar -xzf "${SDL3_TARBALL}" -C "${SDL3_SRC}" --strip-components=1
 fi
 bash psxrecomp/tools/ci/prefetch_sdl3.sh --out-dir "${SDL3_SRC}" >/dev/null
+WEBP=()
+if [[ -n "${LIBWEBP_SOURCE:-}" ]]; then
+  cp -r "${LIBWEBP_SOURCE}" "${WT}/.cache/libwebp"
+  WEBP=(-DFETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP="${WT}/.cache/libwebp")
+fi
 
 case "${ARTIFACT}" in
 windows-x64)
@@ -61,6 +67,7 @@ windows-x64)
     -DCMAKE_TOOLCHAIN_FILE="${TC}" \
     -DPSX_SETUP_WIZARD=ON -DPSXRECOMP_FORCE_SETUP_HOST=ON -DPSX_SDL_BACKEND=SDL3 \
     -DGLSLC_EXE="$(command -v glslc)" -DFETCHCONTENT_SOURCE_DIR_SDL3="${SDL3_SRC}" \
+    ${WEBP[@]+"${WEBP[@]}"} \
     | tee build-ci-configure.log
   grep -q "setup host (no game C" build-ci-configure.log
   cmake --build build-ci
@@ -88,6 +95,7 @@ linux-x64)
       cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DPSX_SETUP_WIZARD=ON -DPSXRECOMP_FORCE_SETUP_HOST=ON -DPSX_SDL_BACKEND=SDL3 \
         -DGLSLC_EXE=/src/.cache/vulkan/bin/glslc -DFETCHCONTENT_SOURCE_DIR_SDL3=/src/.cache/sdl3-src \
+        -DFETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP=/src/.cache/libwebp \
         | tee build-ci-configure.log
       grep -q "setup host (no game C" build-ci-configure.log
       grep -q "Vulkan backend: headers" build-ci-configure.log
