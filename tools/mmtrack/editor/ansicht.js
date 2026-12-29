@@ -500,7 +500,7 @@ export class Ansicht {
     const kaesten = moebel.kaesten(zustand, this.#rahmen()), { moebelwahl, bildfarben } = this.h, zieht = this.zug?.gezogen && this.zug.art === "moebel";
     g.lineJoin = "round";
     kaesten.map((k, i) => [k, i]).sort(([a], [b]) => a.oben - b.oben).forEach(([{ ring }, i]) => {
-      const auf = moebelwahl.has(i), stil = moebel.alle(zustand)[i].stile.oben;
+      const auf = moebelwahl.has(i), stil = moebel.alle(zustand)[i].stile?.oben;
       g.globalAlpha = 0.6;
       this.#ringe(g, [ring], auf && zieht ? farbe(stil, bildfarben[stil] ?? HELL) : null, null);
       g.globalAlpha = 1;

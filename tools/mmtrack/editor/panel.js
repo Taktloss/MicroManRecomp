@@ -128,9 +128,11 @@ export class Panel {
   #umgebung(e) {
     const art = umgebung(e), { raum } = e;
     const wahl = this.#wahl("umgebung", t("Umgebung"), art, [["nichts", t("Keine")], ["vorlage", t("Wie die Vorlage")], ["raum", t("Eigener Raum")]], (v) => {
-      if (raum) this.h.letzterRaum = raum;
+      if (raum) Object.assign(this.h, { letzterRaum: raum, letzteBilder: this.h.zustand.bilder });
+      Object.assign(this.h, { moebelwahl: new Set(), setztMoebel: null });
       if (v === "raum" && !this.h.letzterRaum) return this.h.nimmRaum(null);
-      this.h.setze(setzeUmgebung(this.h.zustand, v, this.h.letzterRaum), true);
+      const neu = setzeUmgebung(this.h.zustand, v, this.h.letzterRaum);
+      this.h.setze(v === "raum" ? { ...neu, bilder: { ...this.h.letzteBilder, ...neu.bilder } } : neu, true);        // its pictures may be gone since, by undoing
       this.zeige(true);
     });
     if (!raum) return [wahl];
@@ -143,7 +145,7 @@ export class Panel {
       this.#aussehen("raum-boden", t("Boden des Raums"), t("Boden des Raums"), raum.boden, (z, stil) => setzeRaum(z, { boden: stil }), false, true),
       this.#wandreihe("unten", t("Wände des Raums"), unten), this.#wandreihe("oben", t("Zweite Reihe darüber"), oben),
       this.#regler("raum-rand", t("Wandabstand"), raum.rand ?? rand[2], rand, stelle("rand")),
-      this.#regler("raum-tiefe", t("Boden tiefer"), raum.tiefe ?? tiefe[2], tiefe, stelle("tiefe")),
+      this.#regler("raum-tiefe", t("Boden tiefer"), raum.tiefe ?? tiefe[2], tiefe, (v, ganz) => { this.h.setze(moebel.stelleTiefe(this.h.zustand, v), ganz); if (ganz) this.zeige(true); }),
       this.#haken("raum-licht", t("Licht und Schatten"), !!raum.licht, (an) => { this.h.setze(setzeRaum(this.h.zustand, { licht: an }), true); this.zeige(true); })];
   }
 

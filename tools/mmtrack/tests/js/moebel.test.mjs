@@ -74,3 +74,48 @@ test("a file made by hand that is wrong shows nothing", () => {
   assert.deepEqual(moebel.kaesten(zustand([{}]), f), []);
   assert.equal(moebel.trifft(zustand([null]), f, 0, 0), null);
 });
+
+test("off the wall and back on it: a piece stays where it is", () => {
+  const vorrat = [{ id: "s", form: "kasten", masse: [1001, 601, 900], stile: {}, wand: true }], ids = ["s"];
+  const z = zustand(moebel.einrichtung({ reihen: { 0: ids, 1: ids, 2: ids, 3: ids } }, vorrat, f, {})), wo = (s) => moebel.alle(s).map((p) => moebel.platz(p, f));
+  const frei = moebel.anWand(z, [0, 1, 2, 3], false, f);
+  assert.deepEqual(wo(frei), wo(z));
+  assert.deepEqual(moebel.alle(moebel.anWand(frei, [0, 1, 2, 3], true, f)), moebel.alle(z).map((p, i) => ({ ...moebel.alle(frei)[i], wand: true, drehung: p.drehung })));
+});
+
+test("without a room nothing happens", () => {
+  const z = { einstellungen: {} };
+  assert.equal(moebel.loesche(z, [0]), z);
+  assert.equal(moebel.schiebe(z, [0], 1, 1, null), z);
+  assert.deepEqual(moebel.verdopple(z, [0], null), { zustand: z, nummern: [0] });
+  assert.deepEqual(moebel.alle({ einstellungen: { raum: { moebel: "x" } } }), []);
+  assert.deepEqual(moebel.alle({ einstellungen: { raum: { moebel: [null] } } }), []);
+});
+
+test("what stands on the table under the track goes up and down with it", () => {
+  const tisch = stueck({ form: "tisch", unter: true }), z = zustand([tisch, stueck({ hoehe: 2160 }), stueck({ hoehe: 3060 }), stueck({ hoehe: 300 })], { tiefe: 2200 });
+  const tiefer = moebel.stelleTiefe(z, 1500);
+  assert.deepEqual([tiefer.einstellungen.raum.tiefe, moebel.alle(tiefer).map((p) => p.hoehe)], [1500, [0, 1460, 2360, 300]]);
+  assert.deepEqual(moebel.alle(moebel.stelleTiefe(zustand([stueck({ hoehe: 2160 })], { tiefe: 2200 }), 1500))[0].hoehe, 2160);
+});
+
+test("copies along a wall never lie in each other while there is room", () => {
+  let z = zustand([stueck({ wand: true, masse: [2000, 600, 900] })]), nummern = [0];
+  for (let i = 0; i < 6; i++) ({ zustand: z, nummern } = moebel.verdopple(z, nummern, f));
+  const xs = moebel.alle(z).map((p) => moebel.platz(p, f)[0]).sort((a, b) => a - b);
+  assert.equal(xs.length, 7);
+  assert.ok(xs.every((x, i) => !i || x - xs[i - 1] >= 2000), xs.join());
+  for (let i = 0; i < 30; i++) ({ zustand: z, nummern } = moebel.verdopple(z, nummern, f));
+  assert.ok(moebel.alle(z).every((p) => p.ort[0] >= f.x0 && p.ort[0] <= f.x1));
+});
+
+test("put or pulled far outside: it stays in the room", () => {
+  const vorrat = { id: "k", form: "kasten", masse: [400, 400, 500], stile: {} }, { zustand: z } = moebel.setze(zustand([]), vorrat, [58, 40], f, {});
+  assert.deepEqual(moebel.alle(z)[0].ort, [f.x1, f.y0]);
+  assert.deepEqual(moebel.alle(moebel.schiebe(z, [0], -90, -90, f))[0].ort, [f.x0, f.y1]);
+});
+
+test("there is one table under the track", () => {
+  const tisch = { id: "t", form: "tisch", masse: [4000, 3000, 2000], stile: {}, unter: true }, { zustand: z } = moebel.setze(zustand([]), tisch, [1, -1], f, {});
+  assert.deepEqual(moebel.setze(z, tisch, [1, -1], f, {}), { zustand: z, nummer: 0 });
+});

@@ -1176,7 +1176,13 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     await s.ruhig();
     // away and back: the room of before
     const mein = (await e()).raum;
+    assert.ok((await wo()).wahl.length);
     await art("nichts");
+    await s.ruhig();
+    assert.deepEqual((await wo()).wahl, []);
+    await s.js("document.querySelector('#ansicht').focus()");
+    for (const [name, code] of [["Delete", 46], ["ArrowLeft", 37]]) await s.taste(name, 0, code);      // of what was chosen in the room
+    await s.taste("d", 2, 68);
     await s.ruhig();
     assert.deepEqual([(await e()).raum, (await e()).hintergrund, await da()], [null, false, false]);
     await art("vorlage");

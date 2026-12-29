@@ -508,6 +508,7 @@ async function nimmRaum(id) {
 function kuerzeWahl(zustand) {
   const { stuetzen, hindernisse: alle, deko: teile } = zustand, stuecke = moebel.alle(zustand).length;
   offen.moebelwahl = new Set([...offen.moebelwahl].filter((n) => n < stuecke));
+  if (!zustand.einstellungen.raum) offen.setztMoebel = null;
   offen.dekowahl = new Set([...offen.dekowahl].filter((n) => n < teile.length));
   offen.wahl = new Set([...offen.wahl].filter((n) => n < stuetzen.length));
   offen.auswahl = new Set([...offen.auswahl].filter((n) => n < alle.length));
@@ -516,7 +517,7 @@ function kuerzeWahl(zustand) {
 function verdopple() {
   if (offen.moebelwahl.size) {
     if (!platzFuerMoebel(offen.moebelwahl.size)) return;
-    const a = moebel.verdopple(offen.zustand, [...offen.moebelwahl]);
+    const a = moebel.verdopple(offen.zustand, [...offen.moebelwahl], moebel.rahmen(offen.zustand, offen.form));
     setze(a.zustand, true);
     return waehleMoebel(a.nummern);
   }

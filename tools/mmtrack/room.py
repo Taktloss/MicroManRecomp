@@ -177,9 +177,20 @@ def bodies(points, raum):
 def in_road(points, raum):
     """[(number, message)] of the furniture that the road runs into. points: of the road, with width."""
     low, out = _size(points, raum)[2], []
-    for i, (x0, y0, x1, y1, under, over) in enumerate(places(points, raum)):
-        if any(x0 - p[3] / 2 < p[0] < x1 + p[3] / 2 and y0 - p[3] / 2 < p[1] < y1 + p[3] / 2 and under < low - p[2] + HEAD and over > low - p[2]
-               for p in points):
+    spots, ways = places(points, raum), list(zip(points, [*points[1:], points[0]]))
+
+    def meets(a, b, x0, y0, x1, y1, under, over):
+        reach = max(a[3], b[3]) / 2
+        if any(max(a[k], b[k]) <= o - reach or min(a[k], b[k]) >= u + reach for k, o, u in ((0, x0, x1), (1, y0, y1))):
+            return False
+        count = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 100))         # a small piece fits between two points
+        for i in range(count):
+            x, y, z, wide = (p + (q - p) * i / count for p, q in zip(a, b))
+            if x0 - wide / 2 < x < x1 + wide / 2 and y0 - wide / 2 < y < y1 + wide / 2 and under < low - z + HEAD and over > low - z:
+                return True
+        return False
+    for i, spot in enumerate(spots):
+        if any(meets(a[:4], b[:4], *spot) for a, b in ways):
             out.append((i, IN_ROAD % (i + 1)))
     return out
 
@@ -323,8 +334,8 @@ def check(raum, points, sizes):
             look(style, WHOLE, T("Möbel"))
     if points and not errors:
         x0, y0, low, n, m = _size(points, raum)
-        high = max([len(rows) * WALL * CELL, *(p[5] for p in places(points, raum))])
-        if min(x0, y0, low - high) < -32768 or max(x0 + n * CELL, y0 + m * CELL, low) > 32767:
+        errors += [NO_PIECE % (i + 1, "hoehe", pieces[i]["hoehe"]) for i, p in enumerate(places(points, raum)) if low - p[5] < -32768]
+        if min(x0, y0, low - len(rows) * WALL * CELL) < -32768 or max(x0 + n * CELL, y0 + m * CELL, low) > 32767:
             errors.append(TOO_LARGE)
     return list(dict.fromkeys(errors))
 

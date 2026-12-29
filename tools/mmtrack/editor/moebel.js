@@ -9,8 +9,12 @@ const UNTER = 60, TIEF = 2200;              // how deep the floor lies without "
 const RAND = 2600, WAND = 2048;             // from the road to the walls without "rand", and the width of a picture on them
 const VERSATZ = 200;                        // of a copy beside what it is a copy of
 
-export const alle = (zustand) => zustand?.einstellungen.raum?.moebel ?? [];
-const mit = (zustand, moebel) => setzeRaum(zustand, { moebel });
+/** Of a file made by hand it may be anything; what is wrong with it the server says. */
+export function alle(zustand) {
+  const da = zustand?.einstellungen.raum?.moebel;
+  return Array.isArray(da) && da.every((p) => p && typeof p === "object") ? da : [];
+}
+const mit = (zustand, moebel) => (zustand.einstellungen.raum ? setzeRaum(zustand, { moebel }) : zustand);
 const halte = (v, von, bis) => Math.max(von, Math.min(bis, v));
 
 function aendere(zustand, nummern, wie) {
@@ -45,6 +49,10 @@ export function platz(p, f, tiefe = UNTER) {
 
 const plaetze = (zustand, f) => alle(zustand).map((p) => platz(p, f, zustand.einstellungen.raum.tiefe));
 
+/** The middle of a piece where it stands, as "ort" has it, and a place kept between the walls. */
+const mitte = (p, f) => { const [x0, y0, x1, y1] = platz(p, f); return [x0 + Math.floor((x1 - x0) / 2), y0 + Math.floor((y1 - y0) / 2)]; };
+const drinnen = ([x, y], f) => [halte(x, f.x0, f.x1), halte(y, f.y0, f.y1)];
+
 /** Every piece as a body like those of the form: {ring, unten, oben}. None of a file made by hand that is wrong. */
 export function kaesten(zustand, f) {
   if (!f) return [];
@@ -73,9 +81,11 @@ function naechsteWand([x, y], f) {
 const insSpiel = ([x, y]) => [Math.round(x * 1000), Math.round(-y * 1000)];
 
 /** A new piece of the stock at a place: on top of what stands there already, with its back to the nearest wall if it is one for walls.
- *  bild: {picture of the collection: style} */
+ *  There is one table under the whole track at most. bild: {picture of the collection: style} */
 export function setze(zustand, stueck, ort, f, bild) {
-  const spiel = insSpiel(ort), da = alle(zustand), unter = trifft(zustand, f, ...ort), wand = !!stueck.wand, wie = da.findLast((p) => p.art === stueck.id);
+  const schon = stueck.unter ? alle(zustand).findIndex((p) => p.unter) : -1;
+  if (schon >= 0) return { zustand, nummer: schon };                  // a second table under the track would be the same one again
+  const spiel = drinnen(insSpiel(ort), f), da = alle(zustand), unter = trifft(zustand, f, ...ort), wand = !!stueck.wand, wie = da.findLast((p) => p.art === stueck.id);
   const neu = { art: stueck.id, form: stueck.form, ort: spiel, hoehe: wand || stueck.unter || unter === null ? 0 : platz(da[unter], f, zustand.einstellungen.raum.tiefe)[5],
     masse: [...(wie?.masse ?? stueck.masse)], drehung: wand ? naechsteWand(spiel, f) : wie?.drehung ?? 0,
     stile: wie ? { ...wie.stile } : Object.fromEntries(Object.entries(stueck.stile).map(([k, n]) => [k, bild[n]])),
@@ -88,8 +98,7 @@ export function setze(zustand, stueck, ort, f, bild) {
 export function schiebe(zustand, nummern, dx, dy, f) {
   return aendere(zustand, nummern, (p) => {
     if (p.unter) return p;
-    const [x0, y0, x1, y1] = f ? platz(p, f) : [...p.ort, ...p.ort];
-    const ort = [Math.round((x0 + x1) / 2 + dx * 1000), Math.round((y0 + y1) / 2 - dy * 1000)];
+    const [x, y] = f ? mitte(p, f) : p.ort, weg = [Math.round(x + dx * 1000), Math.round(y - dy * 1000)], ort = f ? drinnen(weg, f) : weg;
     return p.wand && f ? { ...p, ort, drehung: naechsteWand(ort, f) } : { ...p, ort };
   });
 }
@@ -102,15 +111,36 @@ export const stelle = (zustand, nummern, felder) => aendere(zustand, nummern, (p
 export const drehe = (zustand, nummern) => aendere(zustand, nummern, (p) => ({ ...p, drehung: (p.drehung + 1) % 4 }));
 
 export function anWand(zustand, nummern, an, f) {
-  return aendere(zustand, nummern, ({ wand, ...p }) => (an ? { ...p, wand: true, drehung: f ? naechsteWand(p.ort, f) : p.drehung } : p));
+  return aendere(zustand, nummern, ({ wand, ...p }) => {
+    const ort = f ? mitte({ ...p, wand }, f) : p.ort;
+    return an ? { ...p, ort, wand: true, drehung: f && !wand ? naechsteWand(ort, f) : p.drehung } : { ...p, ort };
+  });
 }
 
-/** Copies beside what they are copies of, along their front. */
-export function verdopple(zustand, nummern) {
-  const da = alle(zustand), was = nummern.map((n) => da[n]).filter((p) => !p.unter);
+/** How deep the floor lies. What stands on the table under the track goes up and down with it. */
+export function stelleTiefe(zustand, tiefe) {
+  const da = alle(zustand), oben = (v) => Math.max(1, v - TIEFER), alt = oben(zustand.einstellungen.raum.tiefe ?? UNTER);
+  const moebel = da.some((p) => p.unter) ? da.map((p) => (!p.unter && p.hoehe >= alt ? { ...p, hoehe: p.hoehe - alt + oben(tiefe) } : p)) : da;
+  return setzeRaum(zustand, { tiefe, ...(da.length ? { moebel } : {}) });
+}
+
+/** Copies beside what they are copies of, along their front: at the first place on that side, else on the other one, that is
+ *  free and between the walls. */
+export function verdopple(zustand, nummern, f) {
+  const da = alle(zustand), was = nummern.map((n) => da[n]).filter((p) => p && !p.unter), voll = f ? da.filter((p) => !p.unter).map((p) => platz(p, f)) : [];
   const neu = was.map((p) => {
     const weit = p.masse[0] + (p.wand ? 0 : VERSATZ), quer = p.drehung % 2;
-    return { ...p, ort: [p.ort[0] + (quer ? 0 : weit), p.ort[1] + (quer ? weit : 0)] };
+    const [x, y] = f ? mitte(p, f) : p.ort, neben = (k) => ({ ...p, ort: [x + (quer ? 0 : k * weit), y + (quer ? k * weit : 0)] });
+    if (!f) return neben(1);
+    const [von, bis, a, b] = quer ? [f.y0, f.y1, 1, 3] : [f.x0, f.x1, 0, 2], viele = Math.ceil((bis - von) / weit);
+    const passt = (k) => {
+      const q = neben(k), l = platz(q, f), hier = q.ort[a] - Math.floor((l[b] - l[a]) / 2);
+      return hier >= von && hier + l[b] - l[a] <= bis && !voll.some((v) => l[0] < v[2] && v[0] < l[2] && l[1] < v[3] && v[1] < l[3] && l[4] < v[5] && v[4] < l[5]);
+    };
+    const reihe = Array.from({ length: viele }, (_, i) => i + 1), k = [...reihe, ...reihe.map((i) => -i)].find(passt);
+    const kopie = k ? neben(k) : { ...neben(1), ort: drinnen(neben(1).ort, f) };
+    voll.push(platz(kopie, f));
+    return kopie;
   });
   return neu.length ? { zustand: mit(zustand, [...da, ...neu]), nummern: neu.map((_, i) => da.length + i) } : { zustand, nummern };
 }

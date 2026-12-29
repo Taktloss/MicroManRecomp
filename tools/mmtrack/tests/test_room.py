@@ -161,6 +161,13 @@ class CheckTest(unittest.TestCase):
         for piece, there in ((self.piece(), True), (self.piece(ort=[4500, 5500]), False), (self.piece(hoehe=1000), False), (self.piece(masse=[1000, 600, 50]), False)):
             self.assertEqual([i for i, _ in room.in_road(road, dict(RAUM, moebel=[piece]))], [0] * there, piece)
 
+    def test_small_furniture_between_two_points_of_a_narrow_road(self):
+        road = [(*p, 400) for p in ROAD]
+        self.assertEqual([i for i, _ in room.in_road(road, dict(RAUM, moebel=[self.piece(ort=[4500, 0], masse=[360, 360, 800])]))], [0])
+
+    def test_furniture_that_is_too_high(self):
+        self.assertEqual(self.check(moebel=[self.piece(), self.piece(hoehe=20000, masse=[600, 600, 20000])]), [room.NO_PIECE % (2, "hoehe", 20000)])
+
     def test_wrong_furniture(self):
         for wrong in ({}, [3], [self.piece()] * 101):
             self.assertEqual(self.check(moebel=wrong), [room.NO_PIECES % 100])

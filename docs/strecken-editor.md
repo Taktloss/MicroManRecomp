@@ -271,16 +271,16 @@ Die fertigen Räume sind eingerichtet, in der Küche liegt die Strecke auf einem
 
 | Aktion | Bedienung |
 |---|---|
-| Etwas auf ein Möbelstück stellen | beim Setzen darauf klicken |
+| Etwas auf ein Möbelstück stellen | beim Setzen darauf klicken (Stücke für die Wand stehen immer auf dem Boden) |
 | Wählen | anklicken, auch in 3D; mit Umschalt mehrere |
 | Verschieben | ziehen oder Pfeiltasten |
 | Drehen | „Drehen“, immer eine Vierteldrehung |
 | Verdoppeln, Löschen | Strg+D, Entf |
 
-Rechts stehen Breite, Tiefe, Höhe und die Bilder für vorne, die Seiten und oben. „Über dem Boden“ hebt ein Stück an.
+Rechts stehen Breite, Tiefe, Höhe und die Bilder für vorne, die Seiten und oben; Tische haben kein „vorne“. Eigene Fotos passen quadratisch, 4:3 oder 16:9, bei 3:2 schneide sie vorher zu. „Über dem Boden“ hebt ein Stück an.
 
 - **An der Wand:** Schränke, Betten und Ähnliches stehen mit dem Rücken an der Wand und bleiben dort, wenn der Raum wächst. Ziehst du sie zu einer anderen Wand, drehen sie sich mit.
-- **Tisch unter der Strecke:** steht unter der ganzen Strecke und wächst mit ihr. „Boden tiefer“ bestimmt, wie hoch er ist.
+- **Tisch unter der Strecke:** steht unter der ganzen Strecke und wächst mit ihr. „Boden tiefer“ bestimmt, wie hoch er ist, und was darauf steht, geht mit. Es gibt ihn einmal.
 - Möbel sind Kulisse, niemand stößt dagegen. Ragt eins in die Straße, sagt es ein Hinweis unten. Zum Anstoßen nimm ein Hindernis.
 - Das Spiel malt die Straße immer über die Möbel. Ein hohes Stück vor der Straße sieht deshalb falsch aus; hinter oder in die Mitte damit.
 - Bis zu 100 Stück passen in einen Raum.
