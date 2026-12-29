@@ -1,6 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
-// Its six parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache, =raum or =rest.
+// Its seven parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache, =raum, =modi or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -189,13 +189,13 @@ if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]");
 if (bilder) mkdirSync(bilder, { recursive: true });
 const teil = process.env.MMTRACK_TEIL;
 if (!teil) {
-  for (const t of ["kreuzung", "deko", "umbau", "sprache", "raum", "rest"]) {
+  for (const t of ["kreuzung", "deko", "umbau", "sprache", "raum", "modi", "rest"]) {
     const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
     if (status) process.exit(status);
   }
   process.exit(0);
 }
-assert.ok(["kreuzung", "deko", "umbau", "sprache", "raum", "rest"].includes(teil), teil);
+assert.ok(["kreuzung", "deko", "umbau", "sprache", "raum", "modi", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
 mkdirSync(join(spiel, "mods", "bundled", "mmr.extra"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
@@ -252,6 +252,8 @@ try {
   await s.bis("editor.form() && !document.querySelector('dialog').open");
   await s.ruhig();
   await s.bild("3-oval");
+  assert.equal(await s.js("document.querySelector('#modus').value"), "einfach");       // who begins sees little; the other parts want everything
+  if (teil !== "modi") await waehle(s, "#modus", "experte");
   const h = () => s.js("editor.hindernisse()"), umwegDa = () => s.bis("editor.stand().ruhig && !editor.hindernisse().rechnet", "Umweg");
   const hier = (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`), stehen = async () => (await z()).hindernisse;
   const gesperrt = () => s.js("document.querySelector('#bauen').disabled");
@@ -1210,6 +1212,219 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     assert.deepEqual((await e()).raum, mein);
     assert.equal(await s.js("document.querySelector('#bauen').disabled"), false);
   }
+  /** Simple, normal and expert: what is to be seen in each, and that nothing else changes. MMTRACK_TEIL=modi. */
+  async function modi() {
+    const MODI = ["einfach", "normal", "experte"], text = (wahl) => s.js(`document.querySelector(${JSON.stringify(wahl)})?.textContent ?? null`);
+    const einstellungen = () => JSON.parse(readFileSync(join(tmp, "config", "editor.json"))), modus = async (m) => { await waehle(s, "#modus", m); await s.ruhig(); };
+    const da = (wahl) => s.js(`!!document.querySelector(${JSON.stringify(wahl)})?.offsetWidth`), eng = [];
+    /** What there is from each mode on, with what is chosen now; and the track, its history and its file stay as they are. */
+    const pruefe = async (was, felder) => {
+      const lage = async () => [await z(), await s.js("['zurueck', 'vor', 'speichern'].map((id) => document.querySelector('#' + id).disabled)"), await text("#titel"), await s.js("[editor.wahl(), editor.hindernisse().auswahl, editor.deko().wahl, editor.moebel().wahl]"),
+        readFileSync(join(strecken, (await text("#titel")).startsWith("Umbau") ? "Umbau" : "Küchentisch", "track.json"), "utf8")];
+      const vorher = await lage();
+      for (const m of ["experte", "einfach", "normal", "einfach", "experte", "normal"]) {
+        await modus(m);
+        for (const [ab, liste] of Object.entries(felder)) for (const f of liste) assert.equal(await da(f), MODI.indexOf(m) >= MODI.indexOf(ab), `${was}, ${m}: ${f}`);
+        assert.deepEqual(await lage(), vorher, `${was}, ${m}`);
+      }
+      await pause(50);
+      assert.equal(einstellungen().modus, "normal");
+    };
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    const neu = await z(), hoch = () => s.js("document.querySelector('#ansichten').offsetHeight");
+    assert.equal(await text("#verborgen"), null);
+    await pruefe("nichts gewählt", { einfach: ["#boden-0", "#wand-0", "#wand-links", "#wand-rechts", "#umgebung", "#menuname", "#eigenes-bild", "#zusaetzlich", "#fahren", "#installieren", "#zurueck", "#ansicht-3d", "#einrichten", "#sprache", "#modus", "#moebel-neu"],
+      normal: ["#grundbreite", "#boden-1", "#wand-1", "#umdrehen", "#hoehe"], experte: ["#wandhoehe", "#teile", "#zielzeit-auto", "#bauen"] });
+    // the room of the height profile goes to the views
+    const mitProfil = await hoch();
+    await modus("einfach");
+    assert.ok(await hoch() >= mitProfil + 119, `${mitProfil} ${await hoch()}`);
+    // a key for the hidden profile does nothing
+    await s.klick(...await s.punkt(2));
+    await s.js("document.querySelector('#profil').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))");
+    await s.ruhig();
+    assert.deepEqual(await z(), neu);
+    await pruefe("Punkt", { einfach: ["#breite", "#punkt-hoehe"], normal: ["#art", "#belag-boden", "#belag-wand"], experte: [] });
+    // with the keyboard, and letters typed there are no shortcuts
+    await modus("einfach");
+    await s.js("document.querySelector('#modus').focus()");
+    await s.taste("ArrowDown", 0, 40);
+    await s.bis("document.querySelector('#modus').value === 'normal' && document.querySelector('#hoehe').offsetHeight");
+    await s.taste("h", 0, 72);
+    assert.equal((await h()).setzt, false);
+    await modus("einfach");
+    await s.taste("Escape", 0, 27);
+    // one floor in place of two: said before, left alone when one thinks better of it, one step to undo
+    assert.ok(await da("#boden-wechsel") && await da("#wand-wechsel"));
+    await s.auf("#boden-0");
+    await titel("Boden: ersetzt beide, die sich abwechseln");
+    await knopf("Abbrechen");
+    await zu();
+    assert.deepEqual(await z(), neu);
+    await faerbe("boden-0", "#2f6fb0");
+    assert.deepEqual([(await z()).einstellungen.boden, await da("#boden-wechsel"), await da("#wand-wechsel")], [["farbe:2f6fb0", "farbe:2f6fb0"], false, true]);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual([await z(), await da("#boden-wechsel")], [neu, true]);
+    // what is hidden and not as usual
+    await modus("experte");
+    await s.tippe("#wandhoehe", "300");
+    await s.taste("Enter", 0, 13);
+    await s.ruhig();
+    await s.auf("#zielzeit-auto");
+    await s.ruhig();
+    await s.tippe("#grundbreite", "900");
+    await s.taste("Enter", 0, 13);
+    await s.ruhig();
+    await s.js("document.activeElement.blur()");
+    assert.equal(await text("#verborgen"), null);
+    await modus("normal");
+    assert.equal(await text("#verborgen"), "2 weitere Einstellungen sind in Experte sichtbar: Wandhöhe, Zielzeit");
+    await modus("einfach");
+    assert.deepEqual(await s.js("[...document.querySelectorAll('#verborgen p')].map((p) => p.textContent)"),
+      ["Eine weitere Einstellung ist in Normal sichtbar: Übliche Breite", "2 weitere Einstellungen sind in Experte sichtbar: Wandhöhe, Zielzeit"]);
+    assert.ok(await s.js("document.querySelector('#panel').lastElementChild.id === 'verborgen'"));
+    // an obstacle: moved, but neither turned nor pulled where the fields for that are hidden
+    const ort = await s.js("editor.form().mitte[8]");
+    await s.js(`editor.naeher(${JSON.stringify(ort)}, 160)`);
+    await s.taste("h", 0, 72);
+    await s.klick(...await hier(ort));
+    await umwegDa();
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    await pruefe("Hindernis", { einfach: ["#hindernis-stil", "#hindernis-doppelt", "#hindernis-weg"], normal: ["#hindernis-breite", "#hindernis-laenge", "#hindernis-hoehe", "#hindernis-drehung"], experte: [] });
+    const { dreh, vorn } = (await h()).griffe, [vorher] = await stehen();
+    await modus("einfach");
+    assert.equal((await h()).griffe, null);
+    for (const g of [dreh, vorn]) {
+      await s.klick(...await hier(vorher.mitte));
+      await s.ziehe(g, [g[0] + 12, g[1] + 25]);
+      const [k] = await stehen();
+      assert.deepEqual([k.drehung, k.breite, k.laenge], [vorher.drehung, vorher.breite, vorher.laenge]);
+    }
+    while (JSON.stringify(await stehen()) !== JSON.stringify([vorher])) { await s.taste("z", 2, 90); await s.ruhig(); }
+    // over the edge: the message is there in every mode, and says where the size is
+    const quer = await s.js("(() => { const f = editor.form(), l = f.links[8], m = f.mitte[8]; return [l[0] - m[0], l[1] - m[1]]; })()"), mitte = await hier(ort);
+    const gut = await z();
+    await s.ziehe(mitte, [mitte[0] + quer[0] * 160, mitte[1] - quer[1] * 160]);
+    await s.bis("document.querySelector('#lage').className === 'schlecht'");
+    for (const m of MODI) {
+      await modus(m);
+      const liste = await text("#liste");
+      assert.ok(liste.includes("verschieben oder kleiner machen."), liste);
+      assert.equal(liste.includes("Die Einstellung dafür zeigt der Modus „Normal“."), m === "einfach", liste);
+    }
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), gut);
+    // decor and furniture
+    await modus("einfach");
+    await s.taste("Escape", 0, 27);
+    await s.taste("f", 0, 70);
+    await s.auf("#deko-neu");
+    await s.auf("#deko-haus");
+    await s.bis("editor.deko().setzt === 'haus'");
+    const [px, py] = (await z()).stuetzen[0].ort;
+    await s.klick(...await hier([px, py + 3]));
+    await s.ruhig();
+    await s.taste("Escape", 0, 27);
+    await s.klick(...await hier([px, py + 3]));
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    await pruefe("Haus", { einfach: ["#deko-stil-wand", "#deko-wahl-dach", "#deko-doppelt", "#deko-weg"], normal: ["#deko-breite", "#deko-drehung", "#deko-ueber"], experte: [] });
+    await modus("einfach");
+    await s.taste("Escape", 0, 27);
+    await waehle(s, "#umgebung", "raum");
+    await s.bis("editor.zustand().einstellungen.raum && !editor.stand().arbeit && !editor.stand().holt && editor.stand().ruhig", "Raum");
+    assert.equal((await text("#verborgen")).includes("Raum"), false);
+    await s.auf("#raum-kueche");
+    await s.bis("editor.zustand().einstellungen.raum.tiefe === 2200 && !editor.stand().arbeit && !editor.stand().holt && editor.stand().ruhig", "Küche");
+    await s.taste("s", 2, 83);
+    await s.bis("document.querySelector('#liste').textContent.includes('Gespeichert')");
+    assert.deepEqual(await s.js("[...document.querySelectorAll('#verborgen p')].map((p) => p.textContent.split(' ')[0])"), ["Eine", "2"]);
+    const FELDER = ["#raum-boden", "#raum-unten-0", "#raum-oben-0", "#raum-rand", "#raum-tiefe", "#raum-licht"];
+    await pruefe("Raum", { einfach: ["#umgebung", "#raum-garten"], normal: FELDER, experte: [] });
+    const [mx, my] = await s.js("(() => { const k = editor.moebel().kaesten[editor.zustand().einstellungen.raum.moebel.findIndex((p) => p.art === 'toaster')], r = k.ring; return editor.aufBild3d([(r[0][0] + r[1][0]) / 2, (r[0][1] + r[2][1]) / 2, k.oben]); })()");
+    await s.klick(mx, my);
+    assert.equal((await s.js("editor.moebel().wahl")).length, 1);
+    await pruefe("Möbel", { einfach: ["#moebel-stil-vorn", "#moebel-doppelt", "#moebel-weg"], normal: ["#moebel-breite", "#moebel-ueber", "#moebel-wand", "#moebel-drehen"], experte: [] });
+    // to look at: every mode, narrow windows and long languages
+    for (const sprache of ["de", "en", "fr", "es", "it"]) {
+      await waehle(s, "#sprache", sprache);
+      await s.bis(`document.documentElement.lang === "${sprache}" && !editor.stand().wechselt && editor.stand().ruhig && editor.menue()`, sprache);
+      for (const m of MODI) {
+        await modus(m);
+        for (const [breit, hoehe] of [[1440, 900], [1100, 700], [700, 900]]) {
+          await s.ruf("Emulation.setDeviceMetricsOverride", { width: breit, height: hoehe, deviceScaleFactor: 1, mobile: false });
+          for (const was of ["punkt", "strecke"]) {
+            if (was === "punkt") await s.klick(...await s.punkt(2)); else await s.taste("Escape", 0, 27);
+            await pause(120);
+            eng.push(...(await zuEng(s)).filter((x) => !x.endsWith(" kueche_boden")).map((x) => `${sprache} ${m} ${was} ${breit}: ${x}`));       // the name of a file may be cut
+            await s.bild(`22-${m}-${was}-${sprache}-${breit}`);
+          }
+          await s.js("document.querySelector('#panel').lastElementChild.scrollIntoView()");
+          await s.bild(`22-${m}-unten-${sprache}-${breit}`);
+          await s.js("(() => { document.querySelector('#panel').scrollTop = 0; scrollTo(0, 0); })()");
+        }
+        await s.ruf("Emulation.clearDeviceMetricsOverride");
+      }
+    }
+    assert.deepEqual(eng, []);
+    await waehle(s, "#sprache", "de");
+    await s.bis("document.documentElement.lang === 'de' && !editor.stand().wechselt && editor.stand().ruhig");
+    // a crossing: the message and its bridge in the simple mode
+    await modus("einfach");
+    await s.taste("f", 0, 70);
+    const ohneKreuzung = await z(), [a, b] = [await s.punkt(2), await s.punkt(5)];
+    await s.ziehe(a, [b[0] - 60, b[1] + 160]);
+    await s.bis("document.querySelector('#liste .bruecke') && document.querySelector('#liste .stelle')", "Kreuzung");
+    for (const m of ["normal", "experte", "einfach"]) { await modus(m); assert.ok(await da("#liste .bruecke") && await da("#lage.schlecht"), m); }
+    await s.auf("#liste .stelle");
+    assert.ok(await da("#kreuzung-bruecke"));
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.deepEqual(await z(), ohneKreuzung);
+    // the mod id of a new track; a circuit of the game: its textures and its line
+    for (const m of MODI) {
+      await modus(m);
+      await s.auf("#neu");
+      await titel("Neue Strecke");
+      await knopf("Strecke des Spiels umbauen");
+      await titel("Strecke des Spiels umbauen");
+      assert.equal(await da("#neu-id"), m === "experte", m);
+      if (m === "experte") break;
+      await s.taste("Escape", 0, 27);
+      await s.bis("!document.querySelector('dialog').open && !document.querySelector('#neu').disabled");
+    }
+    await s.tippe("#neu-name", "Umbau");
+    await knopf("Anlegen");
+    await s.bis("!document.querySelector('dialog').open && editor.kulisse()", "Kulisse");
+    await s.ruhig();
+    await pruefe("Umbau", { einfach: ["#menuname", "#fahren"], normal: ["#texturen"], experte: ["#linie-weicht", "#bauen"] });
+    const flaeche = await s.js("(() => { const r = document.querySelector('#raum canvas').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.6]; })()");
+    await s.klick(...flaeche);
+    assert.ok((await s.js("editor.kulisse()")).textur && await da("#textur"));
+    await modus("einfach");
+    assert.equal((await s.js("editor.kulisse()")).textur, null);
+    await s.klick(...flaeche);
+    assert.deepEqual([(await s.js("editor.kulisse()")).textur, await da("#textur")], [null, false]);
+    assert.ok(!(await text("#panel")).includes("Textur"));
+    await s.bild("22-einfach-umbau");
+    // remembered; and somebody who was set up before there were modes sees everything
+    const oeffneWieder = async () => { await s.ruf("Page.reload"); await titel("Strecke öffnen"); await knopf("Küchentisch"); await s.bis("editor.form() && !document.querySelector('dialog').open"); await s.ruhig(); };
+    for (const m of ["normal", "einfach"]) {
+      await modus(m);
+      await oeffneWieder();
+      assert.deepEqual([await s.js("document.querySelector('#modus').value"), await da("#hoehe")], [m, m === "normal"]);
+    }
+    for (const alt of [undefined, "profi"]) {
+      writeFileSync(join(tmp, "config", "editor.json"), JSON.stringify({ ...einstellungen(), modus: alt }));
+      await oeffneWieder();
+      assert.deepEqual([await s.js("document.querySelector('#modus').value"), await da("#bauen"), await da("#wandhoehe")], ["experte", true, true], String(alt));
+    }
+  }
+  if (teil === "modi") await modi();
   if (teil === "raum") await umher();
   if (teil === "umbau") await umbau();
   if (teil === "deko") await schmuck();

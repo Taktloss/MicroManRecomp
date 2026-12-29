@@ -15,7 +15,8 @@ python3 -m tools.mmtrack edit
 ```
 
 On Linux you can also double-click `Strecken-Editor.desktop`. The first time, the editor asks for the `.cue` of your disc, the folder
-of the game and a folder for your tracks. Choose the language at the top right.
+of the game and a folder for your tracks. Choose the language at the top right. Beside it you
+choose how many settings are shown: "Simple", "Normal" or "Expert". This never changes the track.
 
 ## 2. Begin with an example
 
@@ -28,7 +29,7 @@ of the game and a folder for your tracks. Choose the language at the top right.
 |---|---|
 | Move the road | drag a point |
 | A new bend | double-click the road to add a point, then drag it |
-| Hills | drag the point up or down in the height profile below |
+| Hills | click the point and type its height on the right; from "Normal" on you can also drag it in the height profile below |
 | A bridge | drag the road across itself, then press "Build a bridge" below |
 | Obstacles, trees, houses | "Add obstacle" or "Add decoration", then click on the map |
 | Another surface, your own pictures | click the picture beside the floor or wall on the right |

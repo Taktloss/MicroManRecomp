@@ -53,6 +53,20 @@ merkt sich die Sprache.
 Strecken und Pakete sind in jeder Sprache gleich. Namen, die du selbst vergibst, und die Streckennamen des Spiels werden nicht
 übersetzt. Blender, die Kommandozeile und diese Anleitung bleiben deutsch.
 
+### Einfach, Normal, Experte
+
+Neben der Sprache wählst du, wie viele Einstellungen zu sehen sind. An der Strecke ändert das nie etwas, und der Editor merkt sich die Wahl.
+Beim ersten Einrichten beginnt er mit „Einfach“.
+
+| Modus | Zu sehen |
+|---|---|
+| Einfach | Punkte mit Breite und Höhe; Hindernisse, Deko und Möbel setzen, schieben, verdoppeln, löschen und ihr Aussehen; ein Boden, eine Wand, Umgebung und fertige Räume; Name und Bild; Fahren und Installieren |
+| Normal | dazu Höhenprofil, Kurvenart und Griffe, Belag „Ab hier“, zweiter Boden und zweite Wand, übliche Breite, Maße, Drehung und Höhe, der eigene Raum, Richtung umkehren, Texturen der Originalstrecken |
+| Experte | alles, auch Wandhöhe, Sammelteile, Zielzeit, Fahrlinie, Mod-ID und „Bauen“ |
+
+Die folgenden Abschnitte beschreiben den Modus „Experte“. Ist etwas Verborgenes anders als üblich, steht das unten in der rechten Spalte.
+Wechseln sich zwei Böden oder Wände ab, zeigt „Einfach“ beide; was du dort wählst, ersetzt beide.
+
 ### Mit einem Beispiel anfangen (Teil 27)
 
 „Öffnen“ zeigt unter deinen eigenen Strecken fertige Beispiele: „Tortenschlacht“ (leicht), „Alpsee-Ring“ (mittel) und

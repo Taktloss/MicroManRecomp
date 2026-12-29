@@ -16,7 +16,7 @@ export class Profil {
     for (const was of ["pointerup", "pointercancel"]) canvas.addEventListener(was, () => this.#los());
     canvas.addEventListener("keydown", (e) => {
       const um = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-      if (!um || !this.h.wahl.size) return;
+      if (!um || !this.h.wahl.size || !canvas.clientHeight) return;       // hidden it does nothing
       e.preventDefault();
       this.h.setze(this.#hebe(this.h.zustand, um * (e.shiftKey ? 0.5 : 0.05)), true);
     });

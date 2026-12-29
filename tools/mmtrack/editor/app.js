@@ -12,6 +12,7 @@ import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
 import { Panel } from "./panel.js";
 import { el, frage, einrichten, neueStrecke, waehleStrecke, sprachwahl, beiSprache } from "./dialoge.js";
+import { mitModus, sieht, woSteht } from "./modus.js";
 import { SPRACHEN, passend, satz, sprache, sprich, t, tn, feste } from "./sprache.js";
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,8 @@ const offen = {
   strecke: null, zustand: null, form: null, folge: null, fremd: [], stelle: null, eigeneTeile: false, ...nichts(),
   bilder: new Map(),                // {style: {b, h, punkte, farbe} or null} of pictures and textures; a new one with every change
   bildfarben: {},                   // {style: "#rrggbb"} of them
+  modus: "einfach", sieht: (ab) => sieht(offen.modus, ab),          // how many settings are to be seen: only that, never the track
+  mitModus: (text) => mitModus(text, offen.modus), ueblich: () => start.ueblich,
   muster: [], teil: (art) => start.teile.find((x) => x.art === art),
   nurErsatz: () => !!offen.strecke?.nur_ersatz,
   umbau: () => offen.strecke?.art === "umbau",      // a circuit of the game, of which the road stays
@@ -437,7 +440,7 @@ async function holeGrund({ ordner }) {
 }
 
 function waehleTextur(stil) {
-  Object.assign(offen, nichts(), { textur: offen.kulisse?.texturen.has(stil) ? stil : null });
+  Object.assign(offen, nichts(), { textur: offen.sieht("normal") && offen.kulisse?.texturen.has(stil) ? stil : null });
   zeige();
 }
 
@@ -575,10 +578,11 @@ function zeige() {
     ...(s ? [el("small", { textContent: offen.umbau() ? t("umgebaut: {strecke}", { strecke: s.strecke })
       : offen.zustand.einstellungen.zusaetzlich ? t("zusätzlich zu den Originalen")
       : t("ersetzt {strecke}", { strecke: start.vorlagen.find((v) => v.id === s.vorlage)?.name }) })] : []));
-  document.querySelector("main").dataset.art = s?.art ?? "neu";
+  Object.assign(document.querySelector("main").dataset, { art: s?.art ?? "neu", modus: offen.modus });
+  $("bauen").hidden = !offen.sieht("experte");
   document.title = s ? `${geaendert ? "* " : ""}${s.name} – ${t("Strecken-Editor")}` : t("Strecken-Editor");
   for (const id of ["neu", "oeffnen", "einrichten"]) $(id).disabled = tot || !!arbeit;
-  $("sprache").disabled = tot;
+  $("sprache").disabled = $("modus").disabled = tot;
   $("speichern").disabled = !da || !!arbeit;
   $("zurueck").disabled = !da || !verlauf.kannZurueck;
   $("vor").disabled = !da || !verlauf.kannVor;
@@ -608,6 +612,9 @@ const SPEICHER = { "8mb": satz("So viel Neues braucht den 8-MB-Modus. Das Paket 
   voll: satz("So viel Neues passt auch mit 8 MB nicht in den Speicher. Nimm etwas weg.") };
 const speicher = () => (SPEICHER[offen.folge?.speicher] ? [{ text: t(SPEICHER[offen.folge.speicher]) }] : []);
 
+/** A message that says as well where the setting is that it speaks of, if that is hidden. */
+const mitOrt = (m) => (!m.textur || offen.sieht("normal") ? { ...m, text: offen.mitModus(m.text) } : { ...m, textur: null, text: `${m.text} ${woSteht("normal")}` });
+
 let alteListe = "";
 function zeigeMeldungen() {
   const f = offen.form, fehler = offen.fehler(), bau = gebaut?.zeilen ?? [];
@@ -627,7 +634,7 @@ function zeigeMeldungen() {
   $("lage").className = !arbeit && !bilder && fehler.length ? "schlecht" : "";
   const absage = offen.absage() ? [{ text: offen.absage(), art: "fehler", orte: [offen.absagen.ort] }] : [];
   const alle = [...absage, ...fehler.map((m) => ({ ...m, art: "fehler" })), ...(offen.umbau() ? umwegfehler() : []), ...(offen.folge?.hinweise ?? []), ...speicher(),
-    ...[...notizen, ...bau].map((m) => (typeof m.text === "function" ? { ...m, text: m.text() } : m))];
+    ...[...notizen, ...bau].map((m) => (typeof m.text === "function" ? { ...m, text: m.text() } : m))].map(mitOrt);
   const neu = JSON.stringify(alle);
   if (neu === alteListe) return;
   alteListe = neu;
@@ -730,7 +737,7 @@ async function darfWeg() {
 
 async function neu() {
   if (!(await darfWeg())) return;
-  const o = await neueStrecke(start.vorlagen);
+  const o = await neueStrecke(start.vorlagen, offen.sieht("experte"));
   if (o) uebernimm(o);
 }
 
@@ -739,7 +746,7 @@ async function auswahl() {
   const [{ strecken }, { beispiele }] = await Promise.all([ruf("liste"), ruf("beispiele")]);
   const was = await waehleStrecke(strecken, start.vorlagen, !!offen.strecke, beispiele);
   if (was === "neu") {
-    const o = await neueStrecke(start.vorlagen);
+    const o = await neueStrecke(start.vorlagen, offen.sieht("experte"));
     if (o) uebernimm(o);
   } else if (was?.beispiel) uebernimm(await ruf("beispiel", was));
   else if (was) await oeffne(was);
@@ -872,6 +879,18 @@ function schalteUm(neu) {
   if (!tot) ruf("ansicht", { ansicht: neu }).catch(melde);
 }
 
+// ---- how many settings are to be seen
+
+/** Another mode, also for the next time. The track and its history stay as they are. */
+function schalteModus(neu) {
+  if (ansicht.zug || raum.zug || profil.zug) return void ($("modus").value = offen.modus);
+  offen.modus = neu;
+  if (!offen.sieht("normal")) offen.textur = null;                 // its fields are gone
+  if (!tot) ruf("modus", { modus: neu }).catch(melde);
+  panel.zeige(true);
+  zeige();
+}
+
 function passeEin() {
   for (const a of [ansicht, raum]) if (!zuletzt || a === zuletzt) a.einpassen();
 }
@@ -956,6 +975,7 @@ function verbinde() {
   $("einpassen").onclick = () => ansicht.einpassen();
   $("einpassen-3d").onclick = () => raum.einpassen();
   for (const a of ANSICHTEN) $("ansicht-" + a).onclick = () => schalteUm(a);
+  $("modus").onchange = () => schalteModus($("modus").value);
   for (const [id, a] of [["matte", ansicht], ["raum", raum]]) {
     for (const was of ["pointerdown", "wheel"]) $(id).addEventListener(was, () => { zuletzt = a; }, { capture: true, passive: true });
   }
@@ -1014,7 +1034,8 @@ async function beginne() {
     try { start = await ruf("start"); } catch (e) { return aus(); }
     if (start.sprache && start.sprache !== sprache() && await sprichAb(start.sprache)) start = await ruf("start");
   } finally { document.body.classList.remove("stumm"); }
-  offen.muster = start.muster;
+  Object.assign(offen, { muster: start.muster, modus: start.modus });
+  $("modus").value = start.modus;
   ansicht = new Ansicht($("ansicht"), offen, start.grenzen);
   raum = new Raumansicht(document.querySelector("#raum canvas"), offen, start.grenzen);
   profil = new Profil($("profil"), offen);
