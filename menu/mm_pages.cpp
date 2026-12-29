@@ -119,7 +119,7 @@ Row Pages::option_row(const Feature &f, const RecompLauncherCModOption &o) const
     const std::string v = value(f, o);
     Row r = row(key(f.f, o.id), own.name.empty() ? o.label : own.name, Kind::Choice, own.name.empty() ? o.description : own.help);
     r.value = v;
-    r.enabled = !o.disabled && !host_.netplay();
+    r.enabled = !o.disabled && (!host_.netplay() || host_.mod_online(f.f.package_id, f.f.id));
     r.restart = host_.in_game() && !host_.mod_live(f.f.package_id, f.f.id);
     if (o.type == RECOMP_MOD_OPTION_BOOLEAN) {
         r.kind = Kind::Switch;
@@ -301,6 +301,14 @@ void Pages::files(Screen &s, const std::string &folder) {
     s.rows.insert(s.rows.end(), folders.begin(), folders.end());
 }
 
+Choice volume_choice(int percent) {
+    Choice c;
+    for (int i = 0; i <= 20; i++) c.names.push_back(std::to_string(i * 5) + " %");
+    c.now = std::min(20, std::max(0, (percent + 2) / 5));
+    c.names[c.now] = std::to_string(percent) + " %";
+    return c;
+}
+
 Screen Pages::screen(const std::string &id, const std::string &tab) {
     Screen s;
     s.id = id;
@@ -349,10 +357,7 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
     if (s.title.empty())
         for (const Tab &t : s.tabs)
             if (t.id == tab || (tab.empty() && &t == &s.tabs[0])) s.title = t.label;
-    if (!s.start && id != "files" && s.status.empty()) {
-        const bool later = std::any_of(s.rows.begin(), s.rows.end(), [](const Row &r) { return r.restart; });
-        s.status = host_.netplay() ? T(Text::NotOnline) : later ? T(Text::NextStart) : "";
-    }
+    if (!s.start && id != "files" && s.status.empty() && host_.netplay()) s.status = T(Text::NotOnline);
     if (!message_.empty()) s.status = message_;
     return s;
 }

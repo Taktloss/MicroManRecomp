@@ -205,7 +205,14 @@ void capsule(const Painter &q, const View &v) {
     if (v.figure && v.figure->texture && v.figure->w > 0) {
         /* the pictures of the disc are wider than the capsule: the figure leans out of it, but not below the surface */
         const float fw = 520, fh = fw * v.figure->h / v.figure->w, top = level + 34 - fh;
-        q.d->AddImage((ImTextureID)v.figure->texture, q.p(926 - fw / 2, top), q.p(926 + fw / 2, top + fh));
+        const float deep = level + 34 - (y + h - R), inside = std::sqrt(std::max(0.f, (R - 4) * (R - 4) - deep * deep));
+        const auto part = [&](float x0, float y0, float x1, float y1) {
+            q.d->PushClipRect(q.p(x0, y0), q.p(x1, y1), true);
+            q.d->AddImage((ImTextureID)v.figure->texture, q.p(926 - fw / 2, top), q.p(926 + fw / 2, top + fh));
+            q.d->PopClipRect();
+        };
+        part(926 - fw / 2, top, 926 + fw / 2, level + 1);
+        part(926 - inside, level + 1, 926 + inside, top + fh);
     }
     const float from = (level - y - 4) / (h - 8);
     q.shade(x + 4, y + 4, w - 8, h - 8, R - 4, true, from, 1, rgb(0xc9f04f, 236), rgb(0x86c30c, 250));
@@ -276,7 +283,9 @@ void foot(const Painter &q, const Menu &m, const View &v) {
         x -= key_sign(q, v, m.device(), h.first, x, y, false);
         x -= 22;
     }
-    if (!v.busy) q.text(q.f.small, 72, y, SKY, s.status, x - 72);
+    const int here = m.cursor().zone == Zone::Rows ? m.cursor().index : -1;
+    const bool later = here >= 0 && here < (int)s.rows.size() && s.rows[here].restart && s.status.empty();
+    if (!v.busy) q.text(q.f.small, 72, y, SKY, later ? T(Text::NextStart) : s.status, x - 72);
 }
 
 /* ---- pages */
@@ -374,7 +383,7 @@ void to_menu(float w, float h, float px, float py, float *x, float *y) {
 
 Fonts add_fonts(ImFontAtlas *atlas, float scale) {
     static const ImWchar letters[] = {0x20, 0x17F, 0x2013, 0x2026, 0x202F, 0x202F, 0x20AC, 0x20AC, 0};
-    static const ImWchar capitals[] = {'A', 'Z', '0', '9', ' ', ' ', 0};
+    static const ImWchar capitals[] = {'A', 'Z', 0}, plain[] = {' ', 'z', 0};
     const auto add = [&](const unsigned char *data, int size, float px, const ImWchar *range) {
         ImFontConfig c;
         c.FontDataOwnedByAtlas = false;
@@ -387,7 +396,7 @@ Fonts add_fonts(ImFontAtlas *atlas, float scale) {
     Fonts f{};
     f.logo = add(kBoldItalic, b, 74, capitals);
     f.logo_small = add(kBoldItalic, b, 40, capitals);
-    f.name = add(kBoldItalic, b, 34, capitals);
+    f.name = add(kBoldItalic, b, 34, plain);
     f.title = add(kBoldItalic, b, 28, letters);
     f.entry = add(kBoldItalic, b, 25, letters);
     f.tab = add(kBoldItalic, b, 21, letters);

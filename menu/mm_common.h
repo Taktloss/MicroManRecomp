@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "mm_draw.h"
 #include "mm_pages.h"
@@ -18,6 +19,9 @@ namespace mm {
 /* The language of the menu lives in menu.ini beside the program. */
 void load_language(const RecompLauncherCModProvider *);
 void save_language();
+/* So does the volume, which the game itself forgets. -1: none saved. */
+int saved_volume();
+void save_volume(int percent);
 
 /* Keys, gamepads and the mouse -> the menu. Everything on the main thread. */
 class Input {

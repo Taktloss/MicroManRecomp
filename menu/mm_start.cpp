@@ -22,6 +22,7 @@
 #include "launcher_input.h"
 #include "launcher_mod_preparation.h"
 #include "mm_common.h"
+#include "mm_figure.h"
 #include "mod_plugins.h"
 
 namespace fs = std::filesystem;
@@ -85,13 +86,7 @@ public:
                 if (kVsync[i] == m_->s.vsync) c.now = i;
             return c;
         }
-        case Set::Volume: {
-            Choice c;
-            for (int i = 0; i <= 20; i++) c.names.push_back(std::to_string(i * 5) + " %");
-            c.now = (m_->s.volume + 2) / 5;
-            c.names[c.now] = std::to_string(m_->s.volume) + " %";
-            return c;
-        }
+        case Set::Volume: return volume_choice(m_->s.volume);
         case Set::AudioDevice: {
             Choice c{{T(Text::SystemDefault)}, 0};
             for (int i = 0; i < m_->num_audio_devices; i++) {
@@ -116,7 +111,10 @@ public:
         switch (s) {
         case Set::Fullscreen: launcher_model_set_fullscreen(m_, i); return;
         case Set::Vsync: launcher_model_set_vsync(m_, kVsync[i]); return;
-        case Set::Volume: launcher_model_volume_delta(m_, i * 5 - m_->s.volume); return;
+        case Set::Volume: 
+            launcher_model_volume_delta(m_, i * 5 - m_->s.volume);
+            save_volume(m_->s.volume);
+            return;
         case Set::AudioDevice:
             if (i <= m_->num_audio_devices) launcher_model_set_audio_device(m_, i ? m_->audio_device_labels[i - 1] : nullptr);
             return;
@@ -143,6 +141,15 @@ public:
     std::string mod_error() const override {
         const char *e = m_->mods && m_->mods->last_error ? m_->mods->last_error(m_->mods->ctx) : nullptr;
         return e && *e ? e : "?";
+    }
+    bool mod_on(const char *p, const char *f) const {
+        const RecompLauncherCModProvider *x = m_->mods;
+        RecompLauncherCModFeature one;
+        for (int i = 0; x && x->feature_get && i < x->feature_count(x->ctx); i++) {
+            std::memset(&one, 0, sizeof one);
+            if (x->feature_get(x->ctx, i, &one) && !std::strcmp(one.package_id, p) && !std::strcmp(one.id, f)) return one.enabled;
+        }
+        return false;
     }
     bool add_package(const std::string &path) override {
         const RecompLauncherCModProvider *x = m_->mods;
@@ -233,22 +240,31 @@ private:
     int count_ = 0;
 };
 
+bool g_volume_known;
+
 /* Our menu. NONE: the drawing does not work here, the old menu has to do. */
 LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+    if (const int v = saved_volume(); v >= 0 && !g_volume_known) launcher_model_volume_delta(m, v - m->s.volume);
+    g_volume_known = true;            /* back from the game its own volume counts */
     StartHost host(m);
     Pages pages(host);
     load_language(m->mods);
     Menu menu(pages, "start");
     Input input;
     Canvas canvas;
+    FigureLoader figure;
     LauncherModPreparation work;
     bool close = false;
     const Uint64 began = SDL_GetTicks();
     launcher_debug_init();
 
+    const auto close_picture = [&] {
+        figure.drop();
+        canvas.close();
+    };
     const auto old_page = [&](LngView view) {
         host.save_mods();
-        canvas.close();                       /* the old interface wants the only ImGui context */
+        close_picture();                       /* the old interface wants the only ImGui context */
         const LngAction act = mm_old_page(p, m, th, view);
         input.clear();
         menu.refresh();
@@ -296,6 +312,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
             host.poll_pads();
             input.tick(menu, SDL_GetTicks());
             menu.refresh();
+            figure.want(host.disc(), host.mod_on("mmr.cheats", "all-characters"));
         }
 
         View v;
@@ -304,6 +321,8 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         v.time = (SDL_GetTicks() - began) / 1000.0;
         v.pad = input.pad();
         v.busy = busy;
+        figure.poll();
+        v.figure = figure.figure();
         if (busy) {
             v.progress = work.job.status().fraction;
             v.can_cancel = work.job.can_cancel();
@@ -329,7 +348,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         case Host::Go::Play:
             if (launcher_model_bios_blocks_play(m) || !launcher_model_can_launch(m) || !launcher_model_prepare_rom_patch(m)) {
                 host.save_mods();             /* the old menu knows what is missing, and says it */
-                canvas.close();
+                close_picture();
                 return launcher_backend_run(p, m, th);
             }
             switch (work.launch(m->mods, m->in_session, launcher_model_effective_rom_path(m))) {
@@ -343,7 +362,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         case Host::Go::OldSettings: act = old_page(LNG_VIEW_SETTINGS); break;
         case Host::Go::OldMenu:
             host.save_mods();
-            canvas.close();
+            close_picture();
             return launcher_backend_run(p, m, th);
         case Host::Go::Quit: m->action = LNG_ACTION_QUIT; break;
         default: break;
@@ -353,7 +372,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     }
 
     host.save_mods();
-    canvas.close();
+    close_picture();
     if (m->action == LNG_ACTION_NONE) m->action = LNG_ACTION_QUIT;
     if (m->action == LNG_ACTION_LAUNCH || m->action == LNG_ACTION_RELAUNCH) host.keep_pads();
     launcher_input_shutdown();

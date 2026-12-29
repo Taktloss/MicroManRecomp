@@ -13,6 +13,7 @@ namespace mm {
 
 enum class Set { Fullscreen, Vsync, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
 struct Choice { std::vector<std::string> names; int now = 0; };
+Choice volume_choice(int percent);      /* in steps of 5 */
 
 class Host {
 public:
@@ -28,6 +29,7 @@ public:
     /* option null: the switch itself, "true" or "false" */
     virtual bool mod_set(const std::string &package, const std::string &feature, const char *option, const std::string &value) = 0;
     virtual bool mod_live(const std::string &, const std::string &) const { return false; }
+    virtual bool mod_online(const std::string &, const std::string &) const { return false; }   /* the player's own even in a network game */
     virtual std::string mod_error() const { return ""; }
     virtual bool add_package(const std::string &) { return false; }
 

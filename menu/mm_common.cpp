@@ -1,7 +1,9 @@
 #include "mm_common.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 
@@ -16,19 +18,40 @@ std::string ini_path() {
     return std::string(base ? base : "") + "menu.ini";
 }
 
+struct Ini { std::string language; int volume = -1; };
+
+Ini read_ini() {
+    Ini out;
+    std::ifstream in(ini_path());
+    for (std::string line; std::getline(in, line);) {
+        const size_t eq = line.find('=');
+        if (eq == line.npos) continue;
+        const auto bare = [](std::string s) {
+            const size_t from = s.find_first_not_of(" \t\r"), to = s.find_last_not_of(" \t\r");
+            return from == s.npos ? std::string() : s.substr(from, to - from + 1);
+        };
+        const std::string name = bare(line.substr(0, eq)), value = bare(line.substr(eq + 1));
+        if (name == "language") out.language = value;
+        if (name == "volume" && !value.empty() && value.size() <= 3 && value.find_first_not_of("0123456789") == value.npos)
+            out.volume = std::min(100, std::atoi(value.c_str()));
+    }
+    return out;
+}
+
+void write_ini(const Ini &i) {
+    std::ofstream out(ini_path(), std::ios::trunc);
+    if (!i.language.empty()) out << "language = " << i.language << "\n";
+    if (i.volume >= 0) out << "volume = " << i.volume << "\n";
+    if (!out.flush()) std::fprintf(stderr, "menu: cannot write %s\n", ini_path().c_str());
+}
+
 const Sint16 PUSHED = 18000, RESTING = 9000;
 
 }
 
 void load_language(const RecompLauncherCModProvider *m) {
-    std::string saved, game, locale;
-    std::ifstream in(ini_path());
-    for (std::string line; std::getline(in, line);) {
-        const size_t eq = line.find('=');
-        if (eq == line.npos || line.compare(0, 8, "language") != 0) continue;
-        saved = line.substr(line.find_first_not_of(" \t", eq + 1) == line.npos ? line.size() : line.find_first_not_of(" \t", eq + 1));
-        while (!saved.empty() && std::strchr(" \t\r", saved.back())) saved.pop_back();
-    }
+    const std::string saved = read_ini().language;
+    std::string game, locale;
     RecompLauncherCModOption o;
     for (int i = 0; m && m->feature_option_get && i < 8; i++) {
         std::memset(&o, 0, sizeof o);
@@ -44,9 +67,17 @@ void load_language(const RecompLauncherCModProvider *m) {
 }
 
 void save_language() {
-    std::ofstream out(ini_path(), std::ios::trunc);
-    out << "language = " << language_option(language()) << "\n";
-    if (!out.flush()) std::fprintf(stderr, "menu: cannot write %s\n", ini_path().c_str());
+    Ini i = read_ini();
+    i.language = language_option(language());
+    write_ini(i);
+}
+
+int saved_volume() { return read_ini().volume; }
+
+void save_volume(int percent) {
+    Ini i = read_ini();
+    i.volume = percent;
+    write_ini(i);
 }
 
 /* ---- input */

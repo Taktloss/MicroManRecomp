@@ -81,7 +81,7 @@ if(PSX_RECOMP_UI)
     if(RECOMP_UI_ROOT)
         set(_mm_rui "${RECOMP_UI_ROOT}/src/common")
     endif()
-    foreach(_mm_part core text pages draw common start)
+    foreach(_mm_part core text pages draw figure figure_disc common start game)
         target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
     endforeach()
     set_property(SOURCE "${_mm_rui}/launcher_ng_capi.c"
