@@ -964,7 +964,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.auf("#textur-ersetzen");
     await titel("Textur ersetzen");
     await s.bis("document.querySelectorAll('dialog .kachel').length === 38");
-    assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Eigenes Bild"]);
+    assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Sammlung", "Eigenes Bild"]);
     await s.js("[...document.querySelectorAll('dialog .kachel')].find((e) => e.textContent === 'Gras').click()");
     await zu();
     assert.deepEqual((await z()).tausch, { [boden]: "bild:muster_gras" });
@@ -1232,7 +1232,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.bis("document.querySelector('#menue-meldung').className === 'schlecht'");
   assert.equal(await s.js("document.activeElement.id"), "menuname");
   await s.tippe("#menuname", "Übung 1");
-  await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'");
+  await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 19 Zeichen'");
   await s.ruhig();
   await s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () {
     if (this.type !== "file") return echt.call(this);
@@ -1258,6 +1258,14 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.ruhig();
   assert.equal((await z()).einstellungen.menuname, "Übung 1");
   assert.equal(await s.js("document.querySelector('#menuname').value"), "Übung 1");
+  // new tracks go beside the originals; in place of one there is less room for the name
+  assert.equal(await s.js("document.querySelector('#titel small').textContent"), "zusätzlich zu den Originalen");
+  await s.js("document.querySelector('#zusaetzlich').click()");
+  await s.bis("document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'", "ersetzt das Original");
+  assert.ok((await s.js("document.querySelector('#titel small').textContent")).startsWith("ersetzt "));
+  await s.js("document.querySelector('#zusaetzlich').click()");
+  await s.bis("document.querySelector('#menue-meldung').textContent === '8 von 19 Zeichen'", "wieder zusätzlich");
+  await s.ruhig();
 
   // a time beyond the limit becomes the longest one; a refused answer brings back the last state that was good
   await s.auf("#zielzeit-auto");

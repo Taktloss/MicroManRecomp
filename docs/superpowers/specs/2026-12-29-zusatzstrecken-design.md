@@ -30,6 +30,7 @@ Eigene Strecken ersetzen keine Originalstrecke mehr. Alle 41 bleiben fahrbar, di
   der Datei (`0x80046DCC`) bekommt für die gewählte Strecke deren Lage. Dafür den Einstieg in `game.toml` eintragen und neu generieren.
 - Welche gewählt ist, steht im Arbeitsspeicher des Spiels, damit Speicherstände und Netplay sie mitnehmen. Beim Netplay entscheidet der Plan des Hosts.
 - Name, Bild, Umriss und Zielzeit/Geist werden mit umgeschaltet.
+- **Beim Bau geändert (2026-12-29):** Nichts wird ausgetauscht, alle Zugriffe werden umgelenkt; es gibt ein verstecktes Kernpaket `mmr.extra`. Das deckt auch Bestzeiten je Spieler, Sieger und Medaillen ab.
 - Bestzeiten: Eigene Strecken dürfen die Rekorde des Originals nicht überschreiben. Der Rekord des Platzes (`0x80065BB4` + 8 · Nummer) wird für die Dauer
   des Rennens ausgetauscht und vor dem Sichern auf der Karte zurückgelegt. Rekorde eigener Strecken gelten zuerst nur bis zum Beenden.
 - Der Editor packt künftig „zusätzlich“ als Voreinstellung; „Original ersetzen“ bleibt möglich. Alte Pakete laufen weiter.

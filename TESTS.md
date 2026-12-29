@@ -238,10 +238,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-29: ok)
 - [ ] Neu starten und beenden im Pausenmenü (2026-12-29: ok)
 - [ ] Zweikampf auf der eigenen Strecke, Sieg oder Niederlage steht nicht beim Original
+      (2026-12-29: Niederlage gegen den Computer ok; Sieg und Medaille eines Spielers mit Namen offen)
 - [ ] Herausforderung: keine zweite Seite, kein Hinweis (2026-12-29: ok)
 - [ ] Netplay: beide Spieler schalten um, Rennen (2026-12-29: Zweikampf, zwei Teilnehmer auf einem Rechner, desync 0)
-- [ ] Zwei eigene Strecken mit derselben Vorlage
-- [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke
+- [ ] Zwei eigene Strecken mit derselben Vorlage (2026-12-29: ok, eigener Name, eigenes Bild, eigener Rekord)
+- [ ] Überschrift in allen fünf Sprachen, 4:3 und Breitbild (2026-12-29: ok)
+- [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke (2026-12-29: ok)
 
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
