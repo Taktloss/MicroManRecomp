@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -132,13 +133,24 @@ bool letting_go() {
     return !g_wait_keys.empty() || !g_wait_pad.empty();
 }
 
+void put_environment(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
 void act() {
     if (!g_menu || g_menu->host.wanted < 0) return;
     const Host::Go go = (Host::Go)g_menu->host.wanted;
     g_menu->host.wanted = -1;
     if (go != Host::Go::Resume && go != Host::Go::Restart && go != Host::Go::MainMenu && go != Host::Go::Quit) return;
     close_menu();
-    if (go == Host::Go::Restart) g_host->request_exit(PSX_MENU_EXIT_RELAUNCH);
+    if (go == Host::Go::Restart) {
+        put_environment("PSX_NO_LAUNCHER", "1");      /* the new process inherits it: into the game, not into the start menu */
+        g_host->request_exit(PSX_MENU_EXIT_RELAUNCH);
+    }
     if (go == Host::Go::MainMenu) g_host->request_exit(PSX_MENU_EXIT_TO_FRONTEND);
     if (go == Host::Go::Quit) g_host->request_exit(PSX_MENU_EXIT_QUIT);
 }
@@ -149,6 +161,9 @@ int attach(void *, void *window, void *, const PsxMenuHost *host) {
     g_host = host;
     g_window = (SDL_Window *)window;
     g_main = std::this_thread::get_id();
+    static bool first = true;           /* started without the start menu, or anew: the volume is not set yet */
+    if (const int v = saved_volume(); first && v >= 0) host_volume_set(v);
+    first = false;
     g_held.clear();
     return 1;
 }
