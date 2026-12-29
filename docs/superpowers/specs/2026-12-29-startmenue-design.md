@@ -1,6 +1,6 @@
 # Teil 27: Eigenes Startmenü mit Seite „Android-App“ – Entwurf
 
-Stand 2026-12-29, Entwurf zur Freigabe. Bild dazu (nur lokal, enthält Figuren aus dem Spiel): `.superpowers/research/teil27/entwurf2.png`.
+Stand 2026-12-29, freigegeben; danach um das Menü im Spiel ergänzt (Wunsch des Nutzers: wie bei seinen anderen Projekten). Bild dazu (nur lokal, enthält Figuren aus dem Spiel): `.superpowers/research/teil27/entwurf2.png`.
 
 ## Absicht
 Das Startmenü soll aussehen wie Micro Maniacs statt wie ein Werkzeug, so leicht sein, dass Kinder es bedienen, und in fünf Sprachen gehen (de, en, fr, es, it).
@@ -37,6 +37,14 @@ Nachgesehen: Der Aufruf ist im gebauten Spiel ein offener Verweis und kommt nur 
 - **Schrift:** eine mit freier Lizenz (OFL), samt Lizenztext.
 - **Sprache:** wie im Spiel gewählt, sonst die des Systems, sonst Englisch. Unsere eigenen Mods bekommen übersetzte Namen, fremde behalten ihren.
 
+## Menü im Spiel
+Heute hat Micro Maniacs keins: Das kleine Menü des Frameworks erscheint nur bei Spielen mit mehreren Discs. Neu kommt dasselbe Menü wie vor dem Start, im gleichen Aussehen.
+- **Öffnen und schließen:** F10 oder Select + linker Stick, wie bei der ITF Collection. Strg+L geht auch.
+- **Einträge:** Weiterspielen, Einstellungen, Mods und Cheats, Neu starten, Hauptmenü, Beenden. Die letzten drei fragen einmal nach.
+- Das Spiel hält an, Ton aus. Beim Netzwerkspiel läuft es weiter, und nur Bildeinstellungen lassen sich ändern.
+- Was erst nach einem Neustart wirkt, sagt das an der Zeile. Was im Spiel gar nicht wirkt, erscheint dort nicht.
+- **Einbau:** `psxrecomp` hat dafür eine offizielle Anmeldestelle (`psx_menu_host.h`), es bleibt also unverändert. Sie arbeitet nur mit der Grafikausgabe OpenGL, unserer Voreinstellung.
+
 ## Seite „Android-App“ (nur Linux)
 - Werkzeuge prüfen und bei Bedarf laden, die App mit einem Druck bauen (Fortschritt, Abbrechen), aufs Gerät kopieren, direkt installieren, Ordner öffnen. Der Bau läuft weiter, wenn man die Seite verlässt.
 - Vorbild ist die ITF Collection. Die Arbeit macht ein eigenes Werkzeug in `tools/`, das Menü zeigt nur dessen Meldungen.
@@ -48,10 +56,10 @@ Nachgesehen: Der Aufruf ist im gebauten Spiel ein offener Verweis und kommt nur 
 - Stand heute: Der VR-Versuch baut schon Apps, aber nur für die Brille. Eine Fassung fürs Tablet fehlt. Zuerst wird sie mit Gamepad gespielt, Tasten auf dem Bildschirm gibt es noch nicht.
 
 ## Reihenfolge
-1. Umlenken, Startseite, Einstellungen, fünf Sprachen, altes Menü als Rückhalt.
+1. Umlenken, Startseite, Einstellungen, fünf Sprachen, altes Menü als Rückhalt, Menü im Spiel.
 2. Eigene Strecken, Mods und Cheats.
 3. Android-App. Bauen und starten lässt sich im Emulator prüfen; ob es auf dem Tablet gut läuft, erst mit dem Gerät.
-4. Später, je eigener Entwurf: Netzwerkspiel und Tastenbelegung im neuen Aussehen, dasselbe Aussehen im Menü während des Spiels, Streckenpaket mit mehreren Strecken (Teil 29).
+4. Später, je eigener Entwurf: Netzwerkspiel und Tastenbelegung im neuen Aussehen, Streckenpaket mit mehreren Strecken (Teil 29).
 
 Nach jedem Schritt ist das Spiel benutzbar.
 
