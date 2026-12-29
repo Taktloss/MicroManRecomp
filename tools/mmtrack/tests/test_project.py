@@ -213,6 +213,55 @@ class DecorTest(unittest.TestCase):
             print(best)
 
 
+RAUM = {"boden": "bild:gras", "wand": [["bild:zaun"]], "flecken": [[0, 0, 5000, 5000, "bild:zaun"]]}
+ROOM_PICTURES = {n: {"file": "textures/eigene/%s.png" % n, "size": [64, 64]} for n in ("gras", "zaun")}
+
+
+class RoomTest(unittest.TestCase):
+    """The room round a track (part 31)."""
+
+    def opened(self, raum=RAUM, **more):
+        return project.Project(track(dict(road.oval(), raum=raum, hintergrund=False), images=ROOM_PICTURES), None)
+
+    def test_untouched(self):
+        p = self.opened()
+        self.assertEqual(p.state()["einstellungen"]["raum"], RAUM)
+        self.assertEqual(through_json(p.result(p.state())[0])["strasse"], through_json(p.j["strasse"]))
+
+    def test_put_and_taken_away(self):
+        p = project.Project(track(road.oval()), None)
+        state = through_json(p.state())
+        self.assertIsNone(state["einstellungen"]["raum"])
+        state["einstellungen"]["raum"], state["bilder"] = RAUM, ROOM_PICTURES
+        j = p.result(state)[0]
+        self.assertEqual((j["strasse"]["raum"], j["strasse"]["hintergrund"], j["images"]), (RAUM, False, ROOM_PICTURES))
+        q = project.Project(*through_json(p.result(state)))
+        state = through_json(q.state())
+        state["einstellungen"].update(raum=None, hintergrund=True)
+        self.assertNotIn("raum", q.result(state)[0]["strasse"])
+
+    def test_faults_are_messages_and_it_opens(self):
+        for raum in (7, [], {"boden": "bild:weg", "wand": [["bild:zaun"]]}):
+            p = self.opened(raum)
+            form = p.shape(p.state())
+            self.assertFalse(form["gueltig"])
+            self.assertTrue(any(m["text"].startswith("Raum") for m in form["fehler"]), form["fehler"])
+            self.assertEqual(p.surroundings(p.state(), None), [])
+
+    def test_parts_behind_the_wall(self):
+        p = self.opened(dict(RAUM, rand=800))
+        state, right = through_json(p.state()), max(q["x"] for q in road.oval()["punkte"]) / 1000
+        state["bilder"] = dict(ROOM_PICTURES, muster_holz=PICTURE)
+        state["deko"] = [entry("kiste", mitte=(x, -20.0)) for x in (7.0, right + 4)]
+        self.assertTrue(p.shape(state)["gueltig"])
+        got, = [m for m in p.follow(state, None)["hinweise"] if "hinter der Wand" in m["text"]]
+        self.assertEqual((got["deko"], got["orte"]), ([1], [[right + 4, -20.0]]))
+
+    def test_what_is_drawn(self):
+        p = self.opened()
+        self.assertEqual({s["stil"] for s in p.surroundings(p.state(), None)}, {"bild:gras", "bild:zaun"})
+
+
 class ProjectTest(unittest.TestCase):
     def opened(self, strasse=None, side=None, **more):
         return project.Project(track(strasse or road.oval(), **more), side)

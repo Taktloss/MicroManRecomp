@@ -14,7 +14,7 @@ import json
 import math
 import re
 
-from . import (base, blocks, course, curve, drive, images, menu, obstacles, road, schmuck, sicht, stand,
+from . import (base, blocks, course, curve, drive, images, kulisse, menu, obstacles, road, room, schmuck, sicht, stand,
                start, trackdir, visual)
 from .line import _in_ring
 from .sprache import T, Text
@@ -34,6 +34,7 @@ GONE = T("Was von Hand gesetzt war (%s), ist nicht mehr da. Rechts „automatisc
 ON_THE_GRID = T("%s: steht auf Startplatz %d; verschieben.")
 CROWDED = T("Die Deko hat %d Flächen, höchstens %d gehen; Teile löschen oder große Bodenflächen kleiner machen.")
 NO_PICTURE = T("%s: Das Bild „%s“ gibt es in dieser Strecke nicht; ein anderes wählen.")
+BEHIND = T("%d Deko-Teile stehen hinter der Wand des Raums.")
 OUTSIDE = T("Punkt %d: Die Straße liegt hier weit außerhalb des erlaubten Bereichs; den Punkt zurückziehen.")
 
 
@@ -113,7 +114,7 @@ def _whole(v, low, high):
 def _settings(s):
     _need(isinstance(s, dict), "einstellungen")
     s = {k: s.get(k) for k in ("breite", "hoehe", "links", "rechts", "hintergrund", "boden", "wand", "zielzeit", "teile",
-                               "linie", "menuname", "menubild")} | {"zusaetzlich": s.get("zusaetzlich", False)}
+                               "linie", "menuname", "menubild", "raum")} | {"zusaetzlich": s.get("zusaetzlich", False)}
     for key, ok in (("breite", _whole(s["breite"], 1, MOST_WIDTH)), ("hoehe", _whole(s["hoehe"], -32768, 32767)),
                     ("zielzeit", s["zielzeit"] is None or _whole(s["zielzeit"], 1, curve.LONGEST)),
                     ("teile", s["teile"] in ("auto", "aus", "eigen")), ("linie", s["linie"] in ("auto", "eigen")),
@@ -392,7 +393,7 @@ class Project:
             props["menuname"], props["menubild"] = menu.wanted(j)
         except menu.MenuError as e:
             raise ProjectError(e.messages)
-        props["zusaetzlich"] = menu.beside(j)
+        props["zusaetzlich"], props["raum"] = menu.beside(j), strasse.get("raum")
         self._props = props
         self.by_hand = {"linie": {k: copy.deepcopy(j[k]) for k in ("racing_line", "start") if k in j},
                         "teile": copy.deepcopy(items or [])}
@@ -442,6 +443,9 @@ class Project:
             out["belag"] = [{"ab": _game(a[0]), **b} for a, b in zip(anchors, surfaces) if b]
             if not out["belag"]:
                 del out["belag"]
+        out.pop("raum", None)
+        if settings["raum"] is not None:
+            out.update(raum=copy.deepcopy(settings["raum"]), hintergrund=False)
         if settings["teile"] == "aus":
             out["teile"] = []
         elif settings["teile"] == "eigen":
@@ -478,7 +482,7 @@ class Project:
         r = d.road
         bodies, faults = self._standing(d)
         parts, more = self._decorated(d)
-        faults += more
+        faults += more + [{"text": m, "orte": [], "stuetzen": []} for m in self._room_faults(d)]
         walls = [] if r is None else r.seen_walls()
         looks, flat = road.styles(d.strasse), base.TEMPLATES[self.j["track"]].flies
         if flat and r is not None:                      # the lines on the ground: walls without height
@@ -568,6 +572,24 @@ class Project:
             faults.append({"text": CROWDED % (faces, schmuck.MOST_FACES), "orte": [], "stuetzen": [], "deko": []})
         return out, faults
 
+    @staticmethod
+    def _sizes(d):
+        """The pictures as room.check wants them."""
+        return {n: (*e["size"], e.get("bloecke") is True) for n, e in d.images.items() if isinstance(e, dict) and images._size_ok(e.get("size"))}
+
+    def _room_faults(self, d):
+        raum = d.strasse.get("raum")
+        return [] if raum is None else room.check(raum, d.road and d.road.points, self._sizes(d))
+
+    def surroundings(self, state, template):
+        """What is drawn round the track, like kulisse.pieces: its room or the ground of the template (gt.Track or None)."""
+        d = self._draw(state)
+        if d.road is None:
+            return []
+        if "raum" in d.strasse:
+            return [] if self._room_faults(d) else kulisse.room_pieces(d.road.points, d.strasse["raum"], self._sizes(d))
+        return kulisse.ground_pieces(template, d.road.points) if template and d.strasse.get("hintergrund", True) else []
+
     def pictures(self, state):
         """{name: entry} of the own pictures that the state shows."""
         d = self._draw(state)
@@ -621,7 +643,7 @@ class Project:
                 d.road, items or b"", blocks.rings(blocks.bodies(d.blocks), d.road))
             out["teile"] = [_view((e["x"], e["y"], e["z"])) for e in teile]
             out["hinweise"] = [d.problem(p) for p in d.road.remarks()] + [
-                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d)
+                self.message(m, state) for m in trackdir.off_road(d.road, j, manual)] + self._looks(d) + self._behind(d)
         except road.RoadError as e:
             out["hinweise"] = [self.message(m, state) for m in e.messages]
         except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):        # of a file made by hand
@@ -635,6 +657,14 @@ class Project:
         return [{"text": m, "orte": [e["mitte"]], "stuetzen": [], "deko": [i]}
                 for i, (e, name, made) in enumerate(zip(d.parts, d.names, d.made))
                 for m in look.hints(schmuck.title(e["art"], name), e["art"], made["faces"])]
+
+    def _behind(self, d):
+        """The hint about parts that the walls of the room hide."""
+        if "raum" not in d.strasse or self._room_faults(d):
+            return []
+        x0, y0, x1, y1 = (v / 1000 for v in room.bounds(d.road.points, d.strasse["raum"]))
+        out = [i for i, e in enumerate(d.parts) if not (x0 <= e["mitte"][0] <= x1 and y0 <= -e["mitte"][1] <= y1)]
+        return [{"text": BEHIND % len(out), "orte": [d.parts[i]["mitte"] for i in out], "stuetzen": [], "deko": out}] if out else []
 
     def memory(self, state):
         """"8mb" or "voll" where the package needs more memory than the game has; None: not known to."""

@@ -329,7 +329,6 @@
  "Diese Strecke gibt es im Streckenordner nicht: %s": "Questa pista non è nella cartella delle piste: %s",
  "Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst aus.": "La traiettoria di questa pista ha un bivio. Lì gli avversari del computer non evitano gli ostacoli da soli.",
  "Diese Strecke hat noch keine eigenen Bilder.": "Questa pista non ha ancora immagini tue.",
- "Diese Strecke ist neu; sie hat keine Kulisse.": "Questa pista è nuova; non ha un paesaggio.",
  "Diese Strecke umbauen": "Modifica questa pista",
  "Diese Strecke wird gerade schon gebaut.": "Questa pista è già in costruzione.",
  "Diese Textur lässt sich nicht ersetzen, sie scheint durch.": "Questa texture non si può sostituire perché è trasparente.",
@@ -757,5 +756,16 @@
  "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La seconda pagina della selezione pista richiede una versione più recente del gioco. Ricompilare il gioco o togliere la spunta «In aggiunta alle originali».",
  "Eine Bonusstrecke kann nur das Original ersetzen.": "Una pista bonus può solo sostituire l'originale.",
  "Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie an die Brücke stoßen. Einen der beiden Wege verlegen.": "In volo la strada non può passare sopra sé stessa (in %d, %d): le api volano così in alto che urterebbero il ponte. Spostare uno dei due tratti.",
- "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: Non resta spazio per volare accanto all'ostacolo. Rimpicciolirlo, spostarlo di lato o allargare lì la strada."
+ "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: Non resta spazio per volare accanto all'ostacolo. Rimpicciolirlo, spostarlo di lato o allargare lì la strada.",
+ "%d Deko-Teile stehen hinter der Wand des Raums.": "%d decorazioni stanno dietro la parete della stanza.",
+ "Raum: Er muss ein Objekt mit boden und wand sein (%r).": "Stanza: deve essere un oggetto con boden e wand (%r).",
+ "Raum: %s: Es muss ein eigenes Bild sein (%r).": "Stanza: %s: deve essere un'immagine propria (%r).",
+ "Raum: %s: Bild %s gibt es nicht.": "Stanza: %s: l'immagine %s non esiste.",
+ "Raum: %s: Bild %s hat Block-Paletten, das geht hier nicht.": "Stanza: %s: l'immagine %s ha palette a blocchi, qui non è possibile.",
+ "Raum: %s: Breite und Höhe von Bild %s müssen durch %d teilbar sein.": "Stanza: %s: larghezza e altezza dell'immagine %s devono essere divisibili per %d.",
+ "Raum: wand braucht 1 bis %d Reihen mit je 1 bis %d Bildern.": "Stanza: wand richiede da 1 a %d file con 1-%d immagini ciascuna.",
+ "Raum: %s muss eine ganze Zahl von %d bis %d sein (%r).": "Stanza: %s deve essere un numero intero da %d a %d (%r).",
+ "Raum: flecken muss eine Liste aus x0, y0, x1, y1 und Bild sein.": "Stanza: flecken deve essere una lista di x0, y0, x1, y1 e immagine.",
+ "Der Raum wird zu groß für das Spiel. Die Strecke kleiner machen oder die Wände näher heranholen.": "La stanza diventa troppo grande per il gioco. Rimpicciolire la pista o avvicinare le pareti.",
+ "Wand": "Parete"
 }

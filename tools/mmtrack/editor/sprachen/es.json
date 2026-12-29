@@ -329,7 +329,6 @@
  "Diese Strecke gibt es im Streckenordner nicht: %s": "Este circuito no está en la carpeta de circuitos: %s",
  "Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst aus.": "La trazada de este circuito se divide en dos. Los rivales del ordenador no esquivan allí los obstáculos por sí solos.",
  "Diese Strecke hat noch keine eigenen Bilder.": "Este circuito aún no tiene imágenes propias.",
- "Diese Strecke ist neu; sie hat keine Kulisse.": "Este circuito es nuevo; no tiene paisaje.",
  "Diese Strecke umbauen": "Modificar este circuito",
  "Diese Strecke wird gerade schon gebaut.": "Este circuito ya se está construyendo.",
  "Diese Textur lässt sich nicht ersetzen, sie scheint durch.": "Esta textura no se puede cambiar porque es transparente.",
@@ -757,5 +756,16 @@
  "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La segunda página de la selección de pista necesita una versión más nueva del juego. Vuelve a compilar el juego o quita la marca «Además de las originales».",
  "Eine Bonusstrecke kann nur das Original ersetzen.": "Una pista de bonificación solo puede sustituir a la original.",
  "Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie an die Brücke stoßen. Einen der beiden Wege verlegen.": "Al volar, la carretera no puede pasar por encima de sí misma (en %d, %d): las abejas vuelan tan alto que chocarían con el puente. Mover uno de los dos tramos.",
- "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: No queda sitio para volar junto al obstáculo. Hacerlo más pequeño, moverlo a un lado o ensanchar la carretera allí."
+ "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: No queda sitio para volar junto al obstáculo. Hacerlo más pequeño, moverlo a un lado o ensanchar la carretera allí.",
+ "%d Deko-Teile stehen hinter der Wand des Raums.": "%d decoraciones están detrás de la pared de la sala.",
+ "Raum: Er muss ein Objekt mit boden und wand sein (%r).": "Sala: debe ser un objeto con boden y wand (%r).",
+ "Raum: %s: Es muss ein eigenes Bild sein (%r).": "Sala: %s: debe ser una imagen propia (%r).",
+ "Raum: %s: Bild %s gibt es nicht.": "Sala: %s: la imagen %s no existe.",
+ "Raum: %s: Bild %s hat Block-Paletten, das geht hier nicht.": "Sala: %s: la imagen %s tiene paletas por bloques; aquí no se puede.",
+ "Raum: %s: Breite und Höhe von Bild %s müssen durch %d teilbar sein.": "Sala: %s: el ancho y el alto de la imagen %s deben ser divisibles por %d.",
+ "Raum: wand braucht 1 bis %d Reihen mit je 1 bis %d Bildern.": "Sala: wand necesita de 1 a %d filas con 1 a %d imágenes cada una.",
+ "Raum: %s muss eine ganze Zahl von %d bis %d sein (%r).": "Sala: %s debe ser un número entero de %d a %d (%r).",
+ "Raum: flecken muss eine Liste aus x0, y0, x1, y1 und Bild sein.": "Sala: flecken debe ser una lista de x0, y0, x1, y1 e imagen.",
+ "Der Raum wird zu groß für das Spiel. Die Strecke kleiner machen oder die Wände näher heranholen.": "La sala es demasiado grande para el juego. Haz la pista más pequeña o acerca las paredes.",
+ "Wand": "Pared"
 }

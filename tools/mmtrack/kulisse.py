@@ -6,7 +6,7 @@ import base64
 import itertools
 import struct
 
-from . import curve, portrait, trackdir, visual, vram
+from . import base, curve, images, portrait, room, trackdir, visual, vram
 
 HIGH, BESIDE = 700, 1500    # a face that hangs so far above the racing line, that is so near, hides it from above
 CORNER = struct.Struct("<8f")
@@ -44,9 +44,14 @@ def _colours(p):
 def _room(track):
     """[(corners, colours, (u, v, w, h), key, shines through)] of the cells of floor and walls of the room, chunk 10. A
     node of a grid has the colour of its corner and the picture of the cell that begins there; the last ones have none."""
-    chunk, at, out = next((c for c in track.entries[0] if c.type == 10), None), 0, []
-    for _ in range(chunk.count if chunk else 0):
-        face = chunk.payload[at:]
+    chunk = next((c for c in track.entries[0] if c.type == 10), None)
+    return _cells(chunk.payload, chunk.count) if chunk else []
+
+
+def _cells(payload, count):
+    at, out = 0, []
+    for _ in range(count):
+        face = payload[at:]
         if len(face) < 92 + GRID.size:
             break
         size, (*right, n, dx, dy, dz, m) = struct.unpack_from("<I", face)[0], GRID.unpack_from(face, 92)
@@ -108,9 +113,49 @@ def pieces(track, j, line=()):
         style = _room_style(key, rect)
         if there.setdefault(style, v.editable(key, rect)):
             hangs = lowest is not None and max(c[2] for c in corners) < lowest - HIGH and _hangs(corners, line)
-            uvs = [(x, y) for y in (.5 / rect[3], 1 - .5 / rect[3]) for x in (.5 / rect[2], 1 - .5 / rect[2])]
-            rows = [CORNER.pack(*curve.to_view(c), *colour, *uv) for c, colour, uv in zip(corners, colours, uvs)]
-            out.setdefault((style, half, hangs), bytearray()).extend(b"".join(rows[k] for k in (0, 1, 2, 1, 3, 2)))
+            out.setdefault((style, half, hangs), bytearray()).extend(_square(corners, colours, rect))
+    return _pieces(out)
+
+
+def _square(corners, colours, rect):
+    """Two triangles with a whole picture of the size of rect on them."""
+    uvs = [(x, y) for y in (.5 / rect[3], 1 - .5 / rect[3]) for x in (.5 / rect[2], 1 - .5 / rect[2])]
+    rows = [CORNER.pack(*curve.to_view(c), *colour, *uv) for c, colour, uv in zip(corners, colours, uvs)]
+    return b"".join(rows[k] for k in (0, 1, 2, 1, 3, 2))
+
+
+def room_pieces(points, raum, sizes):
+    """The room of a new track like pieces, one square for every picture on it. sizes: as for room.check, which finds
+    nothing in it."""
+    out = {}
+    for g in room.grids(points, raum):
+        _, _, _, parts = g.cell(0, 0)               # a grid begins and ends with whole pictures
+        for j in range(0, g.m, parts):
+            for i in range(0, g.n, parts):
+                style = g.cell(i, j)[0]
+                corners = [tuple(o + a * r + b * d for o, r, d in zip(g.origin, g.right, g.down))
+                           for a, b in ((i, j), (i + parts, j), (i, j + parts), (i + parts, j + parts))]
+                w, h, _ = sizes[style[len(images.STYLE):]]
+                out.setdefault((style, False, False), bytearray()).extend(_square(corners, [(1, 1, 1)] * 4, (0, 0, w, h)))
+    return _pieces(out)
+
+
+def ground_pieces(track, points):
+    """The ground that a new track has from its template, like pieces. track: the template."""
+    v, out = vram.Vram.from_track(track), {}
+    for corners, colours, rect, key, half in _cells(*(base.ground(track, points) or (b"", 0))):
+        if v.editable(key, rect):
+            out.setdefault((_room_style(key, rect), half, False), bytearray()).extend(_square(corners, colours, rect))
+    return _pieces(out)
+
+
+def ground_textures(track):
+    """Those of textures that lie on the ground of the template."""
+    seen = {p["stil"] for p in ground_pieces(track, [(0, 0, 0)])}
+    return [t for t in textures(track) if t["stil"] in seen]
+
+
+def _pieces(out):
     return [{"stil": style, "halb": half, "misch": _mode(style) if half else 0, "hoch": high,
              "anzahl": len(data) // CORNER.size, "zahlen": base64.b64encode(data).decode()}
             for (style, half, high), data in sorted(out.items())]

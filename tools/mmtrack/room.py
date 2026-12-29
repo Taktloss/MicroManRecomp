@@ -83,6 +83,12 @@ def _size(points, raum):
     return x0, y0, low, n, m
 
 
+def bounds(points, raum):
+    """(x0, y0, x1, y1) of the walls."""
+    x0, y0, _, n, m = _size(points, raum)
+    return x0, y0, x0 + n * CELL, y0 + m * CELL
+
+
 def grids(points, raum):
     """[Grid] of the floor and then of the walls. points: of the road, z grows downwards. raum: the field of "strasse",
     {"boden": style, "wand": [[style, ...] of a row from the top down, in turn], "rand", "tiefe", "flecken": [[x0, y0, x1, y1,

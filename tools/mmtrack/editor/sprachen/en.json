@@ -329,7 +329,6 @@
  "Diese Strecke gibt es im Streckenordner nicht: %s": "This track is not in the track folder: %s",
  "Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst aus.": "This track has a forked racing line. Computer players do not avoid obstacles by themselves there.",
  "Diese Strecke hat noch keine eigenen Bilder.": "This track has no pictures of its own yet.",
- "Diese Strecke ist neu; sie hat keine Kulisse.": "This track is new; it has no scenery.",
  "Diese Strecke umbauen": "Change this track",
  "Diese Strecke wird gerade schon gebaut.": "This track is already being built.",
  "Diese Textur lässt sich nicht ersetzen, sie scheint durch.": "This texture cannot be replaced because it is see-through.",
@@ -757,5 +756,16 @@
  "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "For the second page of the track selection a newer version of the game is needed. Build the game again or remove the tick “In addition to the originals”.",
  "Eine Bonusstrecke kann nur das Original ersetzen.": "A bonus track can only replace the original.",
  "Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie an die Brücke stoßen. Einen der beiden Wege verlegen.": "When flying, the road must not cross over itself (at %d, %d): the bees fly so high that they would hit the bridge. Move one of the two ways.",
- "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: There is no room left to fly past the obstacle. Make it smaller, move it aside or make the road wider there."
+ "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s: There is no room left to fly past the obstacle. Make it smaller, move it aside or make the road wider there.",
+ "%d Deko-Teile stehen hinter der Wand des Raums.": "%d decorations stand behind the wall of the room.",
+ "Raum: Er muss ein Objekt mit boden und wand sein (%r).": "Room: it must be an object with boden and wand (%r).",
+ "Raum: %s: Es muss ein eigenes Bild sein (%r).": "Room: %s: it must be a picture of your own (%r).",
+ "Raum: %s: Bild %s gibt es nicht.": "Room: %s: there is no picture %s.",
+ "Raum: %s: Bild %s hat Block-Paletten, das geht hier nicht.": "Room: %s: picture %s has block palettes, which does not work here.",
+ "Raum: %s: Breite und Höhe von Bild %s müssen durch %d teilbar sein.": "Room: %s: width and height of picture %s must be divisible by %d.",
+ "Raum: wand braucht 1 bis %d Reihen mit je 1 bis %d Bildern.": "Room: wand needs 1 to %d rows with 1 to %d pictures each.",
+ "Raum: %s muss eine ganze Zahl von %d bis %d sein (%r).": "Room: %s must be a whole number from %d to %d (%r).",
+ "Raum: flecken muss eine Liste aus x0, y0, x1, y1 und Bild sein.": "Room: flecken must be a list of x0, y0, x1, y1 and picture.",
+ "Der Raum wird zu groß für das Spiel. Die Strecke kleiner machen oder die Wände näher heranholen.": "The room becomes too large for the game. Make the track smaller or bring the walls closer.",
+ "Wand": "Wall"
 }

@@ -156,7 +156,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
     new = {0: (payload, 1 + len(sections)), 1: _flight_object(first[1]), 5: presets,
            6: course.items(road, strasse, stocked(6)),
            10: room.build(road.points, strasse["raum"], images) if "raum" in strasse
-           else _background(road, first.get(10), template.background) if background else None,
+           else _background(road.points, first.get(10), template.background) if background else None,
            11: course.respawns(road, stocked(11), past), 12: None, 15: None, 19: (course.flight(road), 1),
            20: (patterns, len(patterns) // 64)}
     for e, entry in enumerate(t.entries):
@@ -212,7 +212,16 @@ def _flight_object(chunk):
     return (out, n) if n else None
 
 
-def _background(road, chunk, number):
+def ground(track, points):
+    """(payload, count) of chunk 10 of a new track on this template (gt.Track) without a room of its own, None: it has none."""
+    try:
+        number = _template(track).background
+    except RoadError:                               # no template of ours: the build says so
+        return None
+    return _background(points, next((c for c in track.entries[0] if c.type == 10), None), number)
+
+
+def _background(points, chunk, number):
     """Chunk 10 with the face of this number alone, its middle under that of the road."""
     if chunk is None:
         return None
@@ -221,8 +230,8 @@ def _background(road, chunk, number):
         at += struct.unpack_from("<I", chunk.payload, at)[0]
     out = bytearray(chunk.payload[at:at + struct.unpack_from("<I", chunk.payload, at)[0]])
     corners = [struct.unpack_from("<3h", out, 12 + 8 * k) for k in range(4)]
-    middle = [(min(p[k] for p in road.points) + max(p[k] for p in road.points)) // 2 for k in (0, 1)]
-    middle.append(max(p[2] for p in road.points) + UNDER)
+    middle = [(min(p[k] for p in points) + max(p[k] for p in points)) // 2 for k in (0, 1)]
+    middle.append(max(p[2] for p in points) + UNDER)
     move = [min(to - (min(v) + max(v)) // 2, 32767 - max(v)) for to, v in zip(middle, zip(*corners))]
     for k, corner in enumerate(corners):
         struct.pack_into("<3h", out, 12 + 8 * k, *(a + b for a, b in zip(corner, move)))

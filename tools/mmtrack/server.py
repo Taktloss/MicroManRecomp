@@ -469,14 +469,16 @@ class Editor:
         folder, p, _ = self._project(args)
         out = p.follow(args.get("zustand"), self._chunk(p.j["track"]))
         room, faults = self._full(folder, p, args.get("zustand"))
+        if p.art == "neu":
+            out["raum"] = p.surroundings(args.get("zustand"), self._track(p.j["track"]))
         return dict(out, platz=room, fehler=faults, gueltig=not faults, speicher=p.memory(args.get("zustand")), nr=args.get("nr"))
 
     def do_kulisse(self, args):
-        """The circuit of the game to draw, once for every opening. Later: it takes a second."""
+        """The circuit of the game to draw, or the pictures on the ground of the template, once for every opening. Later: it takes a second."""
         p = self._project(args)[1]
-        if p.art == "neu":
-            raise Refused(T("Diese Strecke ist neu; sie hat keine Kulisse."))
-        track = p.track or self._track(p.j["track"])
+        track = self._track(p.j["track"]) if p.art == "neu" else p.track or self._track(p.j["track"])
+        if p.art == "neu":                          # what is round it comes with every "folgen"
+            return {"stuecke": [], "texturen": kulisse.ground_textures(track) if track else [], "blicke": []}
         if track is None:
             raise Refused(T("Die Strecke steht auf der Disc, und die ist nicht lesbar. Unter „Ordner“ die Disc "
                             "prüfen."))

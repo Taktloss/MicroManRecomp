@@ -329,7 +329,6 @@
  "Diese Strecke gibt es im Streckenordner nicht: %s": "Ce circuit n'est pas dans le dossier des circuits : %s",
  "Diese Strecke hat eine gegabelte Fahrlinie. Die Computerfahrer weichen Hindernissen dort nicht von selbst aus.": "La trajectoire de ce circuit se divise en deux. Les adversaires de l'ordinateur n'y évitent pas les obstacles tout seuls.",
  "Diese Strecke hat noch keine eigenen Bilder.": "Ce circuit n'a pas encore d'images à lui.",
- "Diese Strecke ist neu; sie hat keine Kulisse.": "Ce circuit est nouveau ; il n'a pas de paysage.",
  "Diese Strecke umbauen": "Modifier ce circuit",
  "Diese Strecke wird gerade schon gebaut.": "Ce circuit est déjà en construction.",
  "Diese Textur lässt sich nicht ersetzen, sie scheint durch.": "Cette texture ne peut pas être remplacée, car elle est transparente.",
@@ -757,5 +756,16 @@
  "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La deuxième page du choix de piste demande une version plus récente du jeu. Recompiler le jeu ou décocher « En plus des originales ».",
  "Eine Bonusstrecke kann nur das Original ersetzen.": "Une piste bonus peut seulement remplacer l'originale.",
  "Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie an die Brücke stoßen. Einen der beiden Wege verlegen.": "En vol, la route ne doit pas passer au-dessus d'elle-même (en %d, %d) : les abeilles volent si haut qu'elles heurteraient le pont. Déplacer l'un des deux passages.",
- "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s : il n'y a plus de place pour voler à côté de l'obstacle. Le réduire, le déplacer sur le côté ou élargir la route à cet endroit."
+ "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s : il n'y a plus de place pour voler à côté de l'obstacle. Le réduire, le déplacer sur le côté ou élargir la route à cet endroit.",
+ "%d Deko-Teile stehen hinter der Wand des Raums.": "%d décorations se trouvent derrière le mur de la pièce.",
+ "Raum: Er muss ein Objekt mit boden und wand sein (%r).": "Pièce : ce doit être un objet avec boden et wand (%r).",
+ "Raum: %s: Es muss ein eigenes Bild sein (%r).": "Pièce : %s : ce doit être une image personnelle (%r).",
+ "Raum: %s: Bild %s gibt es nicht.": "Pièce : %s : l'image %s n'existe pas.",
+ "Raum: %s: Bild %s hat Block-Paletten, das geht hier nicht.": "Pièce : %s : l'image %s a des palettes par bloc, ce n'est pas possible ici.",
+ "Raum: %s: Breite und Höhe von Bild %s müssen durch %d teilbar sein.": "Pièce : %s : la largeur et la hauteur de l'image %s doivent être divisibles par %d.",
+ "Raum: wand braucht 1 bis %d Reihen mit je 1 bis %d Bildern.": "Pièce : wand demande de 1 à %d rangées de 1 à %d images chacune.",
+ "Raum: %s muss eine ganze Zahl von %d bis %d sein (%r).": "Pièce : %s doit être un nombre entier de %d à %d (%r).",
+ "Raum: flecken muss eine Liste aus x0, y0, x1, y1 und Bild sein.": "Pièce : flecken doit être une liste de x0, y0, x1, y1 et image.",
+ "Der Raum wird zu groß für das Spiel. Die Strecke kleiner machen oder die Wände näher heranholen.": "La pièce devient trop grande pour le jeu. Réduire le circuit ou rapprocher les murs.",
+ "Wand": "Mur"
 }

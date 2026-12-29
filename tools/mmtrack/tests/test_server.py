@@ -181,7 +181,7 @@ class CircuitTest(ServerCase):
         got = self.api("kulisse", ordner=self.made()["ordner"])
         self.assertEqual(set(got), {"stuecke", "texturen", "blicke"})
         self.assertEqual(got["blicke"], [[2.457, 3.686, 45]] * 4)
-        self.refused("kulisse", ordner=self.folder)
+        self.assertEqual(self.api("kulisse", ordner=self.folder)["stuecke"], [])
 
     def test_edit_and_save(self):
         got = self.made()
