@@ -113,14 +113,14 @@ def _whole(v, low, high):
 def _settings(s):
     _need(isinstance(s, dict), "einstellungen")
     s = {k: s.get(k) for k in ("breite", "hoehe", "links", "rechts", "hintergrund", "boden", "wand", "zielzeit", "teile",
-                               "linie", "menuname", "menubild")}
+                               "linie", "menuname", "menubild")} | {"zusaetzlich": s.get("zusaetzlich", False)}
     for key, ok in (("breite", _whole(s["breite"], 1, MOST_WIDTH)), ("hoehe", _whole(s["hoehe"], -32768, 32767)),
                     ("zielzeit", s["zielzeit"] is None or _whole(s["zielzeit"], 1, curve.LONGEST)),
                     ("teile", s["teile"] in ("auto", "aus", "eigen")), ("linie", s["linie"] in ("auto", "eigen")),
                     ("menuname", s["menuname"] is None or isinstance(s["menuname"], str)
                      and len(s["menuname"]) <= LONGEST_NAME)):
         _need(ok, key)
-    for key in ("links", "rechts", "hintergrund"):
+    for key in ("links", "rechts", "hintergrund", "zusaetzlich"):
         _need(isinstance(s[key], bool), key)
     try:
         menu.wanted({"menue": {"bild": s["menubild"]}})
@@ -392,6 +392,7 @@ class Project:
             props["menuname"], props["menubild"] = menu.wanted(j)
         except menu.MenuError as e:
             raise ProjectError(e.messages)
+        props["zusaetzlich"] = menu.beside(j)
         self._props = props
         self.by_hand = {"linie": {k: copy.deepcopy(j[k]) for k in ("racing_line", "start") if k in j},
                         "teile": copy.deepcopy(items or [])}
@@ -733,9 +734,11 @@ class Project:
         return j, side
 
     def _shown(self, j, settings):
-        """Name and picture for the track selection, into track.json j."""
-        shown = {"name": settings["menuname"], "bild": settings["menubild"]}
-        if shown != {"name": self._props["menuname"], "bild": self._props["menubild"]}:
+        """Name, picture and place for the track selection, into track.json j."""
+        def of(s):
+            return {"name": s["menuname"], "bild": s["menubild"], "zusaetzlich": s["zusaetzlich"] or None}
+        shown = of(settings)
+        if shown != of(self._props):
             kept = {k: v for k, v in j.pop("menue", {}).items() if k not in shown}
             kept.update((k, v) for k, v in shown.items() if v is not None)
             if kept:

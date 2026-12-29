@@ -744,5 +744,13 @@
  "Pflanzen": "Plantes",
  "Häuser": "Bâtiments",
  "Dinge": "Objets",
- "Dieses Bild der Sammlung ist nicht da.": "Cette image de la collection est introuvable."
+ "Dieses Bild der Sammlung ist nicht da.": "Cette image de la collection est introuvable.",
+ "Zusätzlich zu den Originalen": "En plus des originales",
+ "zusätzlich zu den Originalen": "en plus des originales",
+ "Im Spiel auf der zweiten Seite der Streckenwahl (L1 oder R1), in Zeitfahren und Zweikampf.": "Dans le jeu, sur la deuxième page du choix de piste (L1 ou R1), en contre-la-montre et en duel.",
+ "Die Strecke tritt im Spiel an die Stelle des Originals.": "Dans le jeu, la piste prend la place de l'originale.",
+ "Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).": "Installée. À activer dans le lanceur, sous Mods. Dans le jeu, elle est sur la deuxième page du choix de piste (L1 ou R1).",
+ "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Il y a %d places pour des pistes supplémentaires, pas %d.",
+ "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Les %d places pour des pistes supplémentaires sont prises. Supprimez-en d'abord une dans le jeu.",
+ "menue: zusaetzlich muss true oder false sein (%r).": "menue : zusaetzlich doit être true ou false (%r)."
 }

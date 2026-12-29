@@ -9,6 +9,7 @@ import tempfile
 import threading
 import tomllib
 
+from . import pack
 from .pack import GAME_ID
 from .project import MOD_ID
 from .sprache import PASS_ON, T, unpacked
@@ -90,25 +91,60 @@ def _features(j):
     return [f for f in found if isinstance(f, dict)] if isinstance(found, list) else []
 
 
+PLACE = re.compile(r'(?m)^id = "%s\.(\d\d)"$' % re.escape(pack.EXTRA_PACKAGE))
+
+
+def _places(installed, but=None):
+    """{place on the second page: ID} of the installed packages with a circuit beside the originals."""
+    out = {}
+    for e in os.scandir(installed) if os.path.isdir(installed) else ():
+        for v in os.scandir(e.path) if e.name != but and not e.name.startswith(".") and e.is_dir() else ():
+            try:
+                with open(os.path.join(v.path, "manifest.toml"), encoding="utf-8") as fh:
+                    out.update((int(n), e.name) for n in PLACE.findall(fh.read()))
+            except (OSError, ValueError):
+                pass
+    return out
+
+
+def _on_free_place(package, installed, mod_id):
+    """Gives a copied package with a circuit beside the originals the place that it had, else the first free one."""
+    path = os.path.join(package, "manifest.toml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    if not PLACE.search(text):
+        return
+    taken = _places(installed, mod_id)
+    had = [n for n, i in _places(installed).items() if i == mod_id and n not in taken]
+    free = had or [n for n in range(1, pack.PLACES + 1) if n not in taken]
+    if not free:
+        raise ValueError(T("Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.") % pack.PLACES)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(PLACE.sub('id = "%s"' % pack.extra_id(free[0]), text))
+
+
 def install(package, game_dir, replace=False):
     """Copies a package <id>/<version> into the game. {"ordner", "ersetzt_strecke": the IDs of other packages that are
-    switched on and change the same circuit}. Exists where one is there and replace is not set."""
+    switched on and change the same circuit}. Exists where one is there and replace is not set. A circuit beside the
+    originals gets a place of its own; ValueError where there is none left."""
     mod_id, version = package.split(os.sep)[-2:]
     mods = os.path.join(game_dir, "mods")
     installed = os.path.join(mods, "installed")
     goal = _below(installed, mod_id, version)
     if os.path.lexists(os.path.join(installed, mod_id)) and not replace:
         raise Exists(mod_id)
-    os.makedirs(os.path.dirname(goal), exist_ok=True)
+    os.makedirs(mods, exist_ok=True)
     beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=mods)         # the game never sees half a package
     try:
         shutil.copytree(package, os.path.join(beside, "neu"))
+        _on_free_place(os.path.join(beside, "neu"), installed, mod_id)
+        os.makedirs(os.path.dirname(goal), exist_ok=True)
         if os.path.lexists(goal):
             os.rename(goal, os.path.join(beside, "alt"))
         os.rename(os.path.join(beside, "neu"), goal)
     finally:
         shutil.rmtree(beside, ignore_errors=True)
-    own = {f.get("id") for f in _features(_toml(os.path.join(goal, "manifest.toml")))}
+    own = {f.get("id") for f in _features(_toml(os.path.join(goal, "manifest.toml")))} - {pack.EXTRA_CIRCUIT}
     others = {f.get("package_id") for f in _features(_toml(os.path.join(mods, "state.toml")))
               if f.get("enabled") is True and f.get("id") in own}
     return {"ordner": goal, "ersetzt_strecke": sorted(

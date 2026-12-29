@@ -371,6 +371,8 @@ class Editor:
             beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=os.path.dirname(folder))      # never half a folder
             try:
                 trackdir.export(gt.read(self._template(track)), track, disc.image_sha256(cue), beside)
+                j = trackdir.read_json(beside)
+                trackdir.write_json(os.path.join(beside, "track.json"), dict(j, menue={"zusaetzlich": True}))
                 os.chmod(beside, 0o755)
                 os.rename(beside, folder)
             except gt.FormatError as e:

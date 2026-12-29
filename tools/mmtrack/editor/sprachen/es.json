@@ -744,5 +744,13 @@
  "Pflanzen": "Plantas",
  "Häuser": "Edificios",
  "Dinge": "Objetos",
- "Dieses Bild der Sammlung ist nicht da.": "Esta imagen de la colección no está."
+ "Dieses Bild der Sammlung ist nicht da.": "Esta imagen de la colección no está.",
+ "Zusätzlich zu den Originalen": "Además de las originales",
+ "zusätzlich zu den Originalen": "además de las originales",
+ "Im Spiel auf der zweiten Seite der Streckenwahl (L1 oder R1), in Zeitfahren und Zweikampf.": "En el juego, en la segunda página de la selección de pista (L1 o R1), en contrarreloj y duelo.",
+ "Die Strecke tritt im Spiel an die Stelle des Originals.": "En el juego la pista ocupa el lugar de la original.",
+ "Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).": "Instalada. Actívala en el lanzador, en Mods. En el juego está en la segunda página de la selección de pista (L1 o R1).",
+ "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Hay %d plazas para pistas adicionales, no %d.",
+ "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Las %d plazas para pistas adicionales están ocupadas. Borra antes una en el juego.",
+ "menue: zusaetzlich muss true oder false sein (%r).": "menue: zusaetzlich debe ser true o false (%r)."
 }

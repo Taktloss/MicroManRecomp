@@ -17,7 +17,7 @@ from dataclasses import astuple
 from typing import NamedTuple
 
 from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
-               objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
+               menu, objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
 from .sprache import T, listed, without_hint
 
 COARSE_NOTE = T("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
@@ -428,7 +428,7 @@ def new(template, stock, disc_sha256, out_dir):
     if os.path.exists(path):
         raise BuildError([T("In %s liegt schon eine Strecke. Einen anderen Ordner wählen.") % out_dir])
     j = {"format": FORMAT, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
-         "blocks": [], "decor": [], "strasse": road.oval()}
+         "blocks": [], "decor": [], "menue": {"zusaetzlich": True}, "strasse": road.oval()}
     original(stock, j)                              # the template is one that carries a road
     os.makedirs(out_dir, exist_ok=True)
     write_json(path, j)
@@ -924,7 +924,7 @@ def _road_hints(j, manual, t, missed):
         where = [T("Punkt %d bei (%d, %d)") % (i + 1, *points[i][:2]) for i in sharp]
         where = _and_more(where, T("%s und weitere"))
         out.append(ONE_CREST % (CREST, where) if len(sharp) == 1 else CRESTS % (len(sharp), CREST, where))
-    return out + [RECORDS % j["track"]]
+    return out if menu.beside(j) else out + [RECORDS % j["track"]]
 
 
 def _prepared(track_dir, entries, errors):

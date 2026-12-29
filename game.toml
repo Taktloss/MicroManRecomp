@@ -47,7 +47,11 @@ mod_instruction_sites = [
   "0x8008C6AC", "0x8008C6CC", "0x8008C70C", "0x8008C72C", "0x8009E92C", "0x8009F708",
   "0x8009F760", "0x800A1894",
   # and to the dots of the track selection
-  "0x800875B8", "0x8008764C", "0x80087948", "0x80087960", "0x8008796C",
+  "0x800875B8", "0x8008764C", "0x80087948", "0x80087960", "0x8008796C", "0x80087100",
+  "0x80087140", "0x8008736C", "0x80087394", "0x8008750C", "0x80084D5C",
+  # and to what is noted after a race: record, best time of the player, winner
+  "0x800C1C68", "0x800C1CB4", "0x800C1CE0", "0x800C3AB0", "0x800C4538", "0x8002EC58",
+  "0x8002EC98", "0x8002ECEC", "0x800438CC",
 ]
 # Own circuits beside the 41 of the game (mods/plugins/mmr_extra.c)
 mod_function_entry_funcs = [

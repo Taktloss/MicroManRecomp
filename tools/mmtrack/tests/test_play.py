@@ -228,6 +228,22 @@ class PlayTest(unittest.TestCase):
             self.assertNotIn("feature.resources", text)
         self.assertEqual((self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}), before)
 
+    def test_beside_the_originals(self):
+        with open(os.path.join(self.package, "manifest.toml"), "w") as fh:
+            fh.write('[[feature]]\nid = "extra-circuit"\n[[plugin]]\nid = "mmr.extra.04"\n')
+        with open(os.path.join(self.game, "mods", "state.toml"), "a") as fh:
+            fh.write('\n[[feature]]\npackage_id = "x.other"\nid = "extra-circuit"\nenabled = true\n')
+        for direct, start in (False, "0"), (True, "4"):
+            if direct:
+                os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct"))
+            play.prepare(self.game, self.package, self.run, "RATMAZE1")
+            text = self.there("mods", "state.toml")
+            state = on(text)
+            self.assertEqual((state["mmtrack.oval", "extra-circuit"], state["x.other", "extra-circuit"],
+                              state["test.v5", "circuit-ratmaze1"], state["mmr.extra", "page"]), (True, False, False, True))
+            values = next(f for f in tomllib.loads(text)["feature"] if f["package_id"] == "mmr.extra")["values"]
+            self.assertEqual(values, {"start": start})
+
     def test_without_state(self):
         os.remove(os.path.join(self.game, "mods", "state.toml"))
         play.prepare(self.game, self.package, self.run)

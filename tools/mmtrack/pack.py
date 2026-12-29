@@ -280,6 +280,7 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
 # ---- beside the originals (mods/plugins/mmr_extra.c)
 
 EXTRA_PACKAGE, EXTRA_FEATURE = "mmr.extra", "page"
+EXTRA_CIRCUIT = "extra-circuit"
 PLACES = 32
 INFO = "<4s6I24s12s"
 POINTS_MAX, PICTURE_MAX = 256, 0x4000
@@ -321,7 +322,7 @@ def pack_extra(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id
              ("info", "assets/info.bin", "Name, outline and picture", _info(extra, len(gt_bytes), len(stock_tt)))]
     if stock_tt:
         parts.append(("tt", "assets/%s.tt.bin" % track, "Time trial ghost", raw_sectors(stock_tt)))
-    feature = "extra-circuit"
+    feature = EXTRA_CIRCUIT
     need = " Requires 8 MB RAM (mmr.ram8, enabled automatically)." if needs8 else ""
     lines = _head(mod_id, version, name, disc_sha256, track, feature, needs8)
     said = "Circuit beside the originals, on the second page of the track selection (L1/R1). "

@@ -331,6 +331,10 @@ export class Panel {
     if (e.menubild !== null) {
       kasten.append(el("button", { id: "gezeichnet", textContent: this.h.umbau() ? t("Bild des Originals nehmen") : t("Gezeichnetes Bild nehmen"), onclick: () => this.#stelle({ menubild: null }) }));
     }
+    const platz = this.#haken("zusaetzlich", t("Zusätzlich zu den Originalen"), !!e.zusaetzlich, (v) => this.#stelle({ zusaetzlich: v }));
+    kasten.append(platz, el("p", { textContent: e.zusaetzlich
+      ? t("Im Spiel auf der zweiten Seite der Streckenwahl (L1 oder R1), in Zeitfahren und Zweikampf.")
+      : t("Die Strecke tritt im Spiel an die Stelle des Originals.") }));
     return kasten;
   }
 

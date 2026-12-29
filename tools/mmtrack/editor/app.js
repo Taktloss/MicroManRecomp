@@ -446,6 +446,7 @@ function zeige() {
   const geaendert = da && verlauf.geaendert();
   $("titel").replaceChildren(s ? (geaendert ? t("{name} (nicht gespeichert)", { name: s.name }) : s.name) : t("Strecken-Editor"),
     ...(s ? [el("small", { textContent: offen.umbau() ? t("umgebaut: {strecke}", { strecke: s.strecke })
+      : offen.zustand.einstellungen.zusaetzlich ? t("zusätzlich zu den Originalen")
       : t("ersetzt {strecke}", { strecke: start.vorlagen.find((v) => v.id === s.vorlage)?.name }) })] : []));
   document.querySelector("main").dataset.art = s?.art ?? "neu";
   document.title = s ? `${geaendert ? "* " : ""}${s.name} – ${t("Strecken-Editor")}` : t("Strecken-Editor");
@@ -694,7 +695,8 @@ async function installiere() {
   }
   sage(() => (a.ersetzt_strecke.length
     ? t("Installiert. Im Launcher unter Mods einschalten und dort ausschalten, weil sie dieselbe Strecke ersetzen: {andere}.", { andere: a.ersetzt_strecke.join(", ") })
-    : t("Installiert. Im Launcher unter Mods einschalten.")));
+    : offen.zustand.einstellungen.zusaetzlich ? t("Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).")
+      : t("Installiert. Im Launcher unter Mods einschalten.")));
 }
 
 async function fahre() {

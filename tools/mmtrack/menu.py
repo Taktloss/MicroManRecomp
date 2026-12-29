@@ -212,9 +212,17 @@ def wanted(j):
     if picture is not None and (not isinstance(picture, str) or picture in ("", ".", "..")
                                 or any(c in picture for c in "/\\:\0")):
         errors.append(T("menue: bild muss der Name eines PNG im Streckenordner sein (%r).") % (picture,))
+    if not isinstance(menue.get("zusaetzlich", False), bool):
+        errors.append(T("menue: zusaetzlich muss true oder false sein (%r).") % (menue["zusaetzlich"],))
     if errors:
         raise MenuError(errors)
     return name, picture
+
+
+def beside(j):
+    """Whether the track goes beside the circuits of the game and does not replace its template."""
+    menue = j.get("menue")
+    return isinstance(menue, dict) and menue.get("zusaetzlich") is True
 
 
 def choose(name, places, *others):
@@ -294,6 +302,8 @@ def preview(folder, j, road, places, title):
     """For the editor: {"name" as the game shows it, "laenge", "hoechstens" its length, "meldungen", "bild": rows as
     they come out of the package, None while there is no road}. places: None without the disc."""
     text, own = wanted(j)
+    if places and beside(j):
+        places = replace(places, room=LONGEST)
     out = {"laenge": 0, "hoechstens": places and places.room, "meldungen": [], "bild": None}
     if text is not None:
         name = clean(text)

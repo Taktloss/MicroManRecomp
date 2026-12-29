@@ -744,5 +744,13 @@
  "Pflanzen": "Piante",
  "Häuser": "Edifici",
  "Dinge": "Oggetti",
- "Dieses Bild der Sammlung ist nicht da.": "Questa immagine della raccolta non c'è."
+ "Dieses Bild der Sammlung ist nicht da.": "Questa immagine della raccolta non c'è.",
+ "Zusätzlich zu den Originalen": "In aggiunta alle originali",
+ "zusätzlich zu den Originalen": "in aggiunta alle originali",
+ "Im Spiel auf der zweiten Seite der Streckenwahl (L1 oder R1), in Zeitfahren und Zweikampf.": "Nel gioco, nella seconda pagina della scelta della pista (L1 o R1), in prova a tempo e testa a testa.",
+ "Die Strecke tritt im Spiel an die Stelle des Originals.": "Nel gioco la pista prende il posto dell'originale.",
+ "Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).": "Installata. Attivala nel launcher, in Mods. Nel gioco è nella seconda pagina della scelta della pista (L1 o R1).",
+ "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Ci sono %d posti per piste aggiuntive, non %d.",
+ "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Tutti i %d posti per piste aggiuntive sono occupati. Prima eliminane una nel gioco.",
+ "menue: zusaetzlich muss true oder false sein (%r).": "menue: zusaetzlich deve essere true o false (%r)."
 }

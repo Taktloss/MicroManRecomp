@@ -744,5 +744,13 @@
  "Pflanzen": "Plants",
  "Häuser": "Buildings",
  "Dinge": "Things",
- "Dieses Bild der Sammlung ist nicht da.": "This picture of the collection is not there."
+ "Dieses Bild der Sammlung ist nicht da.": "This picture of the collection is not there.",
+ "Zusätzlich zu den Originalen": "In addition to the originals",
+ "zusätzlich zu den Originalen": "in addition to the originals",
+ "Im Spiel auf der zweiten Seite der Streckenwahl (L1 oder R1), in Zeitfahren und Zweikampf.": "In the game on the second page of the track selection (L1 or R1), in time trial and versus.",
+ "Die Strecke tritt im Spiel an die Stelle des Originals.": "In the game the track takes the place of the original.",
+ "Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).": "Installed. Switch it on in the launcher under Mods. In the game it is on the second page of the track selection (L1 or R1).",
+ "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "There are %d places for additional tracks, not %d.",
+ "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "All %d places for additional tracks are taken. Delete one in the game first.",
+ "menue: zusaetzlich muss true oder false sein (%r).": "menue: zusaetzlich must be true or false (%r)."
 }

@@ -33,7 +33,7 @@ PLAIN = {
                   "Half Pipe Dream",
                   "Strecken-Editor: %s\nEr endet von selbst, wenn das Fenster zu ist (oder mit Strg+C).",
                   "Fehler: Der Editor kann nicht starten: %s"},
-    "play.py": {"Testing"}, "obstacles.py": {"breite, laenge"},
+    "play.py": {"Testing"}, "pack.py": {"Circuit"}, "obstacles.py": {"breite, laenge"},
 }
 SCREEN = {"api.js": set(), "ansicht3d.js": {"rote deko"}, "app.js": {"fehler kreuzung"},
           "auswahl.js": {"gruppe verbunden"}, "panel.js": {"farben belag", "kacheln texturen"},

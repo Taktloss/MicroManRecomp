@@ -21,3 +21,14 @@ hidden = true
 [[plugin]]
 feature = "page"
 id = "mmr.extra.core"
+
+[[option]]
+feature = "page"
+id = "start"
+label = "Circuit for the direct start (0: none)"
+description = "Set by the track editor for a test drive."
+type = "integer"
+min = 0
+max = 32
+step = 1
+default = 0

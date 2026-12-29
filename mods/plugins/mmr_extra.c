@@ -22,6 +22,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cpu_state.h"
@@ -36,6 +37,7 @@
 #define CHOICE      0x80065A10u /* u32: bits 0-5 the circuit, 6-8 the mode */
 #define RECORDS     0x80065BB4u /* 41 x {u32 time, u32} */
 #define OPEN        0x80065CFCu /* u16[41]: bit 0, the circuit can be chosen */
+#define BEST        0x800660A0u /* {u32 time, u8 figure} by circuit, 1080 bytes for each player */
 #define MIRROR      0x80067FB8u /* u32[41]: place of a circuit in the lists of the menu, modes 0-3 */
 #define PADS        0x80076548u /* u16[8]: held buttons */
 #define LANGUAGE    0x800698D4u /* u8: English, French, German, Spanish, Italian */
@@ -73,11 +75,16 @@ typedef struct Extra {
     uint32_t gt_lba, tt_lba;
 } Extra;
 
+#define ANY 0xFFFFFFFFu             /* context: the direct start has no track selection */
+
 typedef struct State {
     uint32_t mark, page, chosen, context, held;
     uint32_t outlines, pictures;    /* the lists of the game */
     uint32_t back;                  /* circuit under the cursor of page 1 */
     uint32_t record[MAX_EXTRA];
+    uint32_t again;                 /* own circuit + 1 to show when the menu comes back after the race */
+    uint32_t none;                  /* stays 0: the best time of a player without one */
+    uint16_t won[MAX_EXTRA];        /* as the upper byte of OPEN: who has won on it */
     uint16_t open[TRACKS + 1];      /* as OPEN, for page 2 */
     char     name[MAX_EXTRA][24];
     char     title[48];
@@ -91,17 +98,23 @@ typedef struct State {
 /* immutable while a plan is active */
 static Extra g_extra[MAX_EXTRA];
 static uint32_t g_state, g_lists;
+static uint32_t g_start;          /* own circuit + 1 that a direct start goes to (mmr.direct), or 0 */
 
 /* ---- the plan */
 
 static void reset(void)
 {
     memset(g_extra, 0, sizeof g_extra);
-    g_state = g_lists = 0;
+    g_state = g_lists = g_start = 0;
 }
 
 static void core_activate(void)
 {
+    char value[16];
+    if (psx_mod_current_option_value("start", value, sizeof value)) {
+        long n = strtol(value, NULL, 10);
+        if (n > 0 && n <= MAX_EXTRA) g_start = (uint32_t)n;
+    }
     g_state = psx_mod_alloc_guest_memory((uint32_t)sizeof(State), 4);
     g_lists = psx_mod_alloc_guest_memory(LISTS_SIZE, 4);
     if (!g_state || !g_lists) {
@@ -160,7 +173,7 @@ static void put(uint32_t at, const void *from, uint32_t size)
 
 static uint32_t mark(void)
 {
-    uint32_t h = 2166136261u;
+    uint32_t h = 2166136261u ^ g_start;
     for (int i = 0; i < MAX_EXTRA; i++) {
         if (!g_extra[i].info) continue;
         h = (h ^ (uint32_t)i) * 16777619u;
@@ -194,6 +207,10 @@ static int ready(void)
         memcpy(s.name[i], info.name, sizeof info.name);
         s.record[i] = info.record;
     }
+    if (g_start && g_extra[g_start - 1].info) {
+        s.chosen = g_start;
+        s.context = ANY;
+    }
     put(g_state, &s, sizeof s);
     return 1;
 }
@@ -217,7 +234,7 @@ static int own(uint32_t track)
     if (!ready()) return -1;
     if (rd(AT(page))) return slot_of(track);
     uint32_t chosen = rd(AT(chosen));
-    if (!chosen || chosen > MAX_EXTRA || !g_extra[chosen - 1].info || rd(AT(context)) != (rd(CHOICE) & 0x1FFu) ||
+    if (!chosen || chosen > MAX_EXTRA || !g_extra[chosen - 1].info || (rd(AT(context)) != ANY && rd(AT(context)) != (rd(CHOICE) & 0x1FFu)) ||
         info_of((int)chosen - 1).template_track != track)
         return -1;
     return (int)chosen - 1;
@@ -240,11 +257,15 @@ static int grid(uint32_t lists[6])
     return 1;
 }
 
-static void turn(uint32_t page, const uint32_t lists[6])
+static uint32_t dot_of(int slot)
 {
-    if (page == rd(AT(page))) return;
-    uint32_t track = page ? 28u : rd(AT(back));
-    if (page) wr(AT(back), current());
+    for (uint32_t dot = 0; dot < DOTS; dot++)
+        if (slot_of(dot) == slot) return dot;
+    return 28;
+}
+
+static void turn(uint32_t page, uint32_t track, const uint32_t lists[6])
+{
     wr(AT(page), page);
     /* the cursor: as 0x8008C780 sets it */
     uint32_t list, row;
@@ -267,11 +288,20 @@ static void frame(struct CPUState *cpu, uint32_t address)
     held &= PAD_L1 | PAD_R1;
     before = rd(AT(held));
     wr(AT(held), held);
-    if (!(held & ~before) || (mode() != M_TIME && mode() != M_VERSUS) || !grid(lists)) return;
+    uint32_t again = rd(AT(again));
+    if ((!(held & ~before) && !again) || (mode() != M_TIME && mode() != M_VERSUS) || !grid(lists)) return;
     focus = rd(FOCUS);
     for (uint32_t i = 0; i < 6; i++)
         if (lists[i] == focus) {
-            turn(!rd(AT(page)), lists);
+            wr(AT(again), 0);
+            if (again) {
+                turn(1, dot_of((int)again - 1), lists);
+            } else if (rd(AT(page))) {
+                turn(0, rd(AT(back)), lists);
+            } else {
+                wr(AT(back), current());
+                turn(1, 28, lists);
+            }
             return;
         }
 }
@@ -280,6 +310,8 @@ static void init(struct CPUState *cpu, uint32_t address)
 {
     (void)cpu; (void)address;
     if (!in_menu() || !ready()) return;
+    int slot = rd(AT(page)) ? -1 : own(current());
+    wr(AT(again), (uint32_t)(slot + 1));
     wr(AT(page), 0);
     wr(AT(chosen), 0);
     wr(AT(outlines), 0);
@@ -405,19 +437,53 @@ static uint32_t record(const struct CPUState *cpu, uint32_t pc, uint32_t instruc
     return slot < 0 ? at : AT(record) + 4u * (uint32_t)slot;
 }
 
-/* The dots of page 2: the drawing of the grid opens and closes them by these bits. It also sets those of the bonus
- * circuits, which stay closed there. */
+/* The best times of the players that the game knows by name: 135 x 8 bytes each, by circuit. An own circuit has none, so
+ * that nothing is written there and nothing gets from there into a record. */
+static uint32_t best(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
+{
+    (void)cpu; (void)pc; (void)instruction;
+    if (at < BEST || (at - BEST) % 8u || (at - BEST) % 1080u >= 8u * TRACKS) return at;
+    return own((at - BEST) % 1080u / 8u) < 0 ? at : AT(none);
+}
+static const uint32_t k_best[][2] = {
+    {0x8002EC58u, 0x8E030694u}, {0x8002EC98u, 0x8C430694u}, {0x8002ECECu, 0x8C630694u},
+    {0x800438CCu, 0x8C430694u}, {0x800C3AB0u, 0x8C620694u},
+};
+
+/* The dots of page 2: the drawing of the grid opens and closes them by these bits, and shows by the upper byte who has
+ * won. It also sets those of the bonus circuits, which stay closed there. */
 static uint32_t open_dot(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
 {
     (void)cpu; (void)pc; (void)instruction;
     if (at < OPEN || at >= OPEN + 2u * TRACKS || (at & 1u) || !in_menu() || !ready() || !rd(AT(page))) return at;
     uint32_t mine = AT(open) + (at - OPEN);
-    psx_mod_write_half(mine, slot_of((at - OPEN) / 2u) >= 0);
+    int slot = slot_of((at - OPEN) / 2u);
+    psx_mod_write_half(mine, slot < 0 ? 0 : (uint16_t)(psx_mod_read_half(AT(won) + 2u * (uint32_t)slot) | 1u));
     return mine;
+}
+
+/* RESULTS.BIN notes who has won. */
+static uint32_t won(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
+{
+    (void)cpu; (void)pc; (void)instruction;
+    if (at < OPEN || at >= OPEN + 2u * TRACKS || (at & 1u)) return at;
+    int slot = own((at - OPEN) / 2u);
+    return slot < 0 ? at : AT(won) + 2u * (uint32_t)slot;
+}
+
+/* FRONTEND.BIN empties OPEN from the first circuit on. */
+static uint32_t won_none(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
+{
+    (void)cpu; (void)pc; (void)instruction;
+    if (at == OPEN && ready())
+        for (uint32_t i = 0; i < MAX_EXTRA; i++) psx_mod_write_half(AT(won) + 2u * i, 0);
+    return at;
 }
 static const uint32_t k_open[][2] = {
     {0x800875B8u, 0x944302F0u}, {0x8008764Cu, 0x944202F0u}, {0x80087948u, 0x946202F0u},
     {0x80087960u, 0x946202F0u}, {0x8008796Cu, 0xA46202F0u},
+    {0x80087100u, 0x966202F0u}, {0x80087140u, 0x966302F0u}, {0x8008736Cu, 0x960202F0u},
+    {0x80087394u, 0x960202F0u}, {0x8008750Cu, 0x944202F0u},
 };
 
 /* every place of the game that reads or writes the time of a record: {address, instruction} */
@@ -427,7 +493,7 @@ static const uint32_t k_record[][2] = {
     {0x80086C08u, 0x8E0401A8u}, {0x8008C6ACu, 0x8C4201A8u}, {0x8008C6CCu, 0x8C4201A8u},
     {0x8008C70Cu, 0x8C4201A8u}, {0x8008C72Cu, 0x8C4201A8u},
     {0x8009E92Cu, 0x8C4401A8u}, {0x8009F708u, 0x8C4201A8u}, {0x8009F760u, 0x8C4201A8u},
-    {0x800A1894u, 0x8C4201A8u},
+    {0x800A1894u, 0x8C4201A8u}, {0x800C1CB4u, 0x8C4201A8u}, {0x800C1CE0u, 0xAC4301A8u},
 };
 
 #define SLOTS(X) \
@@ -454,4 +520,9 @@ PSX_MOD_CONSTRUCTOR(mmr_extra_register)
         psx_mod_register_memory_address_plugin(CORE, k_record[i][0], k_record[i][1], record);
     for (unsigned i = 0; i < sizeof k_open / sizeof *k_open; i++)
         psx_mod_register_memory_address_plugin(CORE, k_open[i][0], k_open[i][1], open_dot);
+    for (unsigned i = 0; i < sizeof k_best / sizeof *k_best; i++)
+        psx_mod_register_memory_address_plugin(CORE, k_best[i][0], k_best[i][1], best);
+    psx_mod_register_memory_address_plugin(CORE, 0x800C1C68u, 0xA46202F0u, won);
+    psx_mod_register_memory_address_plugin(CORE, 0x800C4538u, 0xA46202F0u, won);
+    psx_mod_register_memory_address_plugin(CORE, 0x80084D5Cu, 0xA44002F0u, won_none);
 }

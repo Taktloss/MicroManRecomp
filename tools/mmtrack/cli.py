@@ -276,6 +276,10 @@ def cmd_pack(a):
     f = _track(a.cue, a.track)
     blocky, hints, more = False, [], {}
     if os.path.isdir(a.file):
+        if a.ersetzen:
+            a.platz = None
+        elif a.platz is None and menu.beside(trackdir.read_json(a.file)):
+            a.platz = 1                         # installing it gives it a free one
         blocky = _has_block_images(a.file)
         try:
             built, orig, new = _build(a.cue, a.file, hints)
@@ -286,6 +290,9 @@ def cmd_pack(a):
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
         _hints(a.file, orig, hints)
+        j = trackdir.read_json(a.file)
+        if not a.platz and "strasse" in j and menu.beside(j):       # it replaces the original although it says otherwise
+            say(trackdir.RECORDS % _bare(f))
         try:
             driven = _ghost(a.cue, a.file, _bare(f), new)
         except ghost.GhostError as e:
@@ -373,6 +380,7 @@ def main(argv=None):
     p.add_argument("--version", default="1.0.0")
     p.add_argument("--name")
     p.add_argument("--platz", type=int, metavar="1-32", help="beside the originals, at this place of the second page")
+    p.add_argument("--ersetzen", action="store_true", help="in place of the original, whatever the track says")
     p.set_defaults(fn=cmd_pack)
     ed = sub.add_parser("edit")
     ed.add_argument("--port", type=int, default=0)

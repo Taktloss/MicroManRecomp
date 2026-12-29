@@ -278,7 +278,7 @@ class PackHintTest(unittest.TestCase):
         """own: functions of cli to use in place of the mocks."""
         fakes = dict({"_build": lambda *a: (types.SimpleNamespace(lba=7), None, b"new"), "_hints": mock.Mock(), "_large_pictures": mock.Mock()}, **own)
         args = types.SimpleNamespace(cue="x.cue", track="RATMAZE1", file=d, out=os.path.join(d, "out"),
-                                     id="t.x", version="1.0.0", name=None)
+                                     id="t.x", version="1.0.0", name=None, platz=None, ersetzen=False)
         err, out = io.StringIO(), io.StringIO()
         with mock.patch.object(cli.disc, "image_sha256", return_value=pack.PAL_DISC_SHA256), \
                 mock.patch.object(cli, "_track", return_value=types.SimpleNamespace(lba=7, name="RATMAZE1.GT")), \
@@ -309,7 +309,7 @@ class PackHintTest(unittest.TestCase):
         def needs_8mb(new, f, orig, sha, out, pid, version, name):
             os.makedirs(out, exist_ok=True)
             with open(os.path.join(out, "manifest.toml"), "w") as fh:
-                fh.write("[[requirement]]\n")
+                fh.write('[[requirement]]\nrequires_feature = "%s"\n' % pack.RAM8_FEATURE)
             return out
 
         for fake in (too_big, needs_8mb):

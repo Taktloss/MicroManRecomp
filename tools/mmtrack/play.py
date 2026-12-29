@@ -21,6 +21,7 @@ LEFT_OUT = {"mods", "saves", "karten", "peerB", "psx_last_run_report.json", "ove
 CARDS, LOG = "karten", "spiel.log"
 RAM8 = ((pack.RAM8_PACKAGE, pack.RAM8_FEATURE), ("psx.enhancement.8mb-ram", "8mb-ram"))
 DIRECT = "mmr.direct", "direct"         # starts in a race on a circuit, in place of the menus
+EXTRA = pack.EXTRA_PACKAGE, pack.EXTRA_FEATURE        # its option start: the circuit that DIRECT goes to
 SPEED = "psx.enhancement.cd-speed", "cd-speed"
 # the circuits in the order of the table in the game: the option of DIRECT counts them
 TRACKS = ("BATH", "JETSKI", "DARKROOM", "GREENHOU", "FIGEIGHT", "FLYONBEE", "HANDHURD", "CROQUET", "SLICDICE", "TOYSWEEP",
@@ -64,10 +65,12 @@ def _set(part, key, value):
     return new if n else part.rstrip("\n") + "\n" + line + "\n\n"
 
 
-def state_for(text, mod_id, feature, ram8, track=None):
+def state_for(text, mod_id, feature, ram8, track=None, place=None):
     """mods/state.toml (text, "" for none) with this circuit switched on and every other one off. All else stays.
-    track: the game is to start right on this circuit, and to load faster."""
+    track: the game is to start right on this circuit, and to load faster. place: of a circuit beside the originals."""
     values = {} if track is None else {DIRECT: {"track": TRACKS.index(track)}, SPEED: {"multiplier": 8}}
+    if place is not None:
+        values[EXTRA] = {"start": place if track is not None else 0}
     try:
         return _state(text, mod_id, feature, ram8, values)
     except (tomllib.TOMLDecodeError, AttributeError, TypeError):
@@ -110,7 +113,7 @@ def _state(text, mod_id, feature, ram8, values):
                 features.add(key)
                 part = _set(part, "enabled", "true")
                 open_ = values.get(key, {})
-            elif key[1].startswith("circuit-"):
+            elif key[1].startswith("circuit-") or key[1] == pack.EXTRA_CIRCUIT:
                 part = _set(part, "enabled", "false")
         out.append(part)
     if open_:
@@ -213,9 +216,11 @@ def prepare(game_dir, package_dir, run_dir, track=None, hd=None):
                 _link(e.path, os.path.join(own, "installed", e.name))
     shutil.copytree(package_dir, os.path.join(own, "installed", mod_id, version))   # it may be built anew meanwhile
     _textures(game, own, hd)
+    place = next((int(p["id"].rsplit(".", 1)[1]) for p in manifest.get("plugin", [])
+                  if p["id"].startswith(pack.EXTRA_PACKAGE + ".")), None)
     ram8 = any(r.get("package") == pack.RAM8_PACKAGE for r in manifest.get("requirement", []))
     with open(os.path.join(own, "state.toml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(state_for(text, mod_id, manifest["feature"][0]["id"], ram8, track if direct(game) else None))
+        fh.write(state_for(text, mod_id, manifest["feature"][0]["id"], ram8, track if direct(game) else None, place))
 
 
 # ---- the game
