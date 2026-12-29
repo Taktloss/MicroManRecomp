@@ -365,3 +365,11 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Tablet, Skatepark, drei Runden: Spiel-Thread 45–55 % eines Kerns (2026-12-29)
 - [ ] Tablet, Skatepark, drei Runden: Ton ohne Aussetzer
 - [ ] Netzwerkspiel: „idle_skip forced off“ im Protokoll, desync 0
+
+## Strecken-Editor: Modi
+
+- [x] `MMTRACK_TEIL=modi node tools/mmtrack/tests/browser_smoke.mjs <cue>`: letzte Zeile `BROWSER OK` (2026-12-29)
+- [ ] Umschalten zwischen Einfach, Normal und Experte: Titel zeigt kein „nicht gespeichert“, Rückgängig bleibt, wie es war
+- [ ] Wandhöhe in Experte ändern, auf Einfach schalten: Unten im Panel steht, dass sie in Experte sichtbar ist
+- [ ] In Einfach bei zwei Böden im Wechsel einen wählen: Beide werden ersetzt, Strg+Z holt beide zurück
+- [ ] Editor neu starten: Der gewählte Modus ist noch da

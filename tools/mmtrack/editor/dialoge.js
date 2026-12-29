@@ -112,8 +112,8 @@ export function einrichten(start, abbrechen) {
   }, true);
 }
 
-/** An own road, or a circuit of the game to change: gives the opened new track. */
-export async function neueStrecke(vorlagen) {
+/** An own road, or a circuit of the game to change: gives the opened new track. mitId: whether its mod id can be chosen. */
+export async function neueStrecke(vorlagen, mitId) {
   const art = await zeige((fertig) => {
     const wahl = (id, titel, text) => el("li", {}, el("button", { type: "button", id: "neu-" + id, onclick: () => fertig(id) },
       el("span", {}, el("b", { textContent: titel }), el("small", { textContent: text }))));
@@ -137,7 +137,7 @@ export async function neueStrecke(vorlagen) {
       },
     }, el("label", { htmlFor: "neu-name", textContent: t("Name") }), name,
     el("label", { htmlFor: "neu-vorlage", textContent: umbau ? t("Diese Strecke umbauen") : t("Ersetzt im Spiel diese Strecke") }), vorlage,
-    el("label", { htmlFor: "neu-id", textContent: t("Mod-ID (kann leer bleiben)") }), id, fehler,
+    ...(mitId ? [el("label", { htmlFor: "neu-id", textContent: t("Mod-ID (kann leer bleiben)") }), id] : []), fehler,
     el("div", { className: "fuss" }, el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }),
       el("button", { className: "haupt", textContent: t("Anlegen") })))];
   });

@@ -2487,6 +2487,11 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
   Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
   (1 von 5 Läufen ohne). Ursache nicht gesucht.
+- **Strecken-Editor: Modi Einfach, Normal, Experte (2026-12-29):** Der Modus blendet nur Felder aus, er ändert nie die Strecke. Gespeichert als `modus` in den Editor-Einstellungen
+  (`server.py`: `do_modus`, `_mode`). Erstes Einrichten: Einfach; schon eingerichtet ohne gültigen Wert: Experte. `editor/modus.js`: `sieht(modus, ab)`, `verborgen()` für den
+  Hinweis unten im Panel, `mitModus()` für Meldungen. Neue Meldungen, die eine verborgene Einstellung nennen, dort in `MELDUNGEN` eintragen, neue Felder in `verborgen()`.
+  Einfach hat einen Boden und eine Wand; wechseln sich zwei ab, steht das dabei, und die Wahl ersetzt beide (ein Schritt). Griffe für Kurve, Drehung und Größe erst ab Normal.
+  Offen: Urteil des Nutzers zur Aufteilung; Windows und ein echter Spielstart aus Einfach.
 - **Akten in der Story: Schrift, die Farbe abzieht (2026-12-29):** Am Tablet hakte der Ton nach der ersten Korrektur weiter, aber erst ab der Akte von V4. Grund: Diese
   Schrift benutzt Mischart 2, und die malte der Renderer immer einzeln (583 Aufträge je Bild, die Seiten davor 3). Jetzt dürfen sich solche Dreiecke einen Auftrag
   teilen, solange sie sich nicht überdecken (`tb_overlaps`, exakt auf ganzen Bildpunkten; `apart` in `gl_batch_policy.h`). 6 bis 12 Aufträge je Bild.

@@ -6,6 +6,7 @@ import * as moebel from "./moebel.js";
 import { knopf, name, probe } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { el, frage } from "./dialoge.js";
+import { MODUSNAMEN, verborgen } from "./modus.js";
 import { t, tn, satz, sprache } from "./sprache.js";
 
 const MASSE = { breite: satz("Breite"), laenge: satz("Länge"), hoehe: satz("Höhe"), groesse: satz("Größe"), balken: satz("Balken") };
@@ -17,6 +18,8 @@ const BELAG = {
   boden: [satz("Boden"), satz("Boden ab hier"), satz("Boden: kein Wechsel an dieser Stelle"), satz("Boden: ab hier wieder wie die ganze Strecke")],
   wand: [satz("Wände"), satz("Wände ab hier"), satz("Wände: kein Wechsel an dieser Stelle"), satz("Wände: ab hier wieder wie die ganze Strecke")],
 };
+/** The one choice of the simple mode while two take turns. */
+const EINER = { boden: satz("Boden: ersetzt beide, die sich abwechseln"), wand: satz("Wände: ersetzt beide, die sich abwechseln") };
 const raum = (was) => was.stil.startsWith("raum:");
 const gleich = (werte) => (werte.every((w) => w === werte[0]) ? werte[0] : null);
 
@@ -47,7 +50,8 @@ export class Panel {
     const lagen = gewaehlt.map((n) => this.h.form?.hindernisse[n] ?? {}), kreuzung = this.h.form && kreuzungBei(this.h.form, this.h.kreuzung);
     const schmuck = [...dekowahl].filter((n) => n < zustand.deko.length), titel = this.h.form?.deko[schmuck[0]]?.titel;
     const stuecke = umbau ? [] : [...moebelwahl].filter((n) => n < moebel.alle(zustand).length);
-    const bild = JSON.stringify([stuecke, stuecke.map((n) => { const { ort, ...rest } = moebel.alle(zustand)[n]; return rest; }), schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens, l.darunter]), koerper.map((h) => h.unten), this.h.textur, zustand.tausch,
+    const verdeckt = verborgen(zustand, { modus: this.h.modus, umbau, ueblich: this.h.ueblich(), teil: this.h.teil, raeume: this.h.raeume, vorrat: this.h.vorrat });
+    const bild = JSON.stringify([this.h.modus, verdeckt, stuecke, stuecke.map((n) => { const { ort, ...rest } = moebel.alle(zustand)[n]; return rest; }), schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens, l.darunter]), koerper.map((h) => h.unten), this.h.textur, zustand.tausch,
       kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art, p.belag]), nummern.map((n) => ["boden", "wand"].map((t) => belagBei(zustand, n, t))), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
     if (bild === this.bild && this.h.bilder === this.bilder && this.h.kulisse === this.kulisse || ((aktiv?.id === "menuname") && !erzwingen)) return;
@@ -56,7 +60,8 @@ export class Panel {
     const oben = this.ort.scrollTop;
     this.ort.replaceChildren(schmuck.length ? this.#deko(schmuck, zustand, titel) : stuecke.length ? this.#moebel(stuecke, zustand) : gewaehlt.length ? this.#hindernis(gewaehlt, koerper, nummer, lagen)
       : umbau ? this.#textur(zustand) : kreuzung ? this.#kreuzung(kreuzung) : this.#punkt(zustand, nummern, punkte),
-    ...(umbau ? [this.#linie(zustand), this.#texturen(zustand)] : [this.#strecke(zustand)]), this.#auswahl(zustand));
+    ...(umbau ? [...(this.h.sieht("experte") ? [this.#linie(zustand)] : []), ...(this.h.sieht("normal") ? [this.#texturen(zustand)] : [])] : [this.#strecke(zustand)]),
+    this.#auswahl(zustand), ...(verdeckt.length ? [this.#verborgen(verdeckt)] : []));
     this.ort.querySelector(".texturen")?.scrollTo(0, this.gescrollt ?? 0);
     this.zeigeMenue();
     this.ort.scrollTop = oben;
@@ -71,6 +76,12 @@ export class Panel {
   sprich() {
     Object.assign(this, { bild: "", kacheln: null });
     this.zeige(true);
+  }
+
+  /** What is not as usual and hidden, so that nobody wonders. */
+  #verborgen(verdeckt) {
+    return el("section", { id: "verborgen" }, ...verdeckt.map(([ab, namen]) => el("p", { textContent: tn(namen.length, "Eine weitere Einstellung ist in {modus} sichtbar: {liste}",
+      "{n} weitere Einstellungen sind in {modus} sichtbar: {liste}", { modus: t(MODUSNAMEN[ab]), liste: namen.map((x) => t(x)).join(", ") }) })));
   }
 
   #zeile(text, feld, id = feld.id) {
@@ -142,11 +153,13 @@ export class Panel {
     return [wahl,
       fertig.length ? this.#zeile(t("Fertige Räume"), el("div", { id: "raeume", className: "umbruch" }, ...fertig.map((r) => el("button", { id: "raum-" + r.id, textContent: r.name[sprache()] ?? r.name.de,
         onclick: () => this.h.nimmRaum(r.id) })))) : "",
-      this.#aussehen("raum-boden", t("Boden des Raums"), t("Boden des Raums"), raum.boden, (z, stil) => setzeRaum(z, { boden: stil }), false, true),
-      this.#wandreihe("unten", t("Wände des Raums"), unten), this.#wandreihe("oben", t("Zweite Reihe darüber"), oben),
-      this.#regler("raum-rand", t("Wandabstand"), raum.rand ?? rand[2], rand, stelle("rand")),
-      this.#regler("raum-tiefe", t("Boden tiefer"), raum.tiefe ?? tiefe[2], tiefe, (v, ganz) => { this.h.setze(moebel.stelleTiefe(this.h.zustand, v), ganz); if (ganz) this.zeige(true); }),
-      this.#haken("raum-licht", t("Licht und Schatten"), !!raum.licht, (an) => { this.h.setze(setzeRaum(this.h.zustand, { licht: an }), true); this.zeige(true); })];
+      ...(!this.h.sieht("normal") ? [] : [
+        this.#aussehen("raum-boden", t("Boden des Raums"), t("Boden des Raums"), raum.boden, (z, stil) => setzeRaum(z, { boden: stil }), false, true),
+        this.#wandreihe("unten", t("Wände des Raums"), unten), this.#wandreihe("oben", t("Zweite Reihe darüber"), oben),
+        this.#regler("raum-rand", t("Wandabstand"), raum.rand ?? rand[2], rand, stelle("rand")),
+        this.#regler("raum-tiefe", t("Boden tiefer"), raum.tiefe ?? tiefe[2], tiefe, (v, ganz) => { this.h.setze(moebel.stelleTiefe(this.h.zustand, v), ganz); if (ganz) this.zeige(true); }),
+        this.#haken("raum-licht", t("Licht und Schatten"), !!raum.licht, (an) => { this.h.setze(setzeRaum(this.h.zustand, { licht: an }), true); this.zeige(true); }),
+      ])];
   }
 
   /** The pictures on the walls, one after the other round the room. */
@@ -180,14 +193,14 @@ export class Panel {
         (v) => setze(setzeBreite(this.h.zustand, nummern, v))),
       this.#zahl("punkt-hoehe", t("Höhe"), gleich(punkte.map((p) => Math.round(p.ort[2] * 1000))), this.grenzen.z.map((z) => -z).reverse(),
         (v) => setze(setzeHoehe(this.h.zustand, nummern, v / 1000)), 50));
-    const art = gleich(punkte.map(artVon));
-    kasten.append(this.#wahl("art", t("Kurve"), art ?? "", [
+    const art = gleich(punkte.map(artVon)), mehr = this.h.sieht("normal");
+    if (mehr) kasten.append(this.#wahl("art", t("Kurve"), art ?? "", [
       ...(art === null ? [["", t("gemischt")]] : art === "frei" ? [["frei", t("frei")]] : []),
       ["automatisch", t("automatisch")], ["rund", t("rund")], ["ecke", t("Ecke")]],
     (v) => { if (v && v !== "frei") setze(nummern.reduce((z, n) => setzeArt(z, n, v), this.h.zustand)); }));
     const weg = el("button", { textContent: eins ? t("Punkt löschen") : t("Punkte löschen"), title: t("Entf"),
       disabled: zustand.stuetzen.length - nummern.length < 3, onclick: () => this.loesche() });
-    kasten.append(weg, ...this.#belag(zustand, nummern));
+    kasten.append(weg, ...(mehr ? this.#belag(zustand, nummern) : []));
     return kasten;
   }
 
@@ -223,7 +236,8 @@ export class Panel {
     const { textur, kulisse } = this.h, was = kulisse?.texturen.get(textur), neu = zustand.tausch[textur];
     if (!was) {
       return el("section", {}, el("h2", { textContent: t("Nichts gewählt") }),
-        el("p", { textContent: t("Mit „Hindernis setzen“ (Taste H) und „Deko setzen“ (Taste D) stellst du etwas auf die Strecke. Klicke in 3D auf eine Fläche, um ihre Textur zu ersetzen.") }));
+        el("p", { textContent: this.h.sieht("normal") ? t("Mit „Hindernis setzen“ (Taste H) und „Deko setzen“ (Taste D) stellst du etwas auf die Strecke. Klicke in 3D auf eine Fläche, um ihre Textur zu ersetzen.")
+          : t("Mit „Hindernis setzen“ (Taste H) und „Deko setzen“ (Taste D) stellst du etwas auf die Strecke.") }));
     }
     const kasten = el("section", { id: "textur" }, el("h2", { textContent: t("Textur") }),
       el("div", { className: "zeile" }, el("span", { textContent: tn(was.flaechen, "{b} × {h}, auf {n} Fläche", "{b} × {h}, auf {n} Flächen", { b: was.b, h: was.h }) }), probe(textur, this.h.bildVon(textur), 72)));
@@ -270,15 +284,16 @@ export class Panel {
     const kasten = el("section", { id: "hindernis" }), eins = nummern.length === 1;
     const stelle = (felder, fertig = true) => this.h.setze(hindernisse.stelle(this.h.zustand, nummern, felder), fertig);
     kasten.append(el("h2", { textContent: eins ? t("Hindernis {n}", { n: nummer }) : t("{n} Hindernisse", { n: nummern.length }) }));
-    if (koerper.every((h) => !h.form)) {
+    const mehr = this.h.sieht("normal");
+    if (mehr && koerper.every((h) => !h.form)) {
       for (const [mass, text] of [["breite", t("Breite")], ["laenge", t("Länge")]]) {
         kasten.append(this.#zahl("hindernis-" + mass, text, gleich(koerper.map((h) => h[mass])), [20, 10000], (v) => stelle({ [mass]: Math.round(v) })));
       }
-    } else kasten.append(el("p", { textContent: t("Die Form kommt aus der Datei. Drehen und schieben geht, die Größe bleibt.") }));
-    kasten.append(this.#zahl("hindernis-hoehe", t("Höhe"), gleich(koerper.map((h) => h.hoehe)), this.#hoechstens(lagen), (v) => stelle({ hoehe: Math.round(v) })),
+    } else if (mehr) kasten.append(el("p", { textContent: t("Die Form kommt aus der Datei. Drehen und schieben geht, die Größe bleibt.") }));
+    if (mehr) kasten.append(this.#zahl("hindernis-hoehe", t("Höhe"), gleich(koerper.map((h) => h.hoehe)), this.#hoechstens(lagen), (v) => stelle({ hoehe: Math.round(v) })),
       this.#zahl("hindernis-drehung", t("Drehung (°)"), gleich(koerper.map((h) => Math.round(h.drehung * 10) / 10)), [-360, 360],
         (v) => this.h.setze(nummern.reduce((z, n) => hindernisse.drehe(z, n, v, false), this.h.zustand), true), 1));
-    if (lagen.every((l) => l.ebenen > 1)) {
+    if (mehr && lagen.every((l) => l.ebenen > 1)) {
       const steht = gleich(koerper.map((h, i) => (h.unten ?? lagen[i].darunter ? "unten" : "oben")));
       kasten.append(this.#wahl("hindernis-ebene", t("Steht"), steht ?? "", [...(steht === null ? [["", t("gemischt")]] : []),
         ["oben", t("oben")], ["unten", t("unten")]], (v) => { if (v) stelle({ unten: v === "unten" }); }));
@@ -300,14 +315,15 @@ export class Panel {
     const art = gleich(teile.map((e) => e.art)), teil = art && this.h.teil(art), aller = (was, k) => gleich(teile.map((e) => e[was][k]));
     const stelle = (felder) => this.h.setze(deko.stelle(this.h.zustand, nummern, felder), true);
     kasten.append(el("h2", { textContent: eins ? titel ?? teil.name : `${nummern.length} × ${teil?.name ?? t("Deko")}` }));
-    for (const [mass, [von, bis]] of Object.entries(teil?.masse ?? {})) {
+    const mehr = this.h.sieht("normal");
+    for (const [mass, [von, bis]] of Object.entries(mehr && teil?.masse || {})) {
       kasten.append(this.#zahl("deko-" + mass, t(MASSE[mass]), aller("masse", mass), [von, bis], (v) => stelle({ masse: { [mass]: Math.round(v) } })));
     }
-    if (teile.every((e) => e.art !== "bogen")) {
+    if (mehr && teile.every((e) => e.art !== "bogen")) {
       kasten.append(this.#zahl("deko-drehung", t("Drehung (°)"), gleich(teile.map((e) => Math.round(e.drehung * 10) / 10)), [-360, 360],
         (v) => this.h.setze(nummern.reduce((z, n) => deko.drehe(z, n, v, false), this.h.zustand), true), 1));
     }
-    kasten.append(this.#zahl("deko-ueber", art === "boden" ? t("Höher um") : t("Über der Straße"), gleich(teile.map((e) => e.ueber)), this.grenzen.ueber, (v) => stelle({ ueber: Math.round(v) })));
+    if (mehr) kasten.append(this.#zahl("deko-ueber", art === "boden" ? t("Höher um") : t("Über der Straße"), gleich(teile.map((e) => e.ueber)), this.grenzen.ueber, (v) => stelle({ ueber: Math.round(v) })));
     for (const wahl of Object.keys(teil?.wahl ?? {})) {
       const wert = aller("wahl", wahl), [text, namen] = WAHL[wahl];
       kasten.append(this.#wahl("deko-wahl-" + wahl, t(text), wert ?? "", [...(wert === null ? [["", t("gemischt")]] : []), ...Object.entries(namen).map(([k, name]) => [k, t(name)])],
@@ -328,13 +344,15 @@ export class Panel {
     const name = (this.h.vorrat ?? []).find((x) => x.id === gleich(teile.map((p) => p.art)))?.name, titel = name ? name[sprache()] ?? name.de : t("Möbel");
     const setze = (neu) => { this.h.setze(neu, true); this.zeige(true); }, stelle = (felder) => setze(moebel.stelle(this.h.zustand, nummern, felder)), f = () => moebel.rahmen(this.h.zustand, this.h.form);
     kasten.append(el("h2", { textContent: eins ? titel : `${nummern.length} × ${titel}` }));
-    if (teile.every((p) => !p.unter)) {
+    if (teile.some((p) => p.unter)) {
+      kasten.append(el("p", { textContent: this.h.mitModus(t("Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.")) }));
+    } else if (this.h.sieht("normal")) {
       [["breite", t("Breite")], ["tiefe", t("Tiefe")], ["hoch", t("Höhe")]].forEach(([id, text], i) => kasten.append(
         this.#zahl("moebel-" + id, text, gleich(teile.map((p) => p.masse[i])), masse, (v) => stelle({ masse: { [i]: Math.round(v) } }))));
       kasten.append(this.#zahl("moebel-ueber", t("Über dem Boden"), gleich(teile.map((p) => p.hoehe)), hoehe, (v) => stelle({ hoehe: Math.round(v) })),
         this.#haken("moebel-wand", t("An der Wand"), teile.every((p) => p.wand), (an) => setze(moebel.anWand(this.h.zustand, nummern, an, f()))),
         el("button", { id: "moebel-drehen", textContent: t("Drehen"), title: t("Eine Vierteldrehung"), onclick: () => setze(moebel.drehe(this.h.zustand, nummern)) }));
-    } else kasten.append(el("p", { textContent: t("Der Tisch steht unter der ganzen Strecke und wächst mit ihr. Wie hoch er ist, bestimmt „Boden tiefer“.") }));
+    }
     if (gleich(teile.map((p) => p.form))) {
       for (const stil of Object.keys(teile[0].stile)) {
         const text = { vorn: t("Vorne"), seite: t("Seiten"), oben: t("Oben") }[stil];
@@ -375,9 +393,15 @@ export class Panel {
     this.h.setze(neu, true);
   }
 
-  /** Road or walls: the pieces take turns between the two. */
+  /** Road or walls: the pieces take turns between the two. The simple mode has one choice, for both. */
   #abwechselnd(name, text, stile) {
     const beide = [stile[0], stile[1] ?? stile[0]], mit = (z, neu) => ({ ...z, einstellungen: { ...z.einstellungen, [name]: neu } });
+    if (!this.h.sieht("normal")) {
+      const zwei = beide[0] !== beide[1];
+      return [this.#aussehen(`${name}-0`, text, zwei ? t(EINER[name]) : text, beide[0], (z, neu) => mit(z, [neu, neu])),
+        ...(zwei ? [el("div", { id: name + "-wechsel", className: "wechsel" }, probe(beide[1], this.h.bilder.get(beide[1]), 28),
+          el("p", { textContent: t("Wechselt sich mit diesem zweiten ab. Was du hier wählst, ersetzt beide.") }))] : [])];
+    }
     return beide.map((stil, i) => {
       const zeile = this.#aussehen(`${name}-${i}`, `${text} ${i + 1}`, `${text} ${i + 1}`, stil, (z, neu) => mit(z, beide.with(i, neu)));
       if (i) {
@@ -445,26 +469,26 @@ export class Panel {
   }
 
   #strecke(zustand) {
-    const e = zustand.einstellungen, kasten = el("section");
+    const e = zustand.einstellungen, kasten = el("section"), ab = (modus, feld) => (this.h.sieht(modus) ? [feld()] : []);
     kasten.append(el("h2", { textContent: t("Ganze Strecke") }),
-      this.#zahl("grundbreite", t("Übliche Breite"), e.breite, this.grenzen.breite, (v) => this.#stelle({ breite: Math.round(v) })),
+      ...ab("normal", () => this.#zahl("grundbreite", t("Übliche Breite"), e.breite, this.grenzen.breite, (v) => this.#stelle({ breite: Math.round(v) }))),
       ...this.#abwechselnd("boden", t("Boden"), e.boden),
       this.#haken("wand-links", t("Wand links"), e.links, (v) => this.#stelle({ links: v })),
       this.#haken("wand-rechts", t("Wand rechts"), e.rechts, (v) => this.#stelle({ rechts: v })),
-      this.#zahl("wandhoehe", t("Wandhöhe"), e.hoehe, [1, 5000], (v) => this.#stelle({ hoehe: Math.round(v) })),
+      ...ab("experte", () => this.#zahl("wandhoehe", t("Wandhöhe"), e.hoehe, [1, 5000], (v) => this.#stelle({ hoehe: Math.round(v) }))),
       ...this.#abwechselnd("wand", t("Wände"), e.wand),
-      this.#wahl("teile", t("Sammelteile"), e.teile, [["auto", t("automatisch")], ["aus", t("keine")],
-        ...(this.h.eigeneTeile ? [["eigen", t("von Hand")]] : [])], (v) => this.#stelle({ teile: v })),
+      ...ab("experte", () => this.#wahl("teile", t("Sammelteile"), e.teile, [["auto", t("automatisch")], ["aus", t("keine")],
+        ...(this.h.eigeneTeile ? [["eigen", t("von Hand")]] : [])], (v) => this.#stelle({ teile: v }))),
       ...this.#umgebung(e),
-      this.#haken("zielzeit-auto", t("Zielzeit automatisch"), e.zielzeit === null, (v) => this.#stelle({ zielzeit: v ? null : 6000 })));
-    if (e.zielzeit !== null) {
+      ...ab("experte", () => this.#haken("zielzeit-auto", t("Zielzeit automatisch"), e.zielzeit === null, (v) => this.#stelle({ zielzeit: v ? null : 6000 }))));
+    if (this.h.sieht("experte") && e.zielzeit !== null) {
       kasten.append(this.#zahl("zielzeit", t("Zielzeit in Sekunden"), e.zielzeit / 100, this.grenzen.zielzeit.map((v) => v / 100), (v) => this.#stelle({ zielzeit: Math.max(1, Math.round(v * 100)) }), 1));
     }
-    kasten.append(el("button", { id: "umdrehen", textContent: t("Richtung umkehren"), onclick: () => {
+    if (this.h.sieht("normal")) kasten.append(el("button", { id: "umdrehen", textContent: t("Richtung umkehren"), onclick: () => {
       this.h.waehle([]);
       this.h.setze(umdrehen(this.h.zustand), true);
     } }));
-    if (e.linie === "eigen") {
+    if (this.h.sieht("experte") && e.linie === "eigen") {
       kasten.append(el("button", { id: "linie-auto", textContent: t("Fahrlinie und Start automatisch"), onclick: async () => {
         if (await frage(t("Fahrlinie und Start neu berechnen?"), t("Die von Hand gesetzte Fahrlinie und der Startplatz fallen weg. Rückgängig geht mit Strg+Z."),
           [[t("Abbrechen"), false], [t("Neu berechnen"), true]])) this.#stelle({ linie: "auto" });
