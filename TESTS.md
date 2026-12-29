@@ -311,6 +311,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Ohne gewählte Disc beginnt die alte Ersteinrichtung; `MMR_ALTES_MENUE=1` zeigt überall das alte Menü (2026-12-29: Ersteinrichtung ok)
 - [ ] Netzwerkspiel, alte Tastenbelegung und alte Einstellungen öffnen und mit „Zurück“ verlassen; Fenster dort schließen beendet
 - [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
+- [ ] Einstellungen, Bild: HD-Vorschau folgt dem Schalter und „Texturen vergrößern“, vor dem Start und im Spiel (2026-12-29: ok)
 
 ## A – Android-App (Teil 30)
 - [ ] `python3 -m unittest tools.tests.test_android_app` (2026-12-29: 35 von 35) und `ctest` wie in N (7 von 7)

@@ -73,8 +73,10 @@ int main() {
         CHECK(h.find("psx.internal", "internal-resolution")->on);
         CHECK(row(m, id).value == "2x");
         CHECK(row_of(m, hd + "/enlarge") > 0 && row_of(m, hd + "/dump") < 0);
+        CHECK(m.screen().hd.shown && m.screen().hd.on && m.screen().hd.enlarge == 4);
         go_to(m, hd); m.key(Key::Accept, Device::Keyboard);
         CHECK(row_of(m, hd + "/enlarge") < 0 && !row(m, hd).on);
+        CHECK(m.screen().hd.shown && !m.screen().hd.on);
     }
     {   /* volume stops at its ends, a device goes round */
         FakeHost h; h.sets[Set::Volume] = 19; Pages p(h); Menu m(p, "start"); m.open("settings", "sound");

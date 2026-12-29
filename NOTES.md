@@ -2437,6 +2437,11 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   dafür nicht: Es benutzt den Weg mit zwei Quellen selbst.
 - Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
 
+### HD-Vorschau im Menü (2026-12-29)
+- Seite Bild: dieselbe Stelle links im Original, rechts in HD, die gewählte Seite ist umrandet (`menu/mm_preview.cpp`, gezeichnet in `mm_draw.cpp`). Die Figur kommt von der Disc des Spielers und wird mit
+  `hd_texture_enlarge()` des Spiels vergrößert, die Mauer ist unser eigenes Bild (`tools/menue_belag.py` schreibt `mm_preview_floor.inc`).
+- Im Spiel bleibt die Figur aus dem Startmenü. Ohne Startmenü (Android-App, „Neu starten“) zeigt die Vorschau nur die Mauer: Dort kennt das Menü die Disc nicht.
+
 ### Startseite der App und Streckenpakete am Gerät (2026-12-29)
 - Seite in Java (`StartActivity`, Aussehen in `MenuLook`, Maße wie `menu/mm_draw.cpp`: wer dort etwas ändert, ändert es auch hier). Schrift, Figur und Strecken
   kommen über `Tracks` aus `libmain.so` (`menu/mm_app_jni.cpp`, `mm_app_tracks.cpp`); geprüft und geschaltet wird mit dem `ModPackageManager` des Spiels.

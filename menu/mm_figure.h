@@ -28,6 +28,18 @@ Picture enlarged(const Picture &, int scale);
 /* All of it, from the disc. */
 bool load_figure(const std::string &disc_path, int index, Picture &out);
 
+/* The picture for View::preview. get() needs the GL context; it draws anew only when something has changed. */
+class PreviewLoader {
+public:
+    const Figure *get(int enlarge);
+    void drop();
+
+private:
+    Figure picture_;
+    int enlarge_ = -1;
+    unsigned seen_ = 0;
+};
+
 /* Loads beside the menu; the picture appears when it is there. poll() and drop() need the GL context. */
 class FigureLoader {
 public:

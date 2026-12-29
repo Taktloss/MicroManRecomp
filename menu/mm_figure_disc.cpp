@@ -3,10 +3,11 @@
 #include <SDL3/SDL_opengl.h>
 
 #include <cstring>
+#include <mutex>
 #include <random>
 
 #include "iso_reader.h"
-#include "mm_figure.h"
+#include "mm_preview.h"
 
 namespace mm {
 
@@ -40,6 +41,30 @@ bool entry(const std::vector<uint8_t> &folder, const std::string &want, uint32_t
     return false;
 }
 
+/* as the disc has it, for the preview; stays while the game runs, where nobody knows the disc's path */
+std::mutex g_lock;
+Picture g_small;
+unsigned g_loaded = 0;
+
+void upload(const Picture &p, Figure &out) {
+    GLuint t = 0;
+    GLint before = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, p.w, p.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.rgba.data());
+    glBindTexture(GL_TEXTURE_2D, (GLuint)before);
+    out.texture = t;
+    out.w = p.w;
+    out.h = p.h;
+}
+
 }
 
 bool load_figure(const std::string &disc_path, int index, Picture &out) {
@@ -66,7 +91,12 @@ void FigureLoader::want(const std::string &disc_path, bool hidden_too) {
         try {
             Picture small;
             found_ = load_figure(path, index, small);
-            if (found_) picture_ = enlarged(small, 5);
+            if (found_) {
+                picture_ = enlarged(small, 5);
+                std::lock_guard<std::mutex> l(g_lock);
+                g_small = std::move(small);
+                g_loaded++;
+            }
         } catch (...) {          /* a broken disc image must not keep anyone from the menu */
             found_ = false;
         }
@@ -77,22 +107,7 @@ void FigureLoader::want(const std::string &disc_path, bool hidden_too) {
 void FigureLoader::poll() {
     if (!done_ || !found_ || figure_.texture) return;
     if (work_.joinable()) work_.join();
-    GLuint t = 0;
-    GLint before = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, picture_.w, picture_.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, picture_.rgba.data());
-    glBindTexture(GL_TEXTURE_2D, (GLuint)before);
-    figure_.texture = t;
-    figure_.w = picture_.w;
-    figure_.h = picture_.h;
+    upload(picture_, figure_);
     figure_.name = picture_.name;
 }
 
@@ -101,6 +116,25 @@ void FigureLoader::drop() {
     const GLuint t = (GLuint)figure_.texture;
     glDeleteTextures(1, &t);
     figure_.texture = 0;      /* poll() makes it again */
+}
+
+const Figure *PreviewLoader::get(int enlarge) {
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (picture_.texture && enlarge == enlarge_ && seen_ == g_loaded) return &picture_;
+        drop();
+        upload(preview(g_small, enlarge), picture_);
+        seen_ = g_loaded;
+    }
+    enlarge_ = enlarge;
+    return &picture_;
+}
+
+void PreviewLoader::drop() {
+    if (!picture_.texture) return;
+    const GLuint t = (GLuint)picture_.texture;
+    glDeleteTextures(1, &t);
+    picture_.texture = 0;
 }
 
 }
