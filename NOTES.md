@@ -2456,6 +2456,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
+- **Mehr Bilder je Sekunde (Smooth motion, 2026-12-29):** Am PC im jetzigen Stand nachgemessen, versteckt, Schirm mit 144 Hz simuliert, Tortenschlacht, 6 s: 25 echte und 119 errechnete Bilder/s,
+  Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Der Schalter fehlt im eigenen Startmenü (Teil 27), er geht nur über `settings.toml`
+  (`render_thread` und `frame_generation`) oder `PSX_FRAME_GEN=1`. Auf Android nie ausprobiert; der Zeichenfaden, den es braucht, läuft dort. Das Tablet bietet 30 bis 144 Hz. Kosten dort unbekannt.
 - **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), auf dem Tablet vom Nutzer für gut befunden (2026-12-29, kurz angesehen). Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
   zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
   `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
