@@ -20,6 +20,7 @@ struct Picture {
     std::string name;
 };
 
+const char *figure_name(int index);
 /* From the bytes of CHARSEL.MNG, as the disc has it (160 x 104). false: not what we know, nothing is drawn. */
 bool figure_of(const std::vector<uint8_t> &file, int index, Picture &out);
 /* As the television showed it (its dots are half as high again as wide), 'scale' times as wide, and smooth. */

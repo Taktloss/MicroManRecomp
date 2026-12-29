@@ -97,6 +97,9 @@ if(PSX_RECOMP_UI)
     foreach(_mm_part core text pages android android_job draw figure figure_disc common start game)
         target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
     endforeach()
+    if(ANDROID)   # the app's start page
+        target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_app_tracks.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_app_jni.cpp")
+    endif()
     set_property(SOURCE "${_mm_rui}/launcher_ng_capi.c"
         APPEND PROPERTY COMPILE_DEFINITIONS "launcher_backend_run=mmr_menu_run")
     set_property(SOURCE "${_mm_rui}/backends/imgui/launcher_imgui.cpp"

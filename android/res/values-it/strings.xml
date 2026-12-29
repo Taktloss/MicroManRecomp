@@ -6,4 +6,24 @@
     <string name="need_disc">Questa app usa il tuo disco. Copia i suoi file sul dispositivo e sceglili qui. Manca ancora:%1$s</string>
     <string name="choose_disc">Scegli i file</string>
     <string name="wrong_disc">Non era il file giusto, oppure è danneggiato.</string>
+    <string name="play">Gioca</string>
+    <string name="add_tracks">Aggiungi piste</string>
+    <string name="tracks">Piste personali</string>
+    <string name="no_tracks">Ancora nessuna. Copia i pacchetti di piste (.psxmod o uno .zip con più piste) sul dispositivo e aggiungili qui.</string>
+    <string name="remove">Elimina</string>
+    <string name="remove_ask">Eliminare “%1$s”?</string>
+    <string name="keep">Conserva</string>
+    <string name="adding">Aggiunta delle piste: %1$d %%</string>
+    <string name="added">Aggiunte: %1$d</string>
+    <string name="track_broken">Uno dei file non è un pacchetto di pista oppure è danneggiato.</string>
+    <string name="track_none">In uno dei file non c’è nessuna pista.</string>
+    <string name="track_other_disc">Una delle piste è fatta per un altro disco.</string>
+    <string name="track_failed">Salvataggio non riuscito. Riprova.</string>
+    <string name="track_full">Tutti i posti per le piste sono occupati. Eliminane prima una.</string>
+    <string name="quit">Esci</string>
+    <string name="back">Indietro</string>
+    <string name="tracks_help">Le piste attivate si trovano nella seconda pagina della scelta delle piste: L1 o R1.</string>
+    <string name="tracks_on">%1$d di %2$d attivate</string>
+    <string name="key_accept">scegli</string>
+    <string name="key_back">indietro</string>
 </resources>

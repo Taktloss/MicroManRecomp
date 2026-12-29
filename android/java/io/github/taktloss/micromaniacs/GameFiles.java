@@ -14,9 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Puts what the app brings along into its own folder, where the game reads and writes files as on a computer.
@@ -76,12 +78,20 @@ final class GameFiles {
     /** The files of the disc that have been checked here. */
     private static final String DISC_THERE = ".disc";
 
+    private static final String DATA_TRACK = "disc/track1.bin";
+
     private static final String LIST = "files.txt";
     private static final long SPARE = 50L << 20;       // saves, log
     /** From the first start on these belong to the player. */
     private static final String[] PLAYERS = {"settings.toml", "menu.ini", "keybinds.ini", "input.ini"};
     /** The choice of tracks and mods is made on the computer: a new one replaces what the player set here. */
     private static final String CHOICE = "mods/state.toml";
+
+    /** The choice before that one, for the tracks the player added here: Tracks.merge takes them over and deletes it. */
+    private static final String CHOICE_BEFORE = "mods/state.old/state.toml";
+    /** Written by mm_app_tracks.cpp: the packages the player added here, one on a line. */
+    private static final String OWN = "mods/own.txt";
+    private static final String PACKAGES = "mods/installed/";
 
     private GameFiles() {}
 
@@ -96,9 +106,14 @@ final class GameFiles {
         Map<String, Entry> had = ready.isFile() ? parse(read(ready)) : new LinkedHashMap<>();
         Map<String, Entry> begun = part.isFile() ? parse(read(part)) : new LinkedHashMap<>();
 
+        Set<String> own = new HashSet<>();
+        File ownList = new File(dir, OWN);
+        if (ownList.isFile()) for (String id : new String(read(ownList), StandardCharsets.UTF_8).split("\n")) own.add(id);
+
         List<String> copy = new ArrayList<>();
         long total = 0;
         for (Map.Entry<String, Entry> e : wanted.entrySet()) {
+            if (isOwn(e.getKey(), own)) continue;
             File at = new File(dir, e.getKey());
             Entry was = had.containsKey(e.getKey()) ? had.get(e.getKey()) : begun.get(e.getKey());
             boolean same = was != null && was.sha.equals(e.getValue().sha);
@@ -121,6 +136,7 @@ final class GameFiles {
         long done = 0;
         for (String path : copy) {
             Entry e = wanted.get(path);
+            if (path.equals(CHOICE) && !own.isEmpty()) keep(new File(dir, CHOICE), new File(dir, CHOICE_BEFORE));
             done = copyOne(app, path, e, new File(dir, path), done, total, progress);
             try (OutputStream note = new FileOutputStream(part, true)) {
                 note.write(line(path, e));
@@ -128,7 +144,7 @@ final class GameFiles {
         }
         begun.putAll(had);
         for (String path : begun.keySet())
-            if (!wanted.containsKey(path) && !isPlayers(path) && !(wanted.containsKey(DISC) && path.startsWith("disc/")))
+            if (!wanted.containsKey(path) && !isPlayers(path) && !isOwn(path, own) && !(wanted.containsKey(DISC) && path.startsWith("disc/")))
                 new File(dir, path).delete();
         File fresh = new File(dir, ".ready.new");
         try (OutputStream out = new FileOutputStream(fresh)) {
@@ -233,6 +249,34 @@ final class GameFiles {
     private static long drop(File half) {
         long size = half.length();
         return half.delete() ? size : 0;
+    }
+
+    private static boolean isOwn(String path, Set<String> own) {
+        if (!path.startsWith(PACKAGES)) return false;
+        int end = path.indexOf('/', PACKAGES.length());
+        return end > 0 && own.contains(path.substring(PACKAGES.length(), end));
+    }
+
+    /** One that is there already is from an update that was cut off, and the right one. */
+    private static void keep(File now, File before) throws IOException {
+        if (!now.isFile() || before.isFile()) return;
+        File folder = before.getParentFile(), fresh = new File(before.getPath() + ".new");
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("mkdir " + folder);
+        try (OutputStream out = new FileOutputStream(fresh)) {
+            out.write(read(now));
+        }
+        if (!fresh.renameTo(before)) throw new IOException("rename " + fresh);
+    }
+
+    /** SHA-256 of the disc's data track, by which a package says what it is for; "" when it is not known. */
+    static String disc(File dir) throws IOException {
+        for (String list : new String[] {DISC, ".ready"}) {
+            File f = new File(dir, list);
+            if (!f.isFile()) continue;
+            for (Map.Entry<String, Entry> e : parse(read(f)).entrySet())
+                if (e.getKey().split("\t")[0].equals(DATA_TRACK)) return e.getValue().sha;
+        }
+        return "";
     }
 
     private static boolean isPlayers(String path) {

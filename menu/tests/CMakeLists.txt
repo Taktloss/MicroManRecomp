@@ -1,6 +1,6 @@
 # The start menu's tests, without the game:  cmake -S menu/tests -B build/menutest-ctest && cmake --build ... && ctest
 cmake_minimum_required(VERSION 3.20)
-project(mm_menu_tests CXX)
+project(mm_menu_tests C CXX)
 set(CMAKE_CXX_STANDARD 17)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
@@ -16,6 +16,15 @@ foreach(name test_core test_text test_pages test_android test_figure bilder)
     target_link_libraries(${name} PRIVATE menu)
     add_test(NAME ${name} COMMAND ${name})
 endforeach()
+# the tracks of the Android app, with the package manager of the framework
+set(RT ${ROOT}/psxrecomp)
+include(${RT}/runtime/chd_dependency.cmake)
+add_executable(test_app_tracks test_app_tracks.cpp ../mm_app_tracks.cpp ${RT}/runtime/src/mod_packages.cpp ${RT}/runtime/src/mod_media.cpp
+    ${RT}/runtime/src/iso_reader.cpp ${RT}/runtime/src/cue_sheet.cpp ${RT}/runtime/src/crc32.c ${RT}/runtime/src/psx_sha256.c)
+target_include_directories(test_app_tracks PRIVATE ${RT}/runtime/include ${RT}/recompiler/include ${RT}/recompiler/lib/toml11)
+target_link_libraries(test_app_tracks PRIVATE chdr-static)
+add_test(NAME test_app_tracks COMMAND test_app_tracks)
+set_tests_properties(test_app_tracks PROPERTIES ENVIRONMENT "MM_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}")
 find_package(SDL3 QUIET)
 if(SDL3_FOUND)
     add_executable(test_input test_input.cpp ../mm_common.cpp ${IMGUI}/backends/imgui_impl_opengl3.cpp)

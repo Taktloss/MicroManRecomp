@@ -6,4 +6,24 @@
     <string name="need_disc">This app plays your own disc. Copy its files to the device, then choose them here. Still missing:%1$s</string>
     <string name="choose_disc">Choose files</string>
     <string name="wrong_disc">That was not the right file, or it is damaged.</string>
+    <string name="play">Play</string>
+    <string name="add_tracks">Add tracks</string>
+    <string name="tracks">Tracks of your own</string>
+    <string name="no_tracks">None yet. Copy track packages (.psxmod, or a .zip with several) to the device and add them here.</string>
+    <string name="remove">Delete</string>
+    <string name="remove_ask">Delete “%1$s”?</string>
+    <string name="keep">Keep</string>
+    <string name="adding">Adding tracks: %1$d %%</string>
+    <string name="added">Added: %1$d</string>
+    <string name="track_broken">One of the files is no track package, or it is damaged.</string>
+    <string name="track_none">There is no track in one of the files.</string>
+    <string name="track_other_disc">One of the tracks was made for another disc.</string>
+    <string name="track_failed">Something could not be saved. Please try again.</string>
+    <string name="track_full">All places for tracks are taken. Delete one first.</string>
+    <string name="quit">Quit</string>
+    <string name="back">Back</string>
+    <string name="tracks_help">Tracks that are switched on are on the second page of the track selection: L1 or R1.</string>
+    <string name="tracks_on">%1$d of %2$d switched on</string>
+    <string name="key_accept">select</string>
+    <string name="key_back">back</string>
 </resources>
