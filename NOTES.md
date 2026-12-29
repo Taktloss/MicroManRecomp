@@ -2456,7 +2456,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
-- **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), Bestätigung auf dem Tablet offen. Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
+- **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), auf dem Tablet vom Nutzer für gut befunden (2026-12-29, kurz angesehen). Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
   zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
   `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
   Puffer dort das vorige Bild ist. Test: `test_gl_fmv_chroma.c` (vorher 3 Fehler, jetzt 0 von 22).
