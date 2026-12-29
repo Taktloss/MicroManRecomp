@@ -23,6 +23,7 @@
     <string name="track_failed">L’enregistrement a échoué. Veuillez réessayer.</string>
     <string name="track_full">Toutes les places pour les circuits sont prises. Supprimez-en un d’abord.</string>
     <string name="quit">Quitter</string>
+    <string name="menu">Menu</string>
     <string name="back">Retour</string>
     <string name="tracks_help">Les circuits activés se trouvent sur la deuxième page du choix des circuits : L1 ou R1.</string>
     <string name="tracks_on">%1$d sur %2$d activés</string>

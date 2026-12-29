@@ -63,7 +63,7 @@ public:
             {"mmr.widescreen", "widescreen", "x", "Visual", false, false, {{"aspect", "Aspect", "16:9", CH, 0, 0, {{"16:9", "16:9"}, {"fit", "Fit"}}}}},
             {"psx.internal", "internal-resolution", "x", "Visual", true, false, {{"resolution", "R", "4x", CH, 0, 0, {{"1x", "1x"}, {"2x", "2x"}, {"4x", "4x"}}}}},
             {"psx.hd", "hd-textures", "x", "Visual", true, false, {{"enlarge", "E", "4x", CH, 0, 0, {{"off", "Off"}, {"2x", "2x"}, {"4x", "4x"}}}, {"dump", "Dump", "false", 0, 0, 0, {}}}},
-            {"psx.crt", "crt-filter", "x", "Visual", false, false, {}},
+            {"psx.crt", "crt-filter", "x", "Visual", false, false, {{"screen_model", "M", "default", CH, 0, 0, {{"default", "D"}, {"crt", "CRT"}}}, {"scanlines", "S", "default", CH, 0, 0, {{"default", "D"}, {"on", "On"}, {"off", "Off"}}}}},
             {"psx.audio", "enhanced-audio", "x", "Audio", false, false, {}},
             {"psx.rewind", "rewind", "x", "Q", true, false, {{"buffer", "Buffer", "50", CH, 0, 0, {{"50", "50 MB"}, {"100", "100 MB"}}}}},
             {"mmr.track.alpsee", "extra-circuit", "Alpsee-Ring", "Circuits", true, false, {}},
@@ -81,7 +81,7 @@ public:
     bool netplay() const override { return online; }
     bool has_main_menu() const override { return main_menu; }
     const RecompLauncherCModProvider *mods() const override { return &provider; }
-    bool has(mm::Set s) const override { return !inside || (s != mm::Set::Card1 && s != mm::Set::Card2 && !(s >= mm::Set::Player1 && s <= mm::Set::Player4)); }
+    bool has(mm::Set s) const override { return s == mm::Set::HdShown ? hd_live : !inside || (s != mm::Set::Card1 && s != mm::Set::Card2 && !(s >= mm::Set::Player1 && s <= mm::Set::Player4)); }
     mm::Choice get(mm::Set s) const override {
         using namespace mm;
         const std::string on = T(Text::On), off = T(Text::Off);
@@ -96,7 +96,7 @@ public:
         default: return {{T(Text::Nothing), T(Text::Keyboard), "Xbox Series Controller"}, at};
         }
     }
-    void set(mm::Set s, int v) override { sets[s] = v; }
+    void set(mm::Set s, int v) override { if (s == mm::Set::HdShown) { hd_shown = v; return; } sets[s] = v; }
     bool later(mm::Set s) const override { return s == mm::Set::Smooth && next_start; }
     bool next_start = false;
     bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
@@ -130,6 +130,7 @@ public:
     std::vector<Go> gone;
     bool kept = false;
     std::string disc_path = "/games/Micro Maniacs (Europe) (En,Fr,De,Es,It).cue", added;
+    bool hd_live = false, hd_shown = true;
     bool inside = false, online = false, main_menu = true;
 };
 

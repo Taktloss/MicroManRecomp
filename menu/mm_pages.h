@@ -12,7 +12,7 @@
 
 namespace mm {
 
-enum class Set { Fullscreen, Vsync, Smooth, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
+enum class Set { Fullscreen, Vsync, Smooth, HdShown, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
 struct Choice { std::vector<std::string> names; int now = 0; };
 Choice volume_choice(int percent);      /* in steps of 5 */
 
@@ -69,6 +69,7 @@ private:
     void set_mod(const Feature &, const char *option, const std::string &value);
     std::vector<std::string> choices(const Feature &, const RecompLauncherCModOption &, std::vector<std::string> *names) const;
 
+    bool hd_live(const Feature &) const;
     Row feature_row(const Feature &) const;
     Row option_row(const Feature &, const RecompLauncherCModOption &) const;
     void add_feature(Screen &, const char *feature, std::vector<const char *> options = {});

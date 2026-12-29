@@ -104,11 +104,14 @@ std::vector<std::string> Pages::choices(const Feature &f, const RecompLauncherCM
     return out;
 }
 
+/* The pictures are there and only have to be shown or not. */
+bool Pages::hd_live(const Feature &f) const { return host_.in_game() && !std::strcmp(f.f.id, "hd-textures") && host_.has(Set::HdShown); }
+
 Row Pages::feature_row(const Feature &f) const {
     const ModText own = mod_text(f.f.id);
     Row r = row(key(f.f), own.name.empty() ? f.f.name : own.name, Kind::Switch, own.name.empty() ? f.f.description : own.help);
     r.on = enabled(f);
-    r.restart = host_.in_game();
+    r.restart = host_.in_game() && !hd_live(f);
     r.enabled = !host_.netplay();
     if (f.f.has_error && f.f.status[0]) r.help = f.f.status;
     return r;
@@ -149,7 +152,14 @@ void Pages::add_feature(Screen &s, const char *feature, std::vector<const char *
 void Pages::turn_mod(const std::string &id, int dir) {
     for (const auto &f : features_) {
         if (id == key(f->f)) {
-            set_mod(*f, nullptr, enabled(*f) ? "false" : "true");
+            const bool on = !enabled(*f);
+            set_mod(*f, nullptr, on ? "true" : "false");
+            if (hd_live(*f)) host_.set(Set::HdShown, on);
+            /* with everything at "default" the old television would not be seen */
+            if (on && !std::strcmp(f->f.id, "crt-filter") &&
+                std::all_of(f->options.begin(), f->options.end(), [&](const auto &o) { return o.type != RECOMP_MOD_OPTION_CHOICE || value(*f, o) == "default"; }))
+                for (const auto &o : f->options)
+                    if (o.type == RECOMP_MOD_OPTION_CHOICE) set_mod(*f, o.id, !std::strcmp(o.id, "scanlines") ? "on" : "crt");
             return;
         }
         for (const auto &o : f->options) {
@@ -217,7 +227,7 @@ void Pages::picture(Screen &s) {
         for (const auto &o : f->options)
             if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
     }
-    add_feature(s, "crt-filter");
+    add_feature(s, "crt-filter", {"screen_model", "scanlines", "scanline_strength"});
     add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));
 }

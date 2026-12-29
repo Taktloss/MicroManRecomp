@@ -23,6 +23,7 @@
     <string name="track_failed">No se ha podido guardar. Inténtalo de nuevo.</string>
     <string name="track_full">Todos los puestos para circuitos están ocupados. Borra uno primero.</string>
     <string name="quit">Salir</string>
+    <string name="menu">Menú</string>
     <string name="back">Atrás</string>
     <string name="tracks_help">Los circuitos activados están en la segunda página de la selección de circuitos: L1 o R1.</string>
     <string name="tracks_on">%1$d de %2$d activados</string>

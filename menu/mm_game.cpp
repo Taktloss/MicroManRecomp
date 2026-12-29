@@ -12,6 +12,7 @@
 #include <mutex>
 #include <thread>
 
+#include "gpu_hd_textures.h"
 #include "host_osd.h"
 #include "mm_common.h"
 #include "mm_figure.h"
@@ -34,13 +35,20 @@ public:
     bool netplay() const override { return h_->netplay_active() != 0; }
     const RecompLauncherCModProvider *mods() const override { return info_.mods; }
 
+    /* HD textures were on at the start, so there are pictures to show. */
+    static bool hd_ready() {
+        GpuHdTextureDiag d{};
+        gpu_hd_textures_get_diag(&d);
+        return d.replacements || d.enlarge;
+    }
+
     /* What the runtime takes over at once. The rest is set before the start. */
 #ifdef __ANDROID__
-    bool has(Set s) const override { return s == Set::Volume || (s == Set::Smooth && video_.renderer == 1); }
+    bool has(Set s) const override { return s == Set::Volume || (s == Set::HdShown && hd_ready()) || (s == Set::Smooth && video_.renderer == 1); }
     bool has_main_menu() const override { return false; }
 #else
     bool has(Set s) const override {
-        return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume || (s == Set::Smooth && video_.renderer == 1);
+        return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume || (s == Set::HdShown && hd_ready()) || (s == Set::Smooth && video_.renderer == 1);
     }
 #endif
     Choice get(Set s) const override {
@@ -57,11 +65,16 @@ public:
                 if (kVsync[i] == video_.vsync) c.now = i;
             return c;
         }
+        if (s == Set::HdShown) return {{off, on}, gpu_hd_textures_shown() ? 1 : 0};
         if (s == Set::Smooth) return {{off, on}, video_.frame_generation ? 1 : 0};
         return volume_choice(host_volume_get());
     }
     bool later(Set s) const override { return s == Set::Smooth && !video_.render_thread; }      /* that one starts with the game */
     void set(Set s, int i) override {
+        if (s == Set::HdShown) {
+            gpu_hd_textures_set_shown(i);
+            return;
+        }
         if (s == Set::Volume) {
             host_volume_set(i * 5);
             save_volume(i * 5);

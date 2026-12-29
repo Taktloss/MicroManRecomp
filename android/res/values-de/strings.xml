@@ -23,6 +23,7 @@
     <string name="track_failed">Etwas ließ sich nicht speichern. Bitte noch einmal versuchen.</string>
     <string name="track_full">Alle Plätze für Strecken sind belegt. Lösche zuerst eine.</string>
     <string name="quit">Beenden</string>
+    <string name="menu">Menü</string>
     <string name="back">Zurück</string>
     <string name="tracks_help">Eingeschaltete Strecken stehen in der Streckenwahl auf der zweiten Seite: L1 oder R1.</string>
     <string name="tracks_on">%1$d von %2$d eingeschaltet</string>

@@ -79,6 +79,26 @@ int main() {
         m.key(Key::Left, Device::Keyboard);
         CHECK(language() == Lang::De);
     }
+    {   /* HD textures, on at the start: on and off inside the game at once; saved as well */
+        FakeHost h; h.inside = true; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        const std::string hd = "mod:psx.hd/hd-textures";
+        CHECK(row(m, hd).restart);
+        h.hd_live = true; m.refresh();
+        CHECK(!row(m, hd).restart);
+        const bool before = row(m, hd).on;
+        go_to(m, hd); m.key(Key::Right, Device::Keyboard);
+        CHECK(h.hd_shown == !before && h.calls.back() == std::string("psx.hd/hd-textures=") + (before ? "false" : "true"));
+    }
+    {   /* the old television is seen as soon as it is switched on; what the player chose stays */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        const std::string crt = "mod:psx.crt/crt-filter";
+        go_to(m, crt); m.key(Key::Right, Device::Keyboard);
+        CHECK(row(m, crt).on && row(m, crt + "/screen_model").value == "CRT" && row(m, crt + "/scanlines").value == T(Text::On));
+        go_to(m, crt + "/scanlines"); m.key(Key::Right, Device::Keyboard);
+        CHECK(row(m, crt + "/scanlines").value == T(Text::Off));
+        go_to(m, crt); m.key(Key::Right, Device::Keyboard); m.key(Key::Right, Device::Keyboard);
+        CHECK(row(m, crt).on && row(m, crt + "/scanlines").value == T(Text::Off));
+    }
     {   /* shape of the picture: off is 4:3 */
         FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
         CHECK(row(m, "aspect").value == "4:3");

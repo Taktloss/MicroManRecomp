@@ -23,6 +23,7 @@
     <string name="track_failed">Salvataggio non riuscito. Riprova.</string>
     <string name="track_full">Tutti i posti per le piste sono occupati. Eliminane prima una.</string>
     <string name="quit">Esci</string>
+    <string name="menu">Menu</string>
     <string name="back">Indietro</string>
     <string name="tracks_help">Le piste attivate si trovano nella seconda pagina della scelta delle piste: L1 o R1.</string>
     <string name="tracks_on">%1$d di %2$d attivate</string>

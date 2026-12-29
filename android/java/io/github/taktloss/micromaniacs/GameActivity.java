@@ -1,9 +1,15 @@
 package io.github.taktloss.micromaniacs;
 
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import org.libsdl.app.SDLActivity;
 
@@ -48,6 +54,39 @@ public class GameActivity extends SDLActivity {
         }
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (!mBrokenLibraries) menuButton();
+    }
+
+    /** Opens and leaves the game's menu like the back key, for those who do not know that key: at the top in the middle, where
+     *  a race shows nothing. */
+    private void menuButton() {
+        final float dp = getResources().getDisplayMetrics().density;
+        View v = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas c) {
+                final float x = getWidth() / 2f, y = 20 * dp;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(isPressed() ? 0xc0a4d61e : 0x500a1f66);
+                c.drawCircle(x, y, 16 * dp, paint);
+                paint.setColor(0xb0ffffff);
+                for (int i = -1; i <= 1; i++) c.drawRoundRect(x - 7 * dp, y + (5 * i - 1) * dp, x + 7 * dp, y + (5 * i + 1) * dp, dp, dp, paint);
+            }
+
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                invalidate();
+            }
+        };
+        v.setContentDescription(getString(R.string.menu));
+        v.setFocusable(false);         // the keys and the gamepad stay with the game
+        v.setOnClickListener(w -> {
+            onNativeKeyDown(KeyEvent.KEYCODE_BACK);
+            onNativeKeyUp(KeyEvent.KEYCODE_BACK);
+        });
+        addContentView(v, new FrameLayout.LayoutParams((int) (56 * dp), (int) (48 * dp), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 
     /** Another app comes to the front, and the system may end this one there. SDL stops the game in super.onPause(). */

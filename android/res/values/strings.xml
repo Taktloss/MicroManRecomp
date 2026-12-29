@@ -23,6 +23,7 @@
     <string name="track_failed">Something could not be saved. Please try again.</string>
     <string name="track_full">All places for tracks are taken. Delete one first.</string>
     <string name="quit">Quit</string>
+    <string name="menu">Menu</string>
     <string name="back">Back</string>
     <string name="tracks_help">Tracks that are switched on are on the second page of the track selection: L1 or R1.</string>
     <string name="tracks_on">%1$d of %2$d switched on</string>
