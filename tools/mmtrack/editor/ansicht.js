@@ -55,6 +55,8 @@ export class Flaeche {
   }
 }
 
+const zahlen = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
 export class Ansicht {
   /** halter: {zustand, form, folge, fremd, wahl (Set), stelle, setze(state, done), waehle([numbers])} */
   constructor(canvas, halter, grenzen) {
@@ -284,7 +286,7 @@ export class Ansicht {
     g.fillStyle = t.tisch;
     g.fillRect(0, 0, b, h);
     if (this.h.kulisse) this.#kulisse(g, b, h, t);
-    else this.#matte(g, t);
+    else this.#matte(g, t), this.#raum(g, b, h, t);
     const { form, zustand, folge, fremd, wahl, stelle } = this.h;
     if (!form) return;
     const folgen = reihenfolge(form), koerper = folgen.oben.filter((n) => n < zustand.hindernisse.length);
@@ -339,7 +341,7 @@ export class Ansicht {
 
   /** The circuit of the game, dimmed. */
   #kulisse(g, b, h, t) {
-    const { kulisse, zustand, textur, bilder } = this.h, zahlen = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const { kulisse, zustand, textur, bilder } = this.h;
     this.hinten ??= new Draufsicht(() => this.bitte());
     const bild = this.hinten.male(kulisse, this.#sicher(), b, h, devicePixelRatio || 1, zahlen(t.tisch), [zustand.tausch, bilder, textur],
       { bild: this.h.bildVon, betont: textur && { stil: textur, ton: zahlen(t.griff) } });
@@ -349,6 +351,28 @@ export class Ansicht {
     g.fillStyle = t.tisch;
     g.fillRect(0, 0, b, h);
     g.globalAlpha = 1;
+  }
+
+  /** What is round a new track: pale, and the walls of a room of its own as a frame. */
+  #raum(g, b, h, t) {
+    const { raum, bilder, grundbilder } = this.h;
+    if (!raum) return;
+    const [[x0, y0], [x1, y1]] = raum.grenzen, [l, o] = this.aufBild([x0, y1]), [r, u] = this.aufBild([x1, y0]);
+    this.hinten ??= new Draufsicht(() => this.bitte());
+    const bild = this.hinten.male(raum, this.#sicher(), b, h, devicePixelRatio || 1, zahlen(t.tisch), [bilder, grundbilder], { bild: this.h.raumbild });
+    if (bild) {
+      g.save();
+      g.beginPath();
+      g.rect(l, o, r - l, u - o);
+      g.clip();
+      g.globalAlpha = 0.5;
+      g.drawImage(bild, 0, 0, b, h);
+      g.restore();
+    }
+    if (!raum.eigen) return;
+    g.strokeStyle = t.druck;
+    g.lineWidth = 4;
+    g.strokeRect(l, o, r - l, u - o);
   }
 
   #zug(g, orte, zu) {

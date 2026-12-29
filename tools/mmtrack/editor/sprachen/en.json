@@ -216,7 +216,6 @@
  "Der Editor liest nur von der Disc. Diese Angaben bleiben auf deinem Rechner.": "The editor only reads from the disc. These settings stay on your computer.",
  "Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke.": "The editor has stopped, nothing works here any more. Start it again and open the track.",
  "Der Editor läuft nicht mehr, hier geht nichts weiter. Starte ihn neu und öffne die Strecke; deine Änderungen bis {uhr} bietet er dann wieder an.": "The editor has stopped, nothing works here any more. Start it again and open the track; it will then offer you your changes up to {uhr}.",
- "Der Hintergrund der Vorlage ist hier nicht zu sehen.": "The background of the original track is not shown here.",
  "Der Name %s kommt mehrmals vor; Boden umbenennen.": "The name %s is used more than once; rename the ground.",
  "Der Name braucht mindestens einen Buchstaben von A bis Z oder eine Ziffer.": "The name needs at least one letter from A to Z or a digit.",
  "Der Name für die Streckenauswahl ist leer. Es gehen A bis Z, Ziffern und ! \" - . / : ?": "The name for the track selection is empty. You can use A to Z, digits and ! \" - . / : ?",

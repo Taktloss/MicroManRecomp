@@ -5,7 +5,6 @@ import { t, satz } from "./sprache.js";
 
 const FANG = 12, RUCK = 3;          // pixels: how near counts as hit, how far a click may move
 const OHNE = satz("Dieser Browser zeigt hier kein 3D. Zeichnen geht in der 2D-Ansicht weiter.");
-const HINTERGRUND = satz("Der Hintergrund der Vorlage ist hier nicht zu sehen.");
 
 const FLAECHEN = [`attribute vec3 ort, normale, farbe; attribute vec2 uv; uniform mat4 blick; uniform vec3 auge; uniform float vor; varying vec3 ton; varying highp vec2 stelle;
 void main() {
@@ -108,7 +107,7 @@ export class Raumansicht {
 
   #sage(fehlt) {
     this.fehlt = fehlt;
-    const text = fehlt ? t(OHNE) : this.h.zustand?.einstellungen.hintergrund ? t(HINTERGRUND) : "";
+    const text = fehlt ? t(OHNE) : "";
     if (this.hinweis.textContent !== text) this.hinweis.textContent = text;
     this.hinweis.hidden = !text;
     this.canvas.parentElement.querySelector("#fahrt").hidden = fehlt;
@@ -251,8 +250,9 @@ export class Raumansicht {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.gemalt++;
     this.dreiecke = 0;
-    const { kulisse, textur } = this.h, umbau = form?.art === "umbau";
+    const { kulisse, textur, raum } = this.h, umbau = form?.art === "umbau";
     if (kulisse) this.dreiecke += this.hinten.male(kulisse, blick, { bild: this.h.bildVon, betont: textur && { stil: textur, ton: vier(toene.griff).slice(0, 3) } });
+    else if (raum) this.dreiecke += this.hinten.male(raum, blick, { bild: this.h.raumbild });
     else if (!umbau) this.#matte(toene, blick, form ? matte(form).z : 0);
     if (!form) return;
     gl.useProgram(this.flaechen.p);

@@ -5,7 +5,7 @@ import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import { waehleAussehen, MUSTER } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
-import { lies, alsForm } from "./kulisse.js";
+import { lies, alsForm, alsRaum } from "./kulisse.js";
 import { Ansicht } from "./ansicht.js";
 import { Raumansicht } from "./ansicht3d.js";
 import { Profil } from "./profil.js";
@@ -36,6 +36,9 @@ const offen = {
   umbau: () => offen.strecke?.art === "umbau",      // a circuit of the game, of which the road stays
   kulisse: null,                    // Kulisse of it, once it is here
   bildVon: (stil) => offen.bilder.get(offen.zustand.tausch?.[stil]) ?? offen.kulisse.texturen.get(stil),
+  raum: null,                       // the same of what is round a new track: its room or the ground of the template
+  grundbilder: new Map(),           // {style: picture} on the ground of the template
+  raumbild: (stil) => offen.bilder.get(stil) ?? offen.grundbilder.get(stil),
   waehleTextur, ersetze, original,
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
   absagen: null,                    // why there is no bridge: {zustand, ort, text}
@@ -69,6 +72,7 @@ const formen = new Neueste((d) => ruf("form", d), (form) => {
 }, abgelehnt);
 const folgen = new Neueste(async (d) => ({ ...await ruf("folgen", d), von: schluessel(d.zustand) }), (folge) => {
   offen.folge = folge;
+  offen.raum = alsRaum(folge.raum ?? [], offen.raum);
   bestelleUmweg();
   zeige();
 }, melde);
@@ -346,6 +350,16 @@ async function holeKulisse({ ordner }) {
   zeige();
 }
 
+/** Fetches the pictures on the ground of the template; without the disc it stays plain. */
+async function holeGrund({ ordner }) {
+  try {
+    const { texturen } = await ruf("kulisse", { ordner });
+    if (offen.strecke?.ordner !== ordner) return;
+    offen.grundbilder = new Map(texturen.map((x) => [x.stil, x]));
+    zeige();
+  } catch (e) { if (offen.strecke?.ordner === ordner) melde(e); }
+}
+
 function waehleTextur(stil) {
   Object.assign(offen, nichts(), { textur: offen.kulisse?.texturen.has(stil) ? stil : null });
   zeige();
@@ -546,7 +560,7 @@ function aus() {
 // ---- open, save
 
 function uebernimm(o) {
-  Object.assign(offen, { strecke: o, zustand: o.zustand, form: alsForm(o.form), kulisse: null, folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
+  Object.assign(offen, { strecke: o, zustand: o.zustand, form: alsForm(o.form), kulisse: null, raum: null, grundbilder: new Map(), folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
     bilder: new Map(), bildfarben: o.farben,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
@@ -554,6 +568,7 @@ function uebernimm(o) {
   dekoMenue(false);
   $("deko-boden").parentElement.hidden = offen.umbau();      // it would lie under the ground that is there
   if (offen.umbau()) holeKulisse(o);
+  else holeGrund(o);
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
   notizen = vomOeffnen(o.notizen);
@@ -618,7 +633,7 @@ async function ordnerWaehlen(muss = false) {
   do { gut = await einrichten(start, !muss); } while (muss && !gut);
   if (!gut) return;
   Object.assign(start, await ruf("start"));
-  Object.assign(offen, { strecke: null, zustand: null, form: null, kulisse: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
+  Object.assign(offen, { strecke: null, zustand: null, form: null, kulisse: null, raum: null, folge: null, fremd: [], umweg: null, absagen: null, ...nichts() });
   dekoMenue(false);
   zeige();
   await auswahl();
@@ -899,6 +914,7 @@ async function beginne() {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
+    raum: () => offen.raum && { eigen: offen.raum.eigen, grenzen: offen.raum.grenzen, stile: offen.raum.stuecke.map((x) => x.stil), ohne: offen.raum.stuecke.filter((x) => !offen.raumbild(x.stil)).length },
     kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...rest }) => rest), blicke: offen.kulisse.blicke.length },
     maleRaum: () => raum.male(),
     deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),
