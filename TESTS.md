@@ -307,7 +307,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Beispiel „Palmenbucht“: Rennen mit fünf Figuren, Kielwasser da, Runden zählen, niemand scheidet aus (2026-12-29: ok)
 - [ ] Hindernisse auf dem Oval: Computerfahrer fahren weiche Bögen (2026-12-29: 10 bis 15 s je Runde nach der Uhr des Spiels, vorher 15 bis 20 s)
 - [ ] Netplay zu zweit: `desync 0` (2026-12-29: ok auf der Palmenbucht)
-- [ ] Zeitfahren mit Geist (noch nicht geprüft: am 2026-12-29 traf die Fernsteuerung bei ausgelastetem PC die Menüs nicht)
+- [ ] Zeitfahren mit Geist (2026-12-30: ok auf der Palmenbucht, zwei Runden, eigene Bestzeit wird zum neuen Geist)
 - [ ] Alte Vorlagen und Beispiele bauen dieselben Bytes wie vorher (2026-12-29: 13 von 13 gleich)
 
 ## N – Startmenü und Menü im Spiel (Teil 27)
