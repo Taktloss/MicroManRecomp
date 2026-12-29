@@ -173,6 +173,8 @@ class CircuitTest(ServerCase):
         p = self.server.editor._open[folder][0]
         with mock.patch.object(play, "WAYS", {}), mock.patch.object(server, "NAMES", {}), \
                 mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
+            self.assertTrue(self.server.editor._way(folder, p).endswith("dann WIESE auf der zweiten Seite (L1 oder R1)."))
+            p.j["menue"] = {}
             self.assertTrue(self.server.editor._way(folder, p).endswith("dann WIESE (umgebaut: Eleven Long)."))
 
     def test_scenery(self):
@@ -201,7 +203,7 @@ class CircuitTest(ServerCase):
             self.assertTrue(self.built(folder)["ok"])
         with mock.patch.object(play, "start") as start:
             start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
-            self.assertEqual(self.api("fahren", ordner=folder)["strecke"], play.WAYS["SLICDICE"])
+            self.assertIn("dann Umbau auf der zweiten Seite", self.api("fahren", ordner=folder)["strecke"])
 
     def test_no_room_in_the_memory(self):
         got = self.made("CROQUET")

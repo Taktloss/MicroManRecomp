@@ -7,14 +7,15 @@
  *   tt    its time trial ghost in the same form (optional)
  *   info  struct Info below: template, sizes, name, outline and picture
  *
- * The track selection gets a second page. L1/R1 changes it, in time trial and
- * versus. Every dot of the grid stands for one own circuit there, in the order
+ * The track selection gets a second page. L1/R1 changes it, except in the
+ * challenge. Every dot of the grid stands for one own circuit there, in the order
  * of the plugin numbers. Confirming one selects the number of its template, so
  * the rest of the game sees one of its own 41 circuits.
  *
  * Nothing of the original is replaced. The hooks answer instead of the game
  * while an own circuit is shown or was chosen: its name, its file, its picture
- * and outline, and its record. The record of the template is never touched.
+ * and outline, its record and who has won. Those of the template, its medals
+ * and the best times of the players are never touched.
  *
  * Everything that changes lies in guest memory (struct State), so savestates
  * and netplay carry it; the host only keeps the immutable bytes of the plan.
@@ -44,6 +45,8 @@
 #define PAD_L1      0x0400u
 #define PAD_R1      0x0800u
 #define F_NAME      0x8002FD28u /* (circuit) -> name */
+#define F_MEDAL     0x80042520u /* (circuit, player, 0): a named player has won on it */
+#define SEEN        0x80065A18u /* bits 9-14 the circuit just won, 15-20 just lost, 63 none; TRACKSEL.BIN shows it */
 #define F_FIND      0x80046DCCu /* (u32 out[2], path) -> found; out = place, size */
 #define F_TEXT      0x80052974u /* (number) -> text in the chosen language */
 #define TEXT_TITLE  0x1Bu
@@ -61,7 +64,7 @@
 #define GRID        0x800907E0u /* six lists of dots: four columns, two of bonus circuits */
 #define FOCUS       0x800907FCu /* the list with the cursor */
 
-enum { M_VERSUS = 1, M_TIME = 3 };
+enum { M_CHALLENGE = 2 };             /* 0 versus, 1 team versus, 3 time trial (set by FRONTEND.BIN) */
 
 typedef struct Info {
     char     magic[4];  /* "MMX1" */
@@ -84,7 +87,7 @@ typedef struct State {
     uint32_t record[MAX_EXTRA];
     uint32_t again;                 /* own circuit + 1 to show when the menu comes back after the race */
     uint32_t none;                  /* stays 0: the best time of a player without one */
-    uint16_t won[MAX_EXTRA];        /* as the upper byte of OPEN: who has won on it */
+    uint16_t won[MAX_EXTRA];        /* as OPEN: who has won on it */
     uint16_t open[TRACKS + 1];      /* as OPEN, for page 2 */
     char     name[MAX_EXTRA][24];
     char     title[48];
@@ -289,7 +292,7 @@ static void frame(struct CPUState *cpu, uint32_t address)
     before = rd(AT(held));
     wr(AT(held), held);
     uint32_t again = rd(AT(again));
-    if ((!(held & ~before) && !again) || (mode() != M_TIME && mode() != M_VERSUS) || !grid(lists)) return;
+    if ((!(held & ~before) && !again) || mode() == M_CHALLENGE || !grid(lists)) return;
     focus = rd(FOCUS);
     for (uint32_t i = 0; i < 6; i++)
         if (lists[i] == focus) {
@@ -312,6 +315,7 @@ static void init(struct CPUState *cpu, uint32_t address)
     if (!in_menu() || !ready()) return;
     int slot = rd(AT(page)) ? -1 : own(current());
     wr(AT(again), (uint32_t)(slot + 1));
+    if (slot >= 0) wr(SEEN, rd(SEEN) | 0x1FFE00u);                 /* else the template would get the medal */
     wr(AT(page), 0);
     wr(AT(chosen), 0);
     wr(AT(outlines), 0);
@@ -340,6 +344,12 @@ static void name(struct CPUState *cpu, uint32_t address)
     if (slot < 0) return;
     cpu->gpr[2] = AT(name) + 24u * (uint32_t)slot;
     (void)psx_mod_finish_function(cpu);
+}
+
+static void medal(struct CPUState *cpu, uint32_t address)
+{
+    (void)address;
+    if (own(cpu->gpr[4] & 0xFFFFu) >= 0) (void)psx_mod_finish_function(cpu);
 }
 
 static void find(struct CPUState *cpu, uint32_t address)
@@ -421,7 +431,7 @@ static void text(struct CPUState *cpu, uint32_t address)
         {"SELEC._PISTA\nL1/R1: MIS PISTAS", "MIS_PISTAS\nL1/R1: ORIGINALES"},
         {"SCELTA_PISTA\nL1/R1: MIE PISTE", "MIE_PISTE\nL1/R1: ORIGINALI"}};
     (void)address;
-    if (cpu->gpr[4] != TEXT_TITLE || !in_menu() || (mode() != M_TIME && mode() != M_VERSUS) || !ready()) return;
+    if (cpu->gpr[4] != TEXT_TITLE || !in_menu() || mode() == M_CHALLENGE || !ready()) return;
     uint32_t language = psx_mod_read_byte(LANGUAGE);
     const char *s = title[language > 4 ? 0 : language][rd(AT(page)) != 0];
     put(AT(title), s, (uint32_t)strlen(s) + 1u);
@@ -462,7 +472,7 @@ static uint32_t open_dot(const struct CPUState *cpu, uint32_t pc, uint32_t instr
     return mine;
 }
 
-/* RESULTS.BIN notes who has won. */
+/* RESULTS.BIN notes who has won (upper byte), and that the only player has won (4) or lost (8). */
 static uint32_t won(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
 {
     (void)cpu; (void)pc; (void)instruction;
@@ -470,6 +480,11 @@ static uint32_t won(const struct CPUState *cpu, uint32_t pc, uint32_t instructio
     int slot = own((at - OPEN) / 2u);
     return slot < 0 ? at : AT(won) + 2u * (uint32_t)slot;
 }
+
+static const uint32_t k_won[][2] = {
+    {0x800C1C68u, 0xA46202F0u}, {0x800C4538u, 0xA46202F0u}, {0x800C4388u, 0x944302F0u}, {0x800C4394u, 0xA44302F0u},
+    {0x800C4490u, 0x946202F0u}, {0x800C449Cu, 0xA46202F0u},
+};
 
 /* FRONTEND.BIN empties OPEN from the first circuit on. */
 static uint32_t won_none(const struct CPUState *cpu, uint32_t pc, uint32_t instruction, uint32_t at)
@@ -510,6 +525,7 @@ PSX_MOD_CONSTRUCTOR(mmr_extra_register)
     SLOTS(SLOT_REG)
     psx_mod_register_function_entry_plugin(CORE, F_NAME, name);
     psx_mod_register_function_entry_plugin(CORE, F_FIND, find);
+    psx_mod_register_function_entry_plugin(CORE, F_MEDAL, medal);
     psx_mod_register_function_entry_plugin(CORE, F_TEXT, text);
     psx_mod_register_function_entry_plugin(CORE, F_INIT, init);
     psx_mod_register_function_entry_plugin(CORE, F_SHOW, show);
@@ -522,7 +538,7 @@ PSX_MOD_CONSTRUCTOR(mmr_extra_register)
         psx_mod_register_memory_address_plugin(CORE, k_open[i][0], k_open[i][1], open_dot);
     for (unsigned i = 0; i < sizeof k_best / sizeof *k_best; i++)
         psx_mod_register_memory_address_plugin(CORE, k_best[i][0], k_best[i][1], best);
-    psx_mod_register_memory_address_plugin(CORE, 0x800C1C68u, 0xA46202F0u, won);
-    psx_mod_register_memory_address_plugin(CORE, 0x800C4538u, 0xA46202F0u, won);
+    for (unsigned i = 0; i < sizeof k_won / sizeof *k_won; i++)
+        psx_mod_register_memory_address_plugin(CORE, k_won[i][0], k_won[i][1], won);
     psx_mod_register_memory_address_plugin(CORE, 0x80084D5Cu, 0xA44002F0u, won_none);
 }

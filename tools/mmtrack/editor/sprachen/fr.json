@@ -752,5 +752,6 @@
  "Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).": "Installée. À activer dans le lanceur, sous Mods. Dans le jeu, elle est sur la deuxième page du choix de piste (L1 ou R1).",
  "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Il y a %d places pour des pistes supplémentaires, pas %d.",
  "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Les %d places pour des pistes supplémentaires sont prises. Supprimez-en d'abord une dans le jeu.",
- "menue: zusaetzlich muss true oder false sein (%r).": "menue : zusaetzlich doit être true ou false (%r)."
+ "menue: zusaetzlich muss true oder false sein (%r).": "menue : zusaetzlich doit être true ou false (%r).",
+ "%s auf der zweiten Seite (L1 oder R1)": "%s sur la deuxième page (L1 ou R1)"
 }

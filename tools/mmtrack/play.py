@@ -44,8 +44,13 @@ WAYS = {
 }
 
 
-def way(track, name):
-    """How to get to a circuit in the menu of the game. name: the one it has there."""
+BESIDE = T("%s auf der zweiten Seite (L1 oder R1)")
+
+
+def way(track, name, beside=False):
+    """How to get to a circuit in the menu of the game. name: the one it has there. beside: on the second page."""
+    if beside:
+        return WAY % (BESIDE % name)
     return WAYS.get(track) or WAY % name
 
 

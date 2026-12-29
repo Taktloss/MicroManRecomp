@@ -279,7 +279,9 @@ def cmd_pack(a):
         if a.ersetzen:
             a.platz = None
         elif a.platz is None and menu.beside(trackdir.read_json(a.file)):
-            a.platz = 1                         # installing it gives it a free one
+            a.platz = job.free_place(a.out, a.id)
+            if not a.platz:
+                raise disc.DiscError(job.FULL)
         blocky = _has_block_images(a.file)
         try:
             built, orig, new = _build(a.cue, a.file, hints)

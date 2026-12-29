@@ -527,7 +527,12 @@ class CommandTest(FolderTest):
 
     def test_beside_the_originals_unless_told_otherwise(self):
         self.run_cli("new", self.cue, "RATMAZE1", self.folder)
-        for how, want in (("--name", "Neu"), "mmr.extra.01"), (("--platz", "9"), "mmr.extra.09"):
+        other = os.path.join(self.dir, "mods", "x.y", "1.0.0")
+        os.makedirs(other)
+        with open(os.path.join(other, "manifest.toml"), "w") as fh:
+            fh.write('id = "mmr.extra.01"\n')
+        for how, want in ((("--name", "Neu"), "mmr.extra.02"), (("--name", "Neu"), "mmr.extra.02"),
+                          (("--platz", "9"), "mmr.extra.09")):
             (code, out, err), folder = self.pack(*how)
             self.assertEqual(code, 0, err)
             with open(os.path.join(folder, "manifest.toml"), "rb") as fh:

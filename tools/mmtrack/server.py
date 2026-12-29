@@ -20,6 +20,7 @@ import threading
 import time
 import traceback
 import webbrowser
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
@@ -686,10 +687,14 @@ class Editor:
     def _way(self, folder, p):
         """The way to the track in the menu, by the name that stands there."""
         track, name = p.j["track"], menu.wanted(p.j)[0]
-        places = self._place(track)
-        if places and menu.own(p.j, folder):
+        places, beside = self._place(track), menu.beside(p.j)
+        if places and beside:
+            places = replace(places, room=menu.LONGEST)
+        if places and (beside or menu.own(p.j, folder)):
             name = menu.choose(name, places, p.name, os.path.basename(folder))[0]
         called = self._called(track)
+        if beside:
+            return play.way(track, name or p.name, True)
         return play.way(track, T("%s (umgebaut: %s)") % (name, called) if name and name != called else called)
 
 

@@ -94,6 +94,9 @@ def _features(j):
 PLACE = re.compile(r'(?m)^id = "%s\.(\d\d)"$' % re.escape(pack.EXTRA_PACKAGE))
 
 
+FULL = T("Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.") % pack.PLACES
+
+
 def _places(installed, but=None):
     """{place on the second page: ID} of the installed packages with a circuit beside the originals."""
     out = {}
@@ -107,6 +110,14 @@ def _places(installed, but=None):
     return out
 
 
+def free_place(installed, mod_id):
+    """The place of this package on the second page: the one it has there, else the first free one, None where all
+    are taken."""
+    taken = _places(installed, mod_id)
+    had = [n for n, i in _places(installed).items() if i == mod_id and n not in taken]
+    return next(iter(had or [n for n in range(1, pack.PLACES + 1) if n not in taken]), None)
+
+
 def _on_free_place(package, installed, mod_id):
     """Gives a copied package with a circuit beside the originals the place that it had, else the first free one."""
     path = os.path.join(package, "manifest.toml")
@@ -114,13 +125,11 @@ def _on_free_place(package, installed, mod_id):
         text = fh.read()
     if not PLACE.search(text):
         return
-    taken = _places(installed, mod_id)
-    had = [n for n, i in _places(installed).items() if i == mod_id and n not in taken]
-    free = had or [n for n in range(1, pack.PLACES + 1) if n not in taken]
+    free = free_place(installed, mod_id)
     if not free:
-        raise ValueError(T("Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.") % pack.PLACES)
+        raise ValueError(FULL)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(PLACE.sub('id = "%s"' % pack.extra_id(free[0]), text))
+        fh.write(PLACE.sub('id = "%s"' % pack.extra_id(free), text))
 
 
 def install(package, game_dir, replace=False):

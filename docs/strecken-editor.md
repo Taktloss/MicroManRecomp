@@ -61,8 +61,8 @@ Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus de
 
 ### Zeichnen
 
-„Neu“ legt ein Oval an. Jede neue Strecke ersetzt eine Strecke des Spiels: Mice N Easy, Blade Runners, All Over The Shop,
-Blueprint Sprint oder Half Pipe Dream.
+„Neu“ legt ein Oval an. Jede neue Strecke braucht eine Vorlage aus dem Spiel, von der sie Raum, Licht und Musik hat: Mice N Easy, Blade Runners,
+All Over The Shop, Blueprint Sprint oder Half Pipe Dream. Die Vorlage bleibt erhalten, siehe „Zusätzlich zu den Originalen“.
 
 | Aktion | Bedienung |
 |---|---|
@@ -271,8 +271,15 @@ Steht dort „Dieser Browser zeigt hier kein 3D“, geht das Zeichnen in 2D trot
 Rechts unter „Streckenauswahl im Spiel“ siehst du, was das Spiel später zeigt. Du musst nichts einstellen: Ohne Angabe nimmt der
 Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen drehenden Umriss daneben rechnet er immer selbst.
 
+- **Zusätzlich zu den Originalen (Teil 28):** Mit diesem Haken, bei neuen Strecken immer gesetzt, steht die Strecke im Spiel auf einer zweiten Seite
+  der Streckenwahl. **L1 oder R1** wechselt zwischen Originalen und eigenen Strecken; der Hinweis steht oben rechts im Bild. Das geht im Zeitfahren und
+  im Zweikampf, nicht in der Herausforderung. Bis zu 32 eigene Strecken passen, auch mehrere mit derselben Vorlage.
+  Rekorde der Originale bleiben unberührt. Eigene Strecken haben eigene Rekorde, **die aber nur bis zum Beenden des Spiels gelten**.
+  Ohne den Haken tritt die Strecke wie früher an die Stelle des Originals. So bleibt es auch bei Strecken, die du vor Teil 28 angelegt hast,
+  bis du den Haken setzt und neu baust.
+
 - **Name:** Das Spiel kennt nur Großbuchstaben, Ziffern, Leerzeichen und `! " - . / : ?`. Umlaute werden zu AE, OE, UE und SS, alles
-  andere fällt weg. Wie viele Zeichen passen, hängt vom Platz ab, den die Strecke ersetzt:
+  andere fällt weg. Wie viele Zeichen passen, hängt davon ab, wo die Strecke steht. Auf der zweiten Seite sind es höchstens 19, sonst:
 
   | Ersetzte Strecke | Zeichen |
   |---|---|
@@ -286,10 +293,10 @@ Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen d
   bleibt stehen, der Rand läuft in das Blau des Menüs aus. Der Editor legt eine verkleinerte Fassung als `menue.png` in den
   Streckenordner und überschreibt dabei nichts. Mit „Gezeichnetes Bild nehmen“ gilt wieder das gezeichnete.
 
-Im Streckenordner steht das in `track.json`, beide Angaben sind freiwillig:
+Im Streckenordner steht das in `track.json`, alle Angaben sind freiwillig:
 
 ```json
-"menue": {"name": "BERGTAL", "bild": "menue.png"}
+"menue": {"name": "BERGTAL", "bild": "menue.png", "zusaetzlich": true}
 ```
 
 Das geht auch bei umgebauten Strecken des Spiels. Ohne `menue` behalten sie ihr Bild, und ihren Namen, wenn sie nie im Editor gespeichert wurden (`editor.json`).
@@ -404,7 +411,8 @@ python3 -m tools.mmtrack pack  <cue> RATMAZE1 ~/strecken/ratmaze1 --out <Spielor
 ## 5. Im Spiel
 
 Im Launcher unter **Mods** das Feature „Circuits“ des Pakets einschalten. Die Strecke
-ersetzt das Original, auch im Zweikampf und Teamzweikampf.
+steht auf der zweiten Seite der Streckenwahl (L1 oder R1), oder sie ersetzt das Original, auch im Zweikampf und Teamzweikampf.
+`pack --ersetzen` packt sie in jedem Fall als Ersatz, `pack --platz 7` legt sie auf einen bestimmten Punkt der zweiten Seite.
 
 **Netplay:** Alle Spieler brauchen dasselbe Paket. Gib den Streckenordner weiter
 (nicht das Paket, es enthält Spieldaten). Jeder baut damit aus seiner eigenen Disc. Der

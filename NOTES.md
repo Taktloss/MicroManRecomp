@@ -2352,24 +2352,30 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   `menue.png`, also das eigene Bild für die Streckenauswahl, nie ein Bild aus dem Spiel (darauf wären Originalfiguren).
 - Öffnen legt eine Kopie im Streckenordner an, ein zweites Mal „… 2“ mit eigener Mod-ID. `test_beispiele.py` prüft jedes mitgelieferte Beispiel: alle Sprachen, nur eigene Bilder, keine fremden Dateien oder Pfade.
 
+### Eigene Strecken neben den Originalen (Teil 28, 2026-12-29)
+- `mods/plugins/mmr_extra.c`, Kernpaket `mmr.extra` (versteckt), je Strecke ein Paket mit Merkmal `extra-circuit` und Plugin `mmr.extra.01` bis `.32` (Platz = Punkt im Raster).
+  Es wird nichts ausgetauscht, nur umgelenkt: Nach X steht im Spiel die Nummer der Vorlage, alles Weitere hält sie für eine der 41.
+- Umgelenkte Funktionen: `0x8002FD28` Name, `0x80046DCC` Dateisuche, `0x80052974` Text (Überschrift = Text `0x1B`), `0x80042520` Medaille; TRACKSEL `0x8008BCE8` Beginn,
+  `0x8008BD10` Bild und Umriss, `0x8008C538` Ausgang, `0x8008E248` je Bild, `0x8008F6A8`.
+- `0x80065A10`: Bits 0–5 Nummer, 6–8 Modus: **0 Zweikampf, 1 Teamzweikampf, 2 Herausforderung, 3 Zeitfahren** (FRONTEND `0x80084DC0`). `0x80065A18` Bits 9–14 eben gewonnene, 15–20 eben verlorene Strecke, 63 keine.
+- `0x80065BB4` + 8 · Nummer: Rekord in 1/1000 s. `0x800660A0` + 1080 · Spieler + 8 · Nummer: Bestzeit eines Spielers mit Namen; EXE `0x80043858` trägt sie in den Rekord ein.
+  `0x80065CFC` + 2 · Nummer: Bit 0 offen, 2 gewonnen, 3 verloren, oberes Byte Sieger. **RESULTS.BIN** (Modul 4, liegt ab `0x800C1B60`) schreibt alle drei nach dem Rennen; ohne
+  Umlenkung stand die Zeit der eigenen Strecke beim Original.
+- Weitere Zugriffe: Tabelle `0x8006581C` (41 × 12 Bytes: Name, Datei, Flags); `0x8002FCA0` Nummer, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung;
+  Welten TRACKSEL `0x80090810` (14 Bytes je Welt); `0x8008C780` rückt Nummern ab 37 auf 32; 41 heißt „nichts gewählt“. Eine echte Nummer 42 scheitert an vielen festen 41.
+- Module (`0x80068A5C`): 1 Hauptmenü, 2 Rennen, 4 Ergebnis, 5 Figurenwahl, 6 Streckenwahl.
+
 ## Offene Fragen / unsichere Annahmen
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
 - **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).
   125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.
   Die Seite wandelt ein gewähltes Bild in PNG um und legt es wie ein eigenes ab, mit `seite` 128 (Dinge und Pflanzen 64). Mit HD-Texturen im Spiel noch nicht gefahren.
-- **Wunsch (2026-12-28): zusätzliche Strecken statt ersetzter.** Heute belegt jede eigene Strecke den Platz einer der 41. Im Code gelesen, nichts ausprobiert:
-  - Tabelle `0x8006581C` (41 Zeilen zu 12 Bytes: Name, Dateiname, Flags). Direkt dahinter (`0x80065A08`) liegen andere Daten, sie müsste also umziehen. Benutzt wird sie nur in
-    `0x8002F7A4`–`0x8002FEAC`, dort steht 13-mal der Vergleich mit 41 (`sltiu`).
-  - Weitere Stellen mit der Zahl 41, Bedeutung ungeprüft: TRACKSEL `0x80086580`, `0x80086E5C`, `0x80087CEC`, `0x80087D44`, `0x80087FA0`, `0x8008C924`; GAME `0x80085A4C`,
-    `0x800A1D64`; FRONTEND `0x80086C90`, `0x80086CD8`; CHARSEL `0x800863EC`; TOURNSEL `0x80086DF4`.
-  - Umrisse und Bilder in `TRACKSEL.MNG` sind ebenfalls je 41.
-  - Versuch 2026-12-29: Zeile der Tabelle mitten in der Streckenwahl umgebogen (32 auf Name und Datei von 13): Name wechselt, andere Strecke lädt, Rennen läuft;
-    danach zurückgestellt, Original lädt wieder. Bild und Umriss bleiben die alten. Vorschlag statt Nummer 42: `docs/superpowers/specs/2026-12-29-zusatzstrecken-design.md`.
-  - Zweiter Versuch (zweite Seite): Punkt 0 mit Namen von 13, nach X Nummer auf 13 gestellt: Ladebild und Strecke stimmen. L1/R1/L2/R2 ändern in der Streckenwahl nichts
-    (Herausforderung). `0x8008C780` rückt Nummern ab 37 auf 32. Plan: `docs/superpowers/plans/2026-12-29-zusatzstrecken.md`.
-  - Zugriff in der EXE: `0x8002FCA0` aktuelle Nummer, `0x8002FD28` Name, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung; `0x80046DCC` sucht die Datei.
-    Listen der Welten: TRACKSEL `0x80090810`, 14 Bytes je Welt, höchstens 7 belegt. In der Nummer (6 Bits) heißt 41 „nichts gewählt“.
-  - Offen: Freischaltung und Bestzeiten je Strecke (auch auf der Speicherkarte), Turniere, Zufallswahl und wie Netplay eine 42. Strecke nennt.
+- **Eigene Strecken auf der zweiten Seite (Teil 28):**
+  - Rekorde eigener Strecken gelten nur bis zum Beenden (Zustand im Arbeitsspeicher und in Speicherständen, nicht auf der Karte).
+  - Der Zeilenumbruch des Spiels bleibt hängen, wenn in einem Text ein Leerzeichen vor dem `\n` in derselben Zeile steht; Ursache nicht gefunden (Verdacht: BIOS `A0:22h` in OpenBIOS).
+    Umgangen: Das Plugin schreibt dort `_`, die Schrift zeichnet es als Lücke.
+  - `wtrace_arm`/`wtrace_dump` zeichnen in diesem Bau nichts auf; statt dessen gepollt und disassembliert.
+  - Ungeprüft: Teamzweikampf (Modus 1 aus dem Code gelesen), Medaille eines Spielers mit Namen, Speicherkarte mit echtem Sichern.
 - Teil 26: „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
 - Freischalt-Cheats über die Lobby (Schalter des Hosts gelten für alle): ungeprüft, die Direktverbindung nimmt den Plan jedes Rechners.
@@ -2595,6 +2601,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-29 – Teil 28: Bildersammlung im Editor, eigene Strecken auf einer zweiten Seite der Streckenwahl (Zweig `teil28-zusatzstrecken`).
 - 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Gemergt, gepusht, `vr` rebased.
 - 2026-12-20 – Strecken-Editor Teil 9 (Deko): Spike (Rückseiten fehlen → doppelt; große
   Flächen verdecken Fahrer → Kante ≤ 1024), `decor.py`, `track.json` `decor`, Blender „Als Deko

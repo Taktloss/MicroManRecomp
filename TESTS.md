@@ -231,6 +231,18 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netplay auf einer Strecke mit eigenen Bildern: einer mit HD, einer ohne
       (2026-12-28: Zweikampf auf der Burg, zwei Teilnehmer auf einem Rechner, desync 0, 142 von 142 Prüfsummen gleich)
 
+## M – Eigene Strecken neben den Originalen (Teil 28)
+- [ ] Zeitfahren: L1/R1 wechselt die Seite, Hinweis oben rechts, nur belegte Punkte wählbar, zurück auf die alte Strecke
+      (2026-12-29: ok, zwei Strecken)
+- [ ] Rennen auf der eigenen Strecke bis ins Ziel: neuer Rekord dort, Rekord und Bestzeit des Originals unverändert, danach wieder auf der eigenen Strecke
+      (2026-12-29: ok)
+- [ ] Neu starten und beenden im Pausenmenü (2026-12-29: ok)
+- [ ] Zweikampf auf der eigenen Strecke, Sieg oder Niederlage steht nicht beim Original
+- [ ] Herausforderung: keine zweite Seite, kein Hinweis (2026-12-29: ok)
+- [ ] Netplay: beide Spieler schalten um, Rennen (2026-12-29: Zweikampf, zwei Teilnehmer auf einem Rechner, desync 0)
+- [ ] Zwei eigene Strecken mit derselben Vorlage
+- [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke
+
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
 - [ ] „Ask in the game“: die Flaggen kommen wie bisher
