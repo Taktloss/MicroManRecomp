@@ -590,6 +590,30 @@ class Template(unittest.TestCase):
         images.install(t3.container, {})
         self.assertEqual(gt.write(t3), data)
 
+    def test_install_in_place(self):
+        t = gt.read(synth.make_gt(vram=b"\1" * 2048 + b"\2" * 2048, tiles=[0x410, 0x412]))
+        images.install(t.container, {0x412: b"\3" * 2048, 0x411: b"\4" * 2048})
+        self.assertEqual(t.container["tiles"], [0x410, 0x412, 0x411] * 2)
+        for v, _, _ in t.container["blocks"]:
+            self.assertEqual(v, b"\1" * 2048 + b"\3" * 2048 + b"\4" * 2048)
+
+    def test_tiles_that_only_the_old_faces_show(self):
+        g = gt.Geometry(synth.section((1, 1, 1), {0: [poly12(WALL12, UV12)]}))
+        p = next(p for p in g.polys() if p.textured)
+        shown, palette = vram.tiles_of(p)
+        own = sorted(shown | palette) + [0x0f1f]
+
+        class Stock:
+            container = {"blocks": [(bytes(2048 * len(own)), b"", b"")] * 2, "tiles": own * 2}
+            entries = [None, None]
+
+            @staticmethod
+            def geometry(_):
+                return g
+        with mock.patch.object(images, "ORIGINAL_TILES", frozenset(own)):
+            self.assertEqual(set(images.spare_tiles(Stock)), shown - palette)       # not 0f1f, which something else shows
+            self.assertEqual(images.spare_tiles(Stock, {vram.texture_key(p)}), [])
+
 
 if __name__ == "__main__":
     unittest.main()

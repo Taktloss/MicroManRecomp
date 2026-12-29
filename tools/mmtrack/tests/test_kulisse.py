@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
 import synth  # noqa: E402
 import test_trackdir  # noqa: E402
-from mmtrack import gt, kulisse, trackdir  # noqa: E402
+from mmtrack import gt, images, kulisse, room as rooms, trackdir  # noqa: E402
 from test_trackdir import CLUT, TPAGE, own_tile, tri  # noqa: E402
 
 LINE = [(500 * i, 0, -100) for i in range(9)]
@@ -127,6 +127,33 @@ class TexturesTest(unittest.TestCase):
         self.assertEqual(len(base64.b64decode(got[0]["punkte"])), 4 * 2 * 4)
         self.assertRegex(got[0]["farbe"], "^#[0-9a-f]{6}$")
 
+
+class OwnRoomTest(unittest.TestCase):
+    def test_as_the_game_gets_it(self):
+        """Every cell of the built chunk lies in the preview at the same place with the same piece of the same picture."""
+        slots = {"a": images.Slot("a", 64, 64, 5, 1, 0, 0), "b": images.Slot("b", 128, 64, 6, 2, 0, 64)}
+        raum = {"boden": "bild:a", "wand": [["bild:b", "bild:a"]], "flecken": [[0, 0, 4000, 4000, "bild:b"]]}
+        points = [(0, 0, -4000), (22000, 0, -3500), (9000, 7000, -4000)]
+        sizes = {n: (s.w, s.h, False) for n, s in slots.items()}
+        squares = {}
+        for piece in kulisse.room_pieces(points, raum, sizes):
+            c = corners(piece)
+            for i in range(0, len(c), 6):
+                squares.setdefault(piece["stil"], []).append((c[i], c[i + 1], c[i + 2]))
+        names = {(s.page | s.mode << 7, s.clut): (n, s) for n, s in slots.items()}
+        cells = kulisse._cells(*rooms.build(points, raum, slots))
+        found = 0
+        for at, _, (u, v, w, h), key, _ in cells:
+            name, s = next((n, s) for (page, clut), (n, s) in names.items() if clut in key)
+            begin = [at[0][0] / 1000, -at[0][1] / 1000, -at[0][2] / 1000]
+            a, b = (u - s.u0) / s.w, (v - s.v0) / s.h
+            for o, right, down in squares["bild:" + name]:
+                here = [p + a * (r - p) + b * (d - p) for p, r, d in zip(o[:3], right[:3], down[:3])]
+                if all(abs(x - y) < 1e-3 for x, y in zip(here, begin)):
+                    found += 1
+                    break
+        self.assertEqual(found, len(cells))
+        self.assertEqual(sum(map(len, squares.values())) , sum(1 / (4 if at[0][2] == at[2][2] else 16) for at, *_ in cells))
 
 if __name__ == "__main__":
     unittest.main()

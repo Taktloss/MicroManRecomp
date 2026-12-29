@@ -199,6 +199,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: je ein Rennen von 75 s mit 5 Figuren ok, unsichtbar gefahren)
 - [ ] Netplay auf der Acht: beide fahren über und unter der Brücke, kein Desync
       (2026-12-28: zwei Teilnehmer auf einem Rechner, 60 s Zweikampf, je zweimal oben und unten, desync 0)
+- [ ] Sammlung (Teil 28): in jeder Sprache öffnen, jede Art anklicken, je ein Bild für Boden, Wand, Hindernis, Haus und Baum nehmen; bauen und mit HD-Texturen fahren
 - [ ] Deko (Teil 23): jedes Teil setzen, ziehen, drehen, verdoppeln, löschen; Muster, eigenes Bild und Textur des Spiels wählen, Strg+Z bis zum Anfang, speichern und neu öffnen
       (2026-12-28: im Browser-Test ok; Reaktion mit 100 Teilen 38 / 41 ms, bei Länge 139 564 44 / 60 ms; ohne Grafikkarte gemessen)
 - [ ] Zwei geschmückte Strecken fahren (Mice N Easy mit Mustern und eigenem Bild, Blade Runners mit Texturen des Spiels): niemand scheidet aus, jede Runde zählt, Vorschau und Spiel gleich
@@ -229,6 +230,23 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: 60 s, niemand ausgeschieden)
 - [ ] Netplay auf einer Strecke mit eigenen Bildern: einer mit HD, einer ohne
       (2026-12-28: Zweikampf auf der Burg, zwei Teilnehmer auf einem Rechner, desync 0, 142 von 142 Prüfsummen gleich)
+
+## M – Eigene Strecken neben den Originalen (Teil 28)
+- [ ] Zeitfahren: L1/R1 wechselt die Seite, Hinweis oben rechts, nur belegte Punkte wählbar, zurück auf die alte Strecke
+      (2026-12-29: ok, zwei Strecken)
+- [ ] Rennen auf der eigenen Strecke bis ins Ziel: neuer Rekord dort, Rekord und Bestzeit des Originals unverändert, danach wieder auf der eigenen Strecke
+      (2026-12-29: ok)
+- [ ] Neu starten und beenden im Pausenmenü (2026-12-29: ok)
+- [ ] Zweikampf auf der eigenen Strecke, Sieg oder Niederlage steht nicht beim Original
+      (2026-12-29: Niederlage gegen den Computer ok; Sieg und Medaille eines Spielers mit Namen offen)
+- [ ] Eigene Strecke, Pause, „Spiel beenden“, Hauptmenü: Zeitfahren zeigt wieder die Originale, Zeitfahren-Rekorde nur Originale
+      (2026-12-29: ok; ein Rekord auf der Strecke der Vorlage selbst war dabei nicht vorhanden)
+- [ ] Keine eigene Strecke unter Mods eingeschaltet: kein Hinweis, L1/R1 ohne Wirkung (2026-12-29: ok)
+- [ ] Herausforderung: keine zweite Seite, kein Hinweis (2026-12-29: ok)
+- [ ] Netplay: beide Spieler schalten um, Rennen (2026-12-29: Zweikampf, zwei Teilnehmer auf einem Rechner, desync 0)
+- [ ] Zwei eigene Strecken mit derselben Vorlage (2026-12-29: ok, eigener Name, eigenes Bild, eigener Rekord)
+- [ ] Überschrift in allen fünf Sprachen, 4:3 und Breitbild (2026-12-29: ok)
+- [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke (2026-12-29: ok)
 
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
@@ -266,6 +284,18 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
       (2026-12-28: 31-mal, desync 0, core_desync 0)
 - [ ] Nach dem Spielen ohne „Dump textures“ liegt nichts Neues in `mods/texture-packs`
       (2026-12-27: ok, 0 Dateien)
+
+- [ ] Eigene Flugstrecke (Vorlage Apiary Japery): Runden zählen, Abkürzen und Hinausfliegen scheidet aus, Computerfahrer umfliegen Hindernisse
+      (2026-12-29: ok, Einzelrennen und Vs-Netplay, desync 0)
+
+## R – Eigene Räume und Möbel (Teil 31)
+- [ ] Umgebung „Eigener Raum“, je einmal Garten, Küche, Kinderzimmer: in 2D und 3D zu sehen, ein Schritt für „Rückgängig“
+- [ ] Möbel setzen, stapeln, ziehen, drehen, an die Wand, Bild wechseln, verdoppeln, löschen, speichern und wieder öffnen
+- [ ] Je fertigem Raum ein Rennen: kein schwarzes Loch, Möbel richtig herum und richtig verdeckt, niemand scheidet deswegen aus
+      (2026-12-29: alle drei ok, je 17 s)
+- [ ] Kameraflug vor dem Start, HD und F4, eine zweite Vorlage
+- [ ] Netplay auf einer Strecke mit Möbeln: `desync 0`
+      (2026-12-29: ok, Zweikampf in der Küche, einer mit HD, einer ohne)
 
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)

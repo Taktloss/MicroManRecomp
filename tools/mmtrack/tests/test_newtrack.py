@@ -495,6 +495,22 @@ class WayRoundTest(FolderTest):
         self.assertEqual(got, [(e["x"], e["y"]) for e in plain])
 
 
+class FlyingTest(unittest.TestCase):
+    """Where the figures fly the line is built round the obstacles, nothing is moved afterwards."""
+    BEES = test_base.stock(**test_base.BEES)
+
+    def test_line_and_cells_belong_together(self):
+        flat = dict(FLAT, material=0, wand={"hoehe": 500, "links": False, "rechts": False})
+        j = {"strasse": flat, "blocks": [dict(rect(8400, 19300, 8600, 19500), height=1500)]}
+        plain, orig = (trackdir.original(self.BEES, k) for k in ({"strasse": j["strasse"]}, j))
+        self.assertTrue(base.flies(self.BEES) and base.flies(orig))
+        self.assertNotEqual(plain, orig)
+        self.assertEqual(trackdir.complete(orig, j)["racing_line"], line.to_json(gt.read(orig).racing_line(0)))
+        low = dict(j, blocks=[dict(j["blocks"][0], height=600)])                # they fly over it
+        self.assertEqual(trackdir.original(self.BEES, low), plain)
+        self.assertEqual(trackdir.original(STOCK, j), trackdir.original(STOCK, {"strasse": j["strasse"]}))
+
+
 class CommandTest(FolderTest):
     def setUp(self):
         super().setUp()
@@ -517,13 +533,33 @@ class CommandTest(FolderTest):
         j.update(fields)
         trackdir.write_json(os.path.join(self.folder, "track.json"), j)
 
-    def pack(self):
+    def pack(self, *how):
         sha = cli.disc.image_sha256(self.cue)
         old, cli.pack.PAL_DISC_SHA256 = cli.pack.PAL_DISC_SHA256, sha
         self.addCleanup(setattr, cli.pack, "PAL_DISC_SHA256", old)
         mods = os.path.join(self.dir, "mods")
-        got = self.run_cli("pack", self.cue, "RATMAZE1", self.folder, "--out", mods, "--id", "a.b")
+        got = self.run_cli("pack", self.cue, "RATMAZE1", self.folder, "--out", mods, "--id", "a.b", *(how or ("--ersetzen",)))
         return got, os.path.join(mods, "a.b", "1.0.0")
+
+    def test_beside_the_originals_unless_told_otherwise(self):
+        self.run_cli("new", self.cue, "RATMAZE1", self.folder)
+        other = os.path.join(self.dir, "mods", "x.y", "1.0.0")
+        os.makedirs(other)
+        with open(os.path.join(other, "manifest.toml"), "w") as fh:
+            fh.write('id = "mmr.extra.01"\n')
+        for how, want in ((("--name", "Neu"), "mmr.extra.02"), (("--name", "Neu"), "mmr.extra.02"),
+                          (("--platz", "9"), "mmr.extra.09")):
+            (code, out, err), folder = self.pack(*how)
+            self.assertEqual(code, 0, err)
+            with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
+                m = tomllib.load(fh)
+            self.assertEqual([p["id"] for p in m["plugin"]], [want])
+            self.assertNotIn("Rekord", out)
+        self.change(menue={})
+        (code, out, err), folder = self.pack("--name", "Neu")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(folder, "manifest.toml"), "rb") as fh:
+            self.assertIn("overlay", tomllib.load(fh))
 
     def test_large_pictures_beside_the_package(self):
         self.run_cli("new", self.cue, "RATMAZE1", self.folder)
@@ -556,7 +592,7 @@ class CommandTest(FolderTest):
             self.assertEqual(code, 2)
             self.assertIn(text, err)
         code, out, _ = self.run_cli("build", self.cue, self.folder, "--out", os.path.join(self.dir, "a.GT"))
-        self.assertEqual((code, out.count("Speicherkarte")), (0, 1))
+        self.assertEqual((code, out.count("Speicherkarte")), (0, 0))        # beside the originals it has its own
         for time, count in ((None, ghost.target(LAP, "RATMAZE1") // 4), (2000, 500)):
             if time:
                 self.change(strasse=dict(road.oval(), zielzeit=time))

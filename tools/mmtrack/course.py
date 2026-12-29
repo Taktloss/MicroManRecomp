@@ -10,7 +10,7 @@ from bisect import bisect_right
 from . import gt
 from .line import _in_ring, _int, _segment_d2
 from .respawn import ENTRY, FORMATIONS, PACE, PAIR
-from .road import RoadError, _name
+from .road import SIDES, RoadError, _name
 from .sections import CLEAR, STEP_WARN, _inside, _normal, _plane
 from .sprache import T
 
@@ -31,6 +31,13 @@ KEY = struct.Struct("<34h")     # eye and goal: place, then the factors of t, t^
 ITEM = struct.Struct("<3hH8x")  # place, kind
 ITEMS, MOST_ITEMS = 10, 30      # without the field teile; no stock track has more than 30
 
+CLEAR_OF, SWING = 400, 2400     # a figure that flies passes an obstacle so far away; the bow before and behind it. Round a
+                                # sharp corner, as on foot, it is carried out of the next bend (measured on FLYONBEE)
+OUTSIDE, INSIDE = 300, 200      # so far beside a road without a wall the bow may lead, and so far it stays from a wall
+HOLDS = 100                     # so close to the bow the line stays
+
+NO_WAY = T("%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die "
+           "Straße dort breiter ziehen.")
 TOO_TIGHT = T("%s: Die Kurve ist zu eng für die Fahrlinie, sie käme zu nah an den Rand. Die Kurve weiter und "
               "runder ziehen.")
 TOO_MANY = T("Die Straße hat zu viele enge Kurven: Die Fahrlinie bräuchte %d Punkte, erlaubt sind %d. Kurven weiter "
@@ -39,16 +46,17 @@ NO_ROOM = T("%s: Die acht Startplätze passen hier nicht auf die Straße, sie br
             "Stück hinter der Startlinie. Die Straße hier gerader ziehen oder breiter machen.")
 
 
-def line(road):
-    """The racing line: [gt.RacingNode] in driving order, as set_racing_line takes it."""
-    return _line(road)[0]
+def line(road, past=()):
+    """The racing line: [gt.RacingNode] in driving order, as set_racing_line takes it. past: outlines [(x, y)] of the
+    obstacles it leads round in wide bows, for figures that fly. RoadError where there is no room beside one."""
+    return _line(road, past)[0]
 
 
-def respawns(road, stock):
+def respawns(road, stock, past=()):
     """(chunk 11, number of its entries): the start, a place about every BETWEEN, the flying start. stock: the
-    chunk's payload in the template."""
+    chunk's payload in the template. past: see line."""
     fill = ENTRY.unpack_from(stock)[-1]
-    nodes, along = _line(road)
+    nodes, along = _line(road, past)
     floor, n = _Floor(road), round(road.length / BETWEEN)
     place = floor.place(0, FORMATIONS[0][1])
     if place is None:
@@ -169,12 +177,15 @@ def items(road, strasse, stock, rings=()):
 
 # ---- racing line ----
 
-def _line(road):
+def _line(road, past=()):
     """(nodes, the place s of each)"""
     n = round(road.length / STEP)
     along = [BEHIND + road.length * k / n for k in range(n + 1)]
     spots = [road.at(s) for s in along]
     room = [half * half for s in along for half in [road.width(s) / 2 - MARGIN]]
+    if past:
+        spots, near = _bows(road, along, spots, past)
+        room = [min(r, HOLDS * HOLDS) if k else r for r, k in zip(room, near)]
     apart = max(APART, float(road.length) / (MOST - 10))
     for _ in range(6):
         way = _route(road, along, spots, room, apart, CUTS * apart / APART)
@@ -189,6 +200,71 @@ def _line(road):
         total += _length((a.x, a.y, a.z), (b.x, b.y, b.z))
         b.distance = total >> 32                           # point 0 comes last and so holds the lap
     return nodes, [along[k] for k in way]
+
+
+def _bows(road, along, spots, past):
+    """(the spots moved aside where they come near the outlines past, whether each is on a bow or beside one of them)"""
+    n = len(spots) - 1
+    ways = [[c / 4096 for c in road.way(s)] for s in along]
+    stops = []                                      # [first spot, last spot, [(from, to) where the line must not be]]
+    for ring in past:
+        seen = []
+        for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+            parts = max(1, math.isqrt((bx - ax) ** 2 + (by - ay) ** 2) // STEP)
+            for t in range(parts):
+                x, y = ax + (bx - ax) * t / parts, ay + (by - ay) * t / parts
+                k = min(range(n), key=lambda k: (spots[k][0] - x) ** 2 + (spots[k][1] - y) ** 2)
+                seen.append((k, (y - spots[k][1]) * ways[k][0] - (x - spots[k][0]) * ways[k][1]))
+        shut = min(d for _, d in seen) - CLEAR_OF, max(d for _, d in seen) + CLEAR_OF
+        first = seen[0][0]                          # it may stand across the start line
+        ks = [(k - first + n // 2) % n - n // 2 + first for k, _ in seen]
+        low, high = _limits(road, along[first])
+        if shut[1] > low and shut[0] < high:
+            stops.append([min(ks), max(ks), [shut]])
+    stops.sort(key=lambda s: s[:2])
+    groups = []
+    for a, b, shut in stops:                        # those side by side are passed together
+        if groups and a <= groups[-1][1]:
+            groups[-1][1] = max(b, groups[-1][1])
+            groups[-1][2] += shut
+        else:
+            groups.append([a, b, shut])
+    bows, last = [], 0.0
+    for a, b, shut in groups:
+        low, high = _limits(road, along[(a + b) // 2 % n])
+        free = [d for d in [0.0] + [e for s in shut for e in s]
+                if low <= d <= high and not any(s < d < e for s, e in shut)]
+        if not free:
+            raise RoadError([NO_WAY % _name(road.points, road._locate(along[(a + b) // 2 % n])[0])])
+        last = min(free, key=lambda d: (abs(d) + abs(d - last) / 2, d))
+        bows.append((a, b, last))
+    beside = [_aside(k, n, bows, float(road.length) / n) for k in range(n)]
+    beside.append(beside[0])
+    return [(round(x - v * d), round(y + u * d), z) for (x, y, z), (u, v), d in zip(spots, ways, beside)], [
+        d != 0 or any(a <= k + w <= b for a, b, _ in bows for w in (-n, 0, n)) for k, d in enumerate(beside)]
+
+
+def _limits(road, s):
+    """How far (to the right, as a negative number, and to the left) of the middle of the road a bow may lead."""
+    half = road.width(s) / 2
+    left, right = (half - INSIDE if side in road.sides else half + OUTSIDE for side in SIDES)
+    return -right, left
+
+
+def _aside(k, n, bows, step):
+    """How far to the left the spot k of n lies: by the bow it is on, softly over to the next one or back between two."""
+    if not bows:
+        return 0.0
+    before = max(((b + w, d, a + w) for a, b, d in bows for w in (-n, 0, n) if a + w <= k), key=lambda e: e[0])
+    after = min((a + w, d) for a, b, d in bows for w in (0, n, 2 * n) if a + w > k)
+    if k <= before[0]:
+        return before[1]
+    gap, back, ahead = (after[0] - before[0]) * step, (k - before[0]) * step, (after[0] - k) * step
+    if gap < 2 * SWING:
+        t = back / gap
+        return before[1] + (after[1] - before[1]) * t * t * (3 - 2 * t)
+    t, d = (1 - back / SWING, before[1]) if back < SWING else (max(0.0, 1 - ahead / SWING), after[1])
+    return d * t * t * (3 - 2 * t)
 
 
 def _route(road, along, spots, room, apart, cuts):

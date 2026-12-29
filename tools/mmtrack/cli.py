@@ -202,6 +202,12 @@ def cmd_line(a):
     return 0
 
 
+def _record(folder, name, gt_bytes):
+    """The time to beat at first of a circuit beside the originals, in 1/1000 s: its target time."""
+    time = trackdir.read_json(folder).get("strasse", {}).get("zielzeit")
+    return 10 * (time if time is not None else ghost.target(gt.read(gt_bytes).racing_line(0)[0].distance, name))
+
+
 def _ghost(cue, folder, name, gt_bytes):
     """What pack takes as ghost for a new track: its target time and a figure that drives it; None for any other.
     gt_bytes: the track that was built."""
@@ -214,17 +220,23 @@ def _ghost(cue, folder, name, gt_bytes):
         time = ghost.target(nodes[0].distance, name)
     elif isinstance(time, bool) or not isinstance(time, int):
         raise ghost.GhostError(T("strasse: zielzeit muss eine ganze Zahl sein, in Hundertstelsekunden (%r).") % (time,))
-    return f, stock, ghost.build(stock, nodes, time)
+    return f, stock, ghost.build(stock, nodes, time, name)
 
 
-def _menu(cue, folder, name, title):
-    """What pack takes as menu; prints the hints. title: the name of the package or None."""
+def _menu(cue, folder, name, title, record=None):
+    """What pack takes as menu; prints the hints. title: the name of the package or None. With a record, in 1/1000 s,
+    what pack_extra takes."""
     j = trackdir.read_json(folder)
-    if "menue" not in j and not menu.own(j, folder):
+    if record is None and "menue" not in j and not menu.own(j, folder):
         return None
     menu.wanted(j)                              # what is wrong with it needs no disc
     exe, mng = disc.find(cue, menu.EXE), disc.find(cue, menu.MNG)
     data = disc.read_file(cue, mng)
+    if record is not None:
+        shown, hints = menu.extra(folder, j, menu.read(disc.read_file(cue, exe), data, name), data, title, record)
+        for m in hints:
+            say(m)
+        return shown
     shown, hints = menu.entry(folder, j, menu.read(disc.read_file(cue, exe), data, name), data, mng.lba * 2048, title)
     for m in hints:
         say(m)
@@ -264,6 +276,12 @@ def cmd_pack(a):
     f = _track(a.cue, a.track)
     blocky, hints, more = False, [], {}
     if os.path.isdir(a.file):
+        if a.ersetzen:
+            a.platz = None
+        elif a.platz is None and menu.beside(trackdir.read_json(a.file)):
+            a.platz = job.free_place(a.out, a.id)
+            if not a.platz:
+                raise disc.DiscError(job.FULL)
         blocky = _has_block_images(a.file)
         try:
             built, orig, new = _build(a.cue, a.file, hints)
@@ -274,6 +292,9 @@ def cmd_pack(a):
         if built.lba != f.lba:
             raise disc.DiscError("%s holds circuit %s, not %s" % (a.file, _bare(built), _bare(f)))
         _hints(a.file, orig, hints)
+        j = trackdir.read_json(a.file)
+        if not a.platz and "strasse" in j and menu.beside(j):       # it replaces the original although it says otherwise
+            say(trackdir.RECORDS % _bare(f))
         try:
             driven = _ghost(a.cue, a.file, _bare(f), new)
         except ghost.GhostError as e:
@@ -282,13 +303,15 @@ def cmd_pack(a):
         if driven:
             more["ghost"] = driven
         try:
-            shown = _menu(a.cue, a.file, _bare(f), a.name)
+            shown = _menu(a.cue, a.file, _bare(f), a.name, _record(a.file, _bare(f), new) if a.platz else None)
         except menu.MenuError as e:
             for m in e.messages:
                 say(T("Fehler: %s") % m, sys.stderr)
             return 2
         if shown:
-            more["menu"] = shown
+            more["extra" if a.platz else "menu"] = shown
+    elif a.platz:
+        raise disc.DiscError("--platz needs a track folder")
     else:
         try:
             with open(a.file, "rb") as fh:
@@ -296,8 +319,8 @@ def cmd_pack(a):
         except OSError as e:
             raise disc.DiscError(str(e))
     try:
-        folder = pack.pack(new, f, disc.read_file(a.cue, f), sha, a.out, a.id, a.version,
-                           a.name or "Circuit %s" % os.path.basename(f.name), **more)
+        what = new, f, disc.read_file(a.cue, f), sha, a.out, a.id, a.version, a.name or "Circuit %s" % _bare(f) + ".GT"
+        folder = pack.pack_extra(*what, a.platz, **more) if a.platz else pack.pack(*what, **more)
     except pack.PackError as e:
         say(T("error: %s") % e, sys.stderr)
         if blocky:
@@ -307,7 +330,7 @@ def cmd_pack(a):
         _large_pictures(orig, a.file, os.path.join(a.out, a.id + job.HD))
     print("%s -> %s" % (a.file, folder))
     with open(os.path.join(folder, "manifest.toml"), encoding="utf-8") as fh:
-        if "[[requirement]]" in fh.read():
+        if pack.RAM8_FEATURE in fh.read():
             say(T("Hinweis: die Strecke ist größer als mit 2 MB RAM möglich; das Paket verlangt 8 MB RAM "
                     "(%s). Im Netplay brauchen es alle Spieler.") % pack.RAM8_PACKAGE)
             if blocky:
@@ -358,6 +381,8 @@ def main(argv=None):
     p.add_argument("--id", required=True)
     p.add_argument("--version", default="1.0.0")
     p.add_argument("--name")
+    p.add_argument("--platz", type=int, choices=range(1, pack.PLACES + 1), metavar="1-32", help="beside the originals, at this place of the second page")
+    p.add_argument("--ersetzen", action="store_true", help="in place of the original, whatever the track says")
     p.set_defaults(fn=cmd_pack)
     ed = sub.add_parser("edit")
     ed.add_argument("--port", type=int, default=0)

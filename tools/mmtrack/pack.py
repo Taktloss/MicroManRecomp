@@ -213,15 +213,8 @@ def _ghost_overlay(track, ghost):
     return asset, new, "\n" + "\n".join(lines)
 
 
-def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None,
-         growth8=None, ghost=None, menu=None):
-    """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
-    growth: bytes the data block may grow with 2 MB RAM; None takes limits.max_data_growth(track).
-    growth8: the same with 8 MB RAM; None takes limits.max_data_growth_8mb(track). Above growth the
-    package requires mmr.ram8 (8 MB), above growth8 it is refused.
-    ghost: (DiscFile, stock bytes, new bytes) of the circuit's .TT, or None to leave the stock one.
-    menu: the menu.Entry with name, outline and picture for the track selection, or None to leave them.
-    Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
+def _checked(gt_bytes, original, original_bytes, growth, growth8):
+    """(name of the circuit, it needs 8 MB RAM), or a PackError; growth, growth8 as in pack()."""
     track = os.path.splitext(os.path.basename(original.name))[0].upper()
     if len(original_bytes) != original.size:
         raise PackError("%s: stock bytes are %d, the directory says %d" % (original.name, len(original_bytes), original.size))
@@ -239,7 +232,30 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
     except KeyError:
         raise PackError(T("%s: keine gemessene Grenze für diese Strecke") % original.name)
     grown = _check_blocks(original.name, new, old, max(growth, growth8), ram8=growth8 > growth)
-    needs8 = grown > growth
+    return track, grown > growth
+
+
+def _write(out_root, mod_id, version, text, assets):
+    folder = os.path.join(out_root, mod_id, version)
+    os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
+    for asset, asset_bytes in assets:
+        with open(os.path.join(folder, asset), "wb") as fh:
+            fh.write(asset_bytes)
+    with open(os.path.join(folder, "manifest.toml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    return folder
+
+
+def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, growth=None,
+         growth8=None, ghost=None, menu=None):
+    """original: DiscFile of the replaced circuit; original_bytes: its stock bytes.
+    growth: bytes the data block may grow with 2 MB RAM; None takes limits.max_data_growth(track).
+    growth8: the same with 8 MB RAM; None takes limits.max_data_growth_8mb(track). Above growth the
+    package requires mmr.ram8 (8 MB), above growth8 it is refused.
+    ghost: (DiscFile, stock bytes, new bytes) of the circuit's .TT, or None to leave the stock one.
+    menu: the menu.Entry with name, outline and picture for the track selection, or None to leave them.
+    Returns the package folder out_root/<mod_id>/<version>/. Nothing is written on an error."""
+    track, needs8 = _checked(gt_bytes, original, original_bytes, growth, growth8)
     asset = "assets/%s.GT" % track
     if len(gt_bytes) <= original.size and not needs8:
         asset_bytes = gt_bytes + b"\x00" * (original.size - len(gt_bytes))
@@ -258,11 +274,71 @@ def pack(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, vers
         more, lines = _menu(track, menu)
         assets += more
         text += lines
-    folder = os.path.join(out_root, mod_id, version)
-    os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
-    for asset, asset_bytes in assets:
-        with open(os.path.join(folder, asset), "wb") as fh:
-            fh.write(asset_bytes)
-    with open(os.path.join(folder, "manifest.toml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    return folder
+    return _write(out_root, mod_id, version, text, assets)
+
+
+# ---- beside the originals (mods/plugins/mmr_extra.c)
+
+EXTRA_PACKAGE, EXTRA_FEATURE = "mmr.extra", "page"
+EXTRA_CIRCUIT = "extra-circuit"
+PLACES = 32
+INFO = "<4s6I24s12s"
+POINTS_MAX, PICTURE_MAX = 256, 0x4000
+
+
+def extra_id(place):
+    return "%s.%02d" % (EXTRA_PACKAGE, place)
+
+
+def raw_sectors(data):
+    """data as Mode-2 Form-1 sectors without the header: 2336 bytes each, the check bytes empty as with every file
+    behind the end of the disc."""
+    return b"".join(b"\0\0\x08\0" * 2 + data[i:i + 2048].ljust(2048, b"\0") + bytes(280)
+                    for i in range(0, len(data), 2048))
+
+
+def _info(extra, gt_size, tt_size):
+    picture = extra.picture + b"\0" * (-len(extra.picture) % 4)
+    points = len(extra.outline) // 8
+    if len(extra.outline) % 8 or not 4 <= points <= POINTS_MAX or len(picture) > PICTURE_MAX or \
+            len(extra.name) > 23 or len(extra.track) > 11:
+        raise PackError("%s: outline, picture or name do not fit" % extra.name)
+    return struct.pack(INFO, b"MMX1", extra.number, gt_size, tt_size, extra.record, points, len(picture),
+                       extra.name.encode("ascii"), extra.track.encode("ascii")) + extra.outline + picture
+
+
+def pack_extra(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id, version, name, place, extra,
+               growth=None, growth8=None, ghost=None):
+    """A circuit beside the originals. place: 1 to 32, the order on the second page, one package each.
+    extra: menu.Extra; the others as in pack(). Returns the package folder. Nothing is written on an error."""
+    if not 1 <= place <= PLACES:
+        raise PackError(T("Es gibt %d Plätze für zusätzliche Strecken, nicht %d.") % (PLACES, place))
+    track, needs8 = _checked(gt_bytes, original, original_bytes, growth, growth8)
+    if track in limits.BONUS:
+        raise PackError(T("Eine Bonusstrecke kann nur das Original ersetzen."))
+    stock_tt = b""
+    if ghost is not None:
+        _ghost_overlay(track, ghost)                # the same checks
+        stock_tt = ghost[2]
+    parts = [("gt", "assets/%s.gt.bin" % track, "Circuit", raw_sectors(gt_bytes)),
+             ("info", "assets/info.bin", "Name, outline and picture", _info(extra, len(gt_bytes), len(stock_tt)))]
+    if stock_tt:
+        parts.append(("tt", "assets/%s.tt.bin" % track, "Time trial ghost", raw_sectors(stock_tt)))
+    feature = EXTRA_CIRCUIT
+    need = " Requires 8 MB RAM (mmr.ram8, enabled automatically)." if needs8 else ""
+    lines = _head(mod_id, version, name, disc_sha256, track, feature, needs8)
+    said = "Circuit beside the originals, on the second page of the track selection (L1/R1). "
+    lines[lines.index(next(x for x in lines if x.startswith("description = ")))] = "description = %s" % _q(
+        said + "Built locally from your own disc; for personal use. Netplay: every player needs the identical "
+        "package." + need)
+    lines[max(i for i, x in enumerate(lines) if x.startswith("description = "))] = "description = %s" % _q(
+        said.strip() + need)
+    lines += ["[[plugin]]", "feature = %s" % _q(feature), "id = %s" % _q(extra_id(place)), ""]
+    for i, asset, label, data in parts:
+        lines += ["[[resource]]", "feature = %s" % _q(feature), "id = %s" % _q(i), "label = %s" % _q(label),
+                  'format = "file"', "size = %d" % len(data), "sha256 = %s" % _q(hashlib.sha256(data).hexdigest()),
+                  "default = %s" % _q(asset), "hidden = true", "required = true", ""]
+    for package, wanted in [(EXTRA_PACKAGE, EXTRA_FEATURE)] + ([(RAM8_PACKAGE, RAM8_FEATURE)] if needs8 else []):
+        lines += ["[[requirement]]", "feature = %s" % _q(feature), "package = %s" % _q(package),
+                  "requires_feature = %s" % _q(wanted), ""]
+    return _write(out_root, mod_id, version, "\n".join(lines), [(asset, data) for _, asset, _, data in parts])

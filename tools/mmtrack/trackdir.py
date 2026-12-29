@@ -17,7 +17,7 @@ from dataclasses import astuple
 from typing import NamedTuple
 
 from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
-               objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
+               menu, objects, ownsection, png, respawn, road, room, sections, spatial, stand, start, visual, vram)
 from .sprache import T, listed, without_hint
 
 COARSE_NOTE = T("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
@@ -243,23 +243,30 @@ def export(track, name, disc_sha256, out_dir):
 def original(stock, j, slots=None, tile=base.TILE):
     """The .GT that track.json j changes: the one on the disc (stock) itself, for a new track (j has "strasse") the
     empty one that base.py builds on it. BuildError with what is wrong with the road. Only "track" and "strasse" of j
-    count. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
+    count, and where the figures fly its obstacles, which the line leads round. slots: {name: images.Slot} for own pictures on the road; without them they have a place that is not real,
     which only the build itself minds, as it alone minds that there is no road drawn below the obstacles."""
     if "strasse" not in j:
         return stock
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
     rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
         (tuple(got[0]), blocks.below(b)) for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings), tile)
+    past = []
+    if isinstance(j.get("blocks"), list) and "racing_line" not in j and base.flies(stock):
+        past = [tuple(got[0]) for b in j["blocks"] for got in [blocks._read(b, "", [])]
+                if got and got[1] > LOW and b.get("boden") is None]
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings), tile, tuple(past))
+
+
+LOW = 700                       # bees fly over obstacles up to this height: 1000 and more over the ground, now and then 800
 
 
 @functools.lru_cache(8)
-def _base(stock, strasse, slots, rings, tile):
+def _base(stock, strasse, slots, rings, tile, past=()):
     strasse = json.loads(strasse)
     if slots is None:
         slots = [(n, 8, 8, 0, 0, 0, 0) for n in _road_images(strasse)]
     try:
-        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings, tile)
+        return base.build(stock, strasse, {s[0]: images.Slot(*s) for s in slots}, rings, tile, past)
     except road.RoadError as e:
         raise BuildError(e.messages)
 
@@ -270,7 +277,7 @@ def _road_images(strasse):
     styles = [s for v in looks.values() if isinstance(v, list) for s in v] if isinstance(looks, dict) else []
     changes = strasse.get("belag") if isinstance(strasse, dict) else None
     styles += [e.get(p) for e in changes if isinstance(e, dict) for p in road.PARTS] if isinstance(changes, list) else []
-    return _named(styles)
+    return _named(styles + room.styles(strasse))
 
 
 def _named(styles):
@@ -295,7 +302,7 @@ def complete(orig, j, hints=None, detour=True):
     if "strasse" not in j:
         return _circuit(orig, j, hints)[0] if detour and j.get("linie") == AUTO else j
     new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
-    if detour and new["blocks"] and "racing_line" not in j:
+    if detour and new["blocks"] and "racing_line" not in j and not base.flies(orig):     # there it was built round them
         try:
             new["racing_line"] = line.rerouted(orig, new, hints)[1]
         except line.LineError as e:
@@ -428,7 +435,9 @@ def new(template, stock, disc_sha256, out_dir):
     if os.path.exists(path):
         raise BuildError([T("In %s liegt schon eine Strecke. Einen anderen Ordner wählen.") % out_dir])
     j = {"format": FORMAT, "track": template, "disc_sha256": disc_sha256, "lists": [], "floors": [], "textures": {},
-         "blocks": [], "decor": [], "strasse": road.oval()}
+         "blocks": [], "decor": [], "menue": {"zusaetzlich": True}, "strasse": road.oval()}
+    if base.TEMPLATES[template].flies:              # as on the circuit of the game: lines on the ground
+        j["strasse"]["wand"].update(links=False, rechts=False)
     original(stock, j)                              # the template is one that carries a road
     os.makedirs(out_dir, exist_ok=True)
     write_json(path, j)
@@ -924,7 +933,7 @@ def _road_hints(j, manual, t, missed):
         where = [T("Punkt %d bei (%d, %d)") % (i + 1, *points[i][:2]) for i in sharp]
         where = _and_more(where, T("%s und weitere"))
         out.append(ONE_CREST % (CREST, where) if len(sharp) == 1 else CRESTS % (len(sharp), CREST, where))
-    return out + [RECORDS % j["track"]]
+    return out if menu.beside(j) else out + [RECORDS % j["track"]]
 
 
 def _prepared(track_dir, entries, errors):
@@ -968,7 +977,18 @@ def _prepare_images(t, j, track_dir, errors):
     prepared = _prepared(track_dir, entries, errors)
     if errors:
         return {}, {}
-    return images.layout(prepared, images.free_tiles(t.container), errors)
+    return images.layout(prepared, images.free_tiles(t.container) + spare_tiles(t, j), errors)
+
+
+def spare_tiles(stock, j):
+    """images.spare_tiles for track.json j on the template stock: only for a new track without the background of the
+    template, and never one of a texture that j names."""
+    strasse = j.get("strasse")
+    if not isinstance(strasse, dict) or strasse.get("hintergrund", True):
+        return []
+    text = json.dumps(j)
+    keys = {vram.texture_key(p) for e in range(len(stock.entries)) for p in stock.geometry(e).polys()} - {None}
+    return images.spare_tiles(stock, {k for k in keys if _key_name(k) in text})
 
 
 def build(original_bytes, track_dir, hints=None):

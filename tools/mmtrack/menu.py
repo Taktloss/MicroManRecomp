@@ -8,9 +8,9 @@ length. Found and tried out in the game on 2026-12-27."""
 import os
 import struct
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from . import images, mdec, portrait, road as roads
+from . import images, limits, mdec, portrait, road as roads
 from .sprache import T
 
 EXE, MNG = "SLES_019.21", "TRACKSEL.MNG"
@@ -40,6 +40,17 @@ class Entry:
     """What a package changes for the track selection."""
     patches: list               # [(address, old bytes, new bytes)] in the program
     overlays: list              # [(file in the package, place on the disc, old bytes, new bytes)]
+
+
+@dataclass(frozen=True)
+class Extra:
+    """What an own circuit beside the 41 brings along for the track selection (mods/plugins/mmr_extra.c)."""
+    name: str
+    track: str                  # file name of its template
+    number: int                 # of the template in the table
+    record: int                 # to beat at first, in 1/1000 s
+    outline: bytes              # points of 8 bytes
+    picture: bytes
 
 
 @dataclass(frozen=True)
@@ -201,9 +212,18 @@ def wanted(j):
     if picture is not None and (not isinstance(picture, str) or picture in ("", ".", "..")
                                 or any(c in picture for c in "/\\:\0")):
         errors.append(T("menue: bild muss der Name eines PNG im Streckenordner sein (%r).") % (picture,))
+    if not isinstance(menue.get("zusaetzlich", False), bool):
+        errors.append(T("menue: zusaetzlich muss true oder false sein (%r).") % (menue["zusaetzlich"],))
     if errors:
         raise MenuError(errors)
     return name, picture
+
+
+def beside(j):
+    """Whether the track goes beside the circuits of the game and does not replace its template. The bonus circuits
+    always do: they are no laps, and there is no .TT on the disc without which the time trial does not load."""
+    menue = j.get("menue")
+    return isinstance(menue, dict) and menue.get("zusaetzlich") is True and j.get("track") not in limits.BONUS
 
 
 def choose(name, places, *others):
@@ -261,10 +281,30 @@ def entry(folder, j, places, mng, mng_at, name):
     return (out if out.patches or out.overlays else None), hints
 
 
+def extra(folder, j, places, mng, name, record):
+    """(Extra, hints) for a circuit beside the originals. What the track does not bring is that of its template."""
+    text, shown = wanted(j)
+    text, hints = choose(text, replace(places, room=LONGEST), name or "", os.path.basename(os.path.abspath(folder)))
+    line = mng[places.outline_at:][:8 * places.points]
+    image = mng[places.picture_at:][:places.picture_room]
+    road = None
+    if "strasse" in j:
+        road = roads.read(j["strasse"])
+        line = outline(road, places.points)
+    if shown is not None or road:
+        try:
+            image = mdec.encode(picture(folder, shown, road, j), places.picture_room)
+        except (portrait.PortraitError, mdec.MdecError) as e:
+            raise MenuError([str(e)])
+    return Extra(text, places.track, (places.entry - TABLE) // 12, record, line, image), hints
+
+
 def preview(folder, j, road, places, title):
     """For the editor: {"name" as the game shows it, "laenge", "hoechstens" its length, "meldungen", "bild": rows as
     they come out of the package, None while there is no road}. places: None without the disc."""
     text, own = wanted(j)
+    if places and beside(j):
+        places = replace(places, room=LONGEST)
     out = {"laenge": 0, "hoechstens": places and places.room, "meldungen": [], "bild": None}
     if text is not None:
         name = clean(text)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lies, vonOben, alsForm } from "../../editor/kulisse.js";
+import { lies, vonOben, alsForm, alsRaum, Kulissenbild } from "../../editor/kulisse.js";
 import { fahrt, aufBild, blickMatrix, strahl } from "../../editor/raum.js";
 
 /** A triangle at a height, seen from above; umgedreht: from below. */
@@ -70,4 +70,29 @@ test("strahl: der Weg zu dem, was man an einer Stelle sieht", () => {
   const auge = [3, -20, 9], ort = [5, -4, 1], [b, h] = [800, 500], m = blickMatrix(auge, [4, -6, 0], 0.8, b / h);
   const s = strahl(m, ...aufBild(m, ort, b, h), b, h), weg = ort.map((v, i) => v - auge[i]), k = Math.hypot(...weg) / Math.hypot(...s);
   s.forEach((v, i) => assert.ok(Math.abs(v * k - weg[i]) < 1e-6));
+});
+
+/** A graphics context that only counts what is made and thrown away. */
+function zaehler() {
+  const z = { createTexture: 0, deleteTexture: 0, mit: [] };
+  return [z, new Proxy({}, { get: (_, name) => (/^[A-Z_0-9]+$/.test(name) ? name : (...a) => {
+    if (name in z) z[name]++;
+    if (name === "getUniformLocation") return a[1];
+    if (name === "uniform1f" && a[0] === "mit") z.mit.push(a[1]);
+    return {};
+  }) })];
+}
+
+test("alsRaum: dasselbe bleibt, Neues behält seine Bilder auf der Karte, ohne Bild einfarbig", () => {
+  const boden = stueck("bild:a", flaeche(0)), wand = stueck("bild:b", flaeche(1)), k = alsRaum([boden]);
+  assert.equal(alsRaum([]), null);
+  assert.equal(alsRaum([{ ...boden }], k), k);
+  assert.ok(k.eigen && !alsRaum([stueck("raum:x", flaeche(0))]).eigen);
+  const [z, gl] = zaehler(), b = new Kulissenbild(gl), punkte = Buffer.from([1, 2, 3, 4]).toString("base64");
+  const bilder = { "bild:a": { b: 1, h: 1, punkte } }, bild = (s) => bilder[s];
+  b.male(k, null, { bild });
+  b.male(alsRaum([boden, wand], k), null, { bild });
+  assert.deepEqual([z.createTexture, z.deleteTexture, z.mit], [1, 0, [1, 1, 0]]);
+  b.male(alsRaum([wand]), null, { bild });
+  assert.equal(z.deleteTexture, 1);
 });

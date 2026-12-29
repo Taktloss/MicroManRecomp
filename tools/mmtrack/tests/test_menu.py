@@ -130,6 +130,14 @@ class Name(unittest.TestCase):
         self.assertEqual(menu.fits(menu.shorten("M" * 30, p), p), [])
 
 
+class Beside(unittest.TestCase):
+    def test_beside(self):
+        on = {"zusaetzlich": True}
+        self.assertTrue(menu.beside({"track": "SLICDICE", "menue": on}))
+        self.assertFalse(menu.beside({"track": "SLICDICE"}))
+        self.assertFalse(menu.beside({"track": "BONUS1", "menue": on}))        # no lap and no time trial there
+
+
 class Outline(unittest.TestCase):
     def test_outline(self):
         r = road.read(road.oval())

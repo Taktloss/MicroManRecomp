@@ -61,8 +61,8 @@ Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus de
 
 ### Zeichnen
 
-„Neu“ legt ein Oval an. Jede neue Strecke ersetzt eine Strecke des Spiels: Mice N Easy, Blade Runners, All Over The Shop,
-Blueprint Sprint oder Half Pipe Dream.
+„Neu“ legt ein Oval an. Jede neue Strecke braucht eine Vorlage aus dem Spiel, von der sie Raum, Licht und Musik hat: Mice N Easy, Blade Runners,
+All Over The Shop, Blueprint Sprint oder Half Pipe Dream. Die Vorlage bleibt erhalten, siehe „Zusätzlich zu den Originalen“.
 
 | Aktion | Bedienung |
 |---|---|
@@ -190,6 +190,7 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 |---|---|
 | Farbe | eine Farbe; die Strecke ändert sich schon beim Aussuchen |
 | Muster | 38 fertige Bilder, von Ziegel und Holz über Rennstrecke und Landstraße bis Lava, Schokolade und Neon-Gitter |
+| Sammlung | über 200 Bilder von uns, viele wie Fotos: Straßen, Böden, Mauern, Pflanzen, Häuser und Dinge. Oben eine Art anklicken, dann ein Bild |
 | Eigenes Bild | „Bild laden“ nimmt, was der Browser öffnen kann, und rechnet es von selbst um. Durchsichtige Stellen bleiben es. „Ränder angleichen“ macht es so, dass es sich ohne Naht wiederholt |
 | Aus dem Spiel | die Texturen der Vorlage. Sie liegen nur auf deiner Disc; in den Streckenordner kommt nur ihr Name |
 
@@ -202,9 +203,18 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
 - **HD (Teil 25):** Bilder, die groß genug sind, tragen das Zeichen „HD“. Am schönsten sind quadratische Bilder ab 512 × 512; der Editor behält bis
   1024 × 1024. Mit eingeschalteten [HD-Texturen](hd-texturen.md) zeigt das Spiel sie in voller Größe. „Fahren“ und „Im Spiel installieren“ bringen
   sie von selbst mit. Die Muster selbst gibt es nur in der normalen Größe.
+- **Sammlung (Teil 28):** Ein gewähltes Bild wird in den Streckenordner kopiert und steht danach auch unter „Eigenes Bild“. Im Spiel belegt es wenig Platz
+  (Dinge und Pflanzen eine Kachel, die übrigen bis zu vier); mit HD-Texturen ist es trotzdem scharf. Die Bilder gehören zum Editor, nichts davon stammt aus dem
+  Spiel. Böden und Mauern wiederholen sich ohne harte Naht.
+
+![Die Sammlung des Editors](bilder/strecken-editor-sammlung.png)
+
 - **Boden 1 und 2, Wände 1 und 2** wechseln sich Stück für Stück ab. „Wie 1“ macht beide gleich.
 - **Platz:** Eigene Bilder und Muster teilen sich den freien Bildspeicher der Vorlage. Wie viel belegt ist, steht unten in der Auswahl. Mit den ersten zehn Mustern
   (bis Busch) bleiben auf Mice N Easy 134 Kacheln frei, auf Half Pipe Dream 66, Blade Runners 50, Blueprint Sprint 26 und Toysweep 14.
+  Steht „Umgebung“ nicht auf „Wie die Vorlage“, kommt der Platz der alten Texturen dazu: Toysweep 114, Blueprint Sprint 110, Blade Runners 76, Half Pipe Dream 58, Apiary Japery 132 Kacheln.
+- **Fliegen (Vorlage Apiary Japery, Teil 30):** Alle Figuren sitzen auf Bienen. Statt Wänden liegen Linien am Boden; wer sich mehr als 700 von der Straße entfernt oder abkürzt,
+  scheidet aus. Hindernisse über 700 Höhe umfliegen die Computerfahrer in weiten Bögen, über niedrigere fliegen sie hinweg. Die Straße darf hier nicht über sich selbst führen.
 - **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
   Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
 - Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden
@@ -231,6 +241,50 @@ Der Knopf „Fahrt“ fährt die Runde mit der Kamera ab, die das Spiel an jeder
 
 Noch nicht möglich: Brücken und Rampen, Fahrlinie und Start von Hand, Teile der Strecke verschieben. Das geht weiter in Blender; der Editor zeigt es und lässt es stehen.
 
+### Räume: was um die Strecke herum ist (Teil 31)
+
+Rechts unter „Ganze Strecke“ steht „Umgebung“. Das gilt für neue Strecken; umgebaute behalten den Raum des Spiels.
+
+| Umgebung | Was man sieht |
+|---|---|
+| Keine | nichts, im Spiel schwarz |
+| Wie die Vorlage | den Boden der Vorlage weit unter der Straße |
+| Eigener Raum | einen Boden und vier Wände mit Bildern, im Spiel und in beiden Ansichten |
+
+Beim ersten Mal ist der eigene Raum der Garten. Mit einem Klick auf „Küche“ oder „Kinderzimmer“ tauschst du alles aus, das ist ein Schritt für
+„Rückgängig“. Danach änderst du, was du möchtest:
+
+- **Boden des Raums:** ein Bild, es liegt gekachelt auf dem ganzen Boden.
+- **Wände des Raums:** ein bis zwölf Bilder, sie laufen der Reihe nach um den Raum und fangen dann von vorn an. Ein Klick auf ein Bild ändert es, `×` nimmt es weg, `+` hängt eins an.
+- **Zweite Reihe darüber:** macht die Wände doppelt so hoch, zum Beispiel für Himmel.
+- **Wandabstand:** so weit stehen die Wände von der Straße weg, 800 bis 6000.
+- **Boden tiefer:** so weit liegt der Boden unter der tiefsten Stelle der Straße, 0 bis 3000.
+- **Licht und Schatten:** macht es in den Ecken und um die Möbel dunkler. Die fertigen Räume haben das schon an.
+
+Die Bilder zählen bei „Bilder belegen“ mit. Reicht der Platz nicht, nimm weniger verschiedene Bilder; dasselbe Bild mehrmals kostet nur einmal.
+Farben und Bilder mit 256 Farben (Block-Paletten) gehen im Raum nicht. Steht Deko hinter der Wand, sagt es ein Hinweis unten.
+
+#### Möbel
+
+Die fertigen Räume sind eingerichtet, in der Küche liegt die Strecke auf einem großen Tisch. Eigene Möbel stellst du mit „Möbel setzen“ oben links
+(oder Taste M) auf: ein Stück aussuchen, dann klicken. Dafür braucht die Strecke einen eigenen Raum.
+
+| Aktion | Bedienung |
+|---|---|
+| Etwas auf ein Möbelstück stellen | beim Setzen darauf klicken (Stücke für die Wand stehen immer auf dem Boden) |
+| Wählen | anklicken, auch in 3D; mit Umschalt mehrere |
+| Verschieben | ziehen oder Pfeiltasten |
+| Drehen | „Drehen“, immer eine Vierteldrehung |
+| Verdoppeln, Löschen | Strg+D, Entf |
+
+Rechts stehen Breite, Tiefe, Höhe und die Bilder für vorne, die Seiten und oben; Tische haben kein „vorne“. Eigene Fotos passen quadratisch, 4:3 oder 16:9, bei 3:2 schneide sie vorher zu. „Über dem Boden“ hebt ein Stück an.
+
+- **An der Wand:** Schränke, Betten und Ähnliches stehen mit dem Rücken an der Wand und bleiben dort, wenn der Raum wächst. Ziehst du sie zu einer anderen Wand, drehen sie sich mit.
+- **Tisch unter der Strecke:** steht unter der ganzen Strecke und wächst mit ihr. „Boden tiefer“ bestimmt, wie hoch er ist, und was darauf steht, geht mit. Es gibt ihn einmal.
+- Möbel sind Kulisse, niemand stößt dagegen. Ragt eins in die Straße, sagt es ein Hinweis unten. Zum Anstoßen nimm ein Hindernis.
+- Das Spiel malt die Straße immer über die Möbel. Ein hohes Stück vor der Straße sieht deshalb falsch aus; hinter oder in die Mitte damit.
+- Bis zu 100 Stück passen in einen Raum.
+
 ### 3D-Vorschau (Teil 20)
 
 ![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
@@ -243,7 +297,7 @@ wird in der 2D-Ansicht und im Höhenprofil; die 3D-Ansicht bewegt sich dabei mit
 | Drehen und neigen | ziehen |
 | Schieben | mit der rechten Taste oder mit Umschalt ziehen |
 | Zoomen | Mausrad, auf die Stelle unter dem Zeiger zu |
-| Punkt, Hindernis oder Deko wählen | anklicken, mit Umschalt mehrere |
+| Punkt, Hindernis, Deko oder Möbel wählen | anklicken, mit Umschalt mehrere |
 | Ganze Strecke zeigen | „Einpassen“ oder Taste F (für die Ansicht, die du zuletzt benutzt hast) |
 | Runde abfahren | „Fahrt“, dann „Start“; der Regler springt an eine Stelle, `1×` schaltet auf dreifaches Tempo |
 
@@ -252,7 +306,7 @@ Punkt ist die Stelle, an der die Figur wäre. Du kannst dabei weiter zeichnen. B
 
 Das zeigt die Vorschau nicht:
 
-- Figuren und den Hintergrund der Vorlage. Bilder und Texturen zeigt nur die 3D-Ansicht, von oben steht dort ihre Durchschnittsfarbe.
+- Figuren. Bilder und Texturen zeigt nur die 3D-Ansicht, von oben steht dort ihre Durchschnittsfarbe.
 - Die Ränder von Brücken tragen kein Bild, nur eine Farbe. Hat eine Wand eine Textur mit Löchern, scheint in der Vorschau auch ihre Rückseite durch.
 - Deko und Brücken aus Blender sind graue Körper in ihrer Höhe. Hindernisse sind immer flach oben, auch auf schräger Straße, und reichen bis zu ihrer tiefsten Stelle hinunter, wie im Spiel.
 - Auf Hügeln folgt die Kamera im Spiel etwas verzögert, in der Vorschau sofort.
@@ -264,8 +318,18 @@ Steht dort „Dieser Browser zeigt hier kein 3D“, geht das Zeichnen in 2D trot
 Rechts unter „Streckenauswahl im Spiel“ siehst du, was das Spiel später zeigt. Du musst nichts einstellen: Ohne Angabe nimmt der
 Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen drehenden Umriss daneben rechnet er immer selbst.
 
+- **Zusätzlich zu den Originalen (Teil 28):** Mit diesem Haken, bei neuen Strecken immer gesetzt, steht die Strecke im Spiel auf einer zweiten Seite
+  der Streckenwahl. **L1 oder R1** wechselt zwischen Originalen und eigenen Strecken; der Hinweis steht oben rechts im Bild. Das geht im Zeitfahren und
+  im Zweikampf, nicht in der Herausforderung. Bis zu 32 eigene Strecken passen, auch mehrere mit derselben Vorlage.
+  Die zweite Seite und der Hinweis erscheinen nur, wenn im Hauptmenü unter **Mods** mindestens eine eigene Strecke eingeschaltet ist.
+  Rekorde der Originale bleiben unberührt. Eigene Strecken haben eigene Rekorde, **die aber nur bis zum Beenden des Spiels gelten**.
+  **Bonusstrecken** ersetzen immer das Original: Sie sind keine Rundkurse, und das Spiel hat für sie kein Zeitfahren.
+  Kennt das Spiel die zweite Seite noch nicht (ältere Fassung), sagen „Fahren“ und „Installieren“ das.
+  Ohne den Haken tritt die Strecke wie früher an die Stelle des Originals. So bleibt es auch bei Strecken, die du vor Teil 28 angelegt hast,
+  bis du den Haken setzt und neu baust.
+
 - **Name:** Das Spiel kennt nur Großbuchstaben, Ziffern, Leerzeichen und `! " - . / : ?`. Umlaute werden zu AE, OE, UE und SS, alles
-  andere fällt weg. Wie viele Zeichen passen, hängt vom Platz ab, den die Strecke ersetzt:
+  andere fällt weg. Wie viele Zeichen passen, hängt davon ab, wo die Strecke steht. Auf der zweiten Seite sind es höchstens 19, sonst:
 
   | Ersetzte Strecke | Zeichen |
   |---|---|
@@ -279,10 +343,10 @@ Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen d
   bleibt stehen, der Rand läuft in das Blau des Menüs aus. Der Editor legt eine verkleinerte Fassung als `menue.png` in den
   Streckenordner und überschreibt dabei nichts. Mit „Gezeichnetes Bild nehmen“ gilt wieder das gezeichnete.
 
-Im Streckenordner steht das in `track.json`, beide Angaben sind freiwillig:
+Im Streckenordner steht das in `track.json`, alle Angaben sind freiwillig:
 
 ```json
-"menue": {"name": "BERGTAL", "bild": "menue.png"}
+"menue": {"name": "BERGTAL", "bild": "menue.png", "zusaetzlich": true}
 ```
 
 Das geht auch bei umgebauten Strecken des Spiels. Ohne `menue` behalten sie ihr Bild, und ihren Namen, wenn sie nie im Editor gespeichert wurden (`editor.json`).
@@ -397,7 +461,8 @@ python3 -m tools.mmtrack pack  <cue> RATMAZE1 ~/strecken/ratmaze1 --out <Spielor
 ## 5. Im Spiel
 
 Im Launcher unter **Mods** das Feature „Circuits“ des Pakets einschalten. Die Strecke
-ersetzt das Original, auch im Zweikampf und Teamzweikampf.
+steht auf der zweiten Seite der Streckenwahl (L1 oder R1), oder sie ersetzt das Original, auch im Zweikampf und Teamzweikampf.
+`pack --ersetzen` packt sie in jedem Fall als Ersatz, `pack --platz 7` legt sie auf einen bestimmten Punkt der zweiten Seite.
 
 **Netplay:** Alle Spieler brauchen dasselbe Paket. Gib den Streckenordner weiter
 (nicht das Paket, es enthält Spieldaten). Jeder baut damit aus seiner eigenen Disc. Der
@@ -1508,7 +1573,7 @@ Die Einstellungen erscheinen im Panel, wenn die Kurve **Straße** angeklickt ist
 | Material | `material` | Untergrund aus der Tabelle der Vorlage | −1 = automatisch (im Ordner fehlt das Feld) | RATMAZE1 0 bis 2, SLICDICE 0 bis 14, TOYSWEEP 0 bis 16, DIY 0 bis 17, SK8BOARD 0 bis 12 |
 | Zielzeit (s) | `zielzeit` in Hundertstelsekunden | Zeit, die man im Zeitfahren (Turnier) schlagen muss | 0 = automatisch (im Ordner fehlt das Feld) | bis 96 s |
 | Sammelteile | `teile` | aus = keine (leere Liste). Aus- und wieder einschalten verteilt sie neu. | an, 10 Stück | höchstens 30 |
-| Hintergrund der Vorlage | `hintergrund` | eine Bodenfläche der Vorlage weit unter der Straße; aus = schwarz | an | an oder aus |
+| Hintergrund der Vorlage | `hintergrund` | eine Bodenfläche der Vorlage weit unter der Straße; aus = schwarz. Einen eigenen Raum (`raum`) gibt es nur im eigenen Editor. | an | an oder aus |
 
 **Grenzen der Form**, in Spieleinheiten (1000 = 1 m in Blender):
 

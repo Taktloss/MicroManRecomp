@@ -1415,6 +1415,45 @@ auch Chunk 0.
 - Die Flughöhe gibt ein im Bild nicht sichtbares Relief vor (vier Objekte Typ 7). Böden mit Material 0 überschreibt der nächste geprüfte
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
+- **Eigene Flugstrecke, Versuch (2026-12-29, offscreen):** Oval mit Vorlage FLYONBEE (`Template("bee2", 3, 0, 0)`, nur im Versuchsskript, `.superpowers/research/teil30-biene/`)
+  baut ohne weitere Änderung. Als eigene Strecke auf Seite 2 (Teil 28) kommt das Fliegen von selbst mit, weil das Spiel dort die Nummer der Vorlage sieht. Zeitfahren mit Autopilot:
+  3 Runden (10,76 / 10,68 / 10,68 s), alle gezählt, Rekord und Geist da, Höhe im Median 1365. Der Hintergrund endet auf dem Bild teils schwarz.
+  Rennen gegen vier Computerfahrer (Direktstart, 48 s beobachtet): Alle vier fliegen die Strecke und zählen Runden (nach 40 s in Runde 2 bis 3), Höhe einzeln bis 3159.
+  Rand **mit** Wänden (500 hoch): Sie halten die Biene, obwohl sie darüber fliegt; geradeaus mit Gas blieb sie 15 s an der Kurve hängen (x um 16 270).
+  Rand **ohne** Wände (`wand` links/rechts false): Sie fliegt hinaus und wird bei x 18 900 bis 19 300, rund 3000 neben der Straße, zurückgesetzt (4 von 4), etwa 1 s später
+  geht es weiter. Wunsch des Nutzers: so wie im Original, nur Linien am Boden, wer zu weit weg fliegt oder abkürzt, scheidet aus. 3000 ist dafür eher weit,
+  ob es sich enger stellen lässt und ob Abkürzen innen (Oval) auffällt, ist offen.
+- **Biene als Vorlage im Editor (Teil 30, 2026-12-29, alles offscreen):**
+  - Ohne Wände zeichnet der Bau Linien am Boden (`road.LINE` 70 breit, Aussehen der Wände). Mehr als `base.LEASH` = 700 neben der Straße nennt das Zellraster die
+    tödliche Oberfläche 44: Sie wirkt auch auf fliegende Figuren. Geradeaus hinaus und quer durch die Mitte des Ovals: beide Male zurückgesetzt (je 2 von 2).
+  - Neben der Straße liegt unsichtbarer Boden auf ihrer Höhe (`Road.aprons`), sonst sackt eine Biene am Berg auf das Netz ab.
+  - Hindernisse: Der eckige Umweg für Läufer trägt Bienen aus der nächsten Kurve. Beim Fliegen führt die Linie in weichen Bögen vorbei (`course._bows`, `SWING` 2400) und
+    entsteht schon beim Bau: Nachträglich verlegt nannten die Zellen falsche Punkte, und alle verfehlten die nächste Kurve. Danach 0 Rücksetzer bei fünf Figuren.
+    Hindernisse bis 700 Höhe (`trackdir.LOW`) werden überflogen. Berg und Tal bis über 30° ohne Rücksetzer.
+  - Kreuzungen lehnt der Bau ab: Die Bienen fliegen so hoch, dass sie an die Brücke stoßen.
+  - Netzspiel zu zweit: desync 0, 132 Prüfsummen auf beiden Seiten gleich.
+  - Geist: 2550 je Sekunde, 1400 über der Linie. Sein Bild im Zeitfahren ist noch nicht angesehen.
+- **Mehr Platz für eigene Bilder (Teil 30):** Kacheln, die nur Flächen der Vorlage zeigen, sind auf einer neuen Strecke ohne deren Hintergrund frei
+  (`images.spare_tiles`): RATMAZE1 +4, SLICDICE +76, TOYSWEEP +114, DIY +110, SK8BOARD +58, FLYONBEE +132. Kacheln mit Paletten und benutzte Texturen bleiben.
+  Gegenprobe im Spiel auf Vorlage FLYONBEE, DIY, SLICDICE, TOYSWEEP, SK8BOARD: diese Kacheln mit Rauschen gefüllt, je ein kurzes Rennen mit fünf Figuren, auf den Standbildern
+  kein Bildfehler. RATMAZE1 (nur 4 Kacheln) und selten gezeigte Effekte sind nicht geprüft.
+- **Eigene Räume (Versuch 2026-12-29, offscreen):** `room.py` schreibt Chunk 10 selbst: Boden und vier Wände mit eigenen Bildern, auch in HD. In `track.json` unter `strasse.raum`
+  (`boden`, `wand` als Reihen von oben nach unten, `flecken`, `rand`, `tiefe`). Kopf einer Fläche: Länge, 0, Schritt (3 × u32), vier Ecken (4 × s16 ab 12), Ursprung ab 44, 17 bei 56 (Bedeutung
+  offen, bei anderen Flächen 0 bis 31), Drehung 3 × 3 (s16, 4096 = 1) ab 60, Verschiebung ab 80. Acht Flächen des Spiels nachgebaut: gleich bis auf Rundung der Ecken und einmal die 17.
+  Kacheln von 3000 zeichnet das Spiel nicht, bei 1024 fehlen am Bildrand welche (schwarz), bei 512 auf den Standbildern keine. Bienenstrecke: Deko 725 statt 1819 Flächen, eine
+  beobachtete Runde (40 s) mit fünf Figuren ohne Rücksetzer und ohne schwarze Stellen auf zwölf Bildern.
+- **Möbel im Raum (Teil 31, 2026-12-29):** `strasse.raum.moebel` = Liste aus `art`, `form` (kasten, tisch), `ort`, `hoehe`, `masse`, `drehung`, `wand`, `unter`, `stile`; `licht: true` rechnet Helligkeit in die
+  Ecken der Gitter. `room.places` (Python) und `platz` in `moebel.js` müssen dasselbe rechnen, `moebel.test.mjs` und `test_room.py` halten dieselben Zahlen fest.
+  Vorrat: `texturen/moebel.json`, eingerichtete Räume: `texturen/raeume.json`; Bilder für Kleines tragen in `texturen.json` `seite: 64`, das kostet 4 statt 16 Plätze.
+- Gemessen (offscreen, Oval): Küche 21 Stück, 126 Gitter, 3295 Kacheln, 120 von 176 Bildplätzen; Kinderzimmer 124, Garten 128. Je ein Rennen von 17 s mit fünf Figuren, niemand schied aus.
+  Bildrate Küche mit und ohne Raum gleich (23,83 im Mittel samt Laden). Kinderzimmer auch auf SLICDICE, TOYSWEEP, DIY, SK8BOARD (je 12 s). Küche in HD und Kameraflug auf Standbildern richtig.
+  Netplay, Zweikampf in der Küche, einer mit HD, einer ohne: `desync 0`, `core_desync 0`.
+- **Chunk 10 malt das Spiel in der Reihenfolge der Datei**, Späteres über Früheres, ohne Tiefe und ohne Rückseiten wegzulassen (belegt: Schrift auf einer Packung war spiegelverkehrt, bis die Folge stimmte).
+  Darum sortiert `room._far_first` für die Blickrichtung des Rennens (+x, −y, nach unten). Der Anfang des Kameraflugs sah richtig aus (5 s, Küche), der Rest ist nicht angesehen.
+- Offen bei Räumen: ganzer Kameraflug, F4 im möblierten Raum, übrige Vorlagen. Die vordere Bande mit Bild zeigt stellenweise die Straße durch (Sortierung).
+- **Wunsch des Nutzers (2026-12-29), für später:** alles Wissen zum Editor in einer MD-Datei beim Editor, damit auch eine andere KI ihn bedienen kann;
+  ob der Editor ein eigenes Repo bekommt, ist offen. Außerdem eigene Räume/Kulissen (wie die Küche der Originale) für neue Strecken.
+  Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.
 
 **Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**
 - Die Mitte einer Figur kommt bis auf 0 bis 28 an die Wandlinie heran (45 Proben). RATMAZE1 zeichnet seine Wände 60 dahinter (210 Flächen),
@@ -2352,15 +2391,33 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   `menue.png`, also das eigene Bild für die Streckenauswahl, nie ein Bild aus dem Spiel (darauf wären Originalfiguren).
 - Öffnen legt eine Kopie im Streckenordner an, ein zweites Mal „… 2“ mit eigener Mod-ID. `test_beispiele.py` prüft jedes mitgelieferte Beispiel: alle Sprachen, nur eigene Bilder, keine fremden Dateien oder Pfade.
 
+### Eigene Strecken neben den Originalen (Teil 28, 2026-12-29)
+- `mods/plugins/mmr_extra.c`, Kernpaket `mmr.extra` (versteckt), je Strecke ein Paket mit Merkmal `extra-circuit` und Plugin `mmr.extra.01` bis `.32` (Platz = Punkt im Raster).
+  Es wird nichts ausgetauscht, nur umgelenkt: Nach X steht im Spiel die Nummer der Vorlage, alles Weitere hält sie für eine der 41.
+- Umgelenkte Funktionen: `0x8002FD28` Name, `0x80046DCC` Dateisuche, `0x80052974` Text (Überschrift = Text `0x1B`), `0x80042520` Medaille; TRACKSEL `0x8008BCE8` Beginn,
+  `0x8008BD10` Bild und Umriss, `0x8008C538` Ausgang, `0x8008E248` je Bild, `0x8008F6A8`.
+- `0x80065A10`: Bits 0–5 Nummer, 6–8 Modus: **0 Zweikampf, 1 Teamzweikampf, 2 Herausforderung, 3 Zeitfahren** (FRONTEND `0x80084DC0`). `0x80065A18` Bits 9–14 eben gewonnene, 15–20 eben verlorene Strecke, 63 keine.
+- `0x80065BB4` + 8 · Nummer: Rekord in 1/1000 s. `0x800660A0` + 1080 · Spieler + 8 · Nummer: Bestzeit eines Spielers mit Namen; EXE `0x80043858` trägt sie in den Rekord ein.
+  `0x80065CFC` + 2 · Nummer: Bit 0 offen, 2 gewonnen, 3 verloren, oberes Byte Sieger. **RESULTS.BIN** (Modul 4, liegt ab `0x800C1B60`) schreibt alle drei nach dem Rennen; ohne
+  Umlenkung stand die Zeit der eigenen Strecke beim Original.
+- Weitere Zugriffe: Tabelle `0x8006581C` (41 × 12 Bytes: Name, Datei, Flags); `0x8002FCA0` Nummer, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung;
+  Welten TRACKSEL `0x80090810` (14 Bytes je Welt); `0x8008C780` rückt Nummern ab 37 auf 32; 41 heißt „nichts gewählt“. Eine echte Nummer 42 scheitert an vielen festen 41.
+- Im Hauptmenü und in der Figurenwahl (Module 1 und 5) antwortet `own()` nie: Die Wahl überlebt „Spiel beenden“, die Nummer meint dort aber das Original.
+- BONUS1–4 gehen nur als Ersatz: keine `.TT` auf der Disc, ohne die das Zeitfahren in ein `break` läuft (`0x8002C090`, nur im Code gesehen), und die Fahrlinie hat 2 Punkte.
+- Die Streckenliste eines Turniers (`0x80087AEC`) fragt Namen mit a1 = 0, das Raster mit 1. Auf Seite 2 bekommt nur a1 ≠ 0 eigene Namen. Im Spiel war das Turnier von Seite 2 aus im Zeitfahren nicht zu erreichen.
+- Module (`0x80068A5C`): 1 Hauptmenü, 2 Rennen, 4 Ergebnis, 5 Figurenwahl, 6 Streckenwahl.
+
 ## Offene Fragen / unsichere Annahmen
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
-- **Wunsch (2026-12-28): zusätzliche Strecken statt ersetzter.** Heute belegt jede eigene Strecke den Platz einer der 41. Im Code gelesen, nichts ausprobiert:
-  - Tabelle `0x8006581C` (41 Zeilen zu 12 Bytes: Name, Dateiname, Flags). Direkt dahinter (`0x80065A08`) liegen andere Daten, sie müsste also umziehen. Benutzt wird sie nur in
-    `0x8002F7A4`–`0x8002FEAC`, dort steht 13-mal der Vergleich mit 41 (`sltiu`).
-  - Weitere Stellen mit der Zahl 41, Bedeutung ungeprüft: TRACKSEL `0x80086580`, `0x80086E5C`, `0x80087CEC`, `0x80087D44`, `0x80087FA0`, `0x8008C924`; GAME `0x80085A4C`,
-    `0x800A1D64`; FRONTEND `0x80086C90`, `0x80086CD8`; CHARSEL `0x800863EC`; TOURNSEL `0x80086DF4`.
-  - Umrisse und Bilder in `TRACKSEL.MNG` sind ebenfalls je 41.
-  - Offen: Freischaltung und Bestzeiten je Strecke (auch auf der Speicherkarte), Turniere, Zufallswahl und wie Netplay eine 42. Strecke nennt.
+- **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).
+  125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.
+  Die Seite wandelt ein gewähltes Bild in PNG um und legt es wie ein eigenes ab, mit `seite` 128 (Dinge und Pflanzen 64). Mit HD-Texturen im Spiel noch nicht gefahren.
+- **Eigene Strecken auf der zweiten Seite (Teil 28):**
+  - Rekorde eigener Strecken gelten nur bis zum Beenden (Zustand im Arbeitsspeicher und in Speicherständen, nicht auf der Karte).
+  - Der Zeilenumbruch des Spiels bleibt hängen, wenn in einem Text ein Leerzeichen vor dem `\n` in derselben Zeile steht; Ursache nicht gefunden (Verdacht: BIOS `A0:22h` in OpenBIOS).
+    Umgangen: Das Plugin schreibt dort `_`, die Schrift zeichnet es als Lücke.
+  - `wtrace_arm`/`wtrace_dump` zeichnen in diesem Bau nichts auf; statt dessen gepollt und disassembliert.
+  - Ungeprüft: Teamzweikampf (Modus 1 aus dem Code gelesen), Medaille eines Spielers mit Namen, Speicherkarte mit echtem Sichern.
 - Teil 26: „HURRY UP!“, „PLAY OFF!“ und die Mannschaftsfarben sind gezeichnet, im Spiel aber noch nicht gesehen. Energieanzeige, graue Scheibe
   und Fähigkeitssymbole werden weiter nur vergrößert.
 - Freischalt-Cheats über die Lobby (Schalter des Hosts gelten für alle): ungeprüft, die Direktverbindung nimmt den Plan jedes Rechners.
@@ -2586,6 +2643,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-29 – Teil 28: Bildersammlung im Editor, eigene Strecken auf einer zweiten Seite der Streckenwahl (Zweig `teil28-zusatzstrecken`).
 - 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Gemergt, gepusht, `vr` rebased.
 - 2026-12-20 – Strecken-Editor Teil 9 (Deko): Spike (Rückseiten fehlen → doppelt; große
   Flächen verdecken Fahrer → Kante ≤ 1024), `decor.py`, `track.json` `decor`, Blender „Als Deko

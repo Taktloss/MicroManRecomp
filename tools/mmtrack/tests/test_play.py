@@ -115,9 +115,10 @@ class StateTest(unittest.TestCase):
         self.assertEqual(play.TRACKS, tuple(n[3] for n in menu._names(disc.read_file(cue, disc.find(cue, menu.EXE)))))
 
     def test_a_way_for_every_template(self):
-        self.assertEqual(set(play.WAYS), set(base.TEMPLATES))
+        self.assertEqual(set(play.WAYS) | {"FLYONBEE"}, set(base.TEMPLATES))      # there the name alone has to do
         self.assertEqual(play.way("DIY", "X"), play.WAYS["DIY"])
         self.assertTrue(play.way("BATH", "SOAP DODGERS").endswith("dann SOAP DODGERS."))
+        self.assertTrue(play.way("DIY", "KEKSE", True).endswith("dann KEKSE auf der zweiten Seite (L1 oder R1)."))
 
 
 @unittest.skipIf(sys.platform == "win32", "needs a program without an ending")
@@ -184,6 +185,14 @@ class PlayTest(unittest.TestCase):
         play.prepare(self.game, package(os.path.join(self.tmp, "gross"), "mmtrack.gross", RAM8), self.run)
         self.assertTrue(on(self.there("mods", "state.toml"))["mmr.ram8", "heap8"])
 
+    def test_beside_the_originals_needs_a_game_that_can(self):
+        extra = 'id = "mmtrack.dazu"\n\n[[feature]]\nid = "extra-circuit"\n\n[[plugin]]\nfeature = "extra-circuit"\nid = "mmr.extra.01"\n'
+        built = package(os.path.join(self.tmp, "dazu"), "mmtrack.dazu", extra)
+        with self.assertRaisesRegex(play.PlayError, "neuere Fassung"):
+            play.prepare(self.game, built, self.run)
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.extra"))
+        play.prepare(self.game, built, self.run)
+
     def test_a_game_with_the_direct_start(self):
         self.assertFalse(play.direct(self.game))
         play.prepare(self.game, self.package, self.run, "RATMAZE1")
@@ -227,6 +236,23 @@ class PlayTest(unittest.TestCase):
             self.assertEqual(options(text)["psx.enhancement.hd-textures", "hd-textures"], {"enlarge": "2x"})
             self.assertNotIn("feature.resources", text)
         self.assertEqual((self.sums(), {d: os.stat(d).st_mtime_ns for d, _, _ in os.walk(real)}), before)
+
+    def test_beside_the_originals(self):
+        with open(os.path.join(self.package, "manifest.toml"), "w") as fh:
+            fh.write('[[feature]]\nid = "extra-circuit"\n[[plugin]]\nid = "mmr.extra.04"\n')
+        with open(os.path.join(self.game, "mods", "state.toml"), "a") as fh:
+            fh.write('\n[[feature]]\npackage_id = "x.other"\nid = "extra-circuit"\nenabled = true\n')
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.extra"))
+        for direct, start in (False, "0"), (True, "4"):
+            if direct:
+                os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct"))
+            play.prepare(self.game, self.package, self.run, "RATMAZE1")
+            text = self.there("mods", "state.toml")
+            state = on(text)
+            self.assertEqual((state["mmtrack.oval", "extra-circuit"], state["x.other", "extra-circuit"],
+                              state["test.v5", "circuit-ratmaze1"], state["mmr.extra", "page"]), (True, False, False, True))
+            values = next(f for f in tomllib.loads(text)["feature"] if f["package_id"] == "mmr.extra")["values"]
+            self.assertEqual(values, {"start": start})
 
     def test_without_state(self):
         os.remove(os.path.join(self.game, "mods", "state.toml"))

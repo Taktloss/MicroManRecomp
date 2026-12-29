@@ -45,6 +45,12 @@ export class Kulisse {
 export const lies = ({ stuecke, texturen, blicke = [] }) => new Kulisse(
   stuecke.map((s) => ({ ...s, zahlen: new Float32Array(bytes(s.zahlen).buffer) })), new Map(texturen.map((t) => [t.stil, t])), blicke);
 
+/** What is round a new track, from the answer to "folgen"; alt: what was, which stays when nothing in it is different. */
+export function alsRaum(stuecke, alt = null) {
+  const was = JSON.stringify(stuecke);
+  return !stuecke.length ? null : alt?.was === was ? alt : Object.assign(lies({ stuecke, texturen: [] }), { was, eigen: stuecke.some(({ stil }) => stil.startsWith("bild:")) });
+}
+
 /** The form of a circuit of the game with the racing line for the middle of the road, which it has none of. */
 export const alsForm = (form) => (form?.art === "umbau" ? { ...form, mitte: form.linie, breiten: form.linie.map(() => 600) } : form);
 
@@ -80,12 +86,12 @@ export class Kulissenbild {
     this.u = Object.fromEntries(["blick", "mit", "deckung", "betont"].map((n) => [n, gl.getUniformLocation(this.programm, n)]));
   }
 
-  #nimm(kulisse) {
+  #nimm(kulisse, bild) {
     const { gl } = this;
     if (this.von === kulisse) return;
     for (const p of this.lager) gl.deleteBuffer(p);
-    for (const k of this.karten.values()) gl.deleteTexture(k);
-    this.karten.clear();
+    const bleibt = new Set(kulisse.stuecke.map(({ stil }) => stil && bild(stil)));     // a room is made anew with every change of the road
+    for (const [b, k] of [...this.karten]) if (!bleibt.has(b)) gl.deleteTexture(k), this.karten.delete(b);
     this.lager = kulisse.stuecke.map(({ zahlen }) => {
       const p = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, p);
@@ -110,7 +116,7 @@ export class Kulissenbild {
   /** hoch: how much is seen of what hangs over the road. betont: {stil, ton: [r, g, b]} of the texture that stands out.
    *  bild(style): the picture that lies on faces with it, null to leave it plain. Gives how many triangles there were. */
   male(kulisse, matrix, { hoch = 1, betont = null, bild = (stil) => kulisse.texturen.get(stil) } = {}) {
-    this.#nimm(kulisse);
+    this.#nimm(kulisse, bild);
     const { gl, u } = this;
     gl.useProgram(this.programm);
     gl.uniformMatrix4fv(u.blick, false, matrix);

@@ -327,6 +327,20 @@ export function trifftDing(m, form, zustand, x, y, b, h) {
   return bestes;
 }
 
+/** The furniture at a place of the screen, null where the road is before it or there is none. kaesten: as moebel.js gives them */
+export function trifftMoebel(m, form, kaesten, x, y, b, h) {
+  let best = null, tiefe = Infinity;
+  kaesten.forEach(({ ring, unten, oben }, nummer) => {
+    const aus = [];
+    koerperAuf(aus, ring, ring.map(() => unten), ring.map(() => oben - unten), [0, 0, 0]);
+    const nah = tiefeBei(m, aus, x, y, b, h);
+    if (nah < tiefe) [best, tiefe] = [nummer, nah];
+  });
+  if (best === null) return null;
+  const [weg] = strasse(form, { boden: [""], wand: [""], links: true, rechts: true }).values();
+  return tiefeBei(m, weg, x, y, b, h) < tiefe ? null : best;
+}
+
 /** The mat lies under everything. */
 export const matte = (form) => ({ z: Math.min(...form.mitte.map((o) => o[2]), ...form.deko.flatMap((e) => e.flaechen.flatMap(({ v }) => v.map((p) => p[2])))) - TIEFER });
 

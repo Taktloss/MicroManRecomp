@@ -20,10 +20,11 @@ import threading
 import time
 import traceback
 import webbrowser
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
-               project, road, schmuck, store, trackdir)
+               project, road, room, schmuck, store, trackdir)
 from .aside import Aside, Gone
 from .kulisse import mean, pixels
 from .project import ProjectError
@@ -31,21 +32,22 @@ from .sprache import LANGUAGES, T, Text, language, translate
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "api.js", "modell.js", "hindernisse.js",
-                                                   "kreuzungen.js", "deko.js", "auswahl.js", "nahtlos.js", "kulisse.js",
+                                                   "kreuzungen.js", "deko.js", "moebel.js", "auswahl.js", "nahtlos.js", "kulisse.js",
                                                    "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
 EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
+COLLECTION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "texturen")
 ABOUT, PREVIEW = "beispiel.json", "menue.png"       # of an example: what only it has, and its picture for the menu
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
 FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
-         ".svg": "image/svg+xml", ".png": "image/png"}
+         ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
 POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
 NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
-         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
+         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream", "FLYONBEE": "Apiary Japery"}
 
 
 PICTURE_LOST = T("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes "
@@ -80,6 +82,26 @@ def examples():
         except FileNotFoundError:               # some other folder
             continue
     return [e for _, e in sorted(out, key=lambda e: (e[0], e[1]["id"]))]
+
+
+def collection():
+    """[{"id", "art", "foto", "name": {language: name}, "bild"}] of the pictures that come with the editor."""
+    try:
+        with open(os.path.join(COLLECTION, "texturen.json"), encoding="utf-8") as fh:
+            return [dict(t, bild="/sammlung/%s.webp" % t["id"]) for t in json.load(fh)]
+    except FileNotFoundError:
+        return []
+
+
+def stock(name):
+    """What else comes with the editor, made of pictures of the collection. raeume.json: [{"id", "name", "boden", "wand", "masse", and
+    maybe "licht", "moebel": {"reihen", "frei"}, see einrichtung in moebel.js}]; moebel.json: [{"id", "name", "form", "masse", "stile", and maybe
+    "wand", "unter"}], see room.py for them."""
+    try:
+        with open(os.path.join(COLLECTION, name), encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return []
 
 
 class Later:
@@ -225,7 +247,7 @@ class Editor:
         out = [{"text": PICTURE_LOST % (n, e.get("file") if isinstance(e, dict) else "?"), "orte": [], "stuetzen": [],
                 "bilder": True} for n, e in p.pictures(state).items() if self._picture(folder, e) is None]
         t = self._track(p.j["track"])
-        room, more = (None, []) if t is None else p.room(state, t.container)
+        room, more = (None, []) if t is None else p.room(state, t)
         return room, out + more
 
     def _place(self, template):
@@ -268,6 +290,8 @@ class Editor:
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
                             "deko": schmuck.MOST,
+                            "raum": {"rand": [*room.NEAR_FAR, room.MARGIN], "tiefe": [*room.DEPTH, room.UNDER], "moebel": room.PIECES,
+                                     "masse": room.SIZE, "hoehe": room.UP},
                             "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "teile": [{"art": k, "name": v.label, "masse": {n: list(q) for n, q in v.sizes.items()}, "stile": v.looks,
@@ -361,6 +385,8 @@ class Editor:
             beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=os.path.dirname(folder))      # never half a folder
             try:
                 trackdir.export(gt.read(self._template(track)), track, disc.image_sha256(cue), beside)
+                j = trackdir.read_json(beside)
+                trackdir.write_json(os.path.join(beside, "track.json"), dict(j, menue={"zusaetzlich": track not in limits.BONUS}))
                 os.chmod(beside, 0o755)
                 os.rename(beside, folder)
             except gt.FormatError as e:
@@ -433,7 +459,7 @@ class Editor:
                 kept["zustand"].setdefault("tausch", state["tausch"])
         return {"ordner": folder, "art": p.art, "name": p.name, "vorlage": p.j["track"],
                 "strecke": self._called(p.j["track"]), "mod_id": p.mod_id, "stand": stamp, "zustand": state,
-                "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
+                "nur_ersatz": p.j["track"] in limits.BONUS, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
 
     def do_form(self, args):
@@ -456,14 +482,16 @@ class Editor:
         folder, p, _ = self._project(args)
         out = p.follow(args.get("zustand"), self._chunk(p.j["track"]))
         room, faults = self._full(folder, p, args.get("zustand"))
+        if p.art == "neu":
+            out["raum"] = p.surroundings(args.get("zustand"), self._track(p.j["track"]))
         return dict(out, platz=room, fehler=faults, gueltig=not faults, speicher=p.memory(args.get("zustand")), nr=args.get("nr"))
 
     def do_kulisse(self, args):
-        """The circuit of the game to draw, once for every opening. Later: it takes a second."""
+        """The circuit of the game to draw, or the pictures on the ground of the template, once for every opening. Later: it takes a second."""
         p = self._project(args)[1]
-        if p.art == "neu":
-            raise Refused(T("Diese Strecke ist neu; sie hat keine Kulisse."))
-        track = p.track or self._track(p.j["track"])
+        track = self._track(p.j["track"]) if p.art == "neu" else p.track or self._track(p.j["track"])
+        if p.art == "neu":                          # what is round it comes with every "folgen"
+            return {"stuecke": [], "texturen": kulisse.ground_textures(track) if track else [], "blicke": []}
         if track is None:
             raise Refused(T("Die Strecke steht auf der Disc, und die ist nicht lesbar. Unter „Ordner“ die Disc "
                             "prüfen."))
@@ -526,7 +554,10 @@ class Editor:
             data = base64.b64decode(_text(args, "png"), validate=True)
         except (binascii.Error, ValueError):
             raise Refused(T("Das Bild ist nicht lesbar."))
-        return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken))
+        side = args.get("seite")
+        if side is not None and (type(side) is not int or side not in images.SIDES):
+            raise Refused(T("Die Anfrage ist unvollständig: %s fehlt.") % "seite")
+        return self._added(args, lambda folder, taken: store.add_image(folder, name, data, taken, side))
 
     def do_bilder(self, args):
         """What own pictures look like. bilder: {name: entry} of a state."""
@@ -543,6 +574,10 @@ class Editor:
                 self._pixels[name] = {"id": name, "b": w, "h": h, "punkte": pixels(rows)}
             out.append(self._pixels[name])
         return {"muster": out}
+
+    def do_sammlung(self, args):
+        """The page fetches a chosen picture itself and gives it back as an own one (do_bild)."""
+        return {"sammlung": collection(), "raeume": stock("raeume.json"), "moebel": stock("moebel.json")}
 
     def do_texturen(self, args):
         """The textures of the template, from the disc of the user to the page and nowhere else. Later: it takes a second."""
@@ -667,10 +702,14 @@ class Editor:
     def _way(self, folder, p):
         """The way to the track in the menu, by the name that stands there."""
         track, name = p.j["track"], menu.wanted(p.j)[0]
-        places = self._place(track)
-        if places and menu.own(p.j, folder):
+        places, beside = self._place(track), menu.beside(p.j)
+        if places and beside:
+            places = replace(places, room=menu.LONGEST)
+        if places and (beside or menu.own(p.j, folder)):
             name = menu.choose(name, places, p.name, os.path.basename(folder))[0]
         called = self._called(track)
+        if beside:
+            return play.way(track, name or p.name, True)
         return play.way(track, T("%s (umgebaut: %s)") % (name, called) if name and name != called else called)
 
 
@@ -737,6 +776,9 @@ class Handler(BaseHTTPRequestHandler):
         example = next((e["id"] for e in examples() if e["bild"] == self.path), None) if name is None else None
         if example:
             name, path = PREVIEW, os.path.join(EXAMPLES, example, PREVIEW)
+        elif name is None and self.path.startswith("/sammlung/"):
+            name = next((t["id"] + ".webp" for t in collection() if t["bild"] == self.path), "")
+            path = os.path.join(COLLECTION, name)
         try:
             with open(path, "rb") as fh:
                 body = fh.read()

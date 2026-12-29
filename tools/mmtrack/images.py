@@ -69,6 +69,22 @@ def free_tiles(container):
     return sorted(ORIGINAL_TILES - own, key=_order)
 
 
+def spare_tiles(stock, keep=frozenset()):
+    """Tiles of a stock circuit that only faces of its own geometry show, in placement order: on a new track, which has
+    none of them, there is room for own pictures. Those with a palette stay, and those of the textures in keep
+    (vram.texture_key) as well."""
+    own, pictures, kept = set(vram._entry_tiles(stock.container)[0]), set(), set()
+    for tiles in vram._entry_tiles(stock.container)[1:]:
+        own &= set(tiles)
+    for e in range(len(stock.entries)):
+        for p in stock.geometry(e).polys():
+            if p.textured:
+                shown, palette = vram.tiles_of(p)
+                kept |= palette
+                (kept if vram.texture_key(p) in keep else pictures).update(shown)
+    return sorted((pictures & own & ORIGINAL_TILES) - kept, key=_order)
+
+
 def target_size(w, h, side=MAX_SIDE):
     """Size after shrinking: the longer side becomes side when it is larger, never enlarged."""
     if max(w, h) <= side:
@@ -480,10 +496,11 @@ def layout(prepared, free, errors):
     return slots, {t: bytes(b) for t, b in sorted(tiles.items())}
 
 
-def room(container, entries, used):
+def room(container, entries, used, spare=()):
     """(tiles that are taken, tiles that are still free, [message]) with the images named in used, by the rules of layout
-    but without looking at a picture. Entries that prepare refuses do not count here."""
-    free, errors, prepared = free_tiles(container), [], []
+    but without looking at a picture. Entries that prepare refuses do not count here. spare: see
+    spare_tiles."""
+    free, errors, prepared = free_tiles(container) + list(spare), [], []
     for name in sorted(used):
         im = entries.get(name)
         if not isinstance(im, dict) or not _size_ok(im.get("size")):
@@ -547,11 +564,17 @@ def wall_template(geo, slot, height=None):
 
 
 def install(container, tiles):
-    """Append the new tiles to the VRAM part of every entry (same tiles in each)."""
+    """Puts the new tiles into the VRAM part of every entry (same tiles in each): in place of those that are there
+    (spare_tiles), else behind them."""
     if not tiles:
         return
-    ids = sorted(tiles)
-    extra = b"".join(tiles[t] for t in ids)
     per = vram._entry_tiles(container)
-    container["blocks"] = [(v + extra, s, d) for v, s, d in container["blocks"]]
+    there = set().union(*per)
+    ids = sorted(t for t in tiles if t not in there)
+    extra = b"".join(tiles[t] for t in ids)
+    blocks = []
+    for own, (v, s, d) in zip(per, container["blocks"]):
+        parts = [tiles.get(t, v[k * vram.TILE:(k + 1) * vram.TILE]) for k, t in enumerate(own)]
+        blocks.append((b"".join(parts) + v[len(own) * vram.TILE:] + extra, s, d))
+    container["blocks"] = blocks
     container["tiles"] = [t for own in per for t in list(own) + ids]

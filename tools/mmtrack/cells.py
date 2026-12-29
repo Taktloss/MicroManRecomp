@@ -261,6 +261,45 @@ def label(payload, road, parts, nodes):
     return bytes(out), not cells.astray(nodes, names)
 
 
+def leash(payload, road, deadly, reach):
+    """The payload in which every cell of the road's sections whose middle is more than reach beside the road has the
+    pattern deadly."""
+    out, edges = bytearray(payload), []
+    for i in range(len(road.points)):
+        k = (i + 1) % len(road.points)
+        ring = [p[:2] for p in (road.left[i], road.left[k], road.right[k], road.right[i])]
+        edges.append(list(zip(ring, ring[1:] + ring[:1])))
+    secs = spatial.sections(payload)
+    for k, g in enumerate(_grids(payload, secs)):
+        if not k:
+            continue
+        (w, h), x0, y0 = g.size, g.rows[0][3] >> 12, g.rows[1][3] >> 12
+        nx, ny = g.ends[0] // w, g.ends[1] // h
+        near = set()
+        for sides in edges:
+            (lo, hi), (low, high) = ((min(p[c] for p, _ in sides) - reach, max(p[c] for p, _ in sides) + reach) for c in (0, 1))
+            for column in range(max(0, int((lo + x0) // w)), min(nx, int((hi + x0) // w) + 1)):
+                for row in range(max(0, int((low + y0) // h)), min(ny, int((high + y0) // h) + 1)):
+                    if row * nx + column not in near and _close(sides, column * w + w // 2 - x0, row * h + h // 2 - y0, reach):
+                        near.add(row * nx + column)
+        for c in set(range(nx * ny)) - near:
+            out[_at(payload, secs[k], c) + 3] = deadly
+    return bytes(out)
+
+
+def _close(sides, x, y, reach):
+    """Whether a place is on a quad or at most reach beside it."""
+    if min(_turn(p, q, (x, y)) for p, q in sides) >= 0:
+        return True
+    for (px, py), (qx, qy) in sides:
+        dx, dy = qx - px, qy - py
+        t = max(0.0, min(1.0, ((x - px) * dx + (y - py) * dy) / ((dx * dx + dy * dy) or 1)))
+        ex, ey = px + t * dx - x, py + t * dy - y
+        if ex * ex + ey * ey <= reach * reach:
+            return True
+    return False
+
+
 def along(road, x, y, z=None):
     """Distance along the road from its point 0, beside the road that of the nearest place on its middle line. z tells
     two storeys apart."""

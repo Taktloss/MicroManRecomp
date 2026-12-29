@@ -44,7 +44,9 @@ class _Drawn(Things):
             menu.wanted({"menue": {"bild": s.get("menubild")}})
         except menu.MenuError:
             _need(False, "menubild")
-        self.settings = {"linie": s["linie"], "menuname": name, "menubild": s.get("menubild")}
+        beside = s.get("zusaetzlich", False)
+        _need(isinstance(beside, bool), "zusaetzlich")
+        self.settings = {"linie": s["linie"], "menuname": name, "menubild": s.get("menubild"), "zusaetzlich": beside}
         self.tausch = state.get("tausch", project._exchange)
         _need(isinstance(self.tausch, dict) and len(self.tausch) <= 1000 and all(
             isinstance(v, str) and v.startswith(images.STYLE) for v in self.tausch.values()), "tausch")
@@ -98,7 +100,7 @@ class Umbau(Project):
             name, picture = menu.wanted(j)
         except menu.MenuError as e:
             raise ProjectError(e.messages)
-        self._props = {"linie": linie, "menuname": name, "menubild": picture}
+        self._props = {"linie": linie, "menuname": name, "menubild": picture, "zusaetzlich": menu.beside(j)}
         self.by_hand = {"linie": {}, "teile": []}
 
     # ---- the floor that an obstacle stands on

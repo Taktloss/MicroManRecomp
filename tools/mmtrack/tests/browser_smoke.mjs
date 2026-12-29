@@ -1,6 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
-// Its five parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache or =rest.
+// Its six parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache, =raum or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -189,15 +189,15 @@ if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]");
 if (bilder) mkdirSync(bilder, { recursive: true });
 const teil = process.env.MMTRACK_TEIL;
 if (!teil) {
-  for (const t of ["kreuzung", "deko", "umbau", "sprache", "rest"]) {
+  for (const t of ["kreuzung", "deko", "umbau", "sprache", "raum", "rest"]) {
     const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
     if (status) process.exit(status);
   }
   process.exit(0);
 }
-assert.ok(["kreuzung", "deko", "umbau", "sprache", "rest"].includes(teil), teil);
+assert.ok(["kreuzung", "deko", "umbau", "sprache", "raum", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
-mkdirSync(join(spiel, "mods"), { recursive: true });
+mkdirSync(join(spiel, "mods", "bundled", "mmr.extra"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
 const server = spawn("python3", ["-m", "tools.mmtrack", "edit", "--kein-browser"], { env: { ...process.env, MMTRACK_CONFIG: join(tmp, "config") } });
 let chrom;
@@ -602,6 +602,23 @@ try {
     await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent.includes('teppich')).click()");
     await zu();
     assert.equal((await z()).einstellungen.boden[0], teppich);
+    // from the collection: only the roads, and one of them
+    await s.auf("#boden-0");
+    await s.bis("document.querySelector('#reiter-sammlung')");
+    await s.auf("#reiter-sammlung");
+    await s.bis("document.querySelectorAll('#auswahl-flaeche .kachel').length > 200");
+    await s.js("document.querySelector('#auswahl-arten button[value=strasse]').click()");
+    await s.bis("(() => { const b = [...document.querySelectorAll('#auswahl-flaeche .kachel img')]; return b.length > 10 && b.length < 40 && b[0].complete && b[0].naturalWidth === 512; })()");
+    await s.bild("12b-sammlung");
+    await s.js("[...document.querySelectorAll('#auswahl-flaeche .kachel')].find((k) => k.textContent === 'Küstenstraße').click()");
+    await zu();
+    assert.equal((await z()).einstellungen.boden[0], "bild:kuestenstrasse");
+    assert.deepEqual((await z()).bilder.kuestenstrasse, { file: "textures/eigene/kuestenstrasse.png", size: [128, 128], seite: 128 });
+    await s.ruhig();
+    await s.bild("12b-kueste");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.equal((await z()).einstellungen.boden[0], teppich);
     // a texture of the game on an obstacle
     await s.taste("h", 0, 72);
     await s.klick(...await hier(await s.js("(() => { const { mitte, links } = editor.form(); return [0, 1].map((k) => mitte[3][k] * 0.55 + links[3][k] * 0.45); })()")));
@@ -947,7 +964,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, name)], { encoding: "utf8"
     await s.auf("#textur-ersetzen");
     await titel("Textur ersetzen");
     await s.bis("document.querySelectorAll('dialog .kachel').length === 38");
-    assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Eigenes Bild"]);
+    assert.deepEqual(await s.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)"), ["Muster", "Sammlung", "Eigenes Bild"]);
     await s.js("[...document.querySelectorAll('dialog .kachel')].find((e) => e.textContent === 'Gras').click()");
     await zu();
     assert.deepEqual((await z()).tausch, { [boden]: "bild:muster_gras" });
@@ -1040,6 +1057,160 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     assert.equal(await s.js("document.querySelector('#deko-boden').parentElement.hidden"), false);
     await s.bild("14i-eigene");
   }
+  async function umher() {
+    // nothing, the ground of the template, or a room of its own: chosen, changed, undone, saved and opened again
+    const e = async () => (await z()).einstellungen, art = (wert) => waehle(s, "#umgebung", wert), da = () => s.js("Boolean(document.querySelector('#raum-rand'))");
+    const fertig = () => s.bis("editor.zustand().einstellungen.raum && !editor.stand().arbeit && !editor.stand().holt && editor.stand().ruhig", "Raum");
+    const vorher = await z();
+    assert.equal(await da(), false);
+    await art("raum");
+    await fertig();
+    await s.ruhig();
+    const garten = (await e()).raum;
+    assert.deepEqual([(await e()).hintergrund, garten.wand.length, garten.wand[0].length, garten.licht, garten.moebel.length > 4, await da()], [false, 1, 4, true, true, true]);
+    await s.bis("editor.raum().dreiecke > 400");
+    assert.deepEqual(await s.js("[editor.umher().eigen, editor.umher().ohne]"), [true, 0]);
+    await s.bild("20a-garten");
+    await s.taste("z", 2, 90);                             // one step, with all its pictures
+    await s.ruhig();
+    assert.deepEqual(await z(), vorher);
+    await art("raum");
+    await fertig();
+    for (const [id, viele] of [["kueche", 3], ["kinderzimmer", 4]]) {
+      const alt = JSON.stringify((await e()).raum);
+      await s.auf("#raum-" + id);
+      await s.bis(`JSON.stringify(editor.zustand().einstellungen.raum) !== ${JSON.stringify(alt)}`);
+      await fertig();
+      await s.ruhig();
+      assert.equal((await e()).raum.wand[0].length, viele);
+      await s.bild("20b-" + id);
+    }
+    // a picture less, and one of the two sliders, with the keyboard
+    const voll = (await e()).raum;
+    await s.auf("#raum-unten-0-weg");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum.wand[0], voll.wand[0].slice(1));
+    await s.js("document.querySelector('#raum-rand').focus()");
+    await s.taste("ArrowRight", 0, 39);
+    await s.ruhig();
+    assert.equal((await e()).raum.rand, 3100);
+    assert.equal(await s.js("document.activeElement.id"), "raum-rand");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.equal((await e()).raum.rand, 3000);
+    // another floor out of the window with the pictures, and a second row
+    await s.auf("#raum-boden");
+    await s.bis("document.querySelector('#auswahl-flaeche')");
+    await knopf("Abbrechen");
+    await zu();
+    await s.auf("#raum-oben-mehr");
+    await s.bis("document.querySelector('#auswahl-flaeche')");
+    await s.bild("20d-bilder");
+    await knopf("Abbrechen");
+    await zu();
+    await s.js("document.querySelector('#raum-tiefe').scrollIntoView()");
+    await s.bild("20e-feld");
+    for (const sprache of ["en", "fr", "es", "it", "de"]) {
+      await waehle(s, "#sprache", sprache);
+      await s.ruhig();
+      assert.deepEqual(await s.js("(() => { const p = document.querySelector('#panel'), r = p.getBoundingClientRect(); return [...p.querySelectorAll('*')].filter((e) => e.offsetWidth && e.getBoundingClientRect().right > r.right + 1).map((e) => e.tagName + '#' + e.id + ' ' + e.textContent.slice(0, 30)); })()"), [], sprache);
+      assert.equal(await s.js("(() => { const p = document.querySelector('#panel'), a = p.closest('aside') ?? p; return a.scrollWidth - a.clientWidth; })()"), 0, sprache);
+    }
+    // furniture: put, on top of each other, pulled, turned, changed, copied, deleted
+    const m = async () => (await e()).raum.moebel, wo = () => s.js("editor.moebel()"), viele = (await m()).length;
+    const mitteVon = async (n) => { const { ring } = (await wo()).kaesten[n]; return [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[2][1]) / 2]; };
+    const auf2d = async (ort) => s.js(`editor.aufBild(${JSON.stringify(ort)})`);
+    // every piece is drawn where the room of the server has it
+    assert.ok(await s.js(`(() => { const [[x0, y0], [x1, y1]] = editor.umher().grenzen, k = editor.moebel().kaesten; return k.every(({ ring }) => ring.every(([x, y]) => x > x0 - 0.002 && x < x1 + 0.002 && y > y0 - 0.002 && y < y1 + 0.002)); })()`));
+    await s.auf("#moebel-neu");
+    await s.bis("document.querySelectorAll('#moebel-menue button').length > 15");
+    await s.bild("20f-vorrat");
+    await s.auf("#moebel-klotz_b");
+    await s.bis("editor.moebel().setzt === 'klotz_b'");
+    const frei = await s.js(`(() => { const [[x0, y0], [x1, y1]] = editor.umher().grenzen, k = editor.moebel().kaesten, f = editor.form().mitte;
+      for (let x = x0 + 1; x < x1 - 1; x += 0.4) for (let y = y0 + 1; y < y1 - 1; y += 0.4) {
+        const r = document.querySelector("#matte canvas").getBoundingClientRect(), [u, v] = editor.aufBild([x, y]);
+        if (u > r.left + 40 && u < r.right - 40 && v > r.top + 90 && v < r.bottom - 60 && f.every(([a, b]) => Math.hypot(a - x, b - y) > 1.6)
+          && k.every(({ ring }) => x < ring[0][0] - 1 || x > ring[1][0] + 1 || y < ring[0][1] - 1 || y > ring[2][1] + 1)) return [x, y];
+      }
+      return null; })()`);
+    assert.ok(frei, "Platz für ein Möbelstück");
+    await s.klick(...await auf2d(frei));
+    await s.ruhig();
+    await s.klick(...await auf2d(frei));                   // on top of the first
+    await s.ruhig();
+    assert.deepEqual((await m()).slice(viele).map((p) => p.hoehe), [0, 600]);
+    await s.taste("Escape", 0, 27);
+    assert.equal((await wo()).setzt, null);
+    await s.klick(...await auf2d(frei));
+    assert.deepEqual((await wo()).wahl, [viele + 1]);
+    const vor = (await m())[viele + 1], [u, v] = await auf2d(frei);
+    await s.maus("mousePressed", u, v);
+    for (const k of [5, 15, 25]) await s.maus("mouseMoved", u + k, v);
+    await s.maus("mouseReleased", u + 25, v);
+    await s.ruhig();
+    const nach = (await m())[viele + 1];
+    assert.ok(nach.ort[0] > vor.ort[0] + 100 && Math.abs(nach.ort[1] - vor.ort[1]) < 60, JSON.stringify([vor, nach]));
+    await s.bild("20g-moebel");
+    await s.auf("#moebel-drehen");
+    await s.ruhig();
+    assert.equal((await m())[viele + 1].drehung, 1);
+    await s.auf("#moebel-wand");
+    await s.ruhig();
+    assert.equal((await m())[viele + 1].wand, true);
+    await s.auf("#moebel-doppelt");
+    await s.ruhig();
+    assert.deepEqual([(await m()).length, (await wo()).wahl], [viele + 3, [viele + 2]]);
+    await s.taste("Delete", 0, 46);
+    await s.ruhig();
+    assert.equal((await m()).length, viele + 2);
+    // chosen in space as well
+    const [px, py] = await s.js(`editor.aufBild3d([${await mitteVon(viele - 1)}, editor.moebel().kaesten[${viele - 1}].oben])`);
+    await s.klick(px, py);
+    assert.deepEqual((await wo()).wahl, [viele - 1]);
+    await s.bild("20h-gewaehlt");
+    await s.js("document.querySelector('#raum-licht').click()");
+    await s.ruhig();
+    assert.equal((await e()).raum.licht, false);
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    // away and back: the room of before
+    const mein = (await e()).raum;
+    assert.ok((await wo()).wahl.length);
+    await art("nichts");
+    await s.ruhig();
+    assert.deepEqual((await wo()).wahl, []);
+    await s.js("document.querySelector('#ansicht').focus()");
+    for (const [name, code] of [["Delete", 46], ["ArrowLeft", 37]]) await s.taste(name, 0, code);      // of what was chosen in the room
+    await s.taste("d", 2, 68);
+    await s.ruhig();
+    assert.deepEqual([(await e()).raum, (await e()).hintergrund, await da()], [null, false, false]);
+    await art("vorlage");
+    await s.ruhig();
+    await s.bild("20c-vorlage");
+    assert.deepEqual([(await e()).raum, (await e()).hintergrund], [null, true]);
+    await art("raum");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum, mein);
+    // in the file, and there again after another track
+    await s.taste("s", 2, 83);
+    await s.bis("!editor.stand().arbeit");
+    await s.ruhig();
+    assert.deepEqual(JSON.parse(readFileSync(join(ordner, "track.json"))).strasse.raum, mein);
+    await s.auf("#neu");
+    await titel("Neue Strecke");
+    await knopf("Eigene Straße zeichnen");
+    await titel("Eigene Straße zeichnen");
+    await s.tippe("#neu-name", "Leer");
+    await knopf("Anlegen");
+    await s.bis("!document.querySelector('dialog').open && editor.zustand().einstellungen.raum == null");
+    await oeffneAndere("Küchentisch");
+    await s.bis("!document.querySelector('dialog').open && editor.zustand().einstellungen.raum");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum, mein);
+    assert.equal(await s.js("document.querySelector('#bauen').disabled"), false);
+  }
+  if (teil === "raum") await umher();
   if (teil === "umbau") await umbau();
   if (teil === "deko") await schmuck();
   if (teil === "sprache") await sprachen();
@@ -1215,7 +1386,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.bis("document.querySelector('#menue-meldung').className === 'schlecht'");
   assert.equal(await s.js("document.activeElement.id"), "menuname");
   await s.tippe("#menuname", "Übung 1");
-  await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'");
+  await s.bis("document.querySelector('#menue-name').textContent === 'UEBUNG 1' && document.querySelector('#menue-meldung').textContent === '8 von 19 Zeichen'");
   await s.ruhig();
   await s.js(`(() => { const echt = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () {
     if (this.type !== "file") return echt.call(this);
@@ -1241,6 +1412,14 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.ruhig();
   assert.equal((await z()).einstellungen.menuname, "Übung 1");
   assert.equal(await s.js("document.querySelector('#menuname').value"), "Übung 1");
+  // new tracks go beside the originals; in place of one there is less room for the name
+  assert.equal(await s.js("document.querySelector('#titel small').textContent"), "zusätzlich zu den Originalen");
+  await s.js("document.querySelector('#zusaetzlich').click()");
+  await s.bis("document.querySelector('#menue-meldung').textContent === '8 von 14 Zeichen'", "ersetzt das Original");
+  assert.ok((await s.js("document.querySelector('#titel small').textContent")).startsWith("ersetzt "));
+  await s.js("document.querySelector('#zusaetzlich').click()");
+  await s.bis("document.querySelector('#menue-meldung').textContent === '8 von 19 Zeichen'", "wieder zusätzlich");
+  await s.ruhig();
 
   // a time beyond the limit becomes the longest one; a refused answer brings back the last state that was good
   await s.auf("#zielzeit-auto");

@@ -28,6 +28,17 @@ def texture_key(poly):
     return None if poly.tpage is None else (poly.tpage, poly.clut)
 
 
+def tiles_of(poly):
+    """(tiles its picture lies in, tiles of its palette) of a face with a texture."""
+    us, vs = zip(*poly.uv)
+    x0, y0, mode = (poly.tpage & 15) * 64, (poly.tpage >> 4 & 1) * 256, poly.tpage >> 7 & 3
+    per = {0: 4, 1: 2}.get(mode, 1)
+    cx, cy, wide = (poly.clut & 63) * 16, poly.clut >> 6 & 511, {0: 16, 1: 256}.get(mode, 0)
+    return ({y << 8 | x for y in range((y0 + min(vs)) // 32, (y0 + max(vs)) // 32 + 1)
+             for x in range((x0 + min(us) // per) // 32, (x0 + max(us) // per) // 32 + 1)},
+            {cy // 32 << 8 | x for x in range(cx // 32, (cx + wide + 31) // 32)})
+
+
 def rect_for(uv_sets):
     """Bounding box (u, v, w, h) of all UVs, in texels of the texture page."""
     us = [u for uvs in uv_sets for u, _ in uvs]

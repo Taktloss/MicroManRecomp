@@ -173,13 +173,15 @@ class CircuitTest(ServerCase):
         p = self.server.editor._open[folder][0]
         with mock.patch.object(play, "WAYS", {}), mock.patch.object(server, "NAMES", {}), \
                 mock.patch.object(server.limits, "MEASURED_FREE", {"RATMAZE1": 1}):
+            self.assertTrue(self.server.editor._way(folder, p).endswith("dann WIESE auf der zweiten Seite (L1 oder R1)."))
+            p.j["menue"] = {}
             self.assertTrue(self.server.editor._way(folder, p).endswith("dann WIESE (umgebaut: Eleven Long)."))
 
     def test_scenery(self):
         got = self.api("kulisse", ordner=self.made()["ordner"])
         self.assertEqual(set(got), {"stuecke", "texturen", "blicke"})
         self.assertEqual(got["blicke"], [[2.457, 3.686, 45]] * 4)
-        self.refused("kulisse", ordner=self.folder)
+        self.assertEqual(self.api("kulisse", ordner=self.folder)["stuecke"], [])
 
     def test_edit_and_save(self):
         got = self.made()
@@ -201,7 +203,7 @@ class CircuitTest(ServerCase):
             self.assertTrue(self.built(folder)["ok"])
         with mock.patch.object(play, "start") as start:
             start.return_value.wait.side_effect = server.subprocess.TimeoutExpired("x", 1)
-            self.assertEqual(self.api("fahren", ordner=folder)["strecke"], play.WAYS["SLICDICE"])
+            self.assertIn("dann Umbau auf der zweiten Seite", self.api("fahren", ordner=folder)["strecke"])
 
     def test_no_room_in_the_memory(self):
         got = self.made("CROQUET")
@@ -400,9 +402,10 @@ class ServerTest(ServerCase):
     def test_begin(self):
         got = self.api("start")
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
-        self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD"])
+        self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD", "FLYONBEE"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000], "deko": 500,
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000],
+                                          "deko": 500, "raum": {"rand": [800, 6000, 2600], "tiefe": [0, 3000, 60], "moebel": 100, "masse": [40, 20000], "hoehe": [0, 20000]},
                                           "kacheln": {"boden": 256, "wand": 1024, "hinten": 400, "hintenhoch": 90},
                                           "kamera": [2.457, 3.686, 45.0]})
 
@@ -461,7 +464,7 @@ class ServerTest(ServerCase):
 
     def test_open_and_draw(self):
         got = self.api("oeffnen", ordner=self.folder)
-        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "strecke", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
+        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "nur_ersatz", "strecke", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
                                     "form", "sicherung"})
         self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
         self.assertTrue(got["form"]["gueltig"])

@@ -61,7 +61,7 @@ class UmbauTest(unittest.TestCase):
         p = self.opened(orig, copy.deepcopy(j))
         s = p.state()
         self.assertEqual((s["art"], s["stuetzen"], s["einstellungen"]),
-                         ("umbau", [], {"linie": "auto", "menuname": None, "menubild": None}))
+                         ("umbau", [], {"linie": "auto", "menuname": None, "menubild": None, "zusaetzlich": False}))
         self.assertEqual(p.result(s)[0], j)
         self.assertFalse(p.changed(s))
         shown = p.shape(s)
@@ -182,6 +182,21 @@ class UmbauTest(unittest.TestCase):
         state["hindernisse"][0]["mitte"][0] += .1
         self.assertEqual(p.shape(state)["hindernisse"][0]["unten"], 2)
         self.assertEqual([m for m in p.follow(state, None)["hinweise"] if "hindernisse" in m], [])
+
+    def test_beside_the_originals(self):
+        orig = circuit()
+        p = self.opened(orig)
+        state = through_json(p.state())
+        state["einstellungen"]["zusaetzlich"] = True
+        self.assertTrue(p.changed(state))
+        self.assertEqual(p.result(state)[0]["menue"], {"zusaetzlich": True})
+        q = self.again(orig, p, state)
+        back = through_json(q.state())
+        self.assertIs(back["einstellungen"]["zusaetzlich"], True)
+        back["einstellungen"]["zusaetzlich"] = False
+        self.assertNotIn("menue", q.result(back)[0])
+        back["einstellungen"]["zusaetzlich"] = "ja"
+        self.assertRaises(project.ProjectError, q.result, back)
 
     def test_decor_and_name(self):
         orig = circuit()

@@ -3,12 +3,15 @@
 import { nahtlos, masse } from "./nahtlos.js";
 import { el, zeige } from "./dialoge.js";
 import { istFarbe } from "./hindernisse.js";
-import { t, satz } from "./sprache.js";
+import { t, satz, sprache } from "./sprache.js";
 
 export const MUSTER = "bild:muster_";
 const KEIN_BILD = satz("Diese Datei ist kein Bild, das der Browser öffnen kann.");
 /** All kinds of looks; faces of a circuit of the game only show pictures. */
-const NAMEN = [["farbe", satz("Farbe")], ["muster", satz("Muster")], ["bild", satz("Eigenes Bild")], ["spiel", satz("Aus dem Spiel")]];
+const NAMEN = [["farbe", satz("Farbe")], ["muster", satz("Muster")], ["sammlung", satz("Sammlung")], ["bild", satz("Eigenes Bild")], ["spiel", satz("Aus dem Spiel")]];
+/** Kinds of pictures in the collection. */
+const ARTEN = [["", satz("Alles")], ["strasse", satz("Straßen")], ["boden", satz("Böden")], ["wand", satz("Mauern und Fronten")], ["pflanze", satz("Pflanzen")], ["haus", satz("Häuser")], ["moebel", satz("Möbel")], ["ding", satz("Dinge")]];
+let art = "";                       // the one shown last
 
 const gemalt = new WeakMap();       // {b, h, punkte} from the server: the canvas with it
 
@@ -78,15 +81,22 @@ async function lies(datei, passend) {
   return { name: datei.name.replace(/\.[^.]*$/, ""), png: c.toDataURL("image/png").split(",")[1] };
 }
 
+/** A picture of the collection as if the user had loaded it, but small in the memory of the game; in HD it is as sharp. */
+export async function hole(x) {
+  const antwort = await fetch(x.bild).catch(() => null);
+  if (!antwort?.ok) throw new Error(t("Dieses Bild der Sammlung ist nicht da."));
+  return { ...await lies(new File([await antwort.blob()], x.id + ".webp"), false), seite: x.seite ?? (x.art === "ding" || x.art === "pflanze" ? 64 : 128) };
+}
+
 /** Gives {stil, eintrag: of "bilder", if it is a new picture} or null.
  *  stil: the one now, null for different ones. farben: colours in use. live(stil): shows a colour at once.
  *  eigene: [[stil, picture]] of the track. muster() -> [{id, name, b, h, punkte}], texturen() -> [{stil, b, h, punkte}],
- *  nimmMuster(id) and lade({name, png}) -> {stil, eintrag}: from the server. platz: {belegt, frei} or null, voll: too much. nurBilder: patterns and
+ *  sammlung() -> [{id, art, name: {language: name}, bild: address}], nimmMuster(id) and lade({name, png, seite}) -> {stil, eintrag}: from the server. platz: {belegt, frei} or null, voll: too much. nurBilder: patterns and
  *  own pictures only. */
-export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene, platz, voll, live, muster, texturen, nimmMuster, lade }) {
+export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene, platz, voll, live, muster, sammlung, texturen, nimmMuster, lade }) {
   return zeige((fertig) => {
     const flaeche = el("div", { id: "auswahl-flaeche", role: "tabpanel" }), fehler = el("p", { className: "fehler", role: "alert" });
-    const namen = nurBilder ? NAMEN.filter(([id]) => id === "muster" || id === "bild") : NAMEN;
+    const namen = nurBilder ? NAMEN.filter(([id]) => id !== "farbe" && id !== "spiel") : NAMEN;
     const jetzt = nurBilder && !stil ? "muster" : istFarbe(stil) || !stil ? "farbe" : stil.startsWith(MUSTER) ? "muster" : stil.startsWith("bild:") ? "bild" : "spiel";
     let offen = null, beschaeftigt = false;
     /** One thing at a time; what goes wrong is said and the window stays open. */
@@ -116,6 +126,22 @@ export function waehleAussehen({ nurBilder = false, titel, stil, farben, eigene,
       async muster() {
         return [el("div", { className: "kacheln" }, ...(await muster()).map((m) => kachel(MUSTER + m.id, m.name, m,
           () => tu(async () => fertig(await nimmMuster(m.id))))))];
+      },
+      async sammlung() {
+        const alle = await sammlung(), da = el("div", { className: "kacheln" });
+        const zeigeArt = (neu) => {
+          art = neu;
+          for (const b of arten.children) b.setAttribute("aria-pressed", b.value === art);
+          da.replaceChildren(...alle.filter((x) => !art || x.art === art).map((x) => {
+            const k = el("button", { type: "button", className: "kachel", onclick: () => tu(async () => fertig(await lade(await hole(x)))) },
+              el("img", { src: x.bild, alt: "", loading: "lazy", width: 72, height: 72 }), el("span", { textContent: x.name[sprache()] ?? x.name.de }));
+            k.setAttribute("aria-pressed", stil === "bild:" + x.id);
+            return k;
+          }));
+        };
+        const arten = el("div", { id: "auswahl-arten" }, ...ARTEN.map(([id, text]) => el("button", { type: "button", value: id, textContent: t(text), onclick: () => zeigeArt(id) })));
+        zeigeArt(art);
+        return [arten, da];
       },
       bild() {
         const passend = el("input", { type: "checkbox", id: "auswahl-nahtlos" });

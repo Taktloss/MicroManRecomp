@@ -172,6 +172,31 @@ function aufKurve(stuetzen, stueck, x, y) {
   return (von + bis) / 2;
 }
 
+// ---- what is round the track: nothing, the ground of the template, or a room of its own
+
+export const MOST_BILDER = 12;                             // in a row on the walls
+
+export const umgebung = ({ raum, hintergrund }) => (raum ? "raum" : hintergrund ? "vorlage" : "nichts");
+
+const mitRaum = (zustand, raum, hintergrund = false) => ({ ...zustand, einstellungen: { ...zustand.einstellungen, raum, hintergrund } });
+
+/** art: as umgebung gives it; zuletzt: the room to put. */
+export const setzeUmgebung = (zustand, art, zuletzt = null) => mitRaum(zustand, art === "raum" ? zuletzt : null, art === "vorlage");
+
+export const setzeRaum = (zustand, aenderung) => mitRaum(zustand, { ...zustand.einstellungen.raum, ...aenderung });
+
+/** The two rows of pictures on the walls; the file has the upper one first, if there is one. */
+export const waende = ({ wand }) => ({ unten: wand.at(-1), oben: wand.length > 1 ? wand[0] : [] });
+
+/** A picture on the walls; reihe: "unten" or "oben", stelle: behind the last one adds one, stil: null takes it away. The
+ *  last one below stays, or there would be no wall. */
+export function setzeWand(zustand, reihe, stelle, stil) {
+  const da = waende(zustand.einstellungen.raum), neu = stil === null ? da[reihe].toSpliced(stelle, 1) : da[reihe].toSpliced(stelle, 1, stil);
+  if (neu.length > MOST_BILDER || (!neu.length && reihe === "unten")) return zustand;
+  const { unten, oben } = { ...da, [reihe]: neu };
+  return setzeRaum(zustand, { wand: oben.length ? [oben, unten] : [unten] });
+}
+
 /** What the place hits; handles only of the points in gewaehlt, since only theirs are to be seen. */
 export function trifft(form, x, y, umkreis, gewaehlt = []) {
   let best = null, weit = umkreis;

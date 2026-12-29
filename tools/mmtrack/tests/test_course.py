@@ -217,6 +217,50 @@ class Line(unittest.TestCase):
         self.assertEqual({(n.a, n.b, n.w1, n.w2) for n in nodes}, {(1, -1, 4096, 4096)})
 
 
+class Bows(unittest.TestCase):
+    """The line of figures that fly leads round obstacles in wide bows."""
+    ROAD = road.read(dict(road.oval(), wand={"hoehe": 500, "links": False, "rechts": False}))
+
+    def square(self, s, beside=0, half=130):
+        (x, y, _), (u, v) = self.ROAD.at(s), (c / 4096 for c in self.ROAD.way(s))
+        x, y = round(x - v * beside), round(y + u * beside)
+        return (x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)
+
+    def nearest(self, nodes, ring):
+        return min(math.sqrt(course._segment_d2(p, (a.x, a.y), (b.x, b.y)))
+                   for a, b in zip(nodes, nodes[1:] + nodes[:1]) for p in ring)
+
+    def test_past_every_obstacle_without_a_sharp_corner(self):
+        def turns(nodes):
+            ways = [math.atan2(b.y - a.y, b.x - a.x) for a, b in zip(nodes, nodes[1:] + nodes[:1])]
+            return max(abs((b - a + math.pi) % (2 * math.pi) - math.pi) for a, b in zip(ways, ways[1:] + ways[:1]))
+        plain = course.line(self.ROAD)
+        length = int(self.ROAD.length)
+        for places in ([(3000, 0)], [(3000, 100), (6500, -100)], [(0, 0)], [(length - 60, 50)], [(4000, -150), (4100, -500)]):
+            past = [self.square(*p) for p in places]
+            nodes = course.line(self.ROAD, past)
+            for ring in past:
+                self.assertGreaterEqual(self.nearest(nodes, ring), course.CLEAR_OF - course.HOLDS - 30, places)
+            self.assertLess(turns(nodes), turns(plain) + math.radians(15), places)
+
+    def test_the_rest_of_the_line_stays(self):
+        plain = course.line(self.ROAD)
+        self.assertEqual(course.line(self.ROAD, [self.square(3000, 5000)]), plain)       # far beside the road
+        past = [self.square(3000)]
+        _, near = course._bows(self.ROAD, *self.spots(), past)
+        self.assertTrue(0 < sum(near) * course.STEP < 2 * course.SWING + 800)
+
+    def spots(self):
+        n = round(self.ROAD.length / course.STEP)
+        along = [course.BEHIND + self.ROAD.length * k / n for k in range(n + 1)]
+        return along, [self.ROAD.at(s) for s in along]
+
+    def test_no_room(self):
+        with self.assertRaises(road.RoadError) as e:
+            course.line(self.ROAD, [self.square(3000, 0, 900)])
+        self.assertIn("beim Fliegen kein Platz", str(e.exception))
+
+
 class Respawns(unittest.TestCase):
     def test_start_check_has_nothing_to_say(self):
         payload = gt.read(synth.make_gt()).chunk(0, 0).payload
