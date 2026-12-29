@@ -82,7 +82,7 @@ async function lies(datei, passend) {
 }
 
 /** A picture of the collection as if the user had loaded it, but small in the memory of the game; in HD it is as sharp. */
-async function hole(x) {
+export async function hole(x) {
   const antwort = await fetch(x.bild).catch(() => null);
   if (!antwort?.ok) throw new Error(t("Dieses Bild der Sammlung ist nicht da."));
   return { ...await lies(new File([await antwort.blob()], x.id + ".webp"), false), seite: x.art === "ding" || x.art === "pflanze" ? 64 : 128 };

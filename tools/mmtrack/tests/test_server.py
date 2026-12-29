@@ -404,7 +404,8 @@ class ServerTest(ServerCase):
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
         self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD", "FLYONBEE"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
-        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000], "deko": 500,
+        self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000],
+                                          "deko": 500, "raum": {"rand": [800, 6000, 2600], "tiefe": [0, 3000, 60]},
                                           "kacheln": {"boden": 256, "wand": 1024, "hinten": 400, "hintenhoch": 90},
                                           "kamera": [2.457, 3.686, 45.0]})
 

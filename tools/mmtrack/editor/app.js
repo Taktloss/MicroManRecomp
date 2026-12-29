@@ -1,9 +1,9 @@
 // The page: what is open, and what happens when one presses something.
 import { ruf, lebe, Neueste } from "./api.js";
-import { Verlauf } from "./modell.js";
+import { Verlauf, setzeUmgebung } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
-import { waehleAussehen, MUSTER } from "./auswahl.js";
+import { waehleAussehen, hole, MUSTER } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { lies, alsForm, alsRaum } from "./kulisse.js";
 import { Ansicht } from "./ansicht.js";
@@ -39,6 +39,7 @@ const offen = {
   raum: null,                       // the same of what is round a new track: its room or the ground of the template
   grundbilder: new Map(),           // {style: picture} on the ground of the template
   raumbild: (stil) => offen.bilder.get(stil) ?? offen.grundbilder.get(stil),
+  raeume: null, letzterRaum: null, nimmRaum,         // rooms that come with the editor, the last one of this track, and how to take one
   waehleTextur, ersetze, original,
   umweg: null,                      // the line round the obstacles: {schluessel, linie, fehler}
   absagen: null,                    // why there is no bridge: {zustand, ort, text}
@@ -85,7 +86,7 @@ let formVon = null, bestellt = null;    // what the form is of, and what the lin
 function schluessel(zustand) {
   let s = schluessel.alle.get(zustand);
   if (s === undefined) {
-    const { menuname, menubild, boden, wand, hintergrund, zielzeit, ...rest } = zustand.einstellungen;
+    const { menuname, menubild, boden, wand, hintergrund, raum: umher, zielzeit, ...rest } = zustand.einstellungen;
     s = JSON.stringify([rest, zustand.stuetzen.map(({ ort, links, rechts, radius, art }) => (
       [ort, radius, art, art[0] === "ALIGNED" || art[0] === "FREE" ? links : 0, art[1] === "ALIGNED" || art[1] === "FREE" ? rechts : 0])),
     zustand.hindernisse.map(hindernisse.fuerDieLinie)]);
@@ -287,6 +288,10 @@ function setzeDeko(ort) {
 
 const nimmMuster = (name) => ruf("muster", { ordner: offen.strecke.ordner, name, bilder: offen.zustand.bilder });
 const texturen = async () => (await ruf("texturen", { ordner: offen.strecke.ordner })).texturen;
+const holeSammlung = async () => {
+  if (!sammlung) ({ sammlung, raeume: offen.raeume } = await ruf("sammlung"));
+  return sammlung;
+};
 let musterbilder = null, sammlung = null, holtTexturen = false;
 
 const AUF_EINMAL = 3;               // pictures in a request: large ones take a third of a second each
@@ -392,13 +397,41 @@ async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
     eigene: Object.keys(basis.bilder).map((n) => "bild:" + n).filter((s) => !s.startsWith(MUSTER) && !(nurBilder && basis.bilder[s.slice(5)].bloecke)).map((s) => [s, offen.bilder.get(s)]),
     live: (s) => setze(wende(basis, s), false), nimmMuster, texturen: async () => (await texturen()).filter((x) => !block || x.kachel),
     muster: async () => (musterbilder ??= (await ruf("musterbilder")).muster).map((m) => ({ ...m, name: offen.muster.find((n) => n.id === m.id).name })),
-    sammlung: async () => (sammlung ??= (await ruf("sammlung")).sammlung),
+    sammlung: holeSammlung,
     lade: ({ name, png, seite }) => ruf("bild", { ordner, name, png, seite, bilder: basis.bilder }) });
   if (tot || offen.strecke?.ordner !== ordner) return;
   if (a?.eintrag && !offen.bilder.get(a.stil)) offen.bilder = new Map([...offen.bilder].filter(([s]) => s !== a.stil));     // its file was gone
   if (a) setze(mitBildern(wende(basis, a.stil), { [a.stil]: a.eintrag }), true);
   else if (offen.zustand !== basis) setze(basis, false);
   panel.zeige(true);
+}
+
+/** Puts a room that comes with the editor, null: the first. All its pictures come first, so that it is one step or none. */
+async function nimmRaum(id) {
+  if (tot || nimmRaum.laeuft) return;
+  nimmRaum.laeuft = true;
+  const { ordner } = offen.strecke;
+  try {
+    const alle = await holeSammlung(), fertig = offen.raeume.find((r) => r.id === id) ?? offen.raeume[0], da = {};
+    if (!fertig) throw new Error(t("Die Sammlung der Bilder ist nicht da."));
+    arbeit = () => t("Die Bilder des Raums werden geholt.");
+    zeige();
+    const eintraege = { ...offen.zustand.bilder };
+    for (const n of new Set([fertig.boden, ...fertig.wand.flat()])) {
+      const { stil, eintrag } = await ruf("bild", { ordner, ...await hole(alle.find((x) => x.id === n)), bilder: eintraege });
+      da[n] = stil;
+      eintraege[stil.slice(5)] = eintrag;
+    }
+    await formen.ruhig();
+    if (tot || offen.strecke?.ordner !== ordner) return;
+    const { bilder } = offen.zustand, neu = Object.fromEntries(Object.values(da).map((s) => [s, bilder[s.slice(5)] ?? eintraege[s.slice(5)]]));
+    setze(mitBildern(setzeUmgebung(offen.zustand, "raum", { boden: da[fertig.boden], wand: fertig.wand.map((r) => r.map((n) => da[n])), ...fertig.masse }), neu), true);
+    holeBilder();
+  } catch (e) { if (offen.strecke?.ordner === ordner) melde(e); } finally {
+    [nimmRaum.laeuft, arbeit] = [false, null];
+    panel.zeige(true);
+    zeige();
+  }
 }
 
 /** Only what there is in a state can be chosen in it. */
@@ -560,7 +593,7 @@ function aus() {
 // ---- open, save
 
 function uebernimm(o) {
-  Object.assign(offen, { strecke: o, zustand: o.zustand, form: alsForm(o.form), kulisse: null, raum: null, grundbilder: new Map(), folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
+  Object.assign(offen, { strecke: o, zustand: o.zustand, form: alsForm(o.form), kulisse: null, raum: null, letzterRaum: null, grundbilder: new Map(), folge: null, fremd: o.fremd, stelle: null, umweg: null, absagen: null, ...nichts(),
     bilder: new Map(), bildfarben: o.farben,
     eigeneTeile: o.zustand.einstellungen.teile === "eigen" });
   verlauf = new Verlauf(o.zustand);
@@ -568,7 +601,7 @@ function uebernimm(o) {
   dekoMenue(false);
   $("deko-boden").parentElement.hidden = offen.umbau();      // it would lie under the ground that is there
   if (offen.umbau()) holeKulisse(o);
-  else holeGrund(o);
+  else holeGrund(o), holeSammlung().then(() => panel.zeige(true), () => {});     // without them there are only the fields
   [merken, gebaut, gesichertUm] = [false, null, null];
   haltSicherer();
   notizen = vomOeffnen(o.notizen);
@@ -914,7 +947,7 @@ async function beginne() {
       const r = $("ansicht").getBoundingClientRect();
       return [k, [x + r.left, y + r.top]];
     })) }),
-    raum: () => offen.raum && { eigen: offen.raum.eigen, grenzen: offen.raum.grenzen, stile: offen.raum.stuecke.map((x) => x.stil), ohne: offen.raum.stuecke.filter((x) => !offen.raumbild(x.stil)).length },
+    umher: () => offen.raum && { eigen: offen.raum.eigen, grenzen: offen.raum.grenzen, stile: offen.raum.stuecke.map((x) => x.stil), ohne: offen.raum.stuecke.filter((x) => !offen.raumbild(x.stil)).length },
     kulisse: () => offen.kulisse && { textur: offen.textur, gemalt: ansicht.hinten?.gemalt ?? 0, texturen: [...offen.kulisse.texturen.values()].map(({ punkte, ...rest }) => rest), blicke: offen.kulisse.blicke.length },
     maleRaum: () => raum.male(),
     deko: () => ({ wahl: [...offen.dekowahl], setzt: offen.setztDeko, platz: offen.folge?.platz ?? null, bilder: [...offen.bilder.keys()] }),

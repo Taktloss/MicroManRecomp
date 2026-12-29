@@ -1,11 +1,11 @@
 // The fields beside the track: of the chosen points, and of the whole road.
-import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen, belagBei, setzeBelag, GANZ } from "./modell.js";
+import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen, belagBei, setzeBelag, GANZ, umgebung, setzeUmgebung, setzeRaum, setzeWand, waende, MOST_BILDER } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
-import { knopf, probe } from "./auswahl.js";
+import { knopf, name, probe } from "./auswahl.js";
 import { kreuzungBei } from "./kreuzungen.js";
 import { el, frage } from "./dialoge.js";
-import { t, tn, satz } from "./sprache.js";
+import { t, tn, satz, sprache } from "./sprache.js";
 
 const MASSE = { breite: satz("Breite"), laenge: satz("Länge"), hoehe: satz("Höhe"), groesse: satz("Größe"), balken: satz("Balken") };
 const STILE = { bild: satz("Aussehen"), nadeln: satz("Nadeln"), stamm: satz("Stamm"), wand: satz("Wände"), dach: satz("Dach"), seiten: satz("Seiten"),
@@ -24,7 +24,7 @@ export class Panel {
   constructor(ort, halter, grenzen) {
     Object.assign(this, { ort, h: halter, grenzen, bild: "", menue: null, gedrueckt: false, spaeter: false });
     // A button must not be replaced between press and release, or its click never comes.
-    ort.addEventListener("pointerdown", (e) => { this.gedrueckt = !!e.target.closest("button, input[type=checkbox]"); });
+    ort.addEventListener("pointerdown", (e) => { this.gedrueckt = !!e.target.closest("button, input[type=checkbox], input[type=range]"); });
     const los = () => setTimeout(() => {
       this.gedrueckt = false;
       if (this.spaeter) this.zeige(true);
@@ -71,8 +71,8 @@ export class Panel {
     this.zeige(true);
   }
 
-  #zeile(text, feld) {
-    return el("div", { className: "zeile" }, el("label", { textContent: text, htmlFor: feld.id }), feld);
+  #zeile(text, feld, id = feld.id) {
+    return el("div", { className: "zeile" }, el("label", { textContent: text, htmlFor: id }), feld);
   }
 
   /** nimm(number) is called when the user has typed one and goes on. */
@@ -112,6 +112,53 @@ export class Panel {
     const feld = el("select", { id }, ...moeglich.map(([v, text]) => el("option", { value: v, textContent: text, selected: v === wert })));
     feld.onchange = () => nimm(feld.value);
     return this.#zeile(text, feld);
+  }
+
+  /** A slider: the track follows while one pulls, and it is one step. */
+  #regler(id, text, wert, [min, max], nimm) {
+    const feld = el("input", { type: "range", id, min, max, step: 100, value: wert }), zahl = el("output", { htmlFor: id, textContent: wert });
+    feld.oninput = () => { zahl.textContent = feld.value; nimm(feld.valueAsNumber, false); };
+    feld.onchange = () => nimm(feld.valueAsNumber, true);
+    return this.#zeile(text, el("div", { className: "farben" }, feld, zahl), feld.id);
+  }
+
+  /** What is round the track. */
+  #umgebung(e) {
+    const art = umgebung(e), { raum } = e;
+    const wahl = this.#wahl("umgebung", t("Umgebung"), art, [["nichts", t("Keine")], ["vorlage", t("Wie die Vorlage")], ["raum", t("Eigener Raum")]], (v) => {
+      if (raum) this.h.letzterRaum = raum;
+      if (v === "raum" && !this.h.letzterRaum) return this.h.nimmRaum(null);
+      this.h.setze(setzeUmgebung(this.h.zustand, v, this.h.letzterRaum), true);
+      this.zeige(true);
+    });
+    if (!raum) return [wahl];
+    if (typeof raum.boden !== "string" || !Array.isArray(raum.wand) || !raum.wand.length || !raum.wand.every(Array.isArray)) return [wahl];     // of a file made by hand; the message says what is wrong
+    const { rand, tiefe } = this.grenzen.raum, { unten, oben } = waende(raum), fertig = this.h.raeume ?? [];
+    const stelle = (key) => (v, ganz) => { this.h.setze(setzeRaum(this.h.zustand, { [key]: v }), ganz); };
+    return [wahl,
+      fertig.length ? this.#zeile(t("Fertige Räume"), el("div", { id: "raeume", className: "umbruch" }, ...fertig.map((r) => el("button", { id: "raum-" + r.id, textContent: r.name[sprache()] ?? r.name.de,
+        onclick: () => this.h.nimmRaum(r.id) })))) : "",
+      this.#aussehen("raum-boden", t("Boden des Raums"), t("Boden des Raums"), raum.boden, (z, stil) => setzeRaum(z, { boden: stil }), false, true),
+      this.#wandreihe("unten", t("Wände des Raums"), unten), this.#wandreihe("oben", t("Zweite Reihe darüber"), oben),
+      this.#regler("raum-rand", t("Wandabstand"), raum.rand ?? rand[2], rand, stelle("rand")),
+      this.#regler("raum-tiefe", t("Boden tiefer"), raum.tiefe ?? tiefe[2], tiefe, stelle("tiefe"))];
+  }
+
+  /** The pictures on the walls, one after the other round the room. */
+  #wandreihe(reihe, text, stile) {
+    const bild = (stil, i) => {
+      const titel = t("{was}, Bild {n}", { was: text, n: i + 1 });
+      const b = el("button", { id: `raum-${reihe}-${i}`, className: "aussehen", title: name(stil, this.h.muster), onclick: () => this.h.aussehen(titel, stil, (z, neu) => setzeWand(z, reihe, i, neu), false, true) }, probe(stil, this.h.bilder.get(stil), 40));
+      b.setAttribute("aria-label", t("{was}: {name}. Ändern", { was: titel, name: name(stil, this.h.muster) }));
+      const weg = el("button", { id: `raum-${reihe}-${i}-weg`, className: "weg", textContent: "×", title: t("Bild wegnehmen"), disabled: reihe === "unten" && stile.length === 1,
+        onclick: () => { this.h.setze(setzeWand(this.h.zustand, reihe, i, null), true); this.zeige(true); } });
+      weg.setAttribute("aria-label", t("{was} wegnehmen", { was: titel }));
+      return el("span", { className: "wandbild" }, b, weg);
+    };
+    const mehr = el("button", { id: `raum-${reihe}-mehr`, textContent: "+", title: t("Bild dazunehmen"), hidden: stile.length >= MOST_BILDER,
+      onclick: () => this.h.aussehen(t("Bild dazunehmen"), null, (z, neu) => setzeWand(z, reihe, stile.length, neu), false, true) });
+    mehr.setAttribute("aria-label", t("{was}: Bild dazunehmen", { was: text }));
+    return el("div", { className: "wandreihe" }, el("p", { textContent: text }), el("div", { className: "umbruch" }, ...stile.map(bild), mehr));
   }
 
   #punkt(zustand, nummern, punkte) {
@@ -238,8 +285,8 @@ export class Panel {
   }
 
   /** A row with the button that opens the choice. wende(state, style) -> state */
-  #aussehen(id, text, titel, stil, wende, block) {
-    return this.#zeile(text, knopf(id, text, stil, this.h, () => this.h.aussehen(titel, stil, wende, block)));
+  #aussehen(id, text, titel, stil, wende, block, nurBilder) {
+    return this.#zeile(text, knopf(id, text, stil, this.h, () => this.h.aussehen(titel, stil, wende, block, nurBilder)));
   }
 
   /** Ready-made decor: all of one kind has all its fields, else only what every part has. */
@@ -374,7 +421,7 @@ export class Panel {
       ...this.#abwechselnd("wand", t("Wände"), e.wand),
       this.#wahl("teile", t("Sammelteile"), e.teile, [["auto", t("automatisch")], ["aus", t("keine")],
         ...(this.h.eigeneTeile ? [["eigen", t("von Hand")]] : [])], (v) => this.#stelle({ teile: v })),
-      this.#haken("hintergrund", t("Umgebung der Vorlage zeigen"), e.hintergrund, (v) => this.#stelle({ hintergrund: v })),
+      ...this.#umgebung(e),
       this.#haken("zielzeit-auto", t("Zielzeit automatisch"), e.zielzeit === null, (v) => this.#stelle({ zielzeit: v ? null : 6000 })));
     if (e.zielzeit !== null) {
       kasten.append(this.#zahl("zielzeit", t("Zielzeit in Sekunden"), e.zielzeit / 100, this.grenzen.zielzeit.map((v) => v / 100), (v) => this.#stelle({ zielzeit: Math.max(1, Math.round(v * 100)) }), 1));

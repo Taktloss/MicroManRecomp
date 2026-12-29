@@ -9,10 +9,11 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 
-from mmtrack import server  # noqa: E402
+from mmtrack import room, server  # noqa: E402
 from mmtrack.sprache import LANGUAGES  # noqa: E402
 from test_server import ServerCase  # noqa: E402
 
+ROOMS = ["garten", "kueche", "kinderzimmer"]
 NAME = {s: "Dach " + s for s in LANGUAGES}
 
 
@@ -35,7 +36,7 @@ class CollectionTest(ServerCase):
     def test_the_list_and_a_picture(self):
         self.fill()
         self.assertEqual(self.api("sammlung"), {"sammlung": [
-            {"id": "dach", "art": "wand", "foto": True, "name": NAME, "bild": "/sammlung/dach.webp"}]})
+            {"id": "dach", "art": "wand", "foto": True, "name": NAME, "bild": "/sammlung/dach.webp"}], "raeume": []})
         status, headers, body = self.ask("GET", "/sammlung/dach.webp", X_MMTrack=None)
         self.assertEqual((status, headers["Content-Type"].split(";")[0], body), (200, "image/webp", b"RIFF....WEBP"))
 
@@ -45,7 +46,7 @@ class CollectionTest(ServerCase):
             self.assertEqual(self.ask("GET", "/sammlung/" + path)[0], 404, path)
 
     def test_none(self):
-        self.assertEqual(self.api("sammlung"), {"sammlung": []})
+        self.assertEqual(self.api("sammlung"), {"sammlung": [], "raeume": []})
         self.assertEqual(self.ask("GET", "/sammlung/dach.webp")[0], 404)
 
 
@@ -53,7 +54,7 @@ class ShippedTest(unittest.TestCase):
     def test_every_picture(self):
         there = server.collection()
         self.assertGreater(len(there), 200)
-        self.assertEqual({t["id"] + ".webp" for t in there} | {"texturen.json"}, set(os.listdir(server.COLLECTION)))
+        self.assertEqual({t["id"] + ".webp" for t in there} | {"texturen.json", "raeume.json"}, set(os.listdir(server.COLLECTION)))
         self.assertEqual({t["art"] for t in there}, {"strasse", "boden", "wand", "pflanze", "haus", "ding"})
         for language in LANGUAGES:
             names = [t["name"][language].strip() for t in there]
@@ -70,6 +71,19 @@ class ShippedTest(unittest.TestCase):
             self.assertIsNone(re.search(rb"EXIF|XMP ", data[:64]), t["id"])
             size += len(data)
         self.assertLess(size, 10 << 20)
+
+    def test_every_room(self):
+        there, sizes = {t["id"]: t for t in server.collection()}, {}
+        self.assertEqual([r["id"] for r in server.rooms()], ROOMS)
+        for r in server.rooms():
+            self.assertEqual(set(r), {"id", "name", "boden", "wand", "masse"})
+            self.assertEqual((set(r["name"]), "" in r["name"].values()), (set(LANGUAGES), False))
+            self.assertEqual(there[r["boden"]]["art"], "boden")
+            names = {r["boden"], *(n for row in r["wand"] for n in row)}
+            self.assertLessEqual(names, set(there))
+            self.assertLessEqual(len(names), 8)                     # there has to be room for the road and what stands beside it
+            raum = {"boden": "bild:" + r["boden"], "wand": [["bild:" + n for n in row] for row in r["wand"]], **r["masse"]}
+            self.assertEqual(room.check(raum, None, {n: (128, 128, False) for n in names}), [])
 
 
 if __name__ == "__main__":

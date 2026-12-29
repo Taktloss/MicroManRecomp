@@ -24,7 +24,7 @@ from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
-               project, road, schmuck, store, trackdir)
+               project, road, room, schmuck, store, trackdir)
 from .aside import Aside, Gone
 from .kulisse import mean, pixels
 from .project import ProjectError
@@ -89,6 +89,15 @@ def collection():
     try:
         with open(os.path.join(COLLECTION, "texturen.json"), encoding="utf-8") as fh:
             return [dict(t, bild="/sammlung/%s.webp" % t["id"]) for t in json.load(fh)]
+    except FileNotFoundError:
+        return []
+
+
+def rooms():
+    """[{"id", "name", "boden", "wand", "masse"}] of the rooms that come with the editor, made of pictures of the collection."""
+    try:
+        with open(os.path.join(COLLECTION, "raeume.json"), encoding="utf-8") as fh:
+            return json.load(fh)
     except FileNotFoundError:
         return []
 
@@ -279,6 +288,7 @@ class Editor:
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
                             "deko": schmuck.MOST,
+                            "raum": {"rand": [*room.NEAR_FAR, room.MARGIN], "tiefe": [*room.DEPTH, room.UNDER]},
                             "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},
                             "kamera": [far / 1000, high / 1000, turn * 360 / 4096]},
                 "teile": [{"art": k, "name": v.label, "masse": {n: list(q) for n, q in v.sizes.items()}, "stile": v.looks,
@@ -564,7 +574,7 @@ class Editor:
 
     def do_sammlung(self, args):
         """The page fetches a chosen picture itself and gives it back as an own one (do_bild)."""
-        return {"sammlung": collection()}
+        return {"sammlung": collection(), "raeume": rooms()}
 
     def do_texturen(self, args):
         """The textures of the template, from the disc of the user to the page and nowhere else. Later: it takes a second."""

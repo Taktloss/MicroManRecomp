@@ -195,3 +195,22 @@ test("ein neuer Punkt ändert den Belag nicht", () => {
   const neu = m.fuegeEin(s, 1, 0.5);
   assert.deepEqual(belaege(neu), [null, { boden: "bild:a" }, null, null, null]);
 });
+
+test("Umgebung: keine, Vorlage oder eigener Raum", () => {
+  const raum = einfrieren({ boden: "bild:a", wand: [["bild:b"]], flecken: [[0, 0, 1, 1, "bild:a"]] });
+  const s = einfrieren({ ...quadrat(), einstellungen: { breite: 1, raum: null, hintergrund: true } }), e = (z) => [z.einstellungen.raum, z.einstellungen.hintergrund, z.einstellungen.breite];
+  assert.deepEqual(["nichts", "vorlage", "raum"].map((art) => e(m.setzeUmgebung(s, art, raum))), [[null, false, 1], [null, true, 1], [raum, false, 1]]);
+  for (const art of ["nichts", "vorlage", "raum"]) assert.equal(m.umgebung(m.setzeUmgebung(s, art, raum).einstellungen), art);
+  const da = einfrieren(m.setzeUmgebung(s, "raum", raum)), wand = (z) => z.einstellungen.raum.wand;
+  assert.deepEqual(wand(m.setzeWand(da, "unten", 1, "bild:c")), [["bild:b", "bild:c"]]);
+  assert.deepEqual(wand(m.setzeWand(da, "unten", 0, "bild:c")), [["bild:c"]]);
+  assert.equal(m.setzeWand(da, "unten", 0, null), da);
+  const hoch = einfrieren(m.setzeWand(da, "oben", 0, "bild:h"));
+  assert.deepEqual(wand(hoch), [["bild:h"], ["bild:b"]]);
+  assert.deepEqual(wand(m.setzeWand(hoch, "unten", 1, "bild:c")), [["bild:h"], ["bild:b", "bild:c"]]);
+  assert.deepEqual(wand(m.setzeWand(hoch, "oben", 0, null)), [["bild:b"]]);
+  let voll = da;
+  for (let i = 1; i < 20; i++) voll = m.setzeWand(voll, "unten", i, "bild:c");
+  assert.equal(wand(voll)[0].length, m.MOST_BILDER);
+  assert.deepEqual(m.setzeRaum(m.setzeWand(hoch, "oben", 0, null), { tiefe: 9 }).einstellungen.raum, { ...raum, tiefe: 9 });
+});

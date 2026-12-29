@@ -1,6 +1,6 @@
 // A run through the editor in a real browser, with real mouse and keys. From the root of the repository:
 //   node tools/mmtrack/tests/browser_smoke.mjs <cue> [folder for pictures]
-// Its five parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache or =rest.
+// Its six parts can also run side by side, each with MMTRACK_TEIL=kreuzung, =deko, =umbau, =sprache, =raum or =rest.
 // Last line: BROWSER OK. Without a browser (~/.cache/ms-playwright or $MMTRACK_CHROMIUM): übersprungen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -189,13 +189,13 @@ if (!cue) { console.log("Aufruf: browser_smoke.mjs <cue> [Ordner für Bilder]");
 if (bilder) mkdirSync(bilder, { recursive: true });
 const teil = process.env.MMTRACK_TEIL;
 if (!teil) {
-  for (const t of ["kreuzung", "deko", "umbau", "sprache", "rest"]) {
+  for (const t of ["kreuzung", "deko", "umbau", "sprache", "raum", "rest"]) {
     const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, MMTRACK_TEIL: t } });
     if (status) process.exit(status);
   }
   process.exit(0);
 }
-assert.ok(["kreuzung", "deko", "umbau", "sprache", "rest"].includes(teil), teil);
+assert.ok(["kreuzung", "deko", "umbau", "sprache", "raum", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
 mkdirSync(join(spiel, "mods", "bundled", "mmr.extra"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
@@ -1057,6 +1057,96 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     assert.equal(await s.js("document.querySelector('#deko-boden').parentElement.hidden"), false);
     await s.bild("14i-eigene");
   }
+  async function umher() {
+    // nothing, the ground of the template, or a room of its own: chosen, changed, undone, saved and opened again
+    const e = async () => (await z()).einstellungen, art = (wert) => waehle(s, "#umgebung", wert), da = () => s.js("Boolean(document.querySelector('#raum-rand'))");
+    const fertig = () => s.bis("editor.zustand().einstellungen.raum && !editor.stand().arbeit && !editor.stand().holt && editor.stand().ruhig", "Raum");
+    const vorher = await z();
+    assert.equal(await da(), false);
+    await art("raum");
+    await fertig();
+    await s.ruhig();
+    const garten = (await e()).raum;
+    assert.deepEqual([(await e()).hintergrund, garten.wand.length, garten.wand[0].length, await da()], [false, 1, 8, true]);
+    await s.bis("editor.raum().dreiecke > 400");
+    assert.deepEqual(await s.js("[editor.umher().eigen, editor.umher().ohne]"), [true, 0]);
+    await s.bild("20a-garten");
+    await s.taste("z", 2, 90);                             // one step, with all its pictures
+    await s.ruhig();
+    assert.deepEqual(await z(), vorher);
+    await art("raum");
+    await fertig();
+    for (const [id, viele] of [["kueche", 7], ["kinderzimmer", 7]]) {
+      const alt = JSON.stringify((await e()).raum);
+      await s.auf("#raum-" + id);
+      await s.bis(`JSON.stringify(editor.zustand().einstellungen.raum) !== ${JSON.stringify(alt)}`);
+      await fertig();
+      await s.ruhig();
+      assert.equal((await e()).raum.wand[0].length, viele);
+      await s.bild("20b-" + id);
+    }
+    // a picture less, and one of the two sliders, with the keyboard
+    const voll = (await e()).raum;
+    await s.auf("#raum-unten-0-weg");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum.wand[0], voll.wand[0].slice(1));
+    await s.js("document.querySelector('#raum-rand').focus()");
+    await s.taste("ArrowRight", 0, 39);
+    await s.ruhig();
+    assert.equal((await e()).raum.rand, 2700);
+    assert.equal(await s.js("document.activeElement.id"), "raum-rand");
+    await s.taste("z", 2, 90);
+    await s.ruhig();
+    assert.equal((await e()).raum.rand, undefined);
+    // another floor out of the window with the pictures, and a second row
+    await s.auf("#raum-boden");
+    await s.bis("document.querySelector('#auswahl-flaeche')");
+    await knopf("Abbrechen");
+    await zu();
+    await s.auf("#raum-oben-mehr");
+    await s.bis("document.querySelector('#auswahl-flaeche')");
+    await s.bild("20d-bilder");
+    await knopf("Abbrechen");
+    await zu();
+    await s.js("document.querySelector('#raum-tiefe').scrollIntoView()");
+    await s.bild("20e-feld");
+    for (const sprache of ["en", "fr", "es", "it", "de"]) {
+      await waehle(s, "#sprache", sprache);
+      await s.ruhig();
+      assert.deepEqual(await s.js("(() => { const p = document.querySelector('#panel'), r = p.getBoundingClientRect(); return [...p.querySelectorAll('*')].filter((e) => e.offsetWidth && e.getBoundingClientRect().right > r.right + 1).map((e) => e.tagName + '#' + e.id + ' ' + e.textContent.slice(0, 30)); })()"), [], sprache);
+      assert.equal(await s.js("(() => { const p = document.querySelector('#panel'), a = p.closest('aside') ?? p; return a.scrollWidth - a.clientWidth; })()"), 0, sprache);
+    }
+    // away and back: the room of before
+    const mein = (await e()).raum;
+    await art("nichts");
+    await s.ruhig();
+    assert.deepEqual([(await e()).raum, (await e()).hintergrund, await da()], [null, false, false]);
+    await art("vorlage");
+    await s.ruhig();
+    await s.bild("20c-vorlage");
+    assert.deepEqual([(await e()).raum, (await e()).hintergrund], [null, true]);
+    await art("raum");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum, mein);
+    // in the file, and there again after another track
+    await s.taste("s", 2, 83);
+    await s.bis("!editor.stand().arbeit");
+    await s.ruhig();
+    assert.deepEqual(JSON.parse(readFileSync(join(ordner, "track.json"))).strasse.raum, mein);
+    await s.auf("#neu");
+    await titel("Neue Strecke");
+    await knopf("Eigene Straße zeichnen");
+    await titel("Eigene Straße zeichnen");
+    await s.tippe("#neu-name", "Leer");
+    await knopf("Anlegen");
+    await s.bis("!document.querySelector('dialog').open && editor.zustand().einstellungen.raum == null");
+    await oeffneAndere("Küchentisch");
+    await s.bis("!document.querySelector('dialog').open && editor.zustand().einstellungen.raum");
+    await s.ruhig();
+    assert.deepEqual((await e()).raum, mein);
+    assert.equal(await s.js("document.querySelector('#bauen').disabled"), false);
+  }
+  if (teil === "raum") await umher();
   if (teil === "umbau") await umbau();
   if (teil === "deko") await schmuck();
   if (teil === "sprache") await sprachen();

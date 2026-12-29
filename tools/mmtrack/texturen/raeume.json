@@ -1,0 +1,72 @@
+[
+ {
+  "id": "garten",
+  "name": {
+   "de": "Garten",
+   "en": "Garden",
+   "fr": "Jardin",
+   "es": "Jardín",
+   "it": "Giardino"
+  },
+  "boden": "gruene_wiese",
+  "wand": [
+   [
+    "garten_rosenzaun",
+    "garten_hecke",
+    "garten_schuppen",
+    "garten_rosenzaun",
+    "garten_sonnenblumen",
+    "garten_gewaechshaus",
+    "garten_hecke",
+    "garten_feldsteinmauer"
+   ]
+  ],
+  "masse": {}
+ },
+ {
+  "id": "kueche",
+  "name": {
+   "de": "Küche",
+   "en": "Kitchen",
+   "fr": "Cuisine",
+   "es": "Cocina",
+   "it": "Cucina"
+  },
+  "boden": "kueche_boden",
+  "wand": [
+   [
+    "kueche_schrank",
+    "kueche_herd",
+    "kueche_toaster",
+    "kueche_spuele",
+    "kueche_schrank",
+    "kueche_kuehlschrank",
+    "kueche_regal"
+   ]
+  ],
+  "masse": {}
+ },
+ {
+  "id": "kinderzimmer",
+  "name": {
+   "de": "Kinderzimmer",
+   "en": "Children's room",
+   "fr": "Chambre d'enfant",
+   "es": "Cuarto infantil",
+   "it": "Cameretta"
+  },
+  "boden": "warme_holzdielen",
+  "wand": [
+   [
+    "kinder_fenster",
+    "kinder_bett",
+    "kinder_tapete",
+    "kinder_regal",
+    "kinder_schrank",
+    "kinder_tisch",
+    "kinder_truhe"
+   ]
+  ],
+  "masse": {}
+ }
+]
