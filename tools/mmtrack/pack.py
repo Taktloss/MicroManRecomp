@@ -314,6 +314,8 @@ def pack_extra(gt_bytes, original, original_bytes, disc_sha256, out_root, mod_id
     if not 1 <= place <= PLACES:
         raise PackError(T("Es gibt %d Plätze für zusätzliche Strecken, nicht %d.") % (PLACES, place))
     track, needs8 = _checked(gt_bytes, original, original_bytes, growth, growth8)
+    if track in limits.BONUS:
+        raise PackError(T("Eine Bonusstrecke kann nur das Original ersetzen."))
     stock_tt = b""
     if ghost is not None:
         _ghost_overlay(track, ghost)                # the same checks

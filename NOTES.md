@@ -2363,6 +2363,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   Umlenkung stand die Zeit der eigenen Strecke beim Original.
 - Weitere Zugriffe: Tabelle `0x8006581C` (41 × 12 Bytes: Name, Datei, Flags); `0x8002FCA0` Nummer, `0x8002FDD0` Datei, `0x8002FE54` Eigenschaften, `0x8002FC28` Spiegelung;
   Welten TRACKSEL `0x80090810` (14 Bytes je Welt); `0x8008C780` rückt Nummern ab 37 auf 32; 41 heißt „nichts gewählt“. Eine echte Nummer 42 scheitert an vielen festen 41.
+- Im Hauptmenü und in der Figurenwahl (Module 1 und 5) antwortet `own()` nie: Die Wahl überlebt „Spiel beenden“, die Nummer meint dort aber das Original.
+- BONUS1–4 gehen nur als Ersatz: keine `.TT` auf der Disc, ohne die das Zeitfahren in ein `break` läuft (`0x8002C090`, nur im Code gesehen), und die Fahrlinie hat 2 Punkte.
+- Die Streckenliste eines Turniers (`0x80087AEC`) fragt Namen mit a1 = 0, das Raster mit 1. Auf Seite 2 bekommt nur a1 ≠ 0 eigene Namen. Im Spiel war das Turnier von Seite 2 aus im Zeitfahren nicht zu erreichen.
 - Module (`0x80068A5C`): 1 Hauptmenü, 2 Rennen, 4 Ergebnis, 5 Figurenwahl, 6 Streckenwahl.
 
 ## Offene Fragen / unsichere Annahmen

@@ -753,5 +753,7 @@
  "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "There are %d places for additional tracks, not %d.",
  "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "All %d places for additional tracks are taken. Delete one in the game first.",
  "menue: zusaetzlich muss true oder false sein (%r).": "menue: zusaetzlich must be true or false (%r).",
- "%s auf der zweiten Seite (L1 oder R1)": "%s on the second page (L1 or R1)"
+ "%s auf der zweiten Seite (L1 oder R1)": "%s on the second page (L1 or R1)",
+ "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "For the second page of the track selection a newer version of the game is needed. Build the game again or remove the tick “In addition to the originals”.",
+ "Eine Bonusstrecke kann nur das Original ersetzen.": "A bonus track can only replace the original."
 }

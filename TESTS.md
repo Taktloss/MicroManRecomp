@@ -239,6 +239,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Neu starten und beenden im Pausenmenü (2026-12-29: ok)
 - [ ] Zweikampf auf der eigenen Strecke, Sieg oder Niederlage steht nicht beim Original
       (2026-12-29: Niederlage gegen den Computer ok; Sieg und Medaille eines Spielers mit Namen offen)
+- [ ] Eigene Strecke, Pause, „Spiel beenden“, Hauptmenü: Zeitfahren zeigt wieder die Originale, Zeitfahren-Rekorde nur Originale
+      (2026-12-29: ok; ein Rekord auf der Strecke der Vorlage selbst war dabei nicht vorhanden)
 - [ ] Keine eigene Strecke unter Mods eingeschaltet: kein Hinweis, L1/R1 ohne Wirkung (2026-12-29: ok)
 - [ ] Herausforderung: keine zweite Seite, kein Hinweis (2026-12-29: ok)
 - [ ] Netplay: beide Spieler schalten um, Rennen (2026-12-29: Zweikampf, zwei Teilnehmer auf einem Rechner, desync 0)

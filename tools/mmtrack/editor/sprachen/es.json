@@ -753,5 +753,7 @@
  "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Hay %d plazas para pistas adicionales, no %d.",
  "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Las %d plazas para pistas adicionales están ocupadas. Borra antes una en el juego.",
  "menue: zusaetzlich muss true oder false sein (%r).": "menue: zusaetzlich debe ser true o false (%r).",
- "%s auf der zweiten Seite (L1 oder R1)": "%s en la segunda página (L1 o R1)"
+ "%s auf der zweiten Seite (L1 oder R1)": "%s en la segunda página (L1 o R1)",
+ "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La segunda página de la selección de pista necesita una versión más nueva del juego. Vuelve a compilar el juego o quita la marca «Además de las originales».",
+ "Eine Bonusstrecke kann nur das Original ersetzen.": "Una pista de bonificación solo puede sustituir a la original."
 }

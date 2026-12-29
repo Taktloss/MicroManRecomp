@@ -199,6 +199,8 @@ def prepare(game_dir, package_dir, run_dir, track=None, hd=None):
     mod_id, version = package_dir.split(os.sep)[-2:]
     with open(os.path.join(package_dir, "manifest.toml"), "rb") as fh:
         manifest = tomllib.load(fh)
+    if job.needs_newer_game(manifest, game):
+        raise PlayError(job.NEWER)
     os.makedirs(os.path.join(run, CARDS), exist_ok=True)
     _clear(run, {CARDS})
     for e in os.scandir(game):

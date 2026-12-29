@@ -32,6 +32,7 @@ const offen = {
   bilder: new Map(),                // {style: {b, h, punkte, farbe} or null} of pictures and textures; a new one with every change
   bildfarben: {},                   // {style: "#rrggbb"} of them
   muster: [], teil: (art) => start.teile.find((x) => x.art === art),
+  nurErsatz: () => !!offen.strecke?.nur_ersatz,
   umbau: () => offen.strecke?.art === "umbau",      // a circuit of the game, of which the road stays
   kulisse: null,                    // Kulisse of it, once it is here
   bildVon: (stil) => offen.bilder.get(offen.zustand.tausch?.[stil]) ?? offen.kulisse.texturen.get(stil),
@@ -693,9 +694,10 @@ async function installiere() {
     if (!(await frage(t("Installierte Fassung ersetzen?"), t("„{name}“ ist im Spiel schon installiert.", { name: offen.strecke.name }), [[t("Abbrechen"), false], [t("Ersetzen"), true]]))) return;
     a = await ruf("installieren", { ordner, ersetzen: true });
   }
+  const dazu = offen.zustand.einstellungen.zusaetzlich;       // what was built; it may be changed while this is read
   sage(() => (a.ersetzt_strecke.length
     ? t("Installiert. Im Launcher unter Mods einschalten und dort ausschalten, weil sie dieselbe Strecke ersetzen: {andere}.", { andere: a.ersetzt_strecke.join(", ") })
-    : offen.zustand.einstellungen.zusaetzlich ? t("Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).")
+    : dazu ? t("Installiert. Im Launcher unter Mods einschalten. Im Spiel steht sie auf der zweiten Seite der Streckenwahl (L1 oder R1).")
       : t("Installiert. Im Launcher unter Mods einschalten.")));
 }
 

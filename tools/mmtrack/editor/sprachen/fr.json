@@ -753,5 +753,7 @@
  "Es gibt %d Plätze für zusätzliche Strecken, nicht %d.": "Il y a %d places pour des pistes supplémentaires, pas %d.",
  "Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.": "Les %d places pour des pistes supplémentaires sont prises. Supprimez-en d'abord une dans le jeu.",
  "menue: zusaetzlich muss true oder false sein (%r).": "menue : zusaetzlich doit être true ou false (%r).",
- "%s auf der zweiten Seite (L1 oder R1)": "%s sur la deuxième page (L1 ou R1)"
+ "%s auf der zweiten Seite (L1 oder R1)": "%s sur la deuxième page (L1 ou R1)",
+ "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La deuxième page du choix de piste demande une version plus récente du jeu. Recompiler le jeu ou décocher « En plus des originales ».",
+ "Eine Bonusstrecke kann nur das Original ersetzen.": "Une piste bonus peut seulement remplacer l'originale."
 }

@@ -185,6 +185,14 @@ class PlayTest(unittest.TestCase):
         play.prepare(self.game, package(os.path.join(self.tmp, "gross"), "mmtrack.gross", RAM8), self.run)
         self.assertTrue(on(self.there("mods", "state.toml"))["mmr.ram8", "heap8"])
 
+    def test_beside_the_originals_needs_a_game_that_can(self):
+        extra = 'id = "mmtrack.dazu"\n\n[[feature]]\nid = "extra-circuit"\n\n[[plugin]]\nfeature = "extra-circuit"\nid = "mmr.extra.01"\n'
+        built = package(os.path.join(self.tmp, "dazu"), "mmtrack.dazu", extra)
+        with self.assertRaisesRegex(play.PlayError, "neuere Fassung"):
+            play.prepare(self.game, built, self.run)
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.extra"))
+        play.prepare(self.game, built, self.run)
+
     def test_a_game_with_the_direct_start(self):
         self.assertFalse(play.direct(self.game))
         play.prepare(self.game, self.package, self.run, "RATMAZE1")
@@ -234,6 +242,7 @@ class PlayTest(unittest.TestCase):
             fh.write('[[feature]]\nid = "extra-circuit"\n[[plugin]]\nid = "mmr.extra.04"\n')
         with open(os.path.join(self.game, "mods", "state.toml"), "a") as fh:
             fh.write('\n[[feature]]\npackage_id = "x.other"\nid = "extra-circuit"\nenabled = true\n')
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.extra"))
         for direct, start in (False, "0"), (True, "4"):
             if direct:
                 os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.direct"))

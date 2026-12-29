@@ -373,7 +373,7 @@ class Editor:
             try:
                 trackdir.export(gt.read(self._template(track)), track, disc.image_sha256(cue), beside)
                 j = trackdir.read_json(beside)
-                trackdir.write_json(os.path.join(beside, "track.json"), dict(j, menue={"zusaetzlich": True}))
+                trackdir.write_json(os.path.join(beside, "track.json"), dict(j, menue={"zusaetzlich": track not in limits.BONUS}))
                 os.chmod(beside, 0o755)
                 os.rename(beside, folder)
             except gt.FormatError as e:
@@ -446,7 +446,7 @@ class Editor:
                 kept["zustand"].setdefault("tausch", state["tausch"])
         return {"ordner": folder, "art": p.art, "name": p.name, "vorlage": p.j["track"],
                 "strecke": self._called(p.j["track"]), "mod_id": p.mod_id, "stand": stamp, "zustand": state,
-                "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
+                "nur_ersatz": p.j["track"] in limits.BONUS, "notizen": p.notes, "fremd": p.foreign(), "farben": self._colours(folder, p.j),
                 "form": p.shape(state), "sicherung": kept}
 
     def do_form(self, args):

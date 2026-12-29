@@ -463,7 +463,7 @@ class ServerTest(ServerCase):
 
     def test_open_and_draw(self):
         got = self.api("oeffnen", ordner=self.folder)
-        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "strecke", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
+        self.assertEqual(set(got), {"ordner", "art", "name", "vorlage", "nur_ersatz", "strecke", "mod_id", "stand", "zustand", "notizen", "fremd", "farben",
                                     "form", "sicherung"})
         self.assertEqual((got["name"], got["mod_id"], got["sicherung"]), ("oval", "mmtrack.oval", None))
         self.assertTrue(got["form"]["gueltig"])

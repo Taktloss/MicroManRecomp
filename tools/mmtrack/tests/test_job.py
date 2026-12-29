@@ -113,7 +113,7 @@ class InstallTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.game, self.installed = os.path.join(tmp.name, "spiel"), os.path.join(tmp.name, "spiel", "mods", "installed")
-        os.makedirs(os.path.join(self.game, "mods"))
+        os.makedirs(os.path.join(self.game, "mods", "bundled", "mmr.extra"))
         self.built = package(os.path.join(tmp.name, "paket"), "mmtrack.oval")
 
     def text(self, mod_id):
@@ -133,7 +133,7 @@ class InstallTest(unittest.TestCase):
         job.install(self.built, self.game, replace=True)
         self.assertEqual(self.text("mmtrack.oval"), FEATURE + "# neu\n")
         self.assertFalse(os.path.exists(os.path.join(got["ordner"], "alt")))
-        self.assertEqual(os.listdir(os.path.join(self.game, "mods")), ["installed"])        # nothing left behind
+        self.assertEqual(sorted(os.listdir(os.path.join(self.game, "mods"))), ["bundled", "installed"])     # nothing left behind
 
     def hd(self, mod_id, **files):
         folder = os.path.join(os.path.dirname(self.game), mod_id + "-hd")
@@ -231,6 +231,12 @@ class InstallTest(unittest.TestCase):
     def place(self, mod_id):
         with open(os.path.join(self.game, "mods", "installed", mod_id, "1.0.0", "manifest.toml"), "rb") as fh:
             return tomllib.load(fh)["plugin"][0]["id"]
+
+    def test_beside_the_originals_needs_a_game_that_can(self):
+        shutil.rmtree(os.path.join(self.game, "mods", "bundled"))
+        with self.assertRaisesRegex(ValueError, "neuere Fassung"):
+            job.install(self.extra("x.a"), self.game)
+        self.assertFalse(os.path.exists(os.path.join(self.game, "mods", "installed", "x.a")))
 
     def test_beside_the_originals_each_has_its_place(self):
         a, b, c = map(self.extra, ("x.a", "x.b", "x.c"))

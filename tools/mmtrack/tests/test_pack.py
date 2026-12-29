@@ -324,6 +324,12 @@ class PackTest(unittest.TestCase):
         self.assertEqual((info[28:52].rstrip(b"\0"), info[52:64].rstrip(b"\0")), (b"KEKSRENNEN", b"A"))
         self.assertEqual(info[64:], bytes(range(256)) + b"\x07" * 402 + b"\0\0")
 
+    def test_extra_of_a_bonus_circuit(self):
+        bonus = DiscFile("MANIACS/TRACK/BONUS1.GT", FILE.lba, FILE.size)
+        with self.assertRaisesRegex(pack.PackError, "Bonusstrecke"):
+            pack.pack_extra(ORIG, bonus, STOCK, DISC, os.path.join(self.tmp.name, "x"), "my.track", "1.0.0", "My",
+                            1, self.EXTRA, growth=GROWTH, growth8=GROWTH)
+
     def test_extra_with_8mb_ram(self):
         m = self.manifest(self.run_extra(32, grow(8192), growth=0))
         self.assertEqual([r["package"] for r in m["requirement"]], ["mmr.extra", "mmr.ram8"])

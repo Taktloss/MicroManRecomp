@@ -276,6 +276,8 @@ Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen d
   im Zweikampf, nicht in der Herausforderung. Bis zu 32 eigene Strecken passen, auch mehrere mit derselben Vorlage.
   Die zweite Seite und der Hinweis erscheinen nur, wenn im Hauptmenü unter **Mods** mindestens eine eigene Strecke eingeschaltet ist.
   Rekorde der Originale bleiben unberührt. Eigene Strecken haben eigene Rekorde, **die aber nur bis zum Beenden des Spiels gelten**.
+  **Bonusstrecken** ersetzen immer das Original: Sie sind keine Rundkurse, und das Spiel hat für sie kein Zeitfahren.
+  Kennt das Spiel die zweite Seite noch nicht (ältere Fassung), sagen „Fahren“ und „Installieren“ das.
   Ohne den Haken tritt die Strecke wie früher an die Stelle des Originals. So bleibt es auch bei Strecken, die du vor Teil 28 angelegt hast,
   bis du den Haken setzt und neu baust.
 

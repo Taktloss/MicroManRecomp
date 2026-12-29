@@ -10,7 +10,7 @@ import struct
 import unicodedata
 from dataclasses import dataclass, replace
 
-from . import images, mdec, portrait, road as roads
+from . import images, limits, mdec, portrait, road as roads
 from .sprache import T
 
 EXE, MNG = "SLES_019.21", "TRACKSEL.MNG"
@@ -220,9 +220,10 @@ def wanted(j):
 
 
 def beside(j):
-    """Whether the track goes beside the circuits of the game and does not replace its template."""
+    """Whether the track goes beside the circuits of the game and does not replace its template. The bonus circuits
+    always do: they are no laps, and there is no .TT on the disc without which the time trial does not load."""
     menue = j.get("menue")
-    return isinstance(menue, dict) and menue.get("zusaetzlich") is True
+    return isinstance(menue, dict) and menue.get("zusaetzlich") is True and j.get("track") not in limits.BONUS
 
 
 def choose(name, places, *others):

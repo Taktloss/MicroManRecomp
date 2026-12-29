@@ -381,7 +381,7 @@ def main(argv=None):
     p.add_argument("--id", required=True)
     p.add_argument("--version", default="1.0.0")
     p.add_argument("--name")
-    p.add_argument("--platz", type=int, metavar="1-32", help="beside the originals, at this place of the second page")
+    p.add_argument("--platz", type=int, choices=range(1, pack.PLACES + 1), metavar="1-32", help="beside the originals, at this place of the second page")
     p.add_argument("--ersetzen", action="store_true", help="in place of the original, whatever the track says")
     p.set_defaults(fn=cmd_pack)
     ed = sub.add_parser("edit")

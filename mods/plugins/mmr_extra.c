@@ -61,6 +61,7 @@
 #define SHOWN       0x800905E8u /* i16: circuit whose picture is loaded */
 #define OUTLINES    0x80090788u /* pointers to the lists */
 #define PICTURES    0x8009079Cu
+#define MODULE      0x80068A5Cu /* 1 main menu, 2 race, 3 before it, 4 results, 5 figures, 6 track selection */
 #define GRID        0x800907E0u /* six lists of dots: four columns, two of bonus circuits */
 #define FOCUS       0x800907FCu /* the list with the cursor */
 
@@ -101,6 +102,7 @@ typedef struct State {
 /* immutable while a plan is active */
 static Extra g_extra[MAX_EXTRA];
 static uint32_t g_state, g_lists;
+static uint32_t g_known;          /* mark of the plan, 0: not computed yet */
 static uint32_t g_start;          /* own circuit + 1 that a direct start goes to (mmr.direct), or 0 */
 
 /* ---- the plan */
@@ -108,7 +110,7 @@ static uint32_t g_start;          /* own circuit + 1 that a direct start goes to
 static void reset(void)
 {
     memset(g_extra, 0, sizeof g_extra);
-    g_state = g_lists = g_start = 0;
+    g_state = g_lists = g_start = g_known = 0;
 }
 
 static void core_activate(void)
@@ -189,7 +191,6 @@ static uint32_t mark(void)
 /* The state in guest memory, or 0 without own circuits. */
 static int ready(void)
 {
-    static uint32_t known;
     static const uint8_t *known_for[MAX_EXTRA];
     int any = 0, same = 1;
     if (!g_state) return 0;
@@ -199,11 +200,11 @@ static int ready(void)
         known_for[i] = g_extra[i].info;
     }
     if (!any) return 0;
-    if (!same || !known) known = mark();
-    if (rd(AT(mark)) == known) return 1;
+    if (!same || !g_known) g_known = mark();
+    if (rd(AT(mark)) == g_known) return 1;
     State s;
     memset(&s, 0, sizeof s);
-    s.mark = known;
+    s.mark = g_known;
     for (int i = 0; i < MAX_EXTRA; i++) {
         if (!g_extra[i].info) continue;
         Info info = info_of(i);
@@ -236,6 +237,9 @@ static int own(uint32_t track)
 {
     if (!ready()) return -1;
     if (rd(AT(page))) return slot_of(track);
+    /* The choice outlives a way back to the main menu, but there the number means the circuit of the game. */
+    uint32_t module = rd(MODULE);
+    if (module == 1 || module == 5) return -1;
     uint32_t chosen = rd(AT(chosen));
     if (!chosen || chosen > MAX_EXTRA || !g_extra[chosen - 1].info || (rd(AT(context)) != ANY && rd(AT(context)) != (rd(CHOICE) & 0x1FFu)) ||
         info_of((int)chosen - 1).template_track != track)
@@ -340,6 +344,8 @@ static void leave(struct CPUState *cpu, uint32_t address)
 static void name(struct CPUState *cpu, uint32_t address)
 {
     (void)address;
+    /* The list of a tournament asks with 0 here: its numbers are circuits, also beside page 2. */
+    if (!(cpu->gpr[5] & 0xFFu) && in_menu() && ready() && rd(AT(page))) return;
     int slot = own(cpu->gpr[4]);
     if (slot < 0) return;
     cpu->gpr[2] = AT(name) + 24u * (uint32_t)slot;

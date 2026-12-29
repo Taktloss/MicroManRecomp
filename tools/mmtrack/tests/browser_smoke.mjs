@@ -197,7 +197,7 @@ if (!teil) {
 }
 assert.ok(["kreuzung", "deko", "umbau", "sprache", "rest"].includes(teil), teil);
 const tmp = mkdtempSync(join(tmpdir(), "mmtrack ü ")), spiel = join(tmp, "spiel"), strecken = join(tmp, "Meine Strecken");
-mkdirSync(join(spiel, "mods"), { recursive: true });
+mkdirSync(join(spiel, "mods", "bundled", "mmr.extra"), { recursive: true });
 for (const n of ["Micro_Maniacs__Recompiled", "game.toml"]) writeFileSync(join(spiel, n), "");
 const server = spawn("python3", ["-m", "tools.mmtrack", "edit", "--kein-browser"], { env: { ...process.env, MMTRACK_CONFIG: join(tmp, "config") } });
 let chrom;

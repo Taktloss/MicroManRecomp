@@ -94,6 +94,7 @@ def _features(j):
 PLACE = re.compile(r'(?m)^id = "%s\.(\d\d)"$' % re.escape(pack.EXTRA_PACKAGE))
 
 
+NEWER = T("Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.")
 FULL = T("Alle %d Plätze für zusätzliche Strecken sind belegt. Erst im Spiel eine löschen.") % pack.PLACES
 
 
@@ -132,6 +133,12 @@ def _on_free_place(package, installed, mod_id):
         fh.write(PLACE.sub('id = "%s"' % pack.extra_id(free), text))
 
 
+def needs_newer_game(manifest, game_dir):
+    """Whether this package is for the second page of the track selection and the game does not have one yet."""
+    return any(f.get("id") == pack.EXTRA_CIRCUIT for f in _features(manifest)) and not os.path.isdir(
+        os.path.join(game_dir, "mods", "bundled", pack.EXTRA_PACKAGE))
+
+
 def install(package, game_dir, replace=False):
     """Copies a package <id>/<version> into the game. {"ordner", "ersetzt_strecke": the IDs of other packages that are
     switched on and change the same circuit}. Exists where one is there and replace is not set. A circuit beside the
@@ -142,6 +149,8 @@ def install(package, game_dir, replace=False):
     goal = _below(installed, mod_id, version)
     if os.path.lexists(os.path.join(installed, mod_id)) and not replace:
         raise Exists(mod_id)
+    if needs_newer_game(_toml(os.path.join(package, "manifest.toml")), game_dir):
+        raise ValueError(NEWER)
     os.makedirs(mods, exist_ok=True)
     beside = tempfile.mkdtemp(prefix=".mmtrack-", dir=mods)         # the game never sees half a package
     try:
