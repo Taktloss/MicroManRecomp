@@ -1502,6 +1502,15 @@ auch Chunk 0.
   0 ausgeschieden. Ohne Pakete alles original. 41 Exporte und die Pakete umgebauter Originalstrecken ohne `menue` bytegleich mit vorher.
 - Editor: Reaktion beim Ziehen 17 / 18 ms, bei Länge 139 564 19 / 20 ms (Median / 95 %).
 
+**Android: Ruckeln, das jede Runde schlimmer wird (2026-12-29):**
+- Gemessen auf dem Tablet (Skatepark, Zeitfahren, HD): Grafikspeicher („Gfx dev“) von 471 auf 1010 MB, dabei von 25 auf 11 Bilder je Sekunde, Ton stockt. Der Zeichen-Thread
+  lag bei 96 %, davon 60 % im Betriebssystem (48 000 Seitenfehler in 5 s), der Speicher war fast ganz ausgelagert. HD-Bilder ausblenden half kaum (11–17 Bilder), weil sie geladen bleiben.
+- Ursache: Mehr zusammengesetzte HD-Bilder je Runde (rund 400), als der Zwischenspeicher fasst (256). Jedes neu gebaute bekam einen neuen Namen, also eine neue Kopie auf der
+  Grafikkarte; die alte blieb bis zur Grenze von 2 GB liegen.
+- Behoben in `psxrecomp`: Der Name kommt aus dem Inhalt, eine vorhandene Kopie wird genommen, ohne neu zu bauen. Die Grenze zählt die kleineren Stufen mit, die Suche geht nicht mehr
+  alle 4096 Plätze durch. App: Grenze 256 MiB (`GameActivity`). PC, drei Runden: 70 → 136 → 156 → 162 MB, dann flach. **Auf dem Tablet noch nicht nachgemessen.**
+- Eigene Strecken: Der Rekord in der Auswahl blieb alt, wenn ein Rennen abgebrochen wurde (das Spiel trägt ihn erst beim Verlassen des Ergebnisses ein). Jetzt aus der Datei; im Spiel geprüft (40,88).
+
 **Strecken-Editor Teil 18, Stufe 1: Belege (2026-12-27, offscreen):**
 - Eigener Editor: `python3 -m tools.mmtrack edit`. Server auf 127.0.0.1 mit Kennwort (`server.py`), Strecke als Daten
   (`project.py`), Kurve im Kern (`curve.py`), Seite in `tools/mmtrack/editor/`.

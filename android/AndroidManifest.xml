@@ -16,6 +16,9 @@
         android:extractNativeLibs="false"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
+        <!-- lets the player's own computer measure over the cable where the time goes (simpleperf); nothing else -->
+        <profileable android:shell="true" />
+
         <activity
             android:name=".StartActivity"
             android:exported="true"

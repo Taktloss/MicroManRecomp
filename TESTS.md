@@ -340,3 +340,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)
 - [ ] Anteil Interpreter vs. nativ notiert (Ziel: Interpreter möglichst leer)
+
+## Speicher für HD-Bilder und Rekord eigener Strecken
+- [x] PC, Skatepark, drei Runden: `gl_bytes` aus `{"cmd":"hd_textures"}` bleibt stehen (2026-12-29: 162 MB)
+- [ ] Tablet, Skatepark, drei Runden: gleich flüssig in Runde 1 und 3, „Gfx dev“ wächst nicht weiter
+- [x] Schnelle Runde fahren, Rennen abbrechen: Die Auswahl zeigt den neuen Rekord (2026-12-29)

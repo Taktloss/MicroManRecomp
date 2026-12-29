@@ -34,6 +34,9 @@ public class GameActivity extends SDLActivity {
             Os.setenv("SDL_ANDROID_TRAP_BACK_BUTTON", "1", false);
             // One core for the game, one for the drawing: together they are too much for a tablet, and the sound runs dry.
             Os.setenv("PSX_RENDER_THREAD", "1", false);
+            // Graphics and programs share the memory here. One circuit needs about 160 MiB of HD pictures; more than this
+            // only keeps those of the circuits before, until the system swaps and everything crawls.
+            Os.setenv("PSX_HD_GL_CACHE_MIB", "256", false);
         } catch (ErrnoException e) {
             // the default works, too
         }
