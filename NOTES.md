@@ -1415,6 +1415,10 @@ auch Chunk 0.
 - Die Flughöhe gibt ein im Bild nicht sichtbares Relief vor (vier Objekte Typ 7). Böden mit Material 0 überschreibt der nächste geprüfte
   Boden (`0x8008A77C…0x8008A7D8`): Eigene Böden tragen die Biene nur mit `material` ungleich 0 (Plateau 600 hoch, Material 3, belegt).
 - Offen: KI über eigenen Böden, Rampen im Flug, unsichtbare Flugböden, Netplay.
+- **Eigene Flugstrecke, Versuch (2026-12-29, offscreen):** Oval mit Vorlage FLYONBEE (`Template("bee2", 3, 0, 0)`, nur im Versuchsskript, `.superpowers/research/teil30-biene/`)
+  baut ohne weitere Änderung. Als eigene Strecke auf Seite 2 (Teil 28) kommt das Fliegen von selbst mit, weil das Spiel dort die Nummer der Vorlage sieht. Zeitfahren mit Autopilot:
+  3 Runden (10,76 / 10,68 / 10,68 s), alle gezählt, Rekord und Geist da, Höhe im Median 1365. Der Hintergrund endet auf dem Bild teils schwarz.
+  Nicht geprüft: Rand (die Straßenwände liegen tief unter der Biene), Computerfahrer, Hügel, Brücken, Hindernisse, Netplay, Speicher.
 
 **Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**
 - Die Mitte einer Figur kommt bis auf 0 bis 28 an die Wandlinie heran (45 Proben). RATMAZE1 zeichnet seine Wände 60 dahinter (210 Flächen),
