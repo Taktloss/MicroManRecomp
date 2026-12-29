@@ -1418,7 +1418,9 @@ auch Chunk 0.
 - **Eigene Flugstrecke, Versuch (2026-12-29, offscreen):** Oval mit Vorlage FLYONBEE (`Template("bee2", 3, 0, 0)`, nur im Versuchsskript, `.superpowers/research/teil30-biene/`)
   baut ohne weitere Änderung. Als eigene Strecke auf Seite 2 (Teil 28) kommt das Fliegen von selbst mit, weil das Spiel dort die Nummer der Vorlage sieht. Zeitfahren mit Autopilot:
   3 Runden (10,76 / 10,68 / 10,68 s), alle gezählt, Rekord und Geist da, Höhe im Median 1365. Der Hintergrund endet auf dem Bild teils schwarz.
-  Nicht geprüft: Rand (die Straßenwände liegen tief unter der Biene), Computerfahrer, Hügel, Brücken, Hindernisse, Netplay, Speicher.
+  Rennen gegen vier Computerfahrer (Direktstart, 48 s beobachtet): Alle vier fliegen die Strecke und zählen Runden (nach 40 s in Runde 2 bis 3), Höhe einzeln bis 3159.
+  Nicht geprüft: Rand (die Straßenwände liegen tief unter der Biene), Zieleinlauf im Rennen, Hügel, Brücken, Hindernisse, Netplay, Speicher.
+  Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.
 
 **Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**
 - Die Mitte einer Figur kommt bis auf 0 bis 28 an die Wandlinie heran (45 Proben). RATMAZE1 zeichnet seine Wände 60 dahinter (210 Flächen),
