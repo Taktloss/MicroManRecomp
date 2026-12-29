@@ -118,6 +118,22 @@ public final class GameFilesTest {
         check(a.opened == a.files.size() - 2, "what was finished is not copied again: " + a.opened);
     }
 
+    /** Killed in the middle: what lies there half does not take the room for the second try. */
+    static void leftoversMakeRoom(File dir) throws IOException {
+        App a = app();
+        new File(dir, "disc").mkdirs();
+        Files.write(new File(dir, "disc/track1.bin.new").toPath(), new byte[2500]);
+        long need = (50L << 20) + 3000 + "cue".length() + "one".length() + "ours".length() + "de".length() + "tracks 1".length() + "old".length();
+        check(GameFiles.sync(a, dir, need - 2500, (d, t) -> {}), "enough with the leftover gone");
+        a.breakAt = "disc/track1.bin";
+        new File(dir, "disc/track1.bin").delete();
+        try {
+            sync(a, dir);
+            check(false, "must break");
+        } catch (IOException expected) { }
+        check(!new File(dir, "disc/track1.bin.new").exists(), "nothing half is left");
+    }
+
     static void updateKeepsThePlayersFiles(File dir) throws IOException {
         App a = app();
         sync(a, dir);
@@ -204,7 +220,7 @@ public final class GameFilesTest {
     }
 
     public static void main(String[] args) throws IOException {
-        Test[] all = {GameFilesTest::firstStartCopiesAll, GameFilesTest::tooLittleSpace, GameFilesTest::brokenCopyIsRepeated,
+        Test[] all = {GameFilesTest::firstStartCopiesAll, GameFilesTest::tooLittleSpace, GameFilesTest::brokenCopyIsRepeated, GameFilesTest::leftoversMakeRoom,
                 GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::damagedFile,
                 GameFilesTest::ownDisc, GameFilesTest::fromOneKindToTheOther};
         for (int i = 0; i < all.length; i++) {

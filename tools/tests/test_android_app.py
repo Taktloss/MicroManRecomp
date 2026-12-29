@@ -90,6 +90,11 @@ class Check(Case):
         self.assertEqual(self.ids(), ["code", "jdk", "cmake", "license", "platform-tools", "platform", "build-tools",
                                       "ndk", "SDL3", "psx_libwebp"])
 
+    def test_missing_tools_are_an_answer(self):          # the menu takes any other code for a failure
+        events = self.call("check")
+        self.assertGreater(len(events), 1)
+        self.assertEqual(events[-1]["code"], 0)
+
     def test_old_java(self):
         script(self.bin / "javac", "print('javac 1.8.0_392')\n")
         self.assertIn("jdk", self.ids())

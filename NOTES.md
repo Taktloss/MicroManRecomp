@@ -2436,6 +2436,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
 
 ## Offene Fragen / unsichere Annahmen
+- **Startmenü:** Wer nach „Hauptmenü“ eine andere Disc wählt und dann ohne Spielen beendet, findet beim nächsten Start wieder die alte (beim Spielen wird sie gemerkt).
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.

@@ -105,6 +105,7 @@ final class GameFiles {
             boolean there = at.isFile();
             if (there && isPlayers(e.getKey())) continue;
             if (there && same && (e.getKey().equals(CHOICE) || at.length() == e.getValue().size)) continue;
+            free += drop(new File(dir, e.getKey() + ".new"));
             copy.add(e.getKey());
             total += e.getValue().size;
         }
@@ -162,6 +163,7 @@ final class GameFiles {
     }
 
     static void take(InputStream in, File dir, Track t, long free, Progress progress) throws IOException {
+        free += drop(new File(dir, t.path + ".new"));
         if (t.size + SPARE > free) throw new NoSpace(t.size + SPARE - free);
         copyOne(path -> in, t.path, t.entry, new File(dir, t.path), 0, t.size, progress);
         note(new File(dir, DISC_THERE), t);
@@ -196,6 +198,12 @@ final class GameFiles {
         return hex(sum);
     }
 
+    /** Half a file of a start that was cut off; returns the room it took. */
+    private static long drop(File half) {
+        long size = half.length();
+        return half.delete() ? size : 0;
+    }
+
     private static boolean isPlayers(String path) {
         for (String p : PLAYERS) if (p.equals(path)) return true;
         return path.startsWith("saves/");
@@ -217,6 +225,9 @@ final class GameFiles {
                 if (size % (32 << 20) < n) out.getFD().sync();      // half a gigabyte must not pile up in memory
                 progress.at(done + size, total);
             }
+        } catch (IOException e2) {
+            drop(fresh);
+            throw e2;
         }
         if (size != e.size || !hex(sum).equals(e.sha)) {
             fresh.delete();

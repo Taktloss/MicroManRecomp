@@ -29,6 +29,7 @@ struct AndroidView {
     std::vector<Device> devices, found;
     bool devices_known = false;
     std::string device;              /* the chosen one */
+    std::string target;              /* the one that was shown when the button was pressed */
 
     Task task = Task::None;          /* running */
     Task wanted = Task::None;        /* asked for by the page, started by AndroidJob */

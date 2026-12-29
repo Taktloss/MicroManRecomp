@@ -313,7 +313,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
 
 ## A – Android-App (Teil 30)
-- [ ] `python3 -m unittest tools.tests.test_android_app` (2026-12-29: 34 von 34) und `ctest` wie in N (7 von 7)
+- [ ] `python3 -m unittest tools.tests.test_android_app` (2026-12-29: 35 von 35) und `ctest` wie in N (7 von 7)
 - [ ] Bauen, mittendrin abbrechen, neu bauen, nur mit Tasten (2026-12-29: ok); Menü hart beendet: kein Compiler läuft weiter, alte App ganz (ok)
 - [ ] „Nach Download kopieren“: Größe auf dem Gerät gleich (2026-12-29: ok im Emulator)
 - [ ] Erster Start packt aus, dann Intro, Menüs, Rennen; Farben wie am PC (2026-12-29: ok im Emulator)

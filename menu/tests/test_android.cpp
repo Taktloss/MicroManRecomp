@@ -280,6 +280,17 @@ static void devices() {
     look({{"B", ""}});
     d.view.device = "C";
     CHECK(!android_device(d.view));                      /* the chosen one is gone: never quietly another */
+    /* pressed while the tool looks again, and that finds only the other one */
+    d.view.device.clear();
+    look({{"B", ""}, {"C", ""}});
+    d.view.task = Task::Devices;
+    while (d.at() != "push") d.press(Key::Down);
+    d.press(Key::Accept);
+    CHECK(d.view.wanted == Task::Push);
+    look({{"C", ""}});
+    SAME(d.view.target, "B");
+    CHECK(!android_device(d.view));                      /* what was shown does not change by itself */
+    d.view.wanted = Task::None;
     /* nothing connected is an answer, not a failure */
     failed(d.view, Task::Devices, "no_device");
     CHECK(d.view.error.empty() && d.view.devices_known && d.view.devices.empty());

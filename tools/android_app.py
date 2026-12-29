@@ -428,7 +428,10 @@ def language(program: Path) -> str:
 
 def file_hash(path: Path) -> str:
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        digest = hashlib.sha256()           # hashlib.file_digest needs Python 3.11
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 
 def game_files(root: Path, program: Path, built: Path, disc: Path,
@@ -731,7 +734,6 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
         if what == "check":
             for m in check(root, env):
                 emit({"event": "missing", **m})
-                code = 1
         elif what == "license":
             text = license_text(env)
             emit({"event": "license", "text": text, "sha1": license_sha1(text)})
@@ -744,7 +746,11 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
             build(root, env, Path(disc).resolve(), Path(program).resolve(), emit, job, opts.get("abi", "arm64-v8a"),
                   opts.get("with-disc", "yes") != "no")
         elif what == "devices":
+            late = threading.Timer(20, job.cancel)      # a device that does not answer must not hold the menu
+            late.daemon = True
+            late.start()
             devices(env, emit, job)
+            late.cancel()
         elif what in ("push", "install"):
             program, serial = need(opts, "from", "serial")
             (push if what == "push" else install)(env, Path(program).resolve(), serial, job)

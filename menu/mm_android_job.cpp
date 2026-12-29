@@ -92,7 +92,6 @@ void AndroidJob::look_at_app(AndroidView &v, const std::string &program) {
 void AndroidJob::start(AndroidView &v, Task task, const std::string &disc) {
     std::vector<std::string> args = {"python3", "tools/android_app.py"};
     const auto add = [&](std::initializer_list<std::string> more) { args.insert(args.end(), more); };
-    const AndroidView::Device *d = android_device(v);
     switch (task) {
     case Task::Check: add({"check"}); break;
     case Task::License: add({"license"}); break;
@@ -101,8 +100,7 @@ void AndroidJob::start(AndroidView &v, Task task, const std::string &disc) {
     case Task::Build: add({"build", "--disc", disc, "--from", program_, "--with-disc", v.with_disc ? "yes" : "no"}); break;
     case Task::Devices: add({"devices"}); break;
     case Task::Push: case Task::Install:
-        if (!d) return;
-        add({task == Task::Push ? "push" : "install", "--from", program_, "--serial", d->serial});
+        add({task == Task::Push ? "push" : "install", "--from", program_, "--serial", v.target});
         break;
     default: return;
     }

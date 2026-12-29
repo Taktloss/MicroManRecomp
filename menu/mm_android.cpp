@@ -183,6 +183,7 @@ void finish(AndroidView &v, bool ok) {
         v.devices.swap(v.found);
         v.found.clear();
         v.devices_known = true;
+        if (const auto *d = android_device(v)) v.device = d->serial;    /* from now on this one, until the player changes it */
         return;
     }
     if (!ok) {
@@ -374,7 +375,10 @@ bool android_accept(AndroidView &v, const std::string &row) {
     }
     const bool to_device = row == "push" || row == "install";
     if (row == "device") v.wanted = Task::Devices;
-    else if (to_device && android_device(v) && v.app_size) v.wanted = row == "push" ? Task::Push : Task::Install;
+    else if (to_device && android_device(v) && v.app_size) {
+        v.target = android_device(v)->serial;
+        v.wanted = row == "push" ? Task::Push : Task::Install;
+    }
     else if (row == "app") {
         if (!v.checked || lacks(v, "code") || lacks(v, "jdk") || lacks(v, "cmake")) v.wanted = Task::Check;
         else if (lacks(v, "license")) v.wanted = Task::License;
