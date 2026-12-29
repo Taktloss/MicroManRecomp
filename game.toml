@@ -58,6 +58,8 @@ mod_instruction_sites = [
 mod_function_entry_funcs = [
   "0x8002FD28", "0x80042520", "0x80046DCC", "0x80052974", "0x8008BCE8", "0x8008BD10", "0x8008F6A8",
   "0x8008C538", "0x8008E248",
+  # the ghost of the time trial
+  "0x800B7EB0", "0x800B7FA4", "0x800B7804", "0x800B7748",
 ]
 
 [runtime]

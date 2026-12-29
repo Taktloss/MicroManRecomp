@@ -247,6 +247,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Zwei eigene Strecken mit derselben Vorlage (2026-12-29: ok, eigener Name, eigenes Bild, eigener Rekord)
 - [ ] Überschrift in allen fünf Sprachen, 4:3 und Breitbild (2026-12-29: ok)
 - [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke (2026-12-29: ok)
+- [ ] Eigene Strecke, freies Zeitfahren, eine Runde, Spiel hart beenden, neu starten: Rekord in der Streckenauswahl, Geist fährt die gespeicherte Runde;
+      langsamere Runden ersetzen weder Geist noch Datei (2026-12-29: ok, Tortenschlacht, Rekord 31,20 → 25,04)
 
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü

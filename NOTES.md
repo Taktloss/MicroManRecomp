@@ -2474,7 +2474,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.
   Die Seite wandelt ein gewähltes Bild in PNG um und legt es wie ein eigenes ab, mit `seite` 128 (Dinge und Pflanzen 64). Mit HD-Texturen im Spiel noch nicht gefahren.
 - **Eigene Strecken auf der zweiten Seite (Teil 28):**
-  - Rekorde eigener Strecken gelten nur bis zum Beenden (Zustand im Arbeitsspeicher und in Speicherständen, nicht auf der Karte).
+  - Rekord und schnellste Runde (Geist) jeder eigenen Strecke liegen seit 2026-12-29 in `mmr_<Prüfwert>.best` neben den Speicherkarten (`mods/plugins/mmr_best.h`, `mmr_extra.c`).
+    Der Name hängt am Inhalt der Strecke: Eine geänderte Strecke fängt neu an. Der Geist kommt nur im freien Zeitfahren zurück, die TT Challenge behält ihren eigenen.
+    Eine langsamere Runde ersetzt ihn nicht (im Original ersetzt ihn die erste Runde jedes Rennens immer). Im Netplay aus, dort nicht eigens nachgespielt.
   - Der Zeilenumbruch des Spiels bleibt hängen, wenn in einem Text ein Leerzeichen vor dem `\n` in derselben Zeile steht; Ursache nicht gefunden (Verdacht: BIOS `A0:22h` in OpenBIOS).
     Umgangen: Das Plugin schreibt dort `_`, die Schrift zeichnet es als Lücke.
   - `wtrace_arm`/`wtrace_dump` zeichnen in diesem Bau nichts auf; statt dessen gepollt und disassembliert.

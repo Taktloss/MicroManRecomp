@@ -19,7 +19,12 @@
  *
  * Everything that changes lies in guest memory (struct State), so savestates
  * and netplay carry it; the host only keeps the immutable bytes of the plan.
- * A state of another plan has another mark and is set up anew. */
+ * A state of another plan has another mark and is set up anew.
+ *
+ * The record and the fastest lap of each own circuit also go into a file beside
+ * the memory cards (mmr_best.h). It is read when the state is set up and when a
+ * time trial starts, and only ever replaced by something faster. Not in netplay:
+ * there every machine has to hold the same. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -27,7 +32,10 @@
 #include <string.h>
 
 #include "cpu_state.h"
+#include "mmr_best.h"
 #include "mod_plugins.h"
+#include "psx_netplay.h"
+#include "savestate.h"
 
 #define CORE        "mmr.extra.core"
 #define MAX_EXTRA   32
@@ -65,7 +73,19 @@
 #define GRID        0x800907E0u /* six lists of dots: four columns, two of bonus circuits */
 #define FOCUS       0x800907FCu /* the list with the cursor */
 
-enum { M_CHALLENGE = 2 };             /* 0 versus, 1 team versus, 3 time trial (set by FRONTEND.BIN) */
+enum { M_CHALLENGE = 2, M_TIME_TRIAL = 3 };     /* 0 versus, 1 team versus (set by FRONTEND.BIN) */
+
+/* GAME.BIN, the ghost of the time trial */
+#define F_GHOST_SETUP 0x800B7EB0u /* (recording, ghost, size): once for each race */
+#define F_GHOST_START 0x800B7FA4u /* (player): a lap begins, the ghost starts to run */
+#define F_GHOST_BEST  0x800B7804u /* (player) -> its last lap becomes the ghost */
+#define F_GHOST_TAKE  0x800B7748u /* copies the recording into the ghost; $s2 is the player */
+#define SETUP_WORD    0x3C028008u
+#define RECORDING     0x800BF9B0u /* pointers: {u16 played, u16 samples, u16, u8 figure, u8 seen}, 10 bytes a sample */
+#define GHOST         0x800BF9B4u
+#define OPTIONS       0x80065A14u /* bit 21: time trial against the target time, which keeps its own ghost */
+#define P_LAP         0x23Cu      /* of a player: the last lap, the best lap of this race */
+#define NO_LAP        0x7FFFFFFFu
 
 typedef struct Info {
     char     magic[4];  /* "MMX1" */
@@ -75,7 +95,8 @@ typedef struct Info {
 } Info;
 
 typedef struct Extra {
-    const uint8_t *info;
+    const uint8_t *info, *gt;
+    uint64_t gt_bytes;
     uint32_t gt_lba, tt_lba;
 } Extra;
 
@@ -92,6 +113,8 @@ typedef struct State {
     uint16_t open[TRACKS + 1];      /* as OPEN, for page 2 */
     char     name[MAX_EXTRA][24];
     char     title[48];
+    uint32_t ghost_due;             /* 1: the ghost of the file takes its place when the first lap begins */
+    uint32_t ghost_lap;             /* the lap it has driven, 0: another ghost */
 } State;
 #define AT(field) (g_state + (uint32_t)offsetof(State, field))
 
@@ -103,6 +126,7 @@ typedef struct State {
 static Extra g_extra[MAX_EXTRA];
 static uint32_t g_state, g_lists;
 static uint32_t g_known;          /* mark of the plan, 0: not computed yet */
+static uint32_t g_saved[MAX_EXTRA]; /* the record in the file, 0: none; host only, never read by the game */
 static uint32_t g_start;          /* own circuit + 1 that a direct start goes to (mmr.direct), or 0 */
 
 /* ---- the plan */
@@ -110,6 +134,7 @@ static uint32_t g_start;          /* own circuit + 1 that a direct start goes to
 static void reset(void)
 {
     memset(g_extra, 0, sizeof g_extra);
+    memset(g_saved, 0, sizeof g_saved);
     g_state = g_lists = g_start = g_known = 0;
 }
 
@@ -128,20 +153,25 @@ static void core_activate(void)
     }
 }
 
-static int extent(const char *id, uint32_t size, uint32_t *lba)
+static int extent(const char *id, uint32_t size, uint32_t *lba, const uint8_t **data, uint64_t *length)
 {
     const uint8_t *bytes = 0;
     uint64_t have = 0;
     uint32_t sectors = (size + 2047u) / 2048u;
-    return size && psx_mod_current_resource_bytes(id, &bytes, &have) && bytes &&
-           have == (uint64_t)sectors * 2336u && psx_mod_append_disc_extent(id, 0, sectors, lba);
+    if (!size || !psx_mod_current_resource_bytes(id, &bytes, &have) || !bytes ||
+        have != (uint64_t)sectors * 2336u || !psx_mod_append_disc_extent(id, 0, sectors, lba)) return 0;
+    if (data) {
+        *data = bytes;
+        *length = have;
+    }
+    return 1;
 }
 
 static void add(int slot)
 {
     const uint8_t *bytes = 0;
     uint64_t size = 0;
-    Extra e = {0, 0, 0};
+    Extra e = {0, 0, 0, 0, 0};
     Info info;
     if (!psx_mod_current_resource_bytes("info", &bytes, &size) || !bytes || size < sizeof info) goto bad;
     memcpy(&info, bytes, sizeof info);
@@ -149,8 +179,8 @@ static void add(int slot)
         info.points > POINTS_MAX || info.picture_size > PICTURE_MAX || (info.picture_size & 3) ||
         size != sizeof info + 8u * info.points + info.picture_size || info.name[23] || info.file[11])
         goto bad;
-    if (!extent("gt", info.gt_size, &e.gt_lba)) goto bad;
-    if (info.tt_size && !extent("tt", info.tt_size, &e.tt_lba)) goto bad;
+    if (!extent("gt", info.gt_size, &e.gt_lba, &e.gt, &e.gt_bytes)) goto bad;
+    if (info.tt_size && !extent("tt", info.tt_size, &e.tt_lba, 0, 0)) goto bad;
     e.info = bytes;
     g_extra[slot] = e;
     return;
@@ -178,7 +208,7 @@ static void put(uint32_t at, const void *from, uint32_t size)
 
 static uint32_t mark(void)
 {
-    uint32_t h = 2166136261u ^ g_start;
+    uint32_t h = 2166136261u ^ g_start ^ 0x200u;                    /* 2: the layout of State */
     for (int i = 0; i < MAX_EXTRA; i++) {
         if (!g_extra[i].info) continue;
         h = (h ^ (uint32_t)i) * 16777619u;
@@ -186,6 +216,31 @@ static uint32_t mark(void)
         for (uint32_t k = 0; k < sizeof(Info); k++) h = (h ^ g_extra[i].info[k]) * 16777619u;
     }
     return h | 1u;
+}
+
+/* ---- the file of a circuit */
+
+static Best g_best;                 /* only for the moment of reading or writing */
+
+static int best_path(int slot, char *path, size_t size)
+{
+    const char *folder = savestate_root_dir();
+    if (psx_netplay_active() || !folder || !*folder) return 0;
+    uint32_t a = best_hash(2166136261u, g_extra[slot].gt, (size_t)g_extra[slot].gt_bytes);
+    uint32_t b = best_hash(a ^ 0x5BD1E995u, g_extra[slot].gt, (size_t)g_extra[slot].gt_bytes);
+    return snprintf(path, size, "%s/mmr_%08x%08x.best", folder, (unsigned)a, (unsigned)b) < (int)size;
+}
+
+static int best_read(int slot)
+{
+    char path[1024];
+    return best_path(slot, path, sizeof path) && best_load(path, &g_best);
+}
+
+static void best_write(int slot)
+{
+    char path[1024];
+    if (best_path(slot, path, sizeof path) && !best_save(path, &g_best)) psx_mod_counter_add("mmr_extra.not_saved", 1);
 }
 
 /* The state in guest memory, or 0 without own circuits. */
@@ -210,6 +265,8 @@ static int ready(void)
         Info info = info_of(i);
         memcpy(s.name[i], info.name, sizeof info.name);
         s.record[i] = info.record;
+        g_saved[i] = best_read(i) ? g_best.record : 0;
+        if (g_saved[i] && (!info.record || g_saved[i] < info.record)) s.record[i] = g_saved[i];
     }
     if (g_start && g_extra[g_start - 1].info) {
         s.chosen = g_start;
@@ -517,6 +574,88 @@ static const uint32_t k_record[][2] = {
     {0x800A1894u, 0x8C4201A8u}, {0x800C1CB4u, 0x8C4201A8u}, {0x800C1CE0u, 0xAC4301A8u},
 };
 
+/* ---- the ghost */
+
+static uint32_t half(uint32_t at) { return psx_mod_read_half(at); }
+
+/* The own circuit of a time trial for the record, or -1. */
+static int ghost_slot(void)
+{
+    if (rd(F_GHOST_SETUP) != SETUP_WORD || mode() != M_TIME_TRIAL || (rd(OPTIONS) >> 21 & 1u) ||
+        psx_netplay_active()) return -1;
+    return own(current());
+}
+
+static void ghost_setup(struct CPUState *cpu, uint32_t address)
+{
+    (void)cpu; (void)address;
+    if (ghost_slot() < 0) return;
+    wr(AT(ghost_due), 1);
+    wr(AT(ghost_lap), 0);
+}
+
+/* Later than the setup, which takes the target time from the ghost of the circuit. */
+static void ghost_start(struct CPUState *cpu, uint32_t address)
+{
+    (void)cpu; (void)address;
+    int slot = ghost_slot();
+    if (slot < 0 || !rd(AT(ghost_due))) return;
+    wr(AT(ghost_due), 0);
+    if (!best_read(slot) || !g_best.size || !g_best.lap) return;
+    uint32_t at = rd(GHOST);
+    if (!at || half(rd(RECORDING) + 2u) * 10u + 8u < g_best.size) return;     /* as much room as the recording has */
+    psx_mod_write_half(at + 2u, (uint16_t)((g_best.size - 8u) / 10u));
+    psx_mod_write_byte(at + 7u, g_best.ghost[7]);
+    put(at + 8u, g_best.ghost + 8, g_best.size - 8u);
+    wr(AT(ghost_lap), g_best.lap);
+}
+
+/* The game lets the first lap of a race replace the ghost in any case. One of the file only gives way to a faster one. */
+static void ghost_best(struct CPUState *cpu, uint32_t address)
+{
+    (void)address;
+    if (ghost_slot() < 0) return;
+    uint32_t lap = rd(AT(ghost_lap));
+    if (!lap || rd(cpu->gpr[4] + P_LAP) < lap) return;
+    cpu->gpr[2] = 0;
+    (void)psx_mod_finish_function(cpu);
+}
+
+static void ghost_take(struct CPUState *cpu, uint32_t address)
+{
+    (void)address;
+    int slot = ghost_slot();
+    if (slot < 0) return;
+    uint32_t lap = rd(cpu->gpr[18] + P_LAP), from = rd(RECORDING), n = half(from);
+    if (!lap || lap >= NO_LAP || !n || 8u + 10u * n > BEST_GHOST_MAX) return;
+    if (best_read(slot) && g_best.size && g_best.lap <= lap) return;
+    g_best.lap = lap;
+    /* The record is the best lap, too, but the game only notes it when the results are left. */
+    if (!g_best.record || lap < g_best.record) g_best.record = g_saved[slot] = lap;
+    g_best.size = 8u + 10u * n;
+    for (uint32_t i = 0; i < g_best.size; i++) g_best.ghost[i] = psx_mod_read_byte(from + i);
+    g_best.ghost[0] = g_best.ghost[1] = 0;
+    g_best.ghost[2] = (uint8_t)n;
+    g_best.ghost[3] = (uint8_t)(n >> 8);
+    best_write(slot);
+    wr(AT(ghost_lap), lap);
+}
+
+/* A new record: the game writes it at several places, so look once for each picture. */
+static void keep_record(void)
+{
+    if (!g_state || !g_known || rd(AT(mark)) != g_known || psx_netplay_active()) return;
+    uint32_t slot = rd(AT(chosen)) - 1u;
+    if (slot >= MAX_EXTRA || !g_extra[slot].info) return;
+    uint32_t record = rd(AT(record) + 4u * slot);
+    if (!record || record == info_of((int)slot).record || (g_saved[slot] && record >= g_saved[slot])) return;
+    g_saved[slot] = record;
+    best_read((int)slot);
+    if (g_best.record && g_best.record <= record) return;
+    g_best.record = record;
+    best_write((int)slot);
+}
+
 #define SLOTS(X) \
     X(01) X(02) X(03) X(04) X(05) X(06) X(07) X(08) X(09) X(10) X(11) X(12) X(13) X(14) X(15) X(16) \
     X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(24) X(25) X(26) X(27) X(28) X(29) X(30) X(31) X(32)
@@ -538,6 +677,11 @@ PSX_MOD_CONSTRUCTOR(mmr_extra_register)
     psx_mod_register_function_entry_plugin(CORE, F_POPUP, popup);
     psx_mod_register_function_entry_plugin(CORE, F_LEAVE, leave);
     psx_mod_register_function_entry_plugin(CORE, F_FRAME, frame);
+    psx_mod_register_function_entry_plugin(CORE, F_GHOST_SETUP, ghost_setup);
+    psx_mod_register_function_entry_plugin(CORE, F_GHOST_START, ghost_start);
+    psx_mod_register_function_entry_plugin(CORE, F_GHOST_BEST, ghost_best);
+    psx_mod_register_function_entry_plugin(CORE, F_GHOST_TAKE, ghost_take);
+    psx_mod_register_vblank_plugin(CORE, keep_record);
     for (unsigned i = 0; i < sizeof k_record / sizeof *k_record; i++)
         psx_mod_register_memory_address_plugin(CORE, k_record[i][0], k_record[i][1], record);
     for (unsigned i = 0; i < sizeof k_open / sizeof *k_open; i++)
