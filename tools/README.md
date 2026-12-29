@@ -8,8 +8,9 @@ None of them ship or embed game data: they read files from your own disc.
 | `sync_symbols.py` | `symbols.toml` → `psx_symbols.h` (see `psxrecomp/docs/SYMBOLS.md`) |
 | `mung.py` | List, unpack and repack the game's MUNG data containers |
 | `mm_model.py` | Export characters, animations and circuits to OBJ, PNG and JSON |
-| `mmtrack/` | Circuit library (read/write `.GT`, spatial index, racing line, walls/floors, textures), track folders and mod packing |
-| `blender/mmtrack_blender/` | Blender add-on: edit a track folder, build the mod (guide: `docs/strecken-editor.md`) |
+| `mmtrack/` | Track editor in the browser (`python3 -m tools.mmtrack edit`, [quick start](../docs/track-editor-quick-start.md)), circuit library (read/write `.GT`, spatial index, racing line, walls/floors, textures), track folders and mod packing |
+| `android_app.py` | Builds the Android app; the start menu calls it (Settings, Android app) |
+| `blender/mmtrack_blender/` | Older Blender add-on: edit a track folder, build the mod. The editor above does not need it |
 
 ## `mung.py` — MUNG containers
 

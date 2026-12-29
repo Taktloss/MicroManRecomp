@@ -2,7 +2,7 @@
 
 [Deutsch](strecken-editor-kurz.md) · Everything in detail (German): [full guide](strecken-editor.md)
 
-![The editor: the road from above, the height profile below, the values on the right](bilder/strecken-editor.png)
+![The editor with the example Tortenschlacht: from above on the left, in 3D beside it, the values on the right](bilder/track-editor.png)
 
 You need the game, set up and running, and your own disc of Micro Maniacs (PAL, SLES-01921).
 

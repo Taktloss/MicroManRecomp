@@ -2,7 +2,7 @@
 
 [English](track-editor-quick-start.md) · Alles im Einzelnen: [ausführliche Anleitung](strecken-editor.md)
 
-![Der Editor: die Straße von oben, darunter das Höhenprofil, rechts die Werte](bilder/strecken-editor.png)
+![Der Editor mit dem Beispiel Tortenschlacht: links von oben, daneben in 3D, rechts die Werte](bilder/strecken-editor.png)
 
 Du brauchst das fertig eingerichtete Spiel und deine eigene Disc von Micro Maniacs (PAL, SLES-01921).
 

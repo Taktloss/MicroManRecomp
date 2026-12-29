@@ -28,7 +28,7 @@ noch für Brücken, Rampen und eine Fahrlinie von Hand auf Strecken des Spiels, 
 
 ## Der eigene Editor (Teil 18)
 
-![Der Editor: die Straße von oben, darunter das Höhenprofil, rechts die Werte](bilder/strecken-editor.png)
+![Der Editor mit dem Beispiel Tortenschlacht: links von oben, daneben in 3D, rechts die Werte](bilder/strecken-editor.png)
 
 ### Starten
 
@@ -133,7 +133,7 @@ ganzen Höhe. Neue Strecken, die vor Teil 21 gebaut wurden, bekommen das und die
 
 ### Brücken: die Straße führt über sich selbst (Teil 22)
 
-![Eine Acht mit Brücke: links von oben mit Schatten, rechts in 3D, unten das Höhenprofil, rechts die gewählte Kreuzung](bilder/strecken-editor-bruecke.png)
+![Die Brücke im Alpsee-Ring: links von oben, daneben in 3D, rechts die Werte des gewählten Punkts](bilder/strecken-editor-bruecke.png)
 
 Zieh die Straße über einen anderen Teil von sich selbst. Unten steht dann, dass sie sich dort kreuzt, daneben der Knopf **„Brücke bauen“**: Der Editor hebt eine der beiden
 Straßen an und legt Rampen davor und dahinter. Strg+Z nimmt das in einem Schritt zurück.
@@ -168,7 +168,7 @@ Straßen an und legt Rampen davor und dahinter. Strg+Z nimmt das in einem Schrit
 
 ### Deko (Teil 23)
 
-![Eine Strecke mit Bäumen, Häusern, Schildern, zwei Bögen und einer Wiese darunter](bilder/strecken-editor-deko.png)
+![Häuser, Tannen, Laternen und Schneemänner in der Schneekugel](bilder/strecken-editor-deko.png)
 
 „Deko setzen“ oben links (oder Taste D), ein Teil aussuchen, dann klicken. Das nächste Teil derselben Art sieht aus wie das letzte.
 Deko ist nur zum Ansehen: Man fährt hindurch. Was aufhalten soll, ist ein Hindernis.
@@ -301,7 +301,7 @@ Rechts stehen Breite, Tiefe, Höhe und die Bilder für vorne, die Seiten und obe
 
 ### 3D-Vorschau (Teil 20)
 
-![Der Editor mit beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
+![Der Alpsee-Ring in beiden Ansichten: links von oben, rechts in 3D](bilder/strecken-editor-3d.png)
 
 Oben schaltest du zwischen **2D**, **Beides** und **3D** um, oder mit der Taste `3`. Der Editor merkt sich die Wahl. Gezeichnet
 wird in der 2D-Ansicht und im Höhenprofil; die 3D-Ansicht bewegt sich dabei mit.

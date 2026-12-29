@@ -11,7 +11,8 @@
 <!-- /retcomm-readme-metrics -->
 
 A native PC port of **Micro Maniacs** (PlayStation, 2000) with online
-multiplayer, built by static recompilation of your own disc.
+multiplayer, a track editor and an Android app, built by static recompilation
+of your own disc.
 
 | | |
 |---|---|
@@ -20,10 +21,16 @@ multiplayer, built by static recompilation of your own disc.
 | Players | 1–8 (two multitaps, online netplay) |
 | Release kits | Windows x64, Linux x64, macOS (Apple Silicon) |
 | macOS | release kit, or build from source ([notes](#macos)) |
+| Android | app for your own device, built on Linux from your own disc ([notes](#android-app)) |
+| Menu languages | English, French, German, Spanish, Italian |
 | Framework | [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) ([Taktloss/psxrecomp](https://github.com/Taktloss/psxrecomp/tree/micro-maniacs), with this title's framework changes) and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) |
 
 > You must own the original game. This repository contains no game code or
 > data: the game is generated from your own disc on first start. See [Legal](#legal).
+
+> **The latest release is 0.1.4 (December 13, 2026).** Everything marked *(new)*
+> below came later. Until the next release it is only in this repository: see
+> [Building from source](#building-from-source).
 
 ## Contents
 
@@ -37,19 +44,35 @@ multiplayer, built by static recompilation of your own disc.
 
 ## Features
 
+- *(new)* **[Track editor](#your-own-tracks)** in the browser, with seven finished
+  examples. Your tracks get a page of their own beside the 41 of the game.
+![The track editor with one of its examples](docs/bilder/track-editor.png)
+
 - **Native recompilation**: the game runs as native code, not under an emulator.
-- **Online multiplayer** (netplay) and local play for up to 8 players with two multitaps.
-- **Enhancements**, all optional and chosen per player unless noted:
-  - internal resolution, texture filtering, FSR 1 upscaling;
-  - HD textures: the game enlarges its own textures while you play, nothing to download (OpenGL; guide in German: [docs/hd-texturen.md](docs/hd-texturen.md));
-  - dithering off, PGXP, CRT and post-processing effects;
-  - widescreen 16:9 (mod `mmr.widescreen`; in netplay the host's choice applies to everyone);
-  - cheats (mod `mmr.cheats`; in netplay the host's choice applies to everyone);
-  - Smooth motion (experimental, see below).
+- **Up to 8 players**, on one PC with two multitaps or online (netplay).
+- **Picture**, all optional; each player chooses for themselves:
+  - higher internal resolution, texture filtering, FSR 1 upscaling;
+  - PGXP, dithering off, CRT and post-processing effects;
+  - in-between frames for [smoother motion](#smooth-motion-experimental) (experimental);
+  - *(new)* HD textures: the game enlarges its own textures while you play, nothing
+    to download. F4 switches between HD and original (OpenGL; guide in German:
+    [docs/hd-texturen.md](docs/hd-texturen.md)).
+- **Mods**, switched on in the menu:
+  - widescreen, 16:9 or as wide as the window; *(new)* lap, times and faces sit at
+    the edges of the picture;
+  - cheats; *(new)* unlock all characters, tracks and secret options;
+  - *(new)* skip the intro films and the language question.
+
+  In netplay the host's choice of widescreen and cheats applies to everyone, and
+  skipping the intro does nothing.
+- *(new)* **Own start menu** for mouse, keyboard and gamepad, also while playing (F10).
+- *(new)* **Resume**: the game saves by itself when you leave it and goes on there.
+- *(new)* **[Android app](#android-app)** for your own phone or tablet.
 
 ### Smooth motion (experimental)
 
-Settings → Picture → Smoother motion draws in-between frames up to your
+Settings → Picture → Smoother motion (release 0.1.4: Settings → Render thread +
+Smooth motion) draws in-between frames up to your
 display's refresh rate (races run at 25 game frames per second on PAL) from the
 game's own draw lists.
 
@@ -76,7 +99,8 @@ game's own draw lists.
 3. The kit generates the game C locally from your disc and builds the playable
    binary under `build-release/`. The first build takes a few minutes.
 
-Later starts go straight to the game.
+Later starts go straight to the game. The release zip contains **no game code**:
+only the runtime setup host, the framework tools and OpenBIOS.
 
 On macOS, install Apple's command line tools first (`xcode-select --install`);
 the setup page downloads cmake-clang-v1, which brings its own CMake, Ninja and
@@ -87,6 +111,10 @@ A disc kept in Documents or Downloads makes macOS ask whether Terminal may read
 that folder. Player 1 starts on the keyboard: pick your controller in the
 start menu under Settings, Controls.
 
+### Start menu and Resume
+
+*New since release 0.1.4, which starts with the launcher of the framework.*
+
 The start menu works with mouse, keyboard or gamepad, in the five languages of
 the game. The same menu opens while playing: F10, Ctrl+L, or Select and the left
 stick pressed together. `MMR_ALTES_MENUE=1` brings back the framework's launcher.
@@ -96,9 +124,6 @@ Android when another app comes to the front. "Resume" at the top of the start me
 goes on there. Your own save states stay untouched. After an update the last
 automatic save may no longer fit; then the entry is missing and the game starts
 as always.
-
-The release zip contains **no game code**: only the runtime setup host, the
-framework tools and OpenBIOS.
 
 ### Build tools used by the kit
 
@@ -111,20 +136,47 @@ framework tools and OpenBIOS.
 
 ### Android app
 
+*New since release 0.1.4.*
+
 On Linux, once the game is set up from this source folder, the start menu has a page Settings, Android app. It builds an
 app for your own phone or tablet (Android 10 or newer, 64-bit ARM) from your game, your disc, tracks and mods, and copies
 or installs it over USB. It needs a gamepad.
 The disc goes into the app, or stays out of it: then you copy its `.bin` files to the device yourself and choose them at
 the first start. Missing tools are downloaded from Google and GitHub after you have read and
 accepted Google's licence. The app contains your game either way: do not pass it on.
+With the disc inside it takes about 390 MB, most of it the disc.
 Track packages (`.psxmod`, or a `.zip` with several) can be added in the app itself, on the page My tracks: they need no
 new app and stay when you install one.
 
 ### Your own tracks
 
-`python3 -m tools.mmtrack edit` opens a track editor in the browser: draw a new track, build it from your own disc and
-drive it. Put obstacles on the road and the computer drivers go round them. The road may lead over itself: one button makes a bridge of the crossing. Trees, houses, signs and arches stand beside it, and walls, floors and obstacles take patterns, your own pictures or textures of the game. The circuits of the game can be converted too: put obstacles and decor on them and exchange their textures. The track selection of the game shows your own name and picture for it. A 3D preview follows while you draw and can
-drive around the lap with the camera of the game. Start here: [quick start](docs/track-editor-quick-start.md) ([deutsch](docs/strecken-editor-kurz.md)). The full guide is in German: [docs/strecken-editor.md](docs/strecken-editor.md).
+*New since release 0.1.4.*
+
+```bash
+python3 -m tools.mmtrack edit
+```
+
+opens the track editor in the browser, in the five languages of the game. It runs on your PC and needs Python 3 and your
+own disc.
+
+- **Draw** the road from above and drag its height. Where it leads over itself, one button makes a bridge.
+- **Furnish** it: obstacles that the computer drivers go round, trees, houses, signs, arches, and whole rooms around the track.
+- **Surfaces**: patterns, your own pictures or textures of the game for walls, floors and obstacles. With HD textures on, the
+  game shows your own pictures sharp.
+- **Look** at it in 3D while you draw and ride a lap with the camera of the game.
+- **Drive**: one button builds the track and starts the game right on it.
+- **Convert** a circuit of the game: put obstacles and decoration on it and exchange its textures.
+- **Take it along**: one or several tracks in one file (`.psxmod`) for the Android app or another PC of yours.
+
+![Another example, the Alpsee-Ring: a figure of eight with a bridge](docs/bilder/track-editor-alpine.png)
+
+"Simple", "Normal" and "Expert" choose how many settings are shown. In the game, L1 or R1 in the track selection of time
+trial and versus opens the page with your tracks.
+
+Start here: [quick start](docs/track-editor-quick-start.md) ([deutsch](docs/strecken-editor-kurz.md)). The full guide is in
+German: [docs/strecken-editor.md](docs/strecken-editor.md).
+
+Do not pass on finished packages: they hold data from your disc.
 
 <!-- retcomm-readme-launcher -->
 ## Retro Launcher
@@ -253,8 +305,11 @@ forked packager.
 | `game.toml`, `seeds/`, `aot/`, `mods/` | Title configuration, seeds, AOT profile, mods |
 | `symbols.toml` | Progressive symbol map |
 | `psxrecomp/`, `recomp-ui/` | Framework submodules |
+| `menu/` | Start menu, also inside the game and in the app |
+| `android/` | Android app |
+| `tools/` | Track editor (`tools/mmtrack/`), app builder and helper scripts ([list](tools/README.md)) |
+| `docs/` | Guides |
 | `scripts/` | Release and kit packaging |
-| `tools/` | Helper scripts |
 | `assets/` | App icon, logo (`assets/logo/`) |
 
 ### Symbols
