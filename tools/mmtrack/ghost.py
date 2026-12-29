@@ -31,7 +31,8 @@ PAYLOAD = 24008
 SAMPLE = 10
 TICK = 4                    # hundredths of a second per sample
 LONGEST = (PAYLOAD - HEAD.size) // SAMPLE * TICK
-SPEED = {"SK8BOARD": 1780, "FLYONBEE": 2550, "JETSKI": 2300}    # units per second, from the stock target times
+SPEED = {"SK8BOARD": 1780, "FLYONBEE": 2550, "JETSKI": 2600}    # units per second, from the stock target times; JETSKI:
+                            # 2300 there, too slow on wide canals (a steady lap makes 2740, driven)
 ABOVE = {"FLYONBEE": 1400}  # so high over the ground the figures fly (NOTES.md)
 ON_FOOT = 1700
 RACE = 118                  # percent: the stock ghosts of entry 1 against those of entry 0

@@ -1436,8 +1436,9 @@ auch Chunk 0.
   - JETSKI hat keine Farbfläche der Art 20. Das Spiel zeichnet sie dort trotzdem: `base.PLAIN` ist eine selbst gebaute, damit gehen Farben, Startlinie und farbige Deko (im Rennen angesehen).
   - Computerfahrer an vier Hindernissen auf dem Oval, zweite Runde nach der Uhr des Spiels (je ein Rennen): scharfer Umweg 14,5 / 15,9 / 17,5 / 19,9 s, weiche Bögen (`course.ON_WATER`) 10,2 / 11,5 / 11,5 / 14,6 s.
     Kein Platz für den Bogen oder Straße über sich selbst: es bleibt der scharfe Umweg (`trackdir._past`).
-  - Zeitfahren auf der Palmenbucht (2026-12-30): Rekord 43,72 s, erster Geist 51,6 s (höchstens 3 neben der Linie, soweit gesehen), ferngesteuert 37,16 und 36,72 s. Die Vorgaben sind also leicht zu schlagen.
-    An zwei Stellen ist am Bildrand Schwarz neben dem Sand zu sehen: Die Strandfläche des Beispiels ist dort zu klein.
+  - Zeitfahren auf der Palmenbucht (2026-12-30): `ghost.SPEED` 2600 statt 2300 gibt Rekord 38,68 s und ersten Geist 45,64 s; ferngesteuert 37,16 s, Computerfahrer im Rennen 38,6 bis 55 s.
+  - Große Bodenflächen aus „Deko, Boden“ haben Kacheln von 1000: Am Bildrand fehlen welche, dort ist es schwarz. Der eigene Raum (Kacheln 512) hat das nicht, auch nicht auf JETSKI (zwölf Bilder einer Runde).
+    Die Palmenbucht nutzt ihn jetzt, das spart auch 950 Deko-Flächen.
   - **Messfalle:** Bei ausgelastetem PC läuft das Testspiel in Zeitlupe. Wer nach der echten Uhr misst, hält das für nicht gezählte Runden. Rundenzeiten im Spiel lesen (`+0x240` der Figur).
 - **Biene als Vorlage im Editor (Teil 30, 2026-12-29, alles offscreen):**
   - Ohne Wände zeichnet der Bau Linien am Boden (`road.LINE` 70 breit, Aussehen der Wände). Mehr als `base.LEASH` = 700 neben der Straße nennt das Zellraster die
@@ -2482,7 +2483,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 
 ## Offene Fragen / unsichere Annahmen
 - **Wunsch (2026-12-29): Halfpipe und Röhren für Skateboard-Strecken.** Es gibt keine solchen Teile im Editor. Zu prüfen: ob die Figuren schräge Seiten hochfahren und ob die Computerfahrer damit klarkommen.
-- **Jetski (Teil 32), nicht geprüft:** eigene Räume auf dieser Vorlage, mehr als zwei Teilnehmer im Netz, Klang mit dem Ohr, offener See statt Kanal (eigener Schritt).
+- **Jetski (Teil 32), nicht geprüft:** Möbel in eigenen Räumen auf dieser Vorlage, mehr als zwei Teilnehmer im Netz, Klang mit dem Ohr, offener See statt Kanal (eigener Schritt).
 - **Mehr Bilder je Sekunde (Smooth motion, 2026-12-29):** Am PC im jetzigen Stand nachgemessen, versteckt, Schirm mit 144 Hz simuliert, Tortenschlacht, 6 s: 25 echte und 119 errechnete Bilder/s,
   Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Schalter „Flüssigere Bewegung“ (Einstellungen, Bild) vor dem Start und im Spiel, Vorgabe aus;
   er setzt `render_thread` und `frame_generation`. Lief das Spiel ohne `render_thread` an, gilt er ab dem nächsten Start. Auf Android nie ausprobiert; der Zeichenfaden, den es braucht, läuft dort. Das Tablet bietet 30 bis 144 Hz. Kosten dort unbekannt.
