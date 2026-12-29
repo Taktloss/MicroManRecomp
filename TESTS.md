@@ -352,3 +352,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] PC: Beschädigter oder fremder Stand: Meldung, das Spiel startet normal; „Intro überspringen“ geht weiter (2026-12-29)
 - [ ] Tablet: Im Rennen auf eine andere App wechseln, das Spiel beenden, neu starten: „Weiterspielen“ steht oben und geht
 - [ ] Netzwerkspiel: Es wird nichts gespeichert, desync 0
+
+## Textseiten mit HD-Texturen
+- [x] PC, Memoiren: 6 Aufträge je Bild (`batch_sites`), Schrift in HD (2026-12-29)
+- [ ] Tablet, Memoiren bis zu den Akten der Figuren: 25 Bilder je Sekunde, Ton ohne Haken

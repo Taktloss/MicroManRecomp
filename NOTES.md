@@ -2483,6 +2483,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   `autosave.txt` neben dem Programm nennt Datei und Baukennung; daran sieht das Startmenü, ob der Stand noch passt. Laden über `PSX_LOAD_SLOT=auto`. Im Rennen geht es angehalten im Menü weiter.
   Fallen: `MODULE` ist im Intro zeitweise 0 und 0xA, taugt dort also nicht als Zeichen; „Intro überspringen“ drückte nach dem Laden weiter Start und hört jetzt auf, sobald ein Stand
   geladen ist. `SDL_getenv` (SDL3) sieht nicht, was später mit `setenv` gesetzt wird. Alte Testspiele am selben Port verfälschen jede Messung: `build/skate/auto.sh` beendet sie.
+- **Memoiren (Story) auf dem Tablet zu langsam, Ton hakt (2026-12-29):** Gemessen 14 statt 25 Bilder je Sekunde, Zeichenfaden 90 %. Mit HD-Texturen hat jeder Buchstabe ein eigenes
+  Bild, und jeder Bildwechsel beendete den Zeichenauftrag: am PC 654 Aufträge je Bild, ohne HD 6. Jetzt wechselt das Bild innerhalb des Auftrags (`HdRun` in `gpu_gl_renderer.c`): 6 mit HD.
+  Verworfen: acht Bilder auf einmal binden und im Shader wählen; der Software-Zeichner fiel damit auf 4,6 Bilder je Sekunde. Auf dem Tablet noch nicht nachgemessen.
 - **Tablet nach der Korrektur des Bilderspeichers (2026-12-29, 18:1x):** Während der Nutzer fuhr, 25 Bilder je Sekunde über 17 s, keines zu spät, Zeichenfaden 15 bis 36 % (vorher 96 %).
   Urteil des Nutzers: flüssig; der Rekord in der Auswahl stimmt auch dort. Offen: ein kleiner Ruckler „ganz am Ende“ (Schärfe hatte der Nutzer gerade verstellt), Ursache unbekannt.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
