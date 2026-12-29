@@ -274,6 +274,7 @@ Editor den Namen der Strecke und zeichnet ein Bild deiner Straße. Den kleinen d
 - **Zusätzlich zu den Originalen (Teil 28):** Mit diesem Haken, bei neuen Strecken immer gesetzt, steht die Strecke im Spiel auf einer zweiten Seite
   der Streckenwahl. **L1 oder R1** wechselt zwischen Originalen und eigenen Strecken; der Hinweis steht oben rechts im Bild. Das geht im Zeitfahren und
   im Zweikampf, nicht in der Herausforderung. Bis zu 32 eigene Strecken passen, auch mehrere mit derselben Vorlage.
+  Die zweite Seite und der Hinweis erscheinen nur, wenn im Hauptmenü unter **Mods** mindestens eine eigene Strecke eingeschaltet ist.
   Rekorde der Originale bleiben unberührt. Eigene Strecken haben eigene Rekorde, **die aber nur bis zum Beenden des Spiels gelten**.
   Ohne den Haken tritt die Strecke wie früher an die Stelle des Originals. So bleibt es auch bei Strecken, die du vor Teil 28 angelegt hast,
   bis du den Haken setzt und neu baust.
