@@ -2424,9 +2424,6 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 
 ## Offene Fragen / unsichere Annahmen
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
-- **Startmenü Teil 27, bekannte Grenze:** Nach „Hauptmenü“ aus dem Spiel gehen Änderungen an Vollbild, VSync, Spielern und Speicherkarten verloren, wenn man dort mit
-  „Beenden“ aufhört statt zu spielen; eine dort neu gewählte Disc kommt nicht in `settings.toml`. Ursache im Framework (`main.cpp`, zweiter Weg in den Launcher speichert
-  bei Ergebnis 1 nicht). Bräuchte eine allgemeine Änderung an `psxrecomp` mit Zustimmung. Mods, Sprache und Lautstärke sind nicht betroffen.
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
 - **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).
   125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.

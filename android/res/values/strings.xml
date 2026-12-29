@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unpacking">Unpacking the game: %1$d %%\nOnly needed the first time.</string>
+    <string name="no_space">Not enough room on this device. Please free another %1$d MB and start again.</string>
+    <string name="failed">The game could not be unpacked: %1$s</string>
+</resources>

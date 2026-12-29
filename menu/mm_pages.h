@@ -20,6 +20,7 @@ public:
     virtual ~Host() = default;
     virtual bool in_game() const { return false; }
     virtual bool netplay() const { return false; }
+    virtual bool has_main_menu() const { return true; }          /* the phone app starts straight into the game */
     virtual const RecompLauncherCModProvider *mods() const { return nullptr; }
 
     virtual bool has(Set) const { return false; }

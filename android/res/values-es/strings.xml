@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unpacking">Descomprimiendo el juego: %1$d %%\nSolo hace falta la primera vez.</string>
+    <string name="no_space">No hay espacio suficiente. Libera %1$d MB más y vuelve a empezar.</string>
+    <string name="failed">No se ha podido descomprimir el juego: %1$s</string>
+</resources>

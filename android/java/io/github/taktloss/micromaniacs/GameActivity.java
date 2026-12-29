@@ -1,0 +1,41 @@
+package io.github.taktloss.micromaniacs;
+
+import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.view.WindowManager;
+
+import org.libsdl.app.SDLActivity;
+
+/** The game itself. Its folder, arguments and log: android_prepare() in the runtime. */
+public class GameActivity extends SDLActivity {
+    @Override
+    protected String[] getLibraries() {
+        return new String[] {"SDL3", "main"};
+    }
+
+    /** recomp-ui builds with SDL_MAIN_HANDLED, so main() keeps its name. */
+    @Override
+    protected String getMainFunction() {
+        return "main";
+    }
+
+    /** Always landscape, as the manifest says; SDL would follow the shape of the window. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        try {
+            // Small sound buffers run dry on phones.
+            Os.setenv("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", "1024", false);
+            // The back key opens the menu instead of leaving the game.
+            Os.setenv("SDL_ANDROID_TRAP_BACK_BUTTON", "1", false);
+        } catch (ErrnoException e) {
+            // the default works, too
+        }
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+}

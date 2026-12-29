@@ -79,6 +79,7 @@ public:
 
     bool in_game() const override { return inside; }
     bool netplay() const override { return online; }
+    bool has_main_menu() const override { return main_menu; }
     const RecompLauncherCModProvider *mods() const override { return &provider; }
     bool has(mm::Set s) const override { return !inside || (s != mm::Set::Card1 && s != mm::Set::Card2 && !(s >= mm::Set::Player1 && s <= mm::Set::Player4)); }
     mm::Choice get(mm::Set s) const override {
@@ -119,7 +120,7 @@ public:
     std::vector<std::unique_ptr<std::string>> keep;
     std::vector<Go> gone;
     std::string disc_path = "/games/Micro Maniacs (Europe) (En,Fr,De,Es,It).cue", added;
-    bool inside = false, online = false;
+    bool inside = false, online = false, main_menu = true;
 };
 
 #endif

@@ -157,6 +157,13 @@ int main() {
         m.key(Key::Accept, Device::Gamepad);
         CHECK(!row(m, id).on && h.calls.back() == "mmr.cheats/all-characters=false");
     }
+    {   /* the phone app: nothing to go back to, and a process that cannot start itself anew */
+        FakeHost h; h.inside = true; h.main_menu = false; Pages p(h); Menu m(p, "start");
+        std::string ids;
+        for (const Row &r : m.screen().rows) ids += r.id + " ";
+        SAME(ids, std::string("resume settings mods quit "));
+        CHECK(row(m, "quit").confirm == T(Text::AskQuit));
+    }
     {   /* in a network game only the picture settings of this player */
         FakeHost h; h.inside = h.online = true; Pages p(h); Menu m(p, "start");
         CHECK(!row(m, "restart").enabled && m.screen().status == "Online: Das Spiel läuft weiter");

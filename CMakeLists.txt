@@ -18,11 +18,26 @@ project(Micro_Maniacs_Recomp LANGUAGES C CXX)
 # disc): without generated/ this builds the setup host, which asks for the
 # player's own disc, generates the game C locally and rebuilds.
 # recomp-ui submodule present (PSX_RECOMP_UI defaults ON).
-if(EXISTS "${PSXRECOMP_ROOT}/lib/recomp-net/CMakeLists.txt")
+# The Android app (tools/android_app.py) is this same project for another
+# system: no network game, no first setup (it brings the disc along), no Vulkan.
+if(ANDROID)
+    set(PSX_NETPLAY OFF CACHE BOOL "" FORCE)
+    set(PSX_ENABLE_VULKAN OFF CACHE BOOL "" FORCE)
+    set(_mmr_surfaces "")
+else()
+    set(_mmr_surfaces ENABLE_NETPLAY_IF_PRESENT
+        NETPLAY_LOBBY_URL "ws://netplay.retcomm.net:8765"
+        ENABLE_SETUP_WIZARD)
+endif()
+if(NOT ANDROID AND EXISTS "${PSXRECOMP_ROOT}/lib/recomp-net/CMakeLists.txt")
     set(PSX_NETPLAY ON CACHE BOOL
         "Link recomp-net delay-sync (opt-in; needs recomp-net)" FORCE)
 endif()
-set(PSX_SETUP_WIZARD ON CACHE BOOL
+set(_mmr_wizard ON)
+if(ANDROID)
+    set(_mmr_wizard OFF)
+endif()
+set(PSX_SETUP_WIZARD ${_mmr_wizard} CACHE BOOL
     "Advertise first-run setup wizard + Generate & rebuild in recomp-ui" FORCE)
 include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")
 
@@ -40,9 +55,7 @@ endif()
 
 psxrecomp_add_game_runtime(psx-runtime
     PRELOADED_MODS_DIR "${PSX_PRELOADED_MODS}"
-    ENABLE_NETPLAY_IF_PRESENT
-    NETPLAY_LOBBY_URL "ws://netplay.retcomm.net:8765"
-    ENABLE_SETUP_WIZARD
+    ${_mmr_surfaces}
     WINDOW_TITLE "Micro Maniacs  Recompiled"
     DEFAULT_GAME_CONFIG_PATH "game.toml"
     MAX_PLAYERS 8
@@ -88,6 +101,10 @@ if(PSX_RECOMP_UI)
         APPEND PROPERTY COMPILE_DEFINITIONS "launcher_backend_run=mmr_menu_run")
     set_property(SOURCE "${_mm_rui}/backends/imgui/launcher_imgui.cpp"
         APPEND PROPERTY COMPILE_DEFINITIONS "launcher_platform_present=mmr_old_present")
+    if(ANDROID)   # its Android branch still uses SDL2's names
+        set_property(SOURCE "${_mm_rui}/backends/imgui/launcher_imgui.cpp"
+            APPEND PROPERTY COMPILE_DEFINITIONS SDL_ENABLE_OLD_NAMES)
+    endif()
 endif()
 
 # Stage runtime configs next to the exe for direct build/ launches. Only copy

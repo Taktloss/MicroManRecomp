@@ -52,6 +52,8 @@ int main() {
     in.tick(m, SDL_GetTicks() + 5000);
     SAME(at(), 2);
 
+    m.open("settings", "picture");
+    CHECK(send(key(SDLK_AC_BACK)) && m.screen().id == "start");       /* the back key of a phone */
     send(button(2, SDL_GAMEPAD_BUTTON_DPAD_UP, true)); SAME(at(), 1);
     send(axis(1, LY, 50));                                    /* another gamepad's rest does not let go of it */
     in.tick(m, SDL_GetTicks() + 500); SAME(at(), 0);

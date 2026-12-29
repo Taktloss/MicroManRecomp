@@ -331,6 +331,7 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
             else s.rows[3].enabled = false;
             s.rows[4].confirm = T(Text::AskMainMenu);
             s.rows[5].confirm = T(Text::AskQuit);
+            if (!host_.has_main_menu()) s.rows.erase(s.rows.begin() + 3, s.rows.begin() + 5);
             s.status = T(host_.netplay() ? Text::Online : Text::Paused);
         } else {
             s.rows = {row("play", T(Text::Play)), row("tracks", T(Text::Tracks)), row("netplay", T(Text::Netplay)),

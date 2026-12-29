@@ -1,4 +1,4 @@
-/* The same menu inside the game: F10, Ctrl+L, or Select together with a press on the left stick.
+/* The same menu inside the game: F10, Ctrl+L, or Select together with a press on the left stick; on a phone the back key.
  *
  * The runtime asks one provider for an in-game menu (psx_menu_host.h). Everything but draw() and detach() runs on the
  * main thread; draw() may run on the one that draws. The lock below keeps the two apart, the pages are only ever
@@ -33,7 +33,12 @@ public:
     const RecompLauncherCModProvider *mods() const override { return info_.mods; }
 
     /* What the runtime takes over at once. The rest is set before the start. */
+#ifdef __ANDROID__
+    bool has(Set s) const override { return s == Set::Volume; }
+    bool has_main_menu() const override { return false; }
+#else
     bool has(Set s) const override { return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume; }
+#endif
     Choice get(Set s) const override {
         const std::string off = T(Text::Off), on = T(Text::On);
         if (s == Set::Fullscreen) {
@@ -166,7 +171,7 @@ int event(void *, const void *p) {
     if (repeat && !g_menu) return 1;
     bool toggle = false;
     if (e.type == SDL_EVENT_KEY_DOWN)
-        toggle = !e.key.repeat && (e.key.key == SDLK_F10 || (e.key.key == SDLK_L && (e.key.mod & SDL_KMOD_CTRL)));
+        toggle = !e.key.repeat && (e.key.key == SDLK_F10 || (e.key.key == SDLK_AC_BACK && !g_menu) || (e.key.key == SDLK_L && (e.key.mod & SDL_KMOD_CTRL)));
     if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
         toggle = (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK) &&
                  g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_BACK) && g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_LEFT_STICK);

@@ -133,7 +133,7 @@ bool Input::event(const SDL_Event &e, Menu &m, float ww, float wh) {
         const struct { SDL_Keycode code; Key key; bool repeats; } keys[] = {
             {SDLK_UP, Key::Up, true}, {SDLK_DOWN, Key::Down, true}, {SDLK_LEFT, Key::Left, true}, {SDLK_RIGHT, Key::Right, true},
             {SDLK_RETURN, Key::Accept, false}, {SDLK_KP_ENTER, Key::Accept, false}, {SDLK_SPACE, Key::Accept, false},
-            {SDLK_ESCAPE, Key::Back, false}, {SDLK_BACKSPACE, Key::Back, false}, {SDLK_Q, Key::TabPrev, false},
+            {SDLK_ESCAPE, Key::Back, false}, {SDLK_AC_BACK, Key::Back, false}, {SDLK_BACKSPACE, Key::Back, false}, {SDLK_Q, Key::TabPrev, false},
             {SDLK_E, Key::TabNext, false}, {SDLK_PAGEUP, Key::TabPrev, false}, {SDLK_PAGEDOWN, Key::TabNext, false}};
         if (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) return false;
         for (const auto &k : keys)
@@ -212,7 +212,11 @@ bool Canvas::open() {
     context_ = ImGui::CreateContext();
     ImGui::SetCurrentContext(context_);
     ImGui::GetIO().IniFilename = nullptr;
+#ifdef __ANDROID__
+    const bool ok = ImGui_ImplOpenGL3_Init("#version 300 es");
+#else
     const bool ok = ImGui_ImplOpenGL3_Init("#version 330");
+#endif
     if (!ok) {
         ImGui::DestroyContext(context_);
         context_ = nullptr;
