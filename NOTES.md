@@ -1419,7 +1419,11 @@ auch Chunk 0.
   baut ohne weitere Änderung. Als eigene Strecke auf Seite 2 (Teil 28) kommt das Fliegen von selbst mit, weil das Spiel dort die Nummer der Vorlage sieht. Zeitfahren mit Autopilot:
   3 Runden (10,76 / 10,68 / 10,68 s), alle gezählt, Rekord und Geist da, Höhe im Median 1365. Der Hintergrund endet auf dem Bild teils schwarz.
   Rennen gegen vier Computerfahrer (Direktstart, 48 s beobachtet): Alle vier fliegen die Strecke und zählen Runden (nach 40 s in Runde 2 bis 3), Höhe einzeln bis 3159.
-  Nicht geprüft: Rand (die Straßenwände liegen tief unter der Biene), Zieleinlauf im Rennen, Hügel, Brücken, Hindernisse, Netplay, Speicher.
+  Rand **mit** Wänden (500 hoch): Sie halten die Biene, obwohl sie darüber fliegt; geradeaus mit Gas blieb sie 15 s an der Kurve hängen (x um 16 270).
+  Rand **ohne** Wände (`wand` links/rechts false): Sie fliegt hinaus und wird bei x 18 900 bis 19 300, rund 3000 neben der Straße, zurückgesetzt (4 von 4), etwa 1 s später
+  geht es weiter. Wunsch des Nutzers: so wie im Original, nur Linien am Boden, wer zu weit weg fliegt oder abkürzt, scheidet aus. 3000 ist dafür eher weit,
+  ob es sich enger stellen lässt und ob Abkürzen innen (Oval) auffällt, ist offen.
+  Nicht geprüft: Zieleinlauf im Rennen, Hügel, Brücken, Hindernisse, Netplay, Speicher.
   Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.
 
 **Strecken-Editor: Figur steckt in der Wand neuer Strecken (2026-12-27, offscreen gemessen, behoben):**
