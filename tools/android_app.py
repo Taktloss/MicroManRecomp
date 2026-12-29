@@ -47,7 +47,7 @@ APP = "MicroManiacs.apk"
 ON_DEVICE = "/sdcard/Download/" + APP
 KEY_PASS = "micromaniacs"       # guards nothing: whoever has the file can sign, therefore 0600
 CHUNK = 1 << 20
-BUILD_BYTES = 1_300_000_000     # one architecture, measured
+BUILD_BYTES = 1_300_000_000     # one architecture takes 0.7 to 0.9 GB, measured
 SPARE_BYTES = 200_000_000
 
 
@@ -127,8 +127,9 @@ class Job:
             if self.cancelled.is_set():
                 self._stop()
         assert self.child.stdout
-        for text in self.child.stdout:
-            line(text.rstrip("\n"))
+        with self.child.stdout as out:
+            for text in out:
+                line(text.rstrip("\n"))
         code = self.child.wait()
         self.check()
         return code
