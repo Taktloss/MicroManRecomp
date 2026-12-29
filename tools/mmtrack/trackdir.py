@@ -17,7 +17,7 @@ from dataclasses import astuple
 from typing import NamedTuple
 
 from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
-               menu, objects, ownsection, png, respawn, road, sections, spatial, stand, start, visual, vram)
+               menu, objects, ownsection, png, respawn, road, room, sections, spatial, stand, start, visual, vram)
 from .sprache import T, listed, without_hint
 
 COARSE_NOTE = T("Die Strecke ist sehr groß; die Straße besteht darum aus größeren Flächen. Beine der Figuren können "
@@ -277,7 +277,7 @@ def _road_images(strasse):
     styles = [s for v in looks.values() if isinstance(v, list) for s in v] if isinstance(looks, dict) else []
     changes = strasse.get("belag") if isinstance(strasse, dict) else None
     styles += [e.get(p) for e in changes if isinstance(e, dict) for p in road.PARTS] if isinstance(changes, list) else []
-    return _named(styles)
+    return _named(styles + room.styles(strasse))
 
 
 def _named(styles):

@@ -1437,6 +1437,12 @@ auch Chunk 0.
   (`images.spare_tiles`): RATMAZE1 +4, SLICDICE +76, TOYSWEEP +114, DIY +110, SK8BOARD +58, FLYONBEE +132. Kacheln mit Paletten und benutzte Texturen bleiben.
   Gegenprobe im Spiel auf Vorlage FLYONBEE, DIY, SLICDICE, TOYSWEEP, SK8BOARD: diese Kacheln mit Rauschen gefüllt, je ein kurzes Rennen mit fünf Figuren, auf den Standbildern
   kein Bildfehler. RATMAZE1 (nur 4 Kacheln) und selten gezeigte Effekte sind nicht geprüft.
+- **Eigene Räume (Versuch 2026-12-29, offscreen):** `room.py` schreibt Chunk 10 selbst: Boden und vier Wände mit eigenen Bildern, auch in HD. In `track.json` unter `strasse.raum`
+  (`boden`, `wand` als Reihen von oben nach unten, `flecken`, `rand`, `tiefe`). Kopf einer Fläche: Länge, 0, Schritt (3 × u32), vier Ecken (4 × s16 ab 12), Ursprung ab 44, 17 bei 56 (Bedeutung
+  offen, bei anderen Flächen 0 bis 31), Drehung 3 × 3 (s16, 4096 = 1) ab 60, Verschiebung ab 80. Acht Flächen des Spiels nachgebaut: gleich bis auf Rundung der Ecken und einmal die 17.
+  Kacheln von 3000 zeichnet das Spiel nicht, bei 1024 fehlen am Bildrand welche (schwarz), bei 512 auf den Standbildern keine. Bienenstrecke: Deko 725 statt 1819 Flächen, eine
+  beobachtete Runde (40 s) mit fünf Figuren ohne Rücksetzer und ohne schwarze Stellen auf zwölf Bildern.
+  Offen: Prüfung falscher Angaben, Bedienung und Vorschau im Editor, andere Vorlagen, Netplay, Kameraflug, Möbel.
 - **Wunsch des Nutzers (2026-12-29), für später:** alles Wissen zum Editor in einer MD-Datei beim Editor, damit auch eine andere KI ihn bedienen kann;
   ob der Editor ein eigenes Repo bekommt, ist offen. Außerdem eigene Räume/Kulissen (wie die Küche der Originale) für neue Strecken.
   Wunsch des Nutzers: Skateboard- und Bienenstrecke sollen im Aussehen zu ihrem Thema passen.

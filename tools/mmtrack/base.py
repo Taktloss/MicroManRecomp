@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
     ownsection, road as roads, spatial, stand, visual, vram
+from . import room
 from .limit import GAP, JUMP, REACH
 from .line import NO_NODE, _int
 from .road import RoadError
@@ -152,7 +153,8 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
         return first[kind].payload if kind in first else b""
     new = {0: (payload, 1 + len(sections)), 1: _flight_object(first[1]), 5: presets,
            6: course.items(road, strasse, stocked(6)),
-           10: _background(road, first.get(10), template.background) if background else None,
+           10: room.build(road.points, strasse["raum"], images) if strasse.get("raum")
+           else _background(road, first.get(10), template.background) if background else None,
            11: course.respawns(road, stocked(11), past), 12: None, 15: None, 19: (course.flight(road), 1),
            20: (patterns, len(patterns) // 64)}
     for e, entry in enumerate(t.entries):
