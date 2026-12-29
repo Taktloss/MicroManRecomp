@@ -351,7 +351,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] PC: Im Rennen F10, Beenden, neu starten, „Weiterspielen“: dieselbe Stelle, angehalten im Menü (2026-12-29)
 - [x] PC: Fenster mitten in der Fahrt schließen, neu starten: ebenso; eigene Plätze unverändert (2026-12-29)
 - [x] PC: Beschädigter oder fremder Stand: Meldung, das Spiel startet normal; „Intro überspringen“ geht weiter (2026-12-29)
-- [ ] Tablet: Im Rennen auf eine andere App wechseln, das Spiel beenden, neu starten: „Weiterspielen“ steht oben und geht
+- [x] Tablet: Im Rennen auf eine andere App wechseln, das Spiel beenden, neu starten: „Weiterspielen“ steht oben und geht (Nutzer, 2026-12-29)
 - [ ] Netzwerkspiel: Es wird nichts gespeichert, desync 0
 
 ## Textseiten mit HD-Texturen
