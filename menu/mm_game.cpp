@@ -35,10 +35,12 @@ public:
 
     /* What the runtime takes over at once. The rest is set before the start. */
 #ifdef __ANDROID__
-    bool has(Set s) const override { return s == Set::Volume; }
+    bool has(Set s) const override { return s == Set::Volume || (s == Set::Smooth && video_.renderer == 1); }
     bool has_main_menu() const override { return false; }
 #else
-    bool has(Set s) const override { return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume; }
+    bool has(Set s) const override {
+        return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume || (s == Set::Smooth && video_.renderer == 1);
+    }
 #endif
     Choice get(Set s) const override {
         const std::string off = T(Text::Off), on = T(Text::On);
@@ -54,8 +56,10 @@ public:
                 if (kVsync[i] == video_.vsync) c.now = i;
             return c;
         }
+        if (s == Set::Smooth) return {{off, on}, video_.frame_generation ? 1 : 0};
         return volume_choice(host_volume_get());
     }
+    bool later(Set s) const override { return s == Set::Smooth && !video_.render_thread; }      /* that one starts with the game */
     void set(Set s, int i) override {
         if (s == Set::Volume) {
             host_volume_set(i * 5);
@@ -63,6 +67,7 @@ public:
             return;
         }
         if (s == Set::Fullscreen) g_changed.fullscreen = video_.fullscreen = i;
+        else if (s == Set::Smooth) g_changed.smooth = video_.frame_generation = i;
         else {
             video_.vsync = kVsync[i];
             g_changed.vsync = i;
@@ -71,6 +76,8 @@ public:
         h_->video_get(&now);
         now.fullscreen = video_.fullscreen;
         now.vsync = video_.vsync;
+        now.frame_generation = video_.frame_generation;
+        if (now.frame_generation) now.render_thread = 1;        /* saved for the next start, if it does not run yet */
         h_->video_apply(&now);
     }
 

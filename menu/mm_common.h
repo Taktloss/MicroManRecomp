@@ -61,7 +61,7 @@ private:
 };
 
 /* Changed inside the game: the start menu that follows gets the old values from the runtime. -1: nothing changed. */
-struct Changed { int fullscreen = -1, vsync = -1; };
+struct Changed { int fullscreen = -1, vsync = -1, smooth = -1; };
 extern Changed g_changed;
 
 /* An ImGui context of our own, for the time one menu is open. Never leaves another one switched. */

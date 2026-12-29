@@ -89,6 +89,7 @@ public:
         switch (s) {
         case Set::Fullscreen: return {{off, on, T(Text::Exclusive)}, at};
         case Set::Vsync: return {{off, on, T(Text::Adaptive), "VRR"}, at};
+        case Set::Smooth: return {{off, on}, at};
         case Set::Volume: { Choice c; for (int i = 0; i <= 20; i++) c.names.push_back(std::to_string(i * 5) + " %"); c.now = at; return c; }
         case Set::AudioDevice: return {{T(Text::SystemDefault), "Starship/Matisse HD Audio Controller"}, 0};
         case Set::Card1: case Set::Card2: return {{off, on}, 1};
@@ -96,6 +97,8 @@ public:
         }
     }
     void set(mm::Set s, int v) override { sets[s] = v; }
+    bool later(mm::Set s) const override { return s == mm::Set::Smooth && next_start; }
+    bool next_start = false;
     bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
         calls.push_back(p + "/" + f + (o ? std::string("/") + o : "") + "=" + v);
         if (inside) return true;                 /* done later, as in the game */

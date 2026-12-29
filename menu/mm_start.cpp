@@ -90,6 +90,7 @@ public:
 
     bool has(Set s) const override {
         if (s == Set::Vsync) return m_->has_vsync;
+        if (s == Set::Smooth) return launcher_model_render_pipeline_offered(m_) && !m_->frame_generation_hidden;
         if (s == Set::AudioDevice) return m_->num_audio_devices > 0 && m_->audio_device_labels;
         if (s >= Set::Player1 && s <= Set::Player4) return player(s) < launcher_model_visible_player_count(m_);
         return true;
@@ -110,6 +111,7 @@ public:
                 if (kVsync[i] == m_->s.vsync) c.now = i;
             return c;
         }
+        case Set::Smooth: return {{off, on}, m_->s.render_thread && m_->s.frame_generation ? 1 : 0};
         case Set::Volume: return volume_choice(m_->s.volume);
         case Set::AudioDevice: {
             Choice c{{T(Text::SystemDefault)}, 0};
@@ -135,6 +137,7 @@ public:
         switch (s) {
         case Set::Fullscreen: launcher_model_set_fullscreen(m_, i); return;
         case Set::Vsync: launcher_model_set_vsync(m_, kVsync[i]); return;
+        case Set::Smooth: m_->s.render_thread = m_->s.frame_generation = i; return;    /* it needs the second thread */
         case Set::Volume: 
             launcher_model_volume_delta(m_, i * 5 - m_->s.volume);
             save_volume(m_->s.volume);
@@ -281,6 +284,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     StartHost host(m);
     if (g_changed.fullscreen >= 0) host.set(Set::Fullscreen, g_changed.fullscreen);
     if (g_changed.vsync >= 0) host.set(Set::Vsync, g_changed.vsync);
+    if (g_changed.smooth >= 0 && host.has(Set::Smooth)) host.set(Set::Smooth, g_changed.smooth);
     g_changed = {};
     Pages pages(host);
     load_language(m->mods);

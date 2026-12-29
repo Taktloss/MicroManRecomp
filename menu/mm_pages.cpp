@@ -184,6 +184,8 @@ void Pages::add_set(Screen &s, Set set, const std::string &label, const std::str
     } else if (c.now >= 0 && c.now < (int)c.names.size()) {
         r.value = c.names[c.now];
     }
+    r.restart = host_.later(set);
+    r.enabled = set != Set::Smooth || !host_.netplay();     /* the runtime draws no pictures in between there */
     s.rows.push_back(r);
 }
 
@@ -216,6 +218,7 @@ void Pages::picture(Screen &s) {
             if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
     }
     add_feature(s, "crt-filter");
+    add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));
 }
 

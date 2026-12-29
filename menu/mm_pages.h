@@ -12,7 +12,7 @@
 
 namespace mm {
 
-enum class Set { Fullscreen, Vsync, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
+enum class Set { Fullscreen, Vsync, Smooth, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
 struct Choice { std::vector<std::string> names; int now = 0; };
 Choice volume_choice(int percent);      /* in steps of 5 */
 
@@ -27,6 +27,7 @@ public:
     virtual bool has(Set) const { return false; }
     virtual Choice get(Set) const { return {}; }
     virtual void set(Set, int) {}
+    virtual bool later(Set) const { return false; }              /* takes effect with the next start */
 
     /* option null: the switch itself, "true" or "false" */
     virtual bool mod_set(const std::string &package, const std::string &feature, const char *option, const std::string &value) = 0;

@@ -78,6 +78,19 @@ int main() {
         CHECK(row_of(m, hd + "/enlarge") < 0 && !row(m, hd).on);
         CHECK(m.screen().hd.shown && !m.screen().hd.on);
     }
+    {   /* smoother motion: off at first, at once where the game already draws on a second thread, never in a network game */
+        const std::string id = "set:" + std::to_string((int)Set::Smooth);
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        CHECK(row(m, id).kind == Kind::Switch && !row(m, id).on && !row(m, id).restart && row(m, id).enabled);
+        go_to(m, id); m.key(Key::Accept, Device::Keyboard);
+        CHECK(row(m, id).on && h.sets[Set::Smooth] == 1);
+        h.inside = true; h.next_start = true; m.refresh();
+        CHECK(row(m, id).restart);
+        h.next_start = false; m.refresh();
+        CHECK(!row(m, id).restart);
+        h.online = true; m.refresh();
+        CHECK(!row(m, id).enabled);
+    }
     {   /* volume stops at its ends, a device goes round */
         FakeHost h; h.sets[Set::Volume] = 19; Pages p(h); Menu m(p, "start"); m.open("settings", "sound");
         const std::string v = "set:" + std::to_string((int)Set::Volume);

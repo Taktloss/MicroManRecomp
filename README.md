@@ -49,7 +49,7 @@ multiplayer, built by static recompilation of your own disc.
 
 ### Smooth motion (experimental)
 
-Settings → Render thread + Smooth motion draws in-between frames up to your
+Settings → Picture → Smoother motion draws in-between frames up to your
 display's refresh rate (races run at 25 game frames per second on PAL) from the
 game's own draw lists.
 
