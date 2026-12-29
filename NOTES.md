@@ -2460,6 +2460,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
   `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
   Puffer dort das vorige Bild ist. Test: `test_gl_fmv_chroma.c` (vorher 3 Fehler, jetzt 0 von 22).
+- **Android, Tonaussetzer:** Gemessen auf dem Xiaomi Pad 6 (2026-12-29, vor der Änderung): Der Hauptfaden lastet einen Kern zu 93–99 % aus. Bildabstand im Mittel 41,8 ms auf Mice N Easy,
+  eigene HD-Strecke meist 20–25 Bilder/s, 40 ms wären richtig. Drossel wegen Hitze keine. Der Ton bekommt zu wenig Nachschub. Post-Processing aus half nicht. Jetzt zeichnet in der App ein
+  zweiter Faden (`PSX_RENDER_THREAD=1` in `GameActivity`); im Emulator 38 % und 32 % statt eines Fadens, Menü, Rennen und Menü im Spiel ok. **Wirkung auf dem Tablet offen.**
+  Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.

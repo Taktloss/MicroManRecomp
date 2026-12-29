@@ -328,6 +328,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Hinzugefügte Strecke im Zeitfahren auf der zweiten Seite, in HD (2026-12-29: ok im Emulator, Tortenschlacht)
 - [ ] Neue App über die alte: hinzugefügte Strecken bleiben (2026-12-29: ok im Emulator)
 - [ ] Auf einem echten Gerät: Tempo, Ton, Gamepad vor und nach dem Start, sperrt es die Installation?
+- [ ] Ein Rennen auf einem echten Gerät ohne Tonaussetzer, Mice N Easy und eine eigene HD-Strecke (Korrektur 2026-12-29, Bestätigung offen)
 - [ ] Codemasters-Film und Intro laufen auf einem echten Gerät ohne Flackern und ohne doppelte Bilder (Korrektur 2026-12-29, Bestätigung offen)
 
 ## F – Performance
