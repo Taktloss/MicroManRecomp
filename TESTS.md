@@ -355,4 +355,11 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 
 ## Textseiten mit HD-Texturen
 - [x] PC, Memoiren: 6 Aufträge je Bild (`batch_sites`), Schrift in HD (2026-12-29)
+- [x] PC, Akten der Figuren (ab Seite 4): höchstens 12 Aufträge je Bild, Bild unverändert (2026-12-29)
 - [ ] Tablet, Memoiren bis zu den Akten der Figuren: 25 Bilder je Sekunde, Ton ohne Haken
+
+## Warten auf das nächste Bild überspringen (`idle_skip_poll_sites`)
+- [x] PC, Rennen: `{"cmd":"idle_skip"}` zählt Sprünge bei 0x80048180, Spiel-Thread braucht deutlich weniger (2026-12-29: 39 % → 18 %)
+- [x] Entwicklerbau: gleicher Stand, gleiche Tasten, `frame_fingerprint` mit und ohne gleich bis auf `sp`/`sc` (2026-12-29)
+- [ ] Tablet, Skatepark, drei Runden: Auslastung des Spiel-Threads und Ton
+- [ ] Netzwerkspiel: „idle_skip forced off“ im Protokoll, desync 0

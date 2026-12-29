@@ -2478,6 +2478,22 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   (2026-12-29, 16:45 bis 16:48, je 30 s mit gedrücktem Gas): Mice N Easy 40,00 ms je Bild, Fäden 72 % und 45 %; Tortenschlacht (HD) 40,04 ms, 75 % und 67 %; beide 0 neue Tonlücken laut
   `dumpsys media.audio_flinger`, 5 s Ton dauern 5,0 s. Nur in den ersten rund 20 s nach dem Laden von Tortenschlacht liefen 5 s Ton noch 5,1 bis 5,3 s lang, ohne gemeldete Lücke.
   Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen, derzeit nicht nötig: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
+- **Warten auf das nächste Bild überspringen (2026-12-29):** Im Rennen verbringt das Spiel gut 60 % seiner Takte in der Schleife bei 0x80048180
+  (`VSync(-1)` abfragen, bis 0x80068AA4 erreicht ist; nicht in `v_wait`, wie zuerst vermutet). Auf dem Tablet war der Spiel-Thread damit zu rund 80 % ausgelastet.
+  `idle_skip` nahm die Schleife nicht an, weil jeder Durchlauf Geräte liest und auf den Stapel schreibt. Neu im Framework: `idle_skip_poll_sites` und
+  `idle_skip_audited_only` (docs/config_schema.md), nur für geprüfte Stellen; die Prüfung steht in game.toml. Übersprungen werden nur exakt gleiche
+  Durchläufe, nie über ein Geräteereignis oder einen Schritt des Zeilenzählers. Im Netplay aus.
+  PC, Rennen: Spiel-Thread 39 % → 18 % eines Kerns. Vergleich mit `frame_fingerprint` (braucht `PSX_DEBUG_TOOLS=ON`, eigener Bau `build/fingerabdruck`):
+  500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
+  Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
+  (1 von 5 Läufen ohne). Ursache nicht gesucht.
+- **Akten in der Story: Schrift, die Farbe abzieht (2026-12-29):** Am Tablet hakte der Ton nach der ersten Korrektur weiter, aber erst ab der Akte von V4. Grund: Diese
+  Schrift benutzt Mischart 2, und die malte der Renderer immer einzeln (583 Aufträge je Bild, die Seiten davor 3). Jetzt dürfen sich solche Dreiecke einen Auftrag
+  teilen, solange sie sich nicht überdecken (`tb_overlaps`, exakt auf ganzen Bildpunkten; `apart` in `gl_batch_policy.h`). 6 bis 12 Aufträge je Bild.
+  Der HD-Test läuft jetzt auch mit der HLE-Stufe (`--batch-hle`), vorher deckte er die halbdurchsichtigen Stapel gar nicht ab.
+  Offen: Der Tempogewinn ist noch nicht belegt. Auf dem PC (Xvfb, daneben zwei fremde Rechenprogramme) zeigte die Akte von V4 neu 21–23, alt 24–37 Bilder je
+  Sekunde, zwei Seiten weiter neu 39–48, alt 34–40. Belegt sind nur weniger Aufträge und gleiches Bild; entscheiden muss die Messung am Tablet.
+  Lehre: beim ersten Mal nur bis zur ersten Textseite gemessen; `build/skate/seiten.py` misst jede Seite.
 - **Automatisches Speichern, „Weiterspielen“ (2026-12-29):** Eigener Platz `SAVESTATE_AUTO_SLOT` (Datei `…_auto.pst`), geschrieben beim Öffnen des Menüs, beim Schließen
   des Fensters und in der App in `onPause()`. Nur ein laufendes Spiel erreicht eine Stelle, an der gespeichert werden kann, deshalb wartet die Pause darauf (höchstens 400 ms).
   `autosave.txt` neben dem Programm nennt Datei und Baukennung; daran sieht das Startmenü, ob der Stand noch passt. Laden über `PSX_LOAD_SLOT=auto`. Im Rennen geht es angehalten im Menü weiter.
