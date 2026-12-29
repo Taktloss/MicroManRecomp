@@ -6,6 +6,7 @@
 import math
 import struct
 from bisect import bisect_right
+from typing import NamedTuple
 
 from . import gt
 from .line import _in_ring, _int, _segment_d2
@@ -31,9 +32,18 @@ KEY = struct.Struct("<34h")     # eye and goal: place, then the factors of t, t^
 ITEM = struct.Struct("<3hH8x")  # place, kind
 ITEMS, MOST_ITEMS = 10, 30      # without the field teile; no stock track has more than 30
 
-CLEAR_OF, SWING = 400, 2400     # a figure that flies passes an obstacle so far away; the bow before and behind it. Round a
-                                # sharp corner, as on foot, it is carried out of the next bend (measured on FLYONBEE)
-OUTSIDE, INSIDE = 300, 200      # so far beside a road without a wall the bow may lead, and so far it stays from a wall
+SWING = 2400                    # the bow before and behind an obstacle. Round a sharp corner, as on foot, a figure that
+                                # flies or slides is carried out of the next bend (measured on FLYONBEE and JETSKI)
+
+
+class Bow(NamedTuple):
+    """How the line leads round obstacles where the figures fly or slide."""
+    clear: int                  # so far away it passes one
+    inside: int                 # so far it stays from a wall
+    outside: int                # so far beside a road without a wall it may lead
+
+
+IN_AIR, ON_WATER = Bow(400, 200, 300), Bow(200, 60, -100)
 HOLDS = 100                     # so close to the bow the line stays
 
 NO_WAY = T("%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die "
@@ -46,17 +56,17 @@ NO_ROOM = T("%s: Die acht Startplätze passen hier nicht auf die Straße, sie br
             "Stück hinter der Startlinie. Die Straße hier gerader ziehen oder breiter machen.")
 
 
-def line(road, past=()):
+def line(road, past=(), bow=IN_AIR):
     """The racing line: [gt.RacingNode] in driving order, as set_racing_line takes it. past: outlines [(x, y)] of the
-    obstacles it leads round in wide bows, for figures that fly. RoadError where there is no room beside one."""
-    return _line(road, past)[0]
+    obstacles it leads round in wide bows, for figures that fly or slide. RoadError where there is no room beside one."""
+    return _line(road, past, bow)[0]
 
 
-def respawns(road, stock, past=()):
+def respawns(road, stock, past=(), bow=IN_AIR):
     """(chunk 11, number of its entries): the start, a place about every BETWEEN, the flying start. stock: the
     chunk's payload in the template. past: see line."""
     fill = ENTRY.unpack_from(stock)[-1]
-    nodes, along = _line(road, past)
+    nodes, along = _line(road, past, bow)
     floor, n = _Floor(road), round(road.length / BETWEEN)
     place = floor.place(0, FORMATIONS[0][1])
     if place is None:
@@ -177,14 +187,14 @@ def items(road, strasse, stock, rings=()):
 
 # ---- racing line ----
 
-def _line(road, past=()):
+def _line(road, past=(), bow=IN_AIR):
     """(nodes, the place s of each)"""
     n = round(road.length / STEP)
     along = [BEHIND + road.length * k / n for k in range(n + 1)]
     spots = [road.at(s) for s in along]
     room = [half * half for s in along for half in [road.width(s) / 2 - MARGIN]]
     if past:
-        spots, near = _bows(road, along, spots, past)
+        spots, near = _bows(road, along, spots, past, bow)
         room = [min(r, HOLDS * HOLDS) if k else r for r, k in zip(room, near)]
     apart = max(APART, float(road.length) / (MOST - 10))
     for _ in range(6):
@@ -202,7 +212,7 @@ def _line(road, past=()):
     return nodes, [along[k] for k in way]
 
 
-def _bows(road, along, spots, past):
+def _bows(road, along, spots, past, bow):
     """(the spots moved aside where they come near the outlines past, whether each is on a bow or beside one of them)"""
     n = len(spots) - 1
     ways = [[c / 4096 for c in road.way(s)] for s in along]
@@ -215,10 +225,10 @@ def _bows(road, along, spots, past):
                 x, y = ax + (bx - ax) * t / parts, ay + (by - ay) * t / parts
                 k = min(range(n), key=lambda k: (spots[k][0] - x) ** 2 + (spots[k][1] - y) ** 2)
                 seen.append((k, (y - spots[k][1]) * ways[k][0] - (x - spots[k][0]) * ways[k][1]))
-        shut = min(d for _, d in seen) - CLEAR_OF, max(d for _, d in seen) + CLEAR_OF
+        shut = min(d for _, d in seen) - bow.clear, max(d for _, d in seen) + bow.clear
         first = seen[0][0]                          # it may stand across the start line
         ks = [(k - first + n // 2) % n - n // 2 + first for k, _ in seen]
-        low, high = _limits(road, along[first])
+        low, high = _limits(road, along[first], bow)
         if shut[1] > low and shut[0] < high:
             stops.append([min(ks), max(ks), [shut]])
     stops.sort(key=lambda s: s[:2])
@@ -231,7 +241,7 @@ def _bows(road, along, spots, past):
             groups.append([a, b, shut])
     bows, last = [], 0.0
     for a, b, shut in groups:
-        low, high = _limits(road, along[(a + b) // 2 % n])
+        low, high = _limits(road, along[(a + b) // 2 % n], bow)
         free = [d for d in [0.0] + [e for s in shut for e in s]
                 if low <= d <= high and not any(s < d < e for s, e in shut)]
         if not free:
@@ -244,10 +254,10 @@ def _bows(road, along, spots, past):
         d != 0 or any(a <= k + w <= b for a, b, _ in bows for w in (-n, 0, n)) for k, d in enumerate(beside)]
 
 
-def _limits(road, s):
+def _limits(road, s, bow):
     """How far (to the right, as a negative number, and to the left) of the middle of the road a bow may lead."""
     half = road.width(s) / 2
-    left, right = (half - INSIDE if side in road.sides else half + OUTSIDE for side in SIDES)
+    left, right = (half - bow.inside if side in road.sides else half + bow.outside for side in SIDES)
     return -right, left
 
 

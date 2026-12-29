@@ -302,6 +302,14 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netplay auf einer Strecke mit Möbeln: `desync 0`
       (2026-12-29: ok, Zweikampf in der Küche, einer mit HD, einer ohne)
 
+## J – Jetski-Strecken (Teil 32)
+- [ ] „Neue Strecke“, Vorlage Jet Set Go! (Jetski): Hinweistext erscheint, die Strecke beginnt als Wasserkanal, Farben gehen
+- [ ] Beispiel „Palmenbucht“: Rennen mit fünf Figuren, Kielwasser da, Runden zählen, niemand scheidet aus (2026-12-29: ok)
+- [ ] Hindernisse auf dem Oval: Computerfahrer fahren weiche Bögen (2026-12-29: 10 bis 15 s je Runde nach der Uhr des Spiels, vorher 15 bis 20 s)
+- [ ] Netplay zu zweit: `desync 0` (2026-12-29: ok auf der Palmenbucht)
+- [ ] Zeitfahren mit Geist (noch nicht geprüft: am 2026-12-29 traf die Fernsteuerung bei ausgelastetem PC die Menüs nicht)
+- [ ] Alte Vorlagen und Beispiele bauen dieselben Bytes wie vorher (2026-12-29: 13 von 13 gleich)
+
 ## N – Startmenü und Menü im Spiel (Teil 27)
 - [ ] `cmake -S menu/tests -B build/menutest-ctest && cmake --build build/menutest-ctest && ctest --test-dir build/menutest-ctest`: alles grün
       (2026-12-29: 6 von 6)

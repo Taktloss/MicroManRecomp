@@ -48,7 +48,10 @@ POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-acti
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
 NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
-         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream", "FLYONBEE": "Apiary Japery"}
+         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream", "FLYONBEE": "Apiary Japery",
+         "JETSKI": "Jet Set Go! (Jetski)"}
+ABOUT_TEMPLATE = {"JETSKI": T("Alle fahren Jetski. Sie rutschen in Kurven und hüpfen auf den Wellen: Breite Straßen und weite Kurven fahren sich "
+                              "besser. Waffen gibt es hier nicht.")}
 
 
 PICTURE_LOST = T("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes "
@@ -296,7 +299,7 @@ class Editor:
         return {"einstellungen": s, "fehler": store.check_settings(**s) if s else [],
                 "vorschlag": {"cue": cue if os.path.isfile(cue) else "", "spiel": game if os.path.isfile(os.path.join(game, store.PROGRAM)) else "",
                               "strecken": os.path.join(os.path.expanduser("~"), "strecken")},
-                "vorlagen": [{"id": k, "name": NAMES[k]} for k in base.TEMPLATES],
+                "vorlagen": [{"id": k, "name": NAMES[k], "text": ABOUT_TEMPLATE.get(k, "")} for k in base.TEMPLATES],
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],

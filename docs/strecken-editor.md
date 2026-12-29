@@ -72,13 +72,13 @@ Wechseln sich zwei Böden oder Wände ab, zeigt „Einfach“ beide; was du dort
 ### Mit einem Beispiel anfangen (Teil 27)
 
 „Öffnen“ zeigt unter deinen eigenen Strecken fertige Beispiele: „Tortenschlacht“ (leicht), „Alpsee-Ring“ (mittel) und
-„Drachenschlund“ (schwer). Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
+„Drachenschlund“ (schwer) und weitere, darunter die „Palmenbucht“ für Jetskis. Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
 Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus dem Spiel ist nichts dabei.
 
 ### Zeichnen
 
 „Neu“ legt ein Oval an. Jede neue Strecke braucht eine Vorlage aus dem Spiel, von der sie Raum, Licht und Musik hat: Mice N Easy, Blade Runners,
-All Over The Shop, Blueprint Sprint oder Half Pipe Dream. Die Vorlage bleibt erhalten, siehe „Zusätzlich zu den Originalen“.
+All Over The Shop, Blueprint Sprint, Half Pipe Dream (Skateboards), Apiary Japery (Bienen) oder Jet Set Go! (Jetskis). Die Vorlage bleibt erhalten, siehe „Zusätzlich zu den Originalen“.
 
 | Aktion | Bedienung |
 |---|---|
@@ -231,6 +231,10 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
   Steht „Umgebung“ nicht auf „Wie die Vorlage“, kommt der Platz der alten Texturen dazu: Toysweep 114, Blueprint Sprint 110, Blade Runners 76, Half Pipe Dream 58, Apiary Japery 132 Kacheln.
 - **Fliegen (Vorlage Apiary Japery, Teil 30):** Alle Figuren sitzen auf Bienen. Statt Wänden liegen Linien am Boden; wer sich mehr als 700 von der Straße entfernt oder abkürzt,
   scheidet aus. Hindernisse über 700 Höhe umfliegen die Computerfahrer in weiten Bögen, über niedrigere fliegen sie hinweg. Die Straße darf hier nicht über sich selbst führen.
+- **Jetski (Vorlage Jet Set Go!, Teil 32):** Alle Figuren fahren Jetski, mit Kielwasser und Spritzern. Eine neue Strecke beginnt als Wasserkanal, Boden und Wände lassen sich
+  wie immer ändern. Jetskis rutschen in Kurven und hüpfen auf den Wellen, breite Straßen (ab etwa 1200) und weite Kurven fahren sich besser. Hindernisse umfahren die
+  Computerfahrer in weichen Bögen; stehen sie zu eng oder kreuzt sich die Straße, nehmen sie den kurzen Umweg und werden langsamer. Waffen gibt es hier nicht, das Wasser selbst bewegt sich
+  nicht (auch im Original nicht), und ohne Wände fällt man über den Rand. Das Feld „Material“ (nur in Blender) muss 0 bleiben, sonst fehlen Kielwasser und Spritzer.
 - **Aus dem Spiel** fehlen Schatten und Risse: Das Spiel zieht sie vom Hintergrund ab, als Wand wären sie fast unsichtbar. Für Hindernisse gibt es nur
   Texturen, die im Original auf einer Wand liegen; Mice N Easy hat keine.
 - Bilder und Texturen erscheinen im Spiel so hell wie in der Auswahl. Eigene Strecken mit Texturen des Spiels, die vor Teil 23 gebaut wurden, werden
@@ -1527,7 +1531,7 @@ Du ziehst in Blender eine Linie, und der Editor baut daraus eine ganz neue Stra�
 Fahrlinie, Start, Rücksetzorte, Runden, Kameraflug, Sammelteile, Zielzeit und Geist.
 
 Die neue Strecke hat keinen eigenen Platz im Menü. Sie **ersetzt eine Strecke des Spiels, die Vorlage**. Von ihr bleiben Fahrzeug,
-Klänge, Licht und Hintergrund. Diese fünf gehen:
+Klänge, Licht und Hintergrund. Diese sieben gehen:
 
 | Vorlage | Name im Spiel | |
 |---|---|---|
@@ -1536,6 +1540,8 @@ Klänge, Licht und Hintergrund. Diese fünf gehen:
 | `TOYSWEEP` | All Over The Shop | |
 | `DIY` | Blueprint Sprint | |
 | `SK8BOARD` | Half Pipe Dream | Skateboard, ohne Sammelteile |
+| `FLYONBEE` | Apiary Japery | Biene, Linien statt Wänden |
+| `JETSKI` | Jet Set Go! | Jetski, ohne Sammelteile |
 
 ### In fünf Schritten zum ersten Rennen
 
@@ -1683,7 +1689,7 @@ Klammern oder nach dem 3D-Cursor.
 | „Die Kurve „Straße“ fehlt. …“ | Rückgängig machen oder den Ordner neu importieren. |
 | „Es ist schon eine Strecke geladen …“ | Eine neue Blender-Datei öffnen. |
 | „In … liegt schon eine Strecke. …“ | Einen anderen Namen oder Ordner wählen. |
-| „Vorlage … gibt es nicht; als Vorlage gehen …“ | Eine der fünf Vorlagen nehmen. |
+| „Vorlage … gibt es nicht; als Vorlage gehen …“ | Eine der sieben Vorlagen nehmen. |
 | „Bei einer neuen Strecke (strasse) muss … leer sein: …“ | `lists`, `floors` und `textures` in `track.json` leeren. Eigene Flächen gehören in `decor` oder `befahrbar`. |
 | „strasse: material muss eine ganze Zahl von 0 bis N sein …“ | Kleinere Zahl nehmen, oder −1 im Panel. |
 | „strasse: aussehen: … Stil … gibt es auf dieser Vorlage nicht …“ / „… Bild … gibt es nicht …“ | Einen der Namen in Klammern nehmen. |

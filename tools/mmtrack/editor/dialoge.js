@@ -128,7 +128,10 @@ export async function neueStrecke(vorlagen, mitId) {
     const name = el("input", { type: "text", id: "neu-name", required: true, maxLength: 60, autofocus: true });
     const vorlage = el("select", { id: "neu-vorlage" }, ...alle.map((v) => el("option", { value: v.id, textContent: v.name })));
     const id = el("input", { type: "text", id: "neu-id", placeholder: t("entsteht aus dem Namen"), spellcheck: false });
-    const fehler = el("p", { className: "fehler" });
+    const fehler = el("p", { className: "fehler" }), text = el("p", { id: "neu-text", role: "status" });
+    const erzaehle = () => { text.textContent = alle.find((v) => v.id === vorlage.value)?.text ?? ""; text.hidden = !text.textContent; };
+    vorlage.onchange = erzaehle;
+    erzaehle();
     return [el("h2", { textContent: umbau ? t("Strecke des Spiels umbauen") : t("Eigene Straße zeichnen") }), el("form", {
       onsubmit: async (e) => {
         e.preventDefault();
@@ -136,7 +139,7 @@ export async function neueStrecke(vorlagen, mitId) {
         try { fertig(await ruf(umbau ? "umbauen" : "neu", { name: name.value, [umbau ? "track" : "vorlage"]: vorlage.value, mod_id: id.value.trim() })); } catch (err) { fehler.textContent = err.message; }
       },
     }, el("label", { htmlFor: "neu-name", textContent: t("Name") }), name,
-    el("label", { htmlFor: "neu-vorlage", textContent: umbau ? t("Diese Strecke umbauen") : t("Ersetzt im Spiel diese Strecke") }), vorlage,
+    el("label", { htmlFor: "neu-vorlage", textContent: umbau ? t("Diese Strecke umbauen") : t("Ersetzt im Spiel diese Strecke") }), vorlage, text,
     ...(mitId ? [el("label", { htmlFor: "neu-id", textContent: t("Mod-ID (kann leer bleiben)") }), id] : []), fehler,
     el("div", { className: "fuss" }, el("button", { type: "button", textContent: t("Abbrechen"), onclick: () => fertig(null) }),
       el("button", { className: "haupt", textContent: t("Anlegen") })))];

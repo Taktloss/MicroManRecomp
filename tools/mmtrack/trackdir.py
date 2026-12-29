@@ -16,7 +16,7 @@ import struct
 from dataclasses import astuple
 from typing import NamedTuple
 
-from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line,
+from . import (base, blocks, bridge, cells, course, crossing, curve, decor, derive, drive, gt, hdpack, images, laps, limit, limits, line, muster,
                menu, objects, ownsection, png, respawn, road, room, sections, spatial, stand, start, visual, vram)
 from .sprache import T, listed, without_hint
 
@@ -250,14 +250,31 @@ def original(stock, j, slots=None, tile=base.TILE):
     fixed = None if slots is None else tuple(astuple(s) for _, s in sorted(slots.items()))
     rings = [] if slots is None or not isinstance(j.get("blocks"), list) else [
         (tuple(got[0]), blocks.below(b)) for b in j["blocks"] for got in [blocks._read(b, "", [])] if got and got[3] and b.get("boden") is None]
-    past = []
-    if isinstance(j.get("blocks"), list) and "racing_line" not in j and base.flies(stock):
-        past = [tuple(got[0]) for b in j["blocks"] for got in [blocks._read(b, "", [])]
-                if got and got[1] > LOW and b.get("boden") is None]
-    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings), tile, tuple(past))
+    return _base(stock, json.dumps(j["strasse"], sort_keys=True), fixed, tuple(rings), tile, _past(stock, j))
 
 
 LOW = 700                       # bees fly over obstacles up to this height: 1000 and more over the ground, now and then 800
+
+
+def _past(stock, j):
+    """The outlines of the obstacles that the line of a new track leads round in wide bows (base.Template.bow). Who flies has
+    to; on the water there are none where a bow does not fit, or the road leads over itself, and line.rerouted does it."""
+    bow = base.bow(stock)
+    if not bow or not isinstance(j.get("blocks"), list) or "racing_line" in j:
+        return ()
+    flies = base.flies(stock)
+    past = tuple(tuple(got[0]) for b in j["blocks"] for got in [blocks._read(b, "", [])]
+                 if got and (got[1] > LOW or not flies) and b.get("boden") is None)
+    if flies or not past:
+        return past
+    try:
+        way = road.read(j["strasse"])
+        if way.crossings or any(isinstance(b, dict) and b.get("boden") is not None for b in j["blocks"]):
+            return ()
+        course.line(way, past, bow)
+    except road.RoadError:                          # of the road itself: base.build says it
+        return ()
+    return past
 
 
 @functools.lru_cache(8)
@@ -302,7 +319,7 @@ def complete(orig, j, hints=None, detour=True):
     if "strasse" not in j:
         return _circuit(orig, j, hints)[0] if detour and j.get("linie") == AUTO else j
     new = dict(whole(gt.read(orig), j), blocks=blocks.bodies(j.get("blocks", [])))
-    if detour and new["blocks"] and "racing_line" not in j and not base.flies(orig):     # there it was built round them
+    if detour and new["blocks"] and "racing_line" not in j and not base.flies(orig) and not _past(orig, j):     # there it was built round them
         try:
             new["racing_line"] = line.rerouted(orig, new, hints)[1]
         except line.LineError as e:
@@ -426,6 +443,10 @@ def off_road(way, j, manual):
     return out
 
 
+OWN = "textures/eigene"                             # as store.PICTURES
+LOOKS = {"JETSKI": {"boden": "wasser", "wand": "fliesen"}}      # patterns a new track begins with instead of the colours
+
+
 def new(template, stock, disc_sha256, out_dir):
     """A folder with a new track on the place of a template (base.TEMPLATES): an oval to go on from. stock: the .GT of
     the template."""
@@ -438,8 +459,16 @@ def new(template, stock, disc_sha256, out_dir):
          "blocks": [], "decor": [], "menue": {"zusaetzlich": True}, "strasse": road.oval()}
     if base.TEMPLATES[template].flies:              # as on the circuit of the game: lines on the ground
         j["strasse"]["wand"].update(links=False, rechts=False)
+    looks = LOOKS.get(template, {})
+    if looks:
+        j["strasse"]["aussehen"] = {part: [images.STYLE + "muster_" + name] for part, name in looks.items()}
     original(stock, j)                              # the template is one that carries a road
-    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(os.path.join(out_dir, OWN) if looks else out_dir, exist_ok=True)
+    for name in looks.values():                     # as store.add_pattern does it
+        w, h, rows = muster.draw(name)
+        file = "%s/muster_%s.png" % (OWN, name)
+        png.write(os.path.join(out_dir, file), w, h, rows)
+        j.setdefault("images", {})["muster_" + name] = {"file": file, "size": list(images.target_size(w, h))}
     write_json(path, j)
 
 

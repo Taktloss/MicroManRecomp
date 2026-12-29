@@ -410,7 +410,8 @@ class ServerTest(ServerCase):
     def test_begin(self):
         got = self.api("start")
         self.assertEqual((got["einstellungen"], got["fehler"]), (self.paths, []))
-        self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD", "FLYONBEE"])
+        self.assertEqual([v["id"] for v in got["vorlagen"]], ["RATMAZE1", "SLICDICE", "TOYSWEEP", "DIY", "SK8BOARD", "FLYONBEE", "JETSKI"])
+        self.assertEqual([v["id"] for v in got["vorlagen"] if v["text"]], ["JETSKI"])
         self.assertEqual(got["vorlagen"][0]["name"], "Mice N Easy")
         self.assertEqual(got["grenzen"], {"xy": [500, 32000], "z": [-20000, 0], "breite": [400, 3000], "zielzeit": [1, 9600], "hindernis": [1, 3000], "ueber": [-5000, 5000],
                                           "deko": 500, "raum": {"rand": [800, 6000, 2600], "tiefe": [0, 3000, 60], "moebel": 100, "masse": [40, 20000], "hoehe": [0, 20000]},

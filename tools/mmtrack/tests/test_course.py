@@ -240,14 +240,14 @@ class Bows(unittest.TestCase):
             past = [self.square(*p) for p in places]
             nodes = course.line(self.ROAD, past)
             for ring in past:
-                self.assertGreaterEqual(self.nearest(nodes, ring), course.CLEAR_OF - course.HOLDS - 30, places)
+                self.assertGreaterEqual(self.nearest(nodes, ring), course.IN_AIR.clear - course.HOLDS - 30, places)
             self.assertLess(turns(nodes), turns(plain) + math.radians(15), places)
 
     def test_the_rest_of_the_line_stays(self):
         plain = course.line(self.ROAD)
         self.assertEqual(course.line(self.ROAD, [self.square(3000, 5000)]), plain)       # far beside the road
         past = [self.square(3000)]
-        _, near = course._bows(self.ROAD, *self.spots(), past)
+        _, near = course._bows(self.ROAD, *self.spots(), past, course.IN_AIR)
         self.assertTrue(0 < sum(near) * course.STEP < 2 * course.SWING + 800)
 
     def spots(self):

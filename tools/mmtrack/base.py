@@ -34,6 +34,7 @@ class Template(NamedTuple):
     cell: int           # material pattern of the grid cells, entry of chunk 21
     background: int     # the level face of chunk 10 that stays as the ground of the room
     flies: bool = False # the figures sit on bees: the game flies there by the number of the circuit (NOTES.md)
+    bow: object = None  # course.Bow, where the line leads round obstacles in wide bows
 
 
 TEMPLATES = {
@@ -42,7 +43,8 @@ TEMPLATES = {
     "TOYSWEEP": Template("toyshop", 0, 2, 0),
     "DIY": Template("Diy", 0, 0, 0),
     "SK8BOARD": Template("carpentry-sk8board", 0, 0, 0),
-    "FLYONBEE": Template("bee2", 3, 0, 0, True),            # with the material 0 nothing carries a bee
+    "FLYONBEE": Template("bee2", 3, 0, 0, True, course.IN_AIR),            # with the material 0 nothing carries a bee
+    "JETSKI": Template("jetski4", 0, 1, 0, bow=course.ON_WATER),                 # only the material 0 makes foam and splashes
 }
 CAMERA = struct.pack("<2H2h", 0x999, 0xE66, 0x200, 0)   # preset of chunk 5, as on RATMAZE1
 FLIGHT = 13                 # object type in chunk 1
@@ -97,7 +99,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
     """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
     images.Slot} for the styles bild:<name>, rings: [(outline, whether below: blocks.below)] of the
     obstacles that will stand on it. tile: visible faces of the road, at most. past: outlines of the obstacles the line leads round where the
-    figures fly (flies), nowhere else. RoadError with everything that is wrong."""
+    template has a bow, nowhere else. RoadError with everything that is wrong."""
     t = gt.read(stock)
     template = _template(t)
     first = {c.type: c for c in t.entries[0]}
@@ -126,8 +128,8 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
     if errors:
         raise RoadError(errors)
 
-    past = past if template.flies else ()
-    nodes = course.line(road, past)
+    past = past if template.bow else ()
+    nodes = course.line(road, past, template.bow)
     camera, presets = _camera(first[5])
     patterns = first[20].payload
     plain, deadly = _pattern(patterns, 0), _pattern(patterns, DEADLY)
@@ -157,7 +159,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
            6: course.items(road, strasse, stocked(6)),
            10: room.build(road.points, strasse["raum"], images) if "raum" in strasse
            else _background(road.points, first.get(10), template.background) if background else None,
-           11: course.respawns(road, stocked(11), past), 12: None, 15: None, 19: (course.flight(road), 1),
+           11: course.respawns(road, stocked(11), past, template.bow), 12: None, 15: None, 19: (course.flight(road), 1),
            20: (patterns, len(patterns) // 64)}
     for e, entry in enumerate(t.entries):
         t.entries[e] = [gt.Chunk(c.type, new[c.type][1], new[c.type][0]) if c.type in new else c
@@ -173,6 +175,15 @@ def flies(stock):
         return _template(gt.read(stock)).flies
     except RoadError:
         return False
+
+
+@functools.lru_cache(4)
+def bow(stock):
+    """The course.Bow of the template stock, None on foot and for a track that is none."""
+    try:
+        return _template(gt.read(stock)).bow
+    except RoadError:
+        return None
 
 
 def _template(t):
@@ -241,6 +252,15 @@ def _background(points, chunk, number):
     return bytes(out), 1
 
 
+# One coloured face as visual.color_template finds it on a circuit. JETSKI has none, but the game draws them everywhere.
+PLAIN = b"".join(struct.pack("<4h", x, y, 0, k) for x, y, k in ((0, 0, 0), (0, 64, 0), (64, 0, 128 | LAYER), (64, 64, -0x4000))
+                 ) + struct.pack("<4h", 0, 0, -4096, 0) + bytes((128, 128, 128, visual.COLOR_OPAQUE, 128, 128, 128, 0, 128, 128, 128, 0))
+
+
+def _colour(geo):
+    return visual.color_template(geo) or visual.Template(visual.COLOR, visual.COLOR_KIND, PLAIN, visual.COLOR_TILE, None)
+
+
 def _spares(geo):
     """The polygons to keep as templates (see above). Those with a texture show all of it, for its size in
     track.json."""
@@ -250,7 +270,7 @@ def _spares(geo):
         ring = decor._rect_uv(_rect(geo, name), 4)
         q.uv = ring[:3] if q.nv == 3 else [ring[0], ring[1], ring[3], ring[2]]
         found[q.kind, bytes(q.raw)] = q
-    rest = [*visual.wall_styles(geo).values(), visual.color_template(geo), imgs.poly_template(geo, quad_only=True)]
+    rest = [*visual.wall_styles(geo).values(), _colour(geo), imgs.poly_template(geo, quad_only=True)]
     for p in filter(None, rest):
         found.setdefault((p.kind, bytes(p.raw)), gt.Poly(p.kind, p.raw))
     return list(found.values())
@@ -470,7 +490,7 @@ class _Look(NamedTuple):
 
 def _looks(geo, strasse, images, errors, whole):
     """{"boden": [_Look], "wand": [_Look], "start": [_Look]}, the pieces take them in turn. whole: the points are right."""
-    tex, colour, picture = decor.texture_templates(geo), visual.color_template(geo), imgs.poly_template(geo)
+    tex, colour, picture = decor.texture_templates(geo), _colour(geo), imgs.poly_template(geo)
     have, out = sorted(tex) + ["farbe:RRGGBB"] * bool(colour), {}
     default, wanted, surfaces = roads.oval()["aussehen"], strasse.get("aussehen", {}), roads.belag(strasse)
     errors += surfaces

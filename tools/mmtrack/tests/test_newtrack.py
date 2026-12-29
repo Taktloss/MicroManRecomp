@@ -19,7 +19,7 @@ import test_base  # noqa: E402
 import test_ghost  # noqa: E402
 import test_menu  # noqa: E402
 from mmtrack import (  # noqa: E402
-    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, trackdir, vram, xxh3)
+    base, blocks, cells, cli, course, ghost, gt, laps, line, objects, png, respawn, road, schmuck, spatial, stand, start, store, trackdir, vram, xxh3)
 from mmtrack.ground import Ground  # noqa: E402
 
 STOCK = test_base.stock()
@@ -509,6 +509,30 @@ class FlyingTest(unittest.TestCase):
         low = dict(j, blocks=[dict(j["blocks"][0], height=600)])                # they fly over it
         self.assertEqual(trackdir.original(self.BEES, low), plain)
         self.assertEqual(trackdir.original(STOCK, j), trackdir.original(STOCK, {"strasse": j["strasse"]}))
+
+
+class JetskiTest(FolderTest):
+    STOCK = test_base.stock(c13=(1, b".\\jetski4..wed v1\0"))
+
+    def test_it_begins_as_a_canal(self):
+        folder = os.path.join(self.dir, "kanal")
+        trackdir.new("JETSKI", self.STOCK, "0" * 64, folder)
+        j = trackdir.read_json(folder)
+        self.assertEqual(j["strasse"]["aussehen"], {"boden": ["bild:muster_wasser"], "wand": ["bild:muster_fliesen"]})
+        self.assertEqual(sorted(j["images"]), ["muster_fliesen", "muster_wasser"])
+        for name, entry in j["images"].items():                             # just as if chosen in the editor
+            self.assertEqual(store.add_pattern(folder, name[7:], j["images"]), (name, entry))
+
+    def test_wide_bows_where_they_fit(self):
+        j = {"strasse": FLAT, "blocks": [dict(rect(8400, 19350, 8600, 19550), height=300)]}
+        plain, orig = (trackdir.original(self.STOCK, k) for k in ({"strasse": FLAT}, j))
+        self.assertNotEqual(plain, orig)
+        self.assertEqual(trackdir.complete(orig, j)["racing_line"], line.to_json(gt.read(orig).racing_line(0)))
+        wide = dict(j, blocks=[dict(rect(8400, 19040, 8600, 19760), height=300)])     # no room for one: as on foot
+        orig = trackdir.original(self.STOCK, wide)
+        self.assertEqual(orig, plain)
+        with self.assertRaises(line.LineError):
+            trackdir.complete(orig, wide)
 
 
 class CommandTest(FolderTest):

@@ -1431,6 +1431,12 @@ auch Chunk 0.
   Rand **ohne** Wände (`wand` links/rechts false): Sie fliegt hinaus und wird bei x 18 900 bis 19 300, rund 3000 neben der Straße, zurückgesetzt (4 von 4), etwa 1 s später
   geht es weiter. Wunsch des Nutzers: so wie im Original, nur Linien am Boden, wer zu weit weg fliegt oder abkürzt, scheidet aus. 3000 ist dafür eher weit,
   ob es sich enger stellen lässt und ob Abkürzen innen (Oval) auffällt, ist offen.
+- **Jetski als Vorlage im Editor (Teil 32, 2026-12-29, alles offscreen):**
+  - Jetski ist allein das obere Halbbyte 4 der Streckenflags (`0x8006581C`, +8); nur JETSKI hat es. Kielwasser und Platschen hängen am Bodenmaterial 0 der Vorlage. Das Wasser ist ein stehendes Bild.
+  - JETSKI hat keine Farbfläche der Art 20. Das Spiel zeichnet sie dort trotzdem: `base.PLAIN` ist eine selbst gebaute, damit gehen Farben, Startlinie und farbige Deko (im Rennen angesehen).
+  - Computerfahrer an vier Hindernissen auf dem Oval, zweite Runde nach der Uhr des Spiels (je ein Rennen): scharfer Umweg 14,5 / 15,9 / 17,5 / 19,9 s, weiche Bögen (`course.ON_WATER`) 10,2 / 11,5 / 11,5 / 14,6 s.
+    Kein Platz für den Bogen oder Straße über sich selbst: es bleibt der scharfe Umweg (`trackdir._past`).
+  - **Messfalle:** Bei ausgelastetem PC läuft das Testspiel in Zeitlupe. Wer nach der echten Uhr misst, hält das für nicht gezählte Runden. Rundenzeiten im Spiel lesen (`+0x240` der Figur).
 - **Biene als Vorlage im Editor (Teil 30, 2026-12-29, alles offscreen):**
   - Ohne Wände zeichnet der Bau Linien am Boden (`road.LINE` 70 breit, Aussehen der Wände). Mehr als `base.LEASH` = 700 neben der Straße nennt das Zellraster die
     tödliche Oberfläche 44: Sie wirkt auch auf fliegende Figuren. Geradeaus hinaus und quer durch die Mitte des Ovals: beide Male zurückgesetzt (je 2 von 2).
@@ -2473,6 +2479,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
+- **Wunsch (2026-12-29): Halfpipe und Röhren für Skateboard-Strecken.** Es gibt keine solchen Teile im Editor. Zu prüfen: ob die Figuren schräge Seiten hochfahren und ob die Computerfahrer damit klarkommen.
+- **Jetski (Teil 32), nicht geprüft:** Zeitfahren mit Geist (Tempo 2300 nur gerechnet), eigene Räume auf dieser Vorlage, mehr als zwei Teilnehmer im Netz, Klang mit dem Ohr, offener See statt Kanal (eigener Schritt).
 - **Mehr Bilder je Sekunde (Smooth motion, 2026-12-29):** Am PC im jetzigen Stand nachgemessen, versteckt, Schirm mit 144 Hz simuliert, Tortenschlacht, 6 s: 25 echte und 119 errechnete Bilder/s,
   Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Schalter „Flüssigere Bewegung“ (Einstellungen, Bild) vor dem Start und im Spiel, Vorgabe aus;
   er setzt `render_thread` und `frame_generation`. Lief das Spiel ohne `render_thread` an, gilt er ab dem nächsten Start. Auf Android nie ausprobiert; der Zeichenfaden, den es braucht, läuft dort. Das Tablet bietet 30 bis 144 Hz. Kosten dort unbekannt.
@@ -2765,6 +2773,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-29 – Teil 32: Jetski-Strecken im Editor (Vorlage JETSKI, Beispiel „Palmenbucht“), Zweig `editor-jetski`.
 - 2026-12-29 – Teil 28: Bildersammlung im Editor, eigene Strecken auf einer zweiten Seite der Streckenwahl (Zweig `teil28-zusatzstrecken`).
 - 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Gemergt, gepusht, `vr` rebased.
 - 2026-12-20 – Strecken-Editor Teil 9 (Deko): Spike (Rückseiten fehlen → doppelt; große

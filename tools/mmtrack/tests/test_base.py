@@ -310,6 +310,18 @@ class FlightTest(unittest.TestCase):
         self.assertIn("Beim Fliegen", str(e.exception))
 
 
+class JetskiTest(unittest.TestCase):
+    """The circuit of the jet skis has no coloured face: the build brings its own."""
+
+    def test_colours_without_a_coloured_face(self):
+        found = visual.color_template
+        with mock.patch.object(visual, "color_template", lambda geo: None):
+            new = track(OPEN, c13=(1, b".\\jetski4..wed v1\0")).geometry(0)
+        self.assertIsNotNone(found(new))                                    # so decor and obstacles find it as well
+        self.assertEqual(len(base.PLAIN), gt.Poly(20, base.PLAIN).size)
+        self.assertTrue(any(p.kind == 20 and bytes(p.raw[40:43]) == b"\xff" * 3 for p in new.polys()))      # the start line
+
+
 class StoreyTest(unittest.TestCase):
     """The road leads over itself."""
     CASES = {"eight": synth.eight(), "sharp": synth.eight(angle=30, flat=4500, size=11000), "tilted": synth.tilted_eight(),
