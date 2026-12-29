@@ -86,6 +86,9 @@ vergleichen und Screenshots aus docs/reference/ heranziehen.
 - [ ] FSR 1 (Image Filtering → Upscaling): bei Internal Resolution 1x/2x
       schärfer, keine Artefakte; bei 4x inaktiv; Dithering Aus empfohlen
       (2026-11-06: 1x geprüft, live umschaltbar)
+- [ ] Widescreen: Anzeigen am Bildrand (Herausforderung, Zeitfahren, Vs, Teams; 16:9 und 21:9), Countdown, Pause und die Punkteleiste
+      im Zweikampf in der Mitte, 4:3 unverändert; `python3 -m unittest tools.tests.test_hud`
+      (2026-12-29: ok, auch mit „Flüssigere Bewegung“; Netzspiel mit zwei Spielern desync 0; Tablet offen)
 - [ ] Widescreen im Vs-Modus: verhält sich wie in NOTES.md entschieden
       (2026-11-06: Ausscheiden an der 4:3-Grenze wie Original; Netplay:
       Host-Wahl gilt für alle, beide 16:9 ganzes Rennen desync 0,

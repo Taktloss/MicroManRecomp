@@ -60,6 +60,8 @@ mod_function_entry_funcs = [
   "0x8008C538", "0x8008E248",
   # the ghost of the time trial
   "0x800B7EB0", "0x800B7FA4", "0x800B7804", "0x800B7748",
+  # the displays of a race, the function behind them and the one that draws (mods/plugins/mmr_widescreen.c)
+  "0x800B8060", "0x800B82C8", "0x80086570", "0x800B72B8", "0x80085EC8", "0x80023690", "0x8004E104",
 ]
 
 [runtime]

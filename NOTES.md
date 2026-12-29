@@ -564,7 +564,15 @@ Strecken-Editor Teil 24 (Zweig teil24-originalstrecken, 2026-12-28): Der eigene 
     technisch möglich, verletzt aber den Grundsatz → verworfen.
   - Endgültig (ohne Klasse): beide 16:9, ganzes Vs-Rennen bis Ergebnis,
     desync 0; Host 16:9 + Gast 4:3 → Sitzung startet nicht (content_mismatch).
-- HUD bleibt an den 4:3-Positionen (nicht an die breiten Ecken verschoben).
+- **Anzeigen am Rand (2026-12-29):** Runde, Zeiten, Fähigkeit, Namen und Gesichter sitzen im breiten Bild am Bildrand statt im 4:3-Bereich.
+  - `0x80099A00` (GAME.BIN) malt die Anzeigen des Rennens, je Spielart (Bits 6–8 von `0x80065A10`) mit einer Funktion: 0 Vs `0x800B8060`,
+    1 Vs Teams `0x800B82C8`, 2 Herausforderung `0x80086570`, 3 Zeitfahren `0x800B72B8`, 4 (Zeit läuft ab, Zähler) `0x80085EC8`. Danach folgt immer `0x80023690`.
+  - Paketspeicher: `0x80068AFC` zeigt auf das nächste freie Paket. Alles zwischen den beiden Einsprüngen ist Anzeige (`mods/plugins/mmr_hud.h`).
+    `mmr_widescreen.c` nennt dem Renderer für jedes Teil den Rand (`psx_mod_anchor_hud_primitive`). Die Pakete im RAM bleiben, wie sie sind.
+  - Gemeldet wird erst beim Einsprung von DrawOTag (`0x8004E104`): Der Renderer vergisst eine Meldung nach zwei VBlanks, ein langsames Bild braucht länger.
+  - Das mittlere Viertel bleibt stehen: Bei genau zwei Spielern malt `0x80098A90` eine mittige Punkteleiste, die sonst zerreißt.
+  - Mittige Meldungen, Countdown, Pause und Menüs malt das Spiel außerhalb davon, sie bleiben in der Mitte.
+  - Neue Einsprungpunkte in game.toml ändern den erzeugten Code: Savestates aus älteren Bauten laden nicht mehr, Speicherkarten und Rekorde schon.
 
 ### Disc
 - Redump-Dump, 2 Tracks: Track 1 MODE2/2352 (Daten), Track 2 AUDIO.
