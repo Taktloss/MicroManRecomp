@@ -307,12 +307,15 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] F10 im Rennen hält an; Taste beim Schließen gehalten: kommt erst nach dem Loslassen im Spiel an (2026-12-29: ok)
 - [ ] Netzwerkrennen: F10, dann Esc zwei Sekunden halten: Rennen läuft weiter (2026-12-29: ok, `desync 0`)
 - [ ] Im Spiel erst Schärfe, dann VSync ändern: Schärfe bleibt; Vollbild ändern, Hauptmenü: Wert steht noch da (2026-12-29: ok)
+- [ ] Maus über die Einträge links: der grüne Knopf wandert mit, die Seite öffnet erst der Klick (2026-12-29: ok)
 - [ ] Mausrad in langer Liste: nach unten drehen geht nach unten und bleibt dort (2026-12-29: ok im Test)
 - [ ] Schärfe und Lautstärke im Rennen: wirken sofort und stehen nach einem Neustart noch da (2026-12-29: Schärfe ok, Lautstärke wird gespeichert)
 - [ ] Eigene Strecken: `.psxmod` nur mit Tasten hinzufügen, einschalten, zweite Seite der Streckenwahl (2026-12-29: ok bis zum Laden des Pakets)
 - [ ] Ohne gewählte Disc beginnt die alte Ersteinrichtung; `MMR_ALTES_MENUE=1` zeigt überall das alte Menü (2026-12-29: Ersteinrichtung ok)
 - [ ] Netzwerkspiel, alte Tastenbelegung und alte Einstellungen öffnen und mit „Zurück“ verlassen; Fenster dort schließen beendet
 - [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
+- [ ] „Flüssigere Bewegung“ vor dem Start an: `frame_gen` active 1; im Spiel aus und an wirkt sofort; ohne Render thread gestartet steht „Gilt ab dem nächsten Start“ da,
+      im Netzwerkspiel ausgegraut (2026-12-29: ok, Netzwerkspiel nur im Menütest)
 - [ ] Einstellungen, Bild: HD-Vorschau folgt dem Schalter und „Texturen vergrößern“, vor dem Start und im Spiel (2026-12-29: ok)
 
 ## A – Android-App (Teil 30)
@@ -337,3 +340,36 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)
 - [ ] Anteil Interpreter vs. nativ notiert (Ziel: Interpreter möglichst leer)
+
+## Speicher für HD-Bilder und Rekord eigener Strecken
+- [x] PC, Skatepark, drei Runden: `gl_bytes` aus `{"cmd":"hd_textures"}` bleibt stehen (2026-12-29: 162 MB)
+- [x] Tablet, Skatepark, drei Runden: gleich flüssig in Runde 1 und 3 (2026-12-29)
+- [ ] Tablet, Skatepark, drei Runden: „Gfx dev“ wächst nicht weiter
+- [x] Schnelle Runde fahren, Rennen abbrechen: Die Auswahl zeigt den neuen Rekord (2026-12-29)
+
+## Weiterspielen (automatisches Speichern)
+- [x] PC: Im Rennen F10, Beenden, neu starten, „Weiterspielen“: dieselbe Stelle, angehalten im Menü (2026-12-29)
+- [x] PC: Fenster mitten in der Fahrt schließen, neu starten: ebenso; eigene Plätze unverändert (2026-12-29)
+- [x] PC: Beschädigter oder fremder Stand: Meldung, das Spiel startet normal; „Intro überspringen“ geht weiter (2026-12-29)
+- [x] Tablet: Im Rennen auf eine andere App wechseln, das Spiel beenden, neu starten: „Weiterspielen“ steht oben und geht (Nutzer, 2026-12-29)
+- [ ] Netzwerkspiel: Es wird nichts gespeichert, desync 0
+
+## Textseiten mit HD-Texturen
+- [x] PC, Memoiren: 6 Aufträge je Bild (`batch_sites`), Schrift in HD (2026-12-29)
+- [x] PC, Akten der Figuren (ab Seite 4): höchstens 12 Aufträge je Bild, Bild unverändert (2026-12-29)
+- [x] Tablet, Memoiren bis zu den Akten der Figuren: Ton ohne Haken (Nutzer, 2026-12-29; Bilder je Sekunde nicht gemessen)
+
+## Warten auf das nächste Bild überspringen (`idle_skip_poll_sites`)
+- [x] PC, Rennen: `{"cmd":"idle_skip"}` zählt Sprünge bei 0x80048180, Spiel-Thread braucht deutlich weniger (2026-12-29: 39 % → 18 %)
+- [x] Entwicklerbau: gleicher Stand, gleiche Tasten, `frame_fingerprint` mit und ohne gleich bis auf `sp`/`sc` (2026-12-29)
+- [x] Tablet, Skatepark, drei Runden: Spiel-Thread 45–55 % eines Kerns (2026-12-29)
+- [ ] Tablet, Skatepark, drei Runden: Ton ohne Aussetzer
+- [ ] Netzwerkspiel: „idle_skip forced off“ im Protokoll, desync 0
+
+## Strecken-Editor: Modi
+
+- [x] `MMTRACK_TEIL=modi node tools/mmtrack/tests/browser_smoke.mjs <cue>`: letzte Zeile `BROWSER OK` (2026-12-29)
+- [ ] Umschalten zwischen Einfach, Normal und Experte: Titel zeigt kein „nicht gespeichert“, Rückgängig bleibt, wie es war
+- [ ] Wandhöhe in Experte ändern, auf Einfach schalten: Unten im Panel steht, dass sie in Experte sichtbar ist
+- [ ] In Einfach bei zwei Böden im Wechsel einen wählen: Beide werden ersetzt, Strg+Z holt beide zurück
+- [ ] Editor neu starten: Der gewählte Modus ist noch da

@@ -66,6 +66,17 @@ mod_function_entry_funcs = [
 window_title = "Micro Maniacs Recompiled"
 memcard_dir = "saves"
 overlay_cache = true
+# The game waits for the next frame at 0x80048180 (about 60 % of its CPU time
+# in a race): `do n = VSync(-1); while (*0x80068AA4 - n > 0);`. Read 2026-12-29:
+#  - the target 0x80068AA4 is only written after the loop (0x800481F4) and in
+#    0x80048928; the count 0x8006FABC that VSync(-1) returns is raised by the
+#    VBlank handler, so only an interrupt ends the loop
+#  - VSync(-1) (0x8005125C) reads GPUSTAT (result unused) and Timer 1, twice
+#    until equal, and stores ra, s0, s1 and that count to its own frame
+# The runtime may leave out passes that repeat exactly; netplay runs them all.
+idle_skip = true
+idle_skip_audited_only = true
+idle_skip_poll_sites = ["0x80048180"]
 
 [video]
 renderer = "opengl"

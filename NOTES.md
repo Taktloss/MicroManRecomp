@@ -1502,6 +1502,15 @@ auch Chunk 0.
   0 ausgeschieden. Ohne Pakete alles original. 41 Exporte und die Pakete umgebauter Originalstrecken ohne `menue` bytegleich mit vorher.
 - Editor: Reaktion beim Ziehen 17 / 18 ms, bei Länge 139 564 19 / 20 ms (Median / 95 %).
 
+**Android: Ruckeln, das jede Runde schlimmer wird (2026-12-29):**
+- Gemessen auf dem Tablet (Skatepark, Zeitfahren, HD): Grafikspeicher („Gfx dev“) von 471 auf 1010 MB, dabei von 25 auf 11 Bilder je Sekunde, Ton stockt. Der Zeichen-Thread
+  lag bei 96 %, davon 60 % im Betriebssystem (48 000 Seitenfehler in 5 s), der Speicher war fast ganz ausgelagert. HD-Bilder ausblenden half kaum (11–17 Bilder), weil sie geladen bleiben.
+- Ursache: Mehr zusammengesetzte HD-Bilder je Runde (rund 400), als der Zwischenspeicher fasst (256). Jedes neu gebaute bekam einen neuen Namen, also eine neue Kopie auf der
+  Grafikkarte; die alte blieb bis zur Grenze von 2 GB liegen.
+- Behoben in `psxrecomp`: Der Name kommt aus dem Inhalt, eine vorhandene Kopie wird genommen, ohne neu zu bauen. Die Grenze zählt die kleineren Stufen mit, die Suche geht nicht mehr
+  alle 4096 Plätze durch. App: Grenze 256 MiB (`GameActivity`). PC, drei Runden: 70 → 136 → 156 → 162 MB, dann flach. **Auf dem Tablet noch nicht nachgemessen.**
+- Eigene Strecken: Der Rekord in der Auswahl blieb alt, wenn ein Rennen abgebrochen wurde (das Spiel trägt ihn erst beim Verlassen des Ergebnisses ein). Jetzt aus der Datei; im Spiel geprüft (40,88).
+
 **Strecken-Editor Teil 18, Stufe 1: Belege (2026-12-27, offscreen):**
 - Eigener Editor: `python3 -m tools.mmtrack edit`. Server auf 127.0.0.1 mit Kennwort (`server.py`), Strecke als Daten
   (`project.py`), Kurve im Kern (`curve.py`), Seite in `tools/mmtrack/editor/`.
@@ -2457,8 +2466,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 
 ## Offene Fragen / unsichere Annahmen
 - **Mehr Bilder je Sekunde (Smooth motion, 2026-12-29):** Am PC im jetzigen Stand nachgemessen, versteckt, Schirm mit 144 Hz simuliert, Tortenschlacht, 6 s: 25 echte und 119 errechnete Bilder/s,
-  Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Der Schalter fehlt im eigenen Startmenü (Teil 27), er geht nur über `settings.toml`
-  (`render_thread` und `frame_generation`) oder `PSX_FRAME_GEN=1`. Auf Android nie ausprobiert; der Zeichenfaden, den es braucht, läuft dort. Das Tablet bietet 30 bis 144 Hz. Kosten dort unbekannt.
+  Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Schalter „Flüssigere Bewegung“ (Einstellungen, Bild) vor dem Start und im Spiel, Vorgabe aus;
+  er setzt `render_thread` und `frame_generation`. Lief das Spiel ohne `render_thread` an, gilt er ab dem nächsten Start. Auf Android nie ausprobiert; der Zeichenfaden, den es braucht, läuft dort. Das Tablet bietet 30 bis 144 Hz. Kosten dort unbekannt.
 - **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), auf dem Tablet vom Nutzer für gut befunden (2026-12-29, kurz angesehen). Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
   zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
   `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
@@ -2469,6 +2478,38 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   (2026-12-29, 16:45 bis 16:48, je 30 s mit gedrücktem Gas): Mice N Easy 40,00 ms je Bild, Fäden 72 % und 45 %; Tortenschlacht (HD) 40,04 ms, 75 % und 67 %; beide 0 neue Tonlücken laut
   `dumpsys media.audio_flinger`, 5 s Ton dauern 5,0 s. Nur in den ersten rund 20 s nach dem Laden von Tortenschlacht liefen 5 s Ton noch 5,1 bis 5,3 s lang, ohne gemeldete Lücke.
   Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen, derzeit nicht nötig: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
+- **Warten auf das nächste Bild überspringen (2026-12-29):** Im Rennen verbringt das Spiel gut 60 % seiner Takte in der Schleife bei 0x80048180
+  (`VSync(-1)` abfragen, bis 0x80068AA4 erreicht ist; nicht in `v_wait`, wie zuerst vermutet). Auf dem Tablet war der Spiel-Thread damit zu rund 80 % ausgelastet.
+  `idle_skip` nahm die Schleife nicht an, weil jeder Durchlauf Geräte liest und auf den Stapel schreibt. Neu im Framework: `idle_skip_poll_sites` und
+  `idle_skip_audited_only` (docs/config_schema.md), nur für geprüfte Stellen; die Prüfung steht in game.toml. Übersprungen werden nur exakt gleiche
+  Durchläufe, nie über ein Geräteereignis oder einen Schritt des Zeilenzählers. Im Netplay aus.
+  PC, Rennen: Spiel-Thread 39 % → 18 % eines Kerns. Vergleich mit `frame_fingerprint` (braucht `PSX_DEBUG_TOOLS=ON`, eigener Bau `build/fingerabdruck`):
+  500 Bilder und viermal 220 Bilder Mice N Easy, alles gleich bis auf `sp`/`sc` (der Stapel liegt im Zwischenspeicher, die ausgelassenen Durchläufe schreiben dort nicht).
+  Offene Frage: Nach dem Laden desselben Stands weichen einzelne Läufe ab Bild 1 um immer denselben Betrag ab (`wc` −672, `mc` +122), auch ohne `idle_skip`
+  (1 von 5 Läufen ohne). Ursache nicht gesucht.
+- **Strecken-Editor: Modi Einfach, Normal, Experte (2026-12-29):** Der Modus blendet nur Felder aus, er ändert nie die Strecke. Gespeichert als `modus` in den Editor-Einstellungen
+  (`server.py`: `do_modus`, `_mode`). Erstes Einrichten: Einfach; schon eingerichtet ohne gültigen Wert: Experte. `editor/modus.js`: `sieht(modus, ab)`, `verborgen()` für den
+  Hinweis unten im Panel, `mitModus()` für Meldungen. Neue Meldungen, die eine verborgene Einstellung nennen, dort in `MELDUNGEN` eintragen, neue Felder in `verborgen()`.
+  Einfach hat einen Boden und eine Wand; wechseln sich zwei ab, steht das dabei, und die Wahl ersetzt beide (ein Schritt). Griffe für Kurve, Drehung und Größe erst ab Normal.
+  Offen: Urteil des Nutzers zur Aufteilung; Windows und ein echter Spielstart aus Einfach.
+- **Akten in der Story: Schrift, die Farbe abzieht (2026-12-29):** Am Tablet hakte der Ton nach der ersten Korrektur weiter, aber erst ab der Akte von V4. Grund: Diese
+  Schrift benutzt Mischart 2, und die malte der Renderer immer einzeln (583 Aufträge je Bild, die Seiten davor 3). Jetzt dürfen sich solche Dreiecke einen Auftrag
+  teilen, solange sie sich nicht überdecken (`tb_overlaps`, exakt auf ganzen Bildpunkten; `apart` in `gl_batch_policy.h`). 6 bis 12 Aufträge je Bild.
+  Der HD-Test läuft jetzt auch mit der HLE-Stufe (`--batch-hle`), vorher deckte er die halbdurchsichtigen Stapel gar nicht ab.
+  Tablet (App von 19:05): Ton in den Akten sauber, Urteil des Nutzers; dort nicht gemessen. Der Vergleich auf dem PC taugte nicht (fremde Last daneben).
+  Skatepark, 3 Runden, HD-Texturen an, Schärfe 3x: durchgehend 25 Bilder je Sekunde bis ins Rennergebnis (so schnell läuft das Rennen im Original), Spiel-Thread 45–55 %,
+  zweiter Thread meist 35–60 % eines Kerns, eine Pause von 0,2 s vor der ersten Runde, sonst drei Bilder unter 0,08 s zu spät. 50 Bilder je Sekunde zeigen dort nur Menüs.
+  Lehre: beim ersten Mal nur bis zur ersten Textseite gemessen; `build/skate/seiten.py` misst jede Seite.
+- **Automatisches Speichern, „Weiterspielen“ (2026-12-29):** Eigener Platz `SAVESTATE_AUTO_SLOT` (Datei `…_auto.pst`), geschrieben beim Öffnen des Menüs, beim Schließen
+  des Fensters und in der App in `onPause()`. Nur ein laufendes Spiel erreicht eine Stelle, an der gespeichert werden kann, deshalb wartet die Pause darauf (höchstens 400 ms).
+  `autosave.txt` neben dem Programm nennt Datei und Baukennung; daran sieht das Startmenü, ob der Stand noch passt. Laden über `PSX_LOAD_SLOT=auto`. Im Rennen geht es angehalten im Menü weiter.
+  Fallen: `MODULE` ist im Intro zeitweise 0 und 0xA, taugt dort also nicht als Zeichen; „Intro überspringen“ drückte nach dem Laden weiter Start und hört jetzt auf, sobald ein Stand
+  geladen ist. `SDL_getenv` (SDL3) sieht nicht, was später mit `setenv` gesetzt wird. Alte Testspiele am selben Port verfälschen jede Messung: `build/skate/auto.sh` beendet sie.
+- **Memoiren (Story) auf dem Tablet zu langsam, Ton hakt (2026-12-29):** Gemessen 14 statt 25 Bilder je Sekunde, Zeichenfaden 90 %. Mit HD-Texturen hat jeder Buchstabe ein eigenes
+  Bild, und jeder Bildwechsel beendete den Zeichenauftrag: am PC 654 Aufträge je Bild, ohne HD 6. Jetzt wechselt das Bild innerhalb des Auftrags (`HdRun` in `gpu_gl_renderer.c`): 6 mit HD.
+  Verworfen: acht Bilder auf einmal binden und im Shader wählen; der Software-Zeichner fiel damit auf 4,6 Bilder je Sekunde. Auf dem Tablet noch nicht nachgemessen.
+- **Tablet nach der Korrektur des Bilderspeichers (2026-12-29, 18:1x):** Während der Nutzer fuhr, 25 Bilder je Sekunde über 17 s, keines zu spät, Zeichenfaden 15 bis 36 % (vorher 96 %).
+  Urteil des Nutzers: flüssig; der Rekord in der Auswahl stimmt auch dort. Offen: ein kleiner Ruckler „ganz am Ende“ (Schärfe hatte der Nutzer gerade verstellt), Ursache unbekannt.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.

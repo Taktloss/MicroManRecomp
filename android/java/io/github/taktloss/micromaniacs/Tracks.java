@@ -53,4 +53,10 @@ final class Tracks {
     static native int[] figure(String disc, int index);
 
     static native String figureName(int index);
+
+    /** The game was left in the middle, and this version can go on there. dir: the folder of the game. */
+    static native boolean kept(String dir);
+
+    /** Inside the running game: saves it by itself. Comes back when that is done, after half a second at the latest. */
+    static native void saveNow();
 }

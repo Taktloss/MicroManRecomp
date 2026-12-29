@@ -12,7 +12,7 @@
 
 namespace mm {
 
-enum class Set { Fullscreen, Vsync, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
+enum class Set { Fullscreen, Vsync, Smooth, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
 struct Choice { std::vector<std::string> names; int now = 0; };
 Choice volume_choice(int percent);      /* in steps of 5 */
 
@@ -27,6 +27,7 @@ public:
     virtual bool has(Set) const { return false; }
     virtual Choice get(Set) const { return {}; }
     virtual void set(Set, int) {}
+    virtual bool later(Set) const { return false; }              /* takes effect with the next start */
 
     /* option null: the switch itself, "true" or "false" */
     virtual bool mod_set(const std::string &package, const std::string &feature, const char *option, const std::string &value) = 0;
@@ -37,12 +38,13 @@ public:
 
     virtual void language_changed() {}
     virtual std::string disc() const { return ""; }              /* its path; empty: none */
+    virtual bool has_kept() const { return false; }              /* where the player left off is saved, and can go on */
     virtual void choose_disc(const std::string &) {}
     virtual bool has_editor() const { return false; }
     virtual void open_editor() {}
     virtual AndroidView *android() { return nullptr; }           /* null: no app can be built here */
 
-    enum class Go { Play, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
+    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
     virtual void go(Go) = 0;
 };
 

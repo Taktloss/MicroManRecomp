@@ -6,6 +6,7 @@
     <string name="need_disc">Diese App spielt deine eigene Disc. Kopiere ihre Dateien aufs Gerät und wähle sie hier aus. Es fehlt noch:%1$s</string>
     <string name="choose_disc">Dateien wählen</string>
     <string name="wrong_disc">Das war nicht die richtige Datei, oder sie ist beschädigt.</string>
+    <string name="resume">Weiterspielen</string>
     <string name="play">Spielen</string>
     <string name="add_tracks">Strecken hinzufügen</string>
     <string name="tracks">Eigene Strecken</string>

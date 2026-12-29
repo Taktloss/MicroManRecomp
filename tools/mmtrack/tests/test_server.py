@@ -421,6 +421,32 @@ class ServerTest(ServerCase):
         store.save_settings(dict(self.paths, ansicht=["?"]))
         self.assertEqual(self.api("start")["ansicht"], "beides")
 
+    def test_mode_is_remembered(self):
+        self.assertEqual(self.api("start")["modus"], "experte")         # set up before there were modes
+        self.assertEqual(self.api("modus", modus="normal"), {})
+        self.assertEqual((self.api("start")["modus"], self.api("start")["einstellungen"]), ("normal", self.paths))
+        self.api("einrichten", **self.paths)
+        self.assertEqual(self.api("start")["modus"], "normal")
+        for bad in "x", None, 5, ["einfach"]:
+            self.refused("modus", modus=bad)
+        for bad in "profi", ["?"], None, {}:
+            store.save_settings(dict(self.paths, modus=bad))
+            self.assertEqual(self.api("start")["modus"], "experte")
+            self.assertEqual(self.api("start")["einstellungen"], self.paths)
+
+    def test_mode_of_who_begins(self):
+        store.save_settings({"sprache": "fr", "ansicht": "2d"})         # chosen before anything is set up
+        self.assertEqual(self.api("start")["modus"], "einfach")
+        self.api("einrichten", **self.paths)
+        self.assertEqual(self.api("start")["modus"], "einfach")
+        store.save_settings({})
+        self.api("modus", modus="normal")
+        self.api("einrichten", **self.paths)
+        self.assertEqual(self.api("start")["modus"], "normal")
+
+    def test_what_is_usual_is_what_a_new_track_has(self):
+        self.assertEqual(self.api("start")["ueblich"], {"breite": 800, "hoehe": 500})
+
     def test_colours_of_own_pictures(self):
         self.assertEqual(self.api("oeffnen", ordner=self.folder)["farben"], {})
         png.write(os.path.join(self.folder, "rot.png"), 4, 4, [[(200, 40, 20, 255)] * 4] * 4)

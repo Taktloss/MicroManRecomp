@@ -25,6 +25,9 @@ void save_language();
 bool saved_app_disc();                  /* the Android app is built with the disc inside */
 void save_app_disc(bool inside);
 int saved_volume();
+/* What the game that starts next loads: the automatic save, or nothing. */
+void go_on_where_left(bool yes);
+void put_environment(const char *name, const char *value);
 void save_volume(int percent);
 
 /* Keys, gamepads and the mouse -> the menu. Everything on the main thread. */
@@ -61,7 +64,7 @@ private:
 };
 
 /* Changed inside the game: the start menu that follows gets the old values from the runtime. -1: nothing changed. */
-struct Changed { int fullscreen = -1, vsync = -1; };
+struct Changed { int fullscreen = -1, vsync = -1, smooth = -1; };
 extern Changed g_changed;
 
 /* An ImGui context of our own, for the time one menu is open. Never leaves another one switched. */

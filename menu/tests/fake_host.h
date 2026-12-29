@@ -89,6 +89,7 @@ public:
         switch (s) {
         case Set::Fullscreen: return {{off, on, T(Text::Exclusive)}, at};
         case Set::Vsync: return {{off, on, T(Text::Adaptive), "VRR"}, at};
+        case Set::Smooth: return {{off, on}, at};
         case Set::Volume: { Choice c; for (int i = 0; i <= 20; i++) c.names.push_back(std::to_string(i * 5) + " %"); c.now = at; return c; }
         case Set::AudioDevice: return {{T(Text::SystemDefault), "Starship/Matisse HD Audio Controller"}, 0};
         case Set::Card1: case Set::Card2: return {{off, on}, 1};
@@ -96,6 +97,8 @@ public:
         }
     }
     void set(mm::Set s, int v) override { sets[s] = v; }
+    bool later(mm::Set s) const override { return s == mm::Set::Smooth && next_start; }
+    bool next_start = false;
     bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
         calls.push_back(p + "/" + f + (o ? std::string("/") + o : "") + "=" + v);
         if (inside) return true;                 /* done later, as in the game */
@@ -109,6 +112,7 @@ public:
     bool add_package(const std::string &p) override { added = p; return p.find("bad") == p.npos; }
     std::string mod_error() const override { return "not a package"; }
     std::string disc() const override { return disc_path; }
+    bool has_kept() const override { return kept; }
     void choose_disc(const std::string &p) override { disc_path = p; }
     bool has_editor() const override { return true; }
     mm::AndroidView *android() override { return droid; }
@@ -121,6 +125,7 @@ public:
     std::vector<std::string> calls;
     std::vector<std::unique_ptr<std::string>> keep;
     std::vector<Go> gone;
+    bool kept = false;
     std::string disc_path = "/games/Micro Maniacs (Europe) (En,Fr,De,Es,It).cue", added;
     bool inside = false, online = false, main_menu = true;
 };

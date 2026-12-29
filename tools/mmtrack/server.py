@@ -33,13 +33,14 @@ from .sprache import LANGUAGES, T, Text, language, translate
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor")
 FILES = {"/": "index.html", **{"/" + n: n for n in ("stil.css", "sprache.js", "api.js", "modell.js", "hindernisse.js",
                                                    "kreuzungen.js", "deko.js", "moebel.js", "auswahl.js", "nahtlos.js", "kulisse.js",
-                                                   "ansicht.js", "ansicht3d.js", "raum.js", "profil.js",
+                                                   "ansicht.js", "ansicht3d.js", "raum.js", "profil.js", "modus.js",
                                                    "panel.js", "dialoge.js", "app.js", "zeichen.svg",
                                                    *("sprachen/%s.json" % s for s in LANGUAGES if s != "de"))}}
 EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beispiele")
 COLLECTION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "texturen")
 ABOUT, PREVIEW = "beispiel.json", "menue.png"       # of an example: what only it has, and its picture for the menu
 VIEWS = "beides", "2d", "3d"    # the first one until the user chooses
+MODES = "einfach", "normal", "experte"      # until the user chooses: the first one, or the last one if set up before there were modes
 FAILED = {"Fehler: %s", "error: %s"}    # before a line of the build that says why it did not work
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
          ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
@@ -275,10 +276,19 @@ class Editor:
 
     # ---- settings
 
+    @staticmethod
+    def _whole(s):
+        return all(isinstance(s.get(k), str) for k in ("cue", "spiel", "strecken"))
+
+    def _mode(self, s):
+        """How much the page shows, of settings."""
+        mode = s.get("modus")
+        return mode if mode in MODES else MODES[-1] if self._whole(s) else MODES[0]
+
     def do_start(self, args):
         s = store.settings()
         view, spoken = s.get("ansicht"), s.get("sprache")
-        whole = all(isinstance(s.get(k), str) for k in ("cue", "spiel", "strecken"))
+        whole, mode, usual = self._whole(s), self._mode(s), road.oval()
         s = {k: s[k] for k in ("cue", "spiel", "strecken")} if whole else None
         game = os.path.join(job.REPOSITORY, "build-release")
         far, high, turn, _ = struct.unpack("<2H2h", base.CAMERA)
@@ -298,7 +308,8 @@ class Editor:
                            "wahl": {n: list(q) for n, q in v.options.items()}, "drehung": v.turn}
                           for k, v in schmuck.PARTS.items()],
                 "muster": [{"id": k, "name": v} for k, v in muster.NAMES.items()],
-                "ansicht": view if view in VIEWS else VIEWS[0],
+                "ueblich": {"breite": usual["punkte"][0]["breite"], "hoehe": usual["wand"]["hoehe"]},
+                "ansicht": view if view in VIEWS else VIEWS[0], "modus": mode,
                 "sprache": spoken if spoken in LANGUAGES else None}
 
     def do_einrichten(self, args):
@@ -307,7 +318,8 @@ class Editor:
         if problems:
             raise Refused(*problems)
         os.makedirs(s["strecken"], exist_ok=True)
-        store.save_settings(dict(store.settings(), **s))
+        known = store.settings()
+        store.save_settings(dict(known, modus=self._mode(known), **s))      # who begins now is set up from here on
         self._open.clear()
         self._items.clear()
         self._stock.clear()
@@ -323,6 +335,14 @@ class Editor:
         if view not in VIEWS:
             raise Refused(T("Diese Ansicht gibt es nicht."))
         store.save_settings(dict(store.settings(), ansicht=view))
+        return {}
+
+    def do_modus(self, args):
+        """How many settings the page shows; of the track it changes nothing."""
+        mode = _text(args, "modus")
+        if mode not in MODES:
+            raise Refused(T("Diesen Modus gibt es nicht."))
+        store.save_settings(dict(store.settings(), modus=mode))
         return {}
 
     def do_sprache(self, args):

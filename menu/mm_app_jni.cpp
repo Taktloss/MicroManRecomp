@@ -1,8 +1,13 @@
 /* Tracks.java of the Android app, answered by mm_app_tracks.cpp. */
 #include <jni.h>
 
+#include <chrono>
+#include <thread>
+
 #include "mm_app_tracks.h"
 #include "mm_figure.h"
+#include "psx_menu_host.h"
+#include "savestate.h"
 
 namespace {
 
@@ -83,3 +88,14 @@ TRACKS(jintArray, figure)(JNIEnv *env, jclass, jstring disc, jint index) {
 }
 
 TRACKS(jstring, figureName)(JNIEnv *env, jclass, jint index) { return env->NewStringUTF(mm::figure_name(index)); }
+
+TRACKS(jboolean, kept)(JNIEnv *env, jclass, jstring dir) {
+    savestate_set_auto_receipt((text(env, dir) + "/autosave.txt").c_str());
+    return (jboolean)(savestate_auto_ready() != 0);
+}
+
+/* on Java's thread, while the game goes on in its own */
+TRACKS(void, saveNow)(JNIEnv *, jclass) {
+    psx_auto_save_request();
+    for (int i = 0; i < 50 && psx_auto_save_busy(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+}

@@ -15,7 +15,8 @@ python3 -m tools.mmtrack edit
 ```
 
 Unter Linux geht auch ein Doppelklick auf `Strecken-Editor.desktop`. Beim ersten Mal fragt der Editor nach der `.cue` deiner Disc, dem
-Ordner des Spiels und einem Ordner für deine Strecken. Die Sprache wählst du oben rechts.
+Ordner des Spiels und einem Ordner für deine Strecken. Die Sprache wählst du oben rechts. Daneben steht,
+wie viele Einstellungen zu sehen sind: „Einfach“, „Normal“ oder „Experte“. An der Strecke ändert das nichts.
 
 ## 2. Mit einem Beispiel anfangen
 
@@ -28,7 +29,7 @@ Mit „Neu“ beginnst du dagegen mit einem leeren Oval.
 |---|---|
 | Straße verschieben | einen Punkt ziehen |
 | Neue Kurve | Doppelklick auf die Straße setzt einen Punkt, dann ziehen |
-| Berg und Tal | den Punkt im Höhenprofil unten nach oben oder unten ziehen |
+| Berg und Tal | den Punkt anklicken und rechts die Höhe eingeben; ab „Normal“ auch im Höhenprofil unten ziehen |
 | Brücke | die Straße über sich selbst ziehen, dann unten „Brücke bauen“ |
 | Hindernisse, Bäume, Häuser | „Hindernis setzen“ oder „Deko setzen“, dann auf die Karte klicken |
 | Anderer Belag, eigene Bilder | rechts auf das Bild bei Boden oder Wand klicken |

@@ -184,6 +184,8 @@ void Pages::add_set(Screen &s, Set set, const std::string &label, const std::str
     } else if (c.now >= 0 && c.now < (int)c.names.size()) {
         r.value = c.names[c.now];
     }
+    r.restart = host_.later(set);
+    r.enabled = set != Set::Smooth || !host_.netplay();     /* the runtime draws no pictures in between there */
     s.rows.push_back(r);
 }
 
@@ -216,6 +218,7 @@ void Pages::picture(Screen &s) {
             if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
     }
     add_feature(s, "crt-filter");
+    add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));
 }
 
@@ -337,8 +340,9 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
                       row("restart", T(Text::Restart)), row("main", T(Text::MainMenu)), row("quit", T(Text::Quit))};
             if (!host_.netplay()) s.rows[3].confirm = T(Text::AskRestart);
             else s.rows[3].enabled = false;
-            s.rows[4].confirm = T(Text::AskMainMenu);
-            s.rows[5].confirm = T(Text::AskQuit);
+            const bool kept = host_.has_kept() && !host_.netplay();
+            s.rows[4].confirm = T(kept ? Text::AskMainMenuKept : Text::AskMainMenu);
+            s.rows[5].confirm = T(kept ? Text::AskQuitKept : Text::AskQuit);
             if (!host_.has_main_menu()) s.rows.erase(s.rows.begin() + 3, s.rows.begin() + 5);
             s.status = T(host_.netplay() ? Text::Online : Text::Paused);
         } else {
@@ -347,6 +351,10 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
             s.status = T(host_.disc().empty() ? Text::DiscMissing : Text::DiscFound);
             if (droid && droid->working())
                 for (int i : {0, 2, 5}) s.rows[i].confirm = T(Text::AskStopApp);
+            if (host_.has_kept() && !host_.disc().empty()) {
+                s.rows.insert(s.rows.begin(), row("continue", T(Text::Resume)));
+                s.rows[0].confirm = s.rows[1].confirm;
+            }
         }
     } else if (id == "settings") {
         s.tabs = {{"picture", T(Text::TabPicture)}, {"sound", T(Text::TabSound)}, {"controls", T(Text::TabControls)}, {"game", T(Text::TabGame)}};
@@ -460,6 +468,7 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
     };
     if (id == "settings" || id == "mods" || id == "tracks") menu.open(id);
     else if (id == "play") host_.disc().empty() ? choose(true) : host_.go(Go::Play);
+    else if (id == "continue") host_.go(Go::Continue);
     else if (id == "netplay") host_.go(Go::Netplay);
     else if (id == "resume") host_.go(Go::Resume);
     else if (id == "restart") host_.go(Go::Restart);

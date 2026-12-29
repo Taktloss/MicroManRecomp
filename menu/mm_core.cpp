@@ -153,8 +153,12 @@ void Menu::turn(int dir) {
 
 void Menu::act() {
     if (at_.cursor.zone == Zone::Tabs) {
-        if (at_.cursor.index == 0) back();
-        else if (const int row = near_row(0, 1); row >= 0) set_row(row);
+        if (at_.cursor.index == 0) {
+            back();
+            return;
+        }
+        set_tab(at_.cursor.index);              /* the mouse may have marked it without opening it */
+        if (const int row = near_row(0, 1); row >= 0) set_row(row);
         return;
     }
     if (!can_stand(at_.cursor.index)) return;
@@ -225,11 +229,12 @@ void Menu::mouse_move(float x, float y) {
     device_ = Device::Mouse;
     for (const Hit &h : hits()) {
         if (!h.r.has(x, y)) continue;
-        /* a tab opens with a click only: the way to the rows may lead over the others */
-        if (h.zone == Zone::Rows && can_stand(h.index) && (at_.cursor.zone != Zone::Rows || at_.cursor.index != h.index)) {
-            asked_.clear();
-            set_row(h.index);
-        }
+        if (at_.cursor.zone == h.zone && at_.cursor.index == h.index) return;
+        if (h.zone == Zone::Rows && !can_stand(h.index)) return;
+        asked_.clear();
+        /* a tab is only marked, its page opens with a click: the way to the rows may lead over the others */
+        if (h.zone == Zone::Tabs) at_.cursor = {Zone::Tabs, h.index};
+        else set_row(h.index);
         return;
     }
 }

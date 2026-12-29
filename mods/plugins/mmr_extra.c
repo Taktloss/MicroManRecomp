@@ -370,10 +370,22 @@ static void frame(struct CPUState *cpu, uint32_t address)
         }
 }
 
+/* The game notes a record only when the results of a race are left. After a race that ends another way the file already has
+ * the faster lap, so the selection takes it from there. */
+static void show_records(void)
+{
+    if (psx_netplay_active()) return;
+    for (uint32_t i = 0; i < MAX_EXTRA; i++) {
+        uint32_t at = AT(record) + 4u * i, shown = rd(at);
+        if (g_extra[i].info && g_saved[i] && (!shown || g_saved[i] < shown)) wr(at, g_saved[i]);
+    }
+}
+
 static void init(struct CPUState *cpu, uint32_t address)
 {
     (void)cpu; (void)address;
     if (!in_menu() || !ready()) return;
+    show_records();
     int slot = rd(AT(page)) ? -1 : own(current());
     wr(AT(again), (uint32_t)(slot + 1));
     if (slot >= 0) wr(SEEN, rd(SEEN) | 0x1FFE00u);                 /* else the template would get the medal */

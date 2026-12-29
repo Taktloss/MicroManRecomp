@@ -131,9 +131,10 @@ export class Ansicht {
     const [x, y] = this.#vomBild(this.flaeche.ort(e)), umkreis = FANG / this.#sicher().s;
     const was = trifft(jetzt, x, y, umkreis, this.#griffe(zustand, wahl));
     if (was?.art === "punkt" || was?.art === "griff") return was;
-    const griff = deko.trifftGriff(zustand, x, y, umkreis, [...this.h.dekowahl]);
+    const mitGriffen = this.h.sieht("normal");      // what turns and sizes is hidden like the fields for it
+    const griff = mitGriffen && deko.trifftGriff(zustand, x, y, umkreis, [...this.h.dekowahl]);
     if (griff) return griff;
-    const koerper = hindernisse.trifft(zustand, x, y, umkreis, [...auswahl], reihenfolge(form).unten);
+    const koerper = hindernisse.trifft(zustand, x, y, umkreis, mitGriffen ? [...auswahl] : [], reihenfolge(form).unten);
     if (koerper) return koerper;
     const teil = deko.trifft(form, zustand, x, y, umkreis, false);
     if (teil) return teil;
@@ -149,7 +150,7 @@ export class Ansicht {
   #rahmen() { return moebel.rahmen(this.h.zustand, this.h.form); }
 
   /** Points whose handles are shown: only one, else they lie all over each other. */
-  #griffe(zustand, wahl) { return wahl.size === 1 ? [...wahl].filter((n) => n < zustand.stuetzen.length) : []; }
+  #griffe(zustand, wahl) { return wahl.size === 1 && this.h.sieht("normal") ? [...wahl].filter((n) => n < zustand.stuetzen.length) : []; }
 
   #runter(e) {
     if (e.button > 1 || !this.h.form) return;
@@ -510,6 +511,7 @@ export class Ansicht {
 
   /** Where the handles of the one chosen obstacle or part are on the screen, null if there is none. */
   griffe() {
+    if (!this.h.sieht("normal")) return null;
     const { zustand, auswahl, dekowahl } = this.h, h = auswahl.size === 1 ? zustand?.hindernisse[[...auswahl][0]] : null;
     const umkreis = FANG / this.#sicher().s, teil = dekowahl.size === 1 ? zustand?.deko[[...dekowahl][0]] : null;
     if (teil) return Object.fromEntries(Object.entries(deko.griffe(teil, umkreis)).map(([k, o]) => [k, this.aufBild(o)]));

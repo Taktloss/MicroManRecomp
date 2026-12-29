@@ -82,7 +82,12 @@ int main() {
         at(m, Zone::Rows, 2, x, y); m.click(x, y); SAME(m.depth(), (size_t)2);
         at(m, Zone::Rows, 1, x, y); m.click(x, y); SAME(f.value, 1);
         m.click(x - 260, y + 51); SAME(f.value, 0);                      /* the row went one down with "new" */
-        at(m, Zone::Tabs, 2, x, y); m.mouse_move(x, y); SAME(m.open_tab(), 1); m.click(x, y); SAME(m.open_tab(), 2);
+        at(m, Zone::Tabs, 2, x, y); m.mouse_move(x, y); SAME(m.open_tab(), 1);
+        CHECK(m.cursor().zone == Zone::Tabs && m.cursor().index == 2);   /* the mark follows, the page waits for the click */
+        m.refresh(); CHECK(m.cursor().index == 2 && m.open_tab() == 1);
+        m.click(x, y); SAME(m.open_tab(), 2);
+        at(m, Zone::Tabs, 1, x, y); m.mouse_move(x, y); SAME(m.open_tab(), 2);
+        m.key(Key::Accept, Device::Keyboard); SAME(m.open_tab(), 1);     /* the marked page, not the one before */
         at(m, Zone::Tabs, 0, x, y); m.click(x, y); SAME(m.depth(), (size_t)1);
         m.click(1, 1); m.click(-5, 9999);
     }

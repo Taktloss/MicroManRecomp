@@ -6,6 +6,7 @@
     <string name="need_disc">Esta app usa tu propio disco. Copia sus archivos al dispositivo y elígelos aquí. Todavía falta:%1$s</string>
     <string name="choose_disc">Elegir archivos</string>
     <string name="wrong_disc">No era el archivo correcto, o está dañado.</string>
+    <string name="resume">Continuar</string>
     <string name="play">Jugar</string>
     <string name="add_tracks">Añadir circuitos</string>
     <string name="tracks">Circuitos propios</string>

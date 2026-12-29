@@ -17,6 +17,7 @@
 #include "mm_figure.h"
 #include "mod_plugins.h"
 #include "psx_menu_host.h"
+#include "savestate.h"
 
 namespace {
 
@@ -35,10 +36,12 @@ public:
 
     /* What the runtime takes over at once. The rest is set before the start. */
 #ifdef __ANDROID__
-    bool has(Set s) const override { return s == Set::Volume; }
+    bool has(Set s) const override { return s == Set::Volume || (s == Set::Smooth && video_.renderer == 1); }
     bool has_main_menu() const override { return false; }
 #else
-    bool has(Set s) const override { return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume; }
+    bool has(Set s) const override {
+        return s == Set::Fullscreen || s == Set::Vsync || s == Set::Volume || (s == Set::Smooth && video_.renderer == 1);
+    }
 #endif
     Choice get(Set s) const override {
         const std::string off = T(Text::Off), on = T(Text::On);
@@ -54,8 +57,10 @@ public:
                 if (kVsync[i] == video_.vsync) c.now = i;
             return c;
         }
+        if (s == Set::Smooth) return {{off, on}, video_.frame_generation ? 1 : 0};
         return volume_choice(host_volume_get());
     }
+    bool later(Set s) const override { return s == Set::Smooth && !video_.render_thread; }      /* that one starts with the game */
     void set(Set s, int i) override {
         if (s == Set::Volume) {
             host_volume_set(i * 5);
@@ -63,6 +68,7 @@ public:
             return;
         }
         if (s == Set::Fullscreen) g_changed.fullscreen = video_.fullscreen = i;
+        else if (s == Set::Smooth) g_changed.smooth = video_.frame_generation = i;
         else {
             video_.vsync = kVsync[i];
             g_changed.vsync = i;
@@ -71,6 +77,8 @@ public:
         h_->video_get(&now);
         now.fullscreen = video_.fullscreen;
         now.vsync = video_.vsync;
+        now.frame_generation = video_.frame_generation;
+        if (now.frame_generation) now.render_thread = 1;        /* saved for the next start, if it does not run yet */
         h_->video_apply(&now);
     }
 
@@ -81,6 +89,7 @@ public:
     bool mod_live(const std::string &p, const std::string &f) const override { return psx_mod_option_live_capable(p.c_str(), f.c_str()); }
     bool mod_online(const std::string &p, const std::string &f) const override { return psx_mod_option_live_host_only(p.c_str(), f.c_str()); }
     void language_changed() override { save_language(); }
+    bool has_kept() const override { return savestate_auto_ready() != 0; }
     void go(Go g) override { wanted = (int)g; }
 
     int wanted = -1;
@@ -108,17 +117,24 @@ Input g_input;
 PreviewLoader g_hd;           /* like the canvas, only on the drawing thread */
 Canvas &g_canvas = *new Canvas;   /* only on the drawing thread; never destroyed, OpenGL is gone when the program ends */
 Uint64 g_began;
+bool g_kept;                  /* what the open menu says about it; the save is only done a moment after it opened */
 
 /* Until all of it is let go, the runtime goes on believing the menu is open, only without the pause and a picture. */
 Held g_held;
 
-void open_menu() {
+bool g_going_on;               /* started with "Resume": the state is about to be loaded */
+uint32_t g_done_before;       /* states saved and loaded until then */
+int g_pictures;               /* since then: the first ones are still empty */
+
+void open_menu(bool save = true) {
+    g_kept = savestate_auto_ready() != 0;
     g_menu = std::make_unique<Shown>(g_host);
     load_language(g_menu->host.mods());
     g_menu->menu.refresh();
     g_input.clear();
     g_held.forget();
     g_began = SDL_GetTicks();
+    if (save) g_host->auto_save();                /* first: a game that stands still cannot be saved */
     g_host->set_paused(1);              /* a network game goes on */
 }
 
@@ -130,14 +146,6 @@ void close_menu() {
     g_host->set_paused(0);
 }
 
-void put_environment(const char *name, const char *value) {
-#ifdef _WIN32
-    _putenv_s(name, value);
-#else
-    setenv(name, value, 1);
-#endif
-}
-
 void act() {
     if (!g_menu || g_menu->host.wanted < 0) return;
     const Host::Go go = (Host::Go)g_menu->host.wanted;
@@ -145,11 +153,23 @@ void act() {
     if (go != Host::Go::Resume && go != Host::Go::Restart && go != Host::Go::MainMenu && go != Host::Go::Quit) return;
     close_menu();
     if (go == Host::Go::Restart) {
+        go_on_where_left(false);
         put_environment("PSX_NO_LAUNCHER", "1");      /* the new process inherits it: into the game, not into the start menu */
         g_host->request_exit(PSX_MENU_EXIT_RELAUNCH);
     }
     if (go == Host::Go::MainMenu) g_host->request_exit(PSX_MENU_EXIT_TO_FRONTEND);
     if (go == Host::Go::Quit) g_host->request_exit(PSX_MENU_EXIT_QUIT);
+}
+
+/* The race is there again, but the player's fingers are not yet on the buttons: it waits in the menu. */
+void wait_after_going_on() {
+    PSXSavestateStatus s{};
+    savestate_get_status(&s);
+    if (s.generation == g_done_before || !s.last_load || s.last_slot != SAVESTATE_AUTO_SLOT) return;
+    if (++g_pictures < 8) return;
+    g_going_on = false;
+    const uint32_t MODULE = 0x80068A5C, RACE = 2;
+    if (s.last_ok && psx_mod_read_word(MODULE) == RACE) open_menu(false);
 }
 
 int attach(void *, void *window, void *, const PsxMenuHost *host) {
@@ -161,6 +181,12 @@ int attach(void *, void *window, void *, const PsxMenuHost *host) {
     static bool first = true;           /* started without the start menu, or anew: the volume is not set yet */
     if (const int v = saved_volume(); first && v >= 0) host_volume_set(v);
     first = false;
+    const char *load = std::getenv("PSX_LOAD_SLOT");      /* not SDL_getenv: it remembers what was set at the start */
+    g_going_on = load && !std::strcmp(load, "auto");
+    PSXSavestateStatus s{};
+    savestate_get_status(&s);
+    g_done_before = s.generation;
+    g_pictures = 0;
     return 1;
 }
 
@@ -201,7 +227,12 @@ int event(void *, const void *p) {
 int is_open(void *) {
     std::lock_guard<std::mutex> l(g_lock);
     if (std::this_thread::get_id() != g_main) return g_menu != nullptr;
+    if (!g_menu && g_host && g_going_on) wait_after_going_on();
     if (!g_menu) return g_host && g_held.waiting();
+    if (!g_kept && savestate_auto_ready()) {
+        g_kept = true;
+        g_menu->menu.refresh();
+    }
     g_input.tick(g_menu->menu, SDL_GetTicks());
     act();
     return g_menu || g_held.waiting();

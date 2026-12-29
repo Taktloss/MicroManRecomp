@@ -227,12 +227,18 @@ public class StartActivity extends Activity {
 
     private void start(List<Tracks.Track> tracks, String message) {
         clear(MenuLook.Page.START);
-        first = play = entry(R.string.play, 72, 222, 360, 54, 25, v -> play());
-        entry(R.string.tracks, 72, 284, 360, 54, 25, v -> WORK.execute(() -> page("", "", true)));
-        entry(R.string.quit, 72, 346, 360, 54, 25, v -> finish());
-        label(message, 100, 430, 540, 18, MenuLook.PALE);
+        int y = 222;
+        if (kept()) {
+            first = entry(R.string.resume, 72, y, 360, 54, 25, v -> play(true));
+            y += 62;
+        }
+        play = entry(R.string.play, 72, y, 360, 54, 25, v -> play(false));
+        if (first == null) first = play;
+        entry(R.string.tracks, 72, y + 62, 360, 54, 25, v -> WORK.execute(() -> page("", "", true)));
+        entry(R.string.quit, 72, y + 124, 360, 54, 25, v -> finish());
+        label(message, 100, y + 208, 540, 18, MenuLook.PALE);
         foot(tracks);
-        play.requestFocus();
+        first.requestFocus();
         device();
     }
 
@@ -333,10 +339,18 @@ public class StartActivity extends Activity {
         else super.onBackPressed();
     }
 
-    private void play() {
+    private boolean kept() {
+        try {
+            return Tracks.kept(getFilesDir().getPath());
+        } catch (LinkageError e) {
+            return false;
+        }
+    }
+
+    private void play(boolean goOn) {
         WORK.execute(() -> runOnUiThread(() -> {        // after what is still being switched
             if (gone || isFinishing()) return;
-            startActivity(new Intent(this, GameActivity.class));
+            startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.CONTINUE, goOn));
             finish();
         }));
     }
@@ -359,8 +373,8 @@ public class StartActivity extends Activity {
     /** Start on the gamepad, wherever the focus is. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START && play != null && play.isShown()) {
-            if (e.getAction() == KeyEvent.ACTION_UP) play.performClick();
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START && play != null && first != null && play.isShown()) {
+            if (e.getAction() == KeyEvent.ACTION_UP) first.performClick();
             return true;
         }
         return super.dispatchKeyEvent(e);

@@ -6,6 +6,7 @@
     <string name="need_disc">Cette appli joue ton propre disque. Copie ses fichiers sur l\'appareil, puis choisis-les ici. Il manque encore :%1$s</string>
     <string name="choose_disc">Choisir les fichiers</string>
     <string name="wrong_disc">Ce n\'était pas le bon fichier, ou il est abîmé.</string>
+    <string name="resume">Reprendre</string>
     <string name="play">Jouer</string>
     <string name="add_tracks">Ajouter des circuits</string>
     <string name="tracks">Circuits personnels</string>
