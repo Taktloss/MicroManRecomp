@@ -495,6 +495,22 @@ class WayRoundTest(FolderTest):
         self.assertEqual(got, [(e["x"], e["y"]) for e in plain])
 
 
+class FlyingTest(unittest.TestCase):
+    """Where the figures fly the line is built round the obstacles, nothing is moved afterwards."""
+    BEES = test_base.stock(**test_base.BEES)
+
+    def test_line_and_cells_belong_together(self):
+        flat = dict(FLAT, material=0, wand={"hoehe": 500, "links": False, "rechts": False})
+        j = {"strasse": flat, "blocks": [dict(rect(8400, 19300, 8600, 19500), height=1500)]}
+        plain, orig = (trackdir.original(self.BEES, k) for k in ({"strasse": j["strasse"]}, j))
+        self.assertTrue(base.flies(self.BEES) and base.flies(orig))
+        self.assertNotEqual(plain, orig)
+        self.assertEqual(trackdir.complete(orig, j)["racing_line"], line.to_json(gt.read(orig).racing_line(0)))
+        low = dict(j, blocks=[dict(j["blocks"][0], height=600)])                # they fly over it
+        self.assertEqual(trackdir.original(self.BEES, low), plain)
+        self.assertEqual(trackdir.original(STOCK, j), trackdir.original(STOCK, {"strasse": j["strasse"]}))
+
+
 class CommandTest(FolderTest):
     def setUp(self):
         super().setUp()

@@ -47,7 +47,7 @@ POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-acti
 LARGEST = 12 << 20          # body of a request: a picture of 1024 x 1024 in base64 fits
 BROWSERS = "brave-browser", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"
 NAMES = {"RATMAZE1": "Mice N Easy", "SLICDICE": "Blade Runners", "TOYSWEEP": "All Over The Shop",
-         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream"}
+         "DIY": "Blueprint Sprint", "SK8BOARD": "Half Pipe Dream", "FLYONBEE": "Apiary Japery"}
 
 
 PICTURE_LOST = T("Das Bild „%s“ fehlt oder ist beschädigt (%s im Ordner der Strecke). Bei „Aussehen“ ein anderes "

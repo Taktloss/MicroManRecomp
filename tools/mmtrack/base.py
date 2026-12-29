@@ -11,6 +11,7 @@ a stock track.
   drawn: obstacles, decor and pictures take their templates from the track they are built on.
 - Same bytes on every computer: whole numbers, fractions, and floats only with + - * / and sqrt.
 """
+import functools
 import math
 import struct
 from fractions import Fraction
@@ -31,6 +32,7 @@ class Template(NamedTuple):
     material: int       # of the road, entry of chunk 14
     cell: int           # material pattern of the grid cells, entry of chunk 21
     background: int     # the level face of chunk 10 that stays as the ground of the room
+    flies: bool = False # the figures sit on bees: the game flies there by the number of the circuit (NOTES.md)
 
 
 TEMPLATES = {
@@ -39,6 +41,7 @@ TEMPLATES = {
     "TOYSWEEP": Template("toyshop", 0, 2, 0),
     "DIY": Template("Diy", 0, 0, 0),
     "SK8BOARD": Template("carpentry-sk8board", 0, 0, 0),
+    "FLYONBEE": Template("bee2", 3, 0, 0, True),            # with the material 0 nothing carries a bee
 }
 CAMERA = struct.pack("<2H2h", 0x999, 0xE66, 0x200, 0)   # preset of chunk 5, as on RATMAZE1
 FLIGHT = 13                 # object type in chunk 1
@@ -69,6 +72,7 @@ RISE = 150                  # of a part of the upper way at a crossing, at most
 STEPS = 80                  # so much rise both ways together at most along a part of a wall under a bridge
 CLOSEST = 20                # its limit comes at most so close to the way above, where GAP would let figures jump over it
 STRIPE = 120                # length of the start line
+LEASH = 700                 # so far beside the road a bee may fly. It goes on for about a second before it is put back
 
 NO_TEMPLATE = T("Auf dieser Strecke lässt sich keine neue Straße bauen; als Vorlage gehen %s.")
 NO_MATERIAL = T("strasse: material muss eine ganze Zahl von 0 bis %d sein (%r).")
@@ -83,13 +87,16 @@ LAYER = 15                          # bits 0-4 of byte visual.ORDER of a polygon
                                     # the ring round them, at 16 parts of the disc; 15 hides nothing (2026-12-28)
 NEUTRAL = 128, 128, 128             # colours of a face that shows its texture as it is
 TOO_MANY = T("Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen.")
+NO_BRIDGE = T("Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie "
+              "an die Brücke stoßen. Einen der beiden Wege verlegen.")
 NO_PATTERN = T("Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird.")
 
 
-def build(stock, strasse, images=None, rings=(), tile=TILE):
+def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
     """The .GT of the empty track. stock: that of the template, strasse: the field of track.json, images: {name:
     images.Slot} for the styles bild:<name>, rings: [(outline, whether below: blocks.below)] of the
-    obstacles that will stand on it. tile: visible faces of the road, at most. RoadError with everything that is wrong."""
+    obstacles that will stand on it. tile: visible faces of the road, at most. past: outlines of the obstacles the line leads round where the
+    figures fly (flies), nowhere else. RoadError with everything that is wrong."""
     t = gt.read(stock)
     template = _template(t)
     first = {c.type: c for c in t.entries[0]}
@@ -111,10 +118,13 @@ def build(stock, strasse, images=None, rings=(), tile=TILE):
         if p.textured:                              # and the light of its place, on most circuits half dark
             p.colors = [NEUTRAL] * len(p.colors)
     looks = _looks(geo, strasse, images or {}, errors, road is not None)
+    if template.flies and road is not None:
+        errors += [NO_BRIDGE % tuple(map(round, c.place)) for c in road.crossings]
     if errors:
         raise RoadError(errors)
 
-    nodes = course.line(road)
+    past = past if template.flies else ()
+    nodes = course.line(road, past)
     camera, presets = _camera(first[5])
     patterns = first[20].payload
     plain, deadly = _pattern(patterns, 0), _pattern(patterns, DEADLY)
@@ -122,28 +132,43 @@ def build(stock, strasse, images=None, rings=(), tile=TILE):
         patterns, deadly = patterns + bytes([DEADLY]) * 64, len(patterns) // 64
     if plain is None or deadly > 255:
         raise RoadError([NO_PATTERN])
-    parts = _parts(road)
+    aprons = {}                                     # what carries a bee beside the road: without it it falls to the net
+    for i, ring in road.aprons(LEASH) if template.flies else []:
+        aprons.setdefault(i, []).append(ring)
+    parts = _parts(road, aprons)
     rings = [(r, stand.pieces(road, list(r), below)) for r, below in rings]
     net, cell = (bytes([0, 0x10, NO_NODE, k, camera, 0, 1, template.cell]) for k in (deadly, plain))
-    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings, tile) for k, pieces in enumerate(parts)]
+    sections = [_section(road, pieces, looks, material, [] if k else _spares(geo), rings, tile, aprons)
+                for k, pieces in enumerate(parts)]
     for size in CELLS:
         payload = b"".join([_net(road, net)] + [_gridded(s, size, cell) for s in sections])
         payload, fits = cells.label(payload, road, parts, nodes)
         if fits:
             break
+    if template.flies:
+        payload = cells.leash(payload, road, deadly, LEASH)
 
     def stocked(kind):
         return first[kind].payload if kind in first else b""
     new = {0: (payload, 1 + len(sections)), 1: _flight_object(first[1]), 5: presets,
            6: course.items(road, strasse, stocked(6)),
            10: _background(road, first.get(10), template.background) if background else None,
-           11: course.respawns(road, stocked(11)), 12: None, 15: None, 19: (course.flight(road), 1),
+           11: course.respawns(road, stocked(11), past), 12: None, 15: None, 19: (course.flight(road), 1),
            20: (patterns, len(patterns) // 64)}
     for e, entry in enumerate(t.entries):
         t.entries[e] = [gt.Chunk(c.type, new[c.type][1], new[c.type][0]) if c.type in new else c
                         for c in entry if new.get(c.type, c) is not None]
     t.set_racing_line(nodes)
     return gt.write(t)
+
+
+@functools.lru_cache(4)
+def flies(stock):
+    """Whether the figures fly on tracks built on the template stock; False for a track that is none."""
+    try:
+        return _template(gt.read(stock)).flies
+    except RoadError:
+        return False
 
 
 def _template(t):
@@ -224,13 +249,15 @@ def _rect(geo, name):
 
 # ---- sections ----
 
-def _parts(road):
+def _parts(road, aprons={}):
     """The pieces of the road in runs, one for every section: as few as LENGTH and CROWD allow, of about the same
     length. One that lies over itself is parted: the game tells two storeys by their sections."""
     n, sums = len(road.points), road._sums
     objects_of = [0] * n
     for i, *_ in _floors(road) + _walls(road):
         objects_of[i] += 1
+    for i, rings in aprons.items():
+        objects_of[i] += len(rings)
     for count in range(math.ceil(road.length / LENGTH), ownsection.MOST):
         out = {}
         for i in range(n):
@@ -364,14 +391,20 @@ def _gridded(section, size, cell):
     return bytes(out)
 
 
-def _section(road, pieces, looks, material, spares, rings=(), tile=TILE):
+def _section(road, pieces, looks, material, spares, rings=(), tile=TILE, aprons=None):
     """The pieces of the road as a payload of one section, the cells of its second grid still blank. spares: polygons
-    to keep in it. rings: see _drawn."""
+    to keep in it. rings: see _drawn. aprons: {piece: rings of the ground beside it, not drawn} where the figures fly."""
     inside = set(pieces)
     floors = [(ring, hollow) for i, ring, hollow in _floors(road) if i in inside]
     slabs, floors = [hollow for _, hollow in floors], [ring for ring, _ in floors]
     walls = [w[1:] for w in _walls(road) if w[0] in inside]
+    for i in pieces if aprons else ():
+        floors += aprons.get(i, [])
+    slabs += [False] * (len(floors) - len(slabs))
     hull = floors + [[(*p, z) for p in ring for z in (low, high)] for ring, low, high, _ in walls]
+    if aprons:                                      # beside its outer edge as much room as beside the others
+        hull = hull + [[(*(max(0, min(32700, c + d)) for c, d in zip(p, way)), p[2]) for p in ring]
+                       for ring in floors for way in ((-LEASH, -LEASH), (LEASH, LEASH))]
     out = bytearray(ownsection.alone(hull, bytes(32)))
     # level of the second grid: the game finds the section for a figure in the air anywhere over its road, else it
     # would take the net below and eliminate
@@ -404,7 +437,7 @@ def _section(road, pieces, looks, material, spares, rings=(), tile=TILE):
         out = objects.add_box(out, 0, [(at, 4, k) for k in range(4)], (min(xs), min(ys), high, max(xs), max(ys), low))
 
     s, groups = spatial.sections(out)[0], {}
-    for p in _drawn(road, pieces, looks, rings, tile):
+    for p in _drawn(road, pieces, looks, rings, tile, bool(aprons)):
         groups.setdefault(s.cell_of([sum(v[k] for v in p.vertices) / p.nv for k in range(3)]), []).append(p)
     for k in sorted(groups):
         out = insert.add_to_cell(out, 0, groups[k])[0]
@@ -467,9 +500,9 @@ def _looks(geo, strasse, images, errors, whole):
     return out
 
 
-def _drawn(road, pieces, looks, rings=(), tile=TILE):
+def _drawn(road, pieces, looks, rings=(), tile=TILE, lines=False):
     """The visible polygons of the pieces: road, both sides and top of the walls, start line. rings: [(outline of an
-    obstacle, the pieces of its storey)]."""
+    obstacle, the pieces of its storey)]. lines: a line on the ground, in the look of the walls, where there is none."""
     out, points, inside, floors = [], road.points, set(pieces), {}
     for i, ring in road.floors():
         floors.setdefault(i, []).append(ring)
@@ -505,6 +538,9 @@ def _drawn(road, pieces, looks, rings=(), tile=TILE):
             else:
                 out += _patch(look, inner, (WALL_TILE,) * 2, False) + _patch(look, outer, (WALL_TILE,) * 2, False)
             out += _patch(look, [h, g, f, e], (BACK_TILE if back else WALL_TILE, WALL_TILE), True)
+    for i, _, ring in road.lines() if lines else []:
+        if i in inside:
+            out += _patch(looks["wand"][i % len(looks["wand"])], ring, (WALL_TILE,) * 2, True)
     return out + _rims(road, inside, looks)
 
 

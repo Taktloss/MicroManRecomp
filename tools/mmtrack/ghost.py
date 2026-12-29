@@ -31,7 +31,8 @@ PAYLOAD = 24008
 SAMPLE = 10
 TICK = 4                    # hundredths of a second per sample
 LONGEST = (PAYLOAD - HEAD.size) // SAMPLE * TICK
-SPEED = {"SK8BOARD": 1780}  # units per second, from the stock target times
+SPEED = {"SK8BOARD": 1780, "FLYONBEE": 2550}    # units per second, from the stock target times
+ABOVE = {"FLYONBEE": 1400}  # so high over the ground the figures fly (NOTES.md)
 ON_FOOT = 1700
 RACE = 118                  # percent: the stock ghosts of entry 1 against those of entry 0
 VISIBLE = 2
@@ -190,11 +191,13 @@ def _stock_payload(data):
     return payload
 
 
-def build(stock_tt, nodes, target):
+def build(stock_tt, nodes, target, track=""):
     """The new .TT, as large as the stock one. nodes: racing line (gt.RacingNode); target: hundredths of a second,
     rounded to a whole number of samples."""
     counts = _counts(target)
     pieces, total = _lap(nodes)
+    up = ABOVE.get(track.upper(), 0)
+    pieces = [((*a[:2], a[2] - up), (*b[:2], b[2] - up), size) for a, b, size in pieces]
     try:
         c = mung.parse(stock_tt, ".TT")
     except (mung.InputError, struct.error) as e:

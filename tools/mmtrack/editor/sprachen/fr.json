@@ -755,5 +755,7 @@
  "menue: zusaetzlich muss true oder false sein (%r).": "menue : zusaetzlich doit être true ou false (%r).",
  "%s auf der zweiten Seite (L1 oder R1)": "%s sur la deuxième page (L1 ou R1)",
  "Für die zweite Seite der Streckenwahl braucht es eine neuere Fassung des Spiels. Das Spiel neu bauen oder den Haken „Zusätzlich zu den Originalen“ wegnehmen.": "La deuxième page du choix de piste demande une version plus récente du jeu. Recompiler le jeu ou décocher « En plus des originales ».",
- "Eine Bonusstrecke kann nur das Original ersetzen.": "Une piste bonus peut seulement remplacer l'originale."
+ "Eine Bonusstrecke kann nur das Original ersetzen.": "Une piste bonus peut seulement remplacer l'originale.",
+ "Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie an die Brücke stoßen. Einen der beiden Wege verlegen.": "En vol, la route ne doit pas passer au-dessus d'elle-même (en %d, %d) : les abeilles volent si haut qu'elles heurteraient le pont. Déplacer l'un des deux passages.",
+ "%s: Neben dem Hindernis ist beim Fliegen kein Platz mehr. Es kleiner machen, zur Seite schieben oder die Straße dort breiter ziehen.": "%s : il n'y a plus de place pour voler à côté de l'obstacle. Le réduire, le déplacer sur le côté ou élargir la route à cet endroit."
 }

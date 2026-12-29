@@ -220,7 +220,7 @@ def _ghost(cue, folder, name, gt_bytes):
         time = ghost.target(nodes[0].distance, name)
     elif isinstance(time, bool) or not isinstance(time, int):
         raise ghost.GhostError(T("strasse: zielzeit muss eine ganze Zahl sein, in Hundertstelsekunden (%r).") % (time,))
-    return f, stock, ghost.build(stock, nodes, time)
+    return f, stock, ghost.build(stock, nodes, time, name)
 
 
 def _menu(cue, folder, name, title, record=None):

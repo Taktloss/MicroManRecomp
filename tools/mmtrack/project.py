@@ -480,7 +480,11 @@ class Project:
         parts, more = self._decorated(d)
         faults += more
         walls = [] if r is None else r.seen_walls()
-        return {"stuetzen": _entries(d.anchors, d.surfaces), "stile": road.styles(d.strasse), "gueltig": r is not None and not d.problems and not faults,
+        looks, flat = road.styles(d.strasse), base.TEMPLATES[self.j["track"]].flies
+        if flat and r is not None:                      # the lines on the ground: walls without height
+            walls = sorted(walls + [(i, side, [p[:2] for p in ring], 0, 0) for i, side, ring in r.lines()], key=lambda w: w[:2])
+            looks.update(links=True, rechts=True)
+        return {"stuetzen": _entries(d.anchors, d.surfaces), "stile": looks, "gueltig": r is not None and not d.problems and not faults,
                 "laenge": None if r is None else int(r.length),
                 "mitte": [_view((p["x"], p["y"], p["z"])) for p in d.places], "breiten": [p["breite"] for p in d.places],
                 # as far as it is drawn: up to the walls, which stand a little behind the edges
@@ -489,7 +493,7 @@ class Project:
                 "waende": [[_view((*p, 0))[:2] for p in ring] for _, _, ring, _, _ in walls],
                 # as they are drawn: along the road. low and high are those of the bodies one runs into
                 "hoehen": [[-r.points[k % len(r.points)][2] / 1000 for k in (i, i + 1)] for i, _, _, _, _ in walls],
-                "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 for k in (i, i + 1)]
+                "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 if side in r.sides else 0 for k in (i, i + 1)]
                                for i, side, _, _, _ in walls],
                 "teilung": [] if r is None else self._cuts(r),
                 "start": self._start(d), "hindernisse": bodies, "deko": parts, "kreuzungen": [] if r is None else [

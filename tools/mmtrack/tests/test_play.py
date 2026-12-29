@@ -115,7 +115,7 @@ class StateTest(unittest.TestCase):
         self.assertEqual(play.TRACKS, tuple(n[3] for n in menu._names(disc.read_file(cue, disc.find(cue, menu.EXE)))))
 
     def test_a_way_for_every_template(self):
-        self.assertEqual(set(play.WAYS), set(base.TEMPLATES))
+        self.assertEqual(set(play.WAYS) | {"FLYONBEE"}, set(base.TEMPLATES))      # there the name alone has to do
         self.assertEqual(play.way("DIY", "X"), play.WAYS["DIY"])
         self.assertTrue(play.way("BATH", "SOAP DODGERS").endswith("dann SOAP DODGERS."))
         self.assertTrue(play.way("DIY", "KEKSE", True).endswith("dann KEKSE auf der zweiten Seite (L1 oder R1)."))

@@ -36,6 +36,12 @@ class GhostTest(unittest.TestCase):
         self.assertEqual(ghost.target(17800, "sk8board"), 1000)
         self.assertEqual(ghost.target(17000, "DIY"), 1000)
 
+    def test_a_bee_is_faster_and_flies_over_the_line(self):
+        self.assertEqual(ghost.target(25500, "FLYONBEE"), 1000)
+        on, over = (ghost.samples(entries(ghost.build(stock(), SQUARE, 1000, track))[0]) for track in ("DIY", "FLYONBEE"))
+        self.assertEqual({a.z - b.z for a, b in zip(on, over)}, {1400})
+        self.assertEqual([a[:2] for a in on], [b[:2] for b in over])
+
     def test_sample_layout(self):
         s = ghost.Sample(8, 16, -24, 16, 17, 1, 64, 3, 5, 2, 1)
         raw = ghost.encode(s)

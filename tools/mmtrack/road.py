@@ -29,6 +29,7 @@ MIN_XY, MAX_XY, MIN_Z = 500, 32000, -20000
 MIN_LAP, MAX_LAP = 12000, 160000
 MAX_SPACING, FEWEST = 1024, 8
 WALL = 100                              # thickness
+LINE = 70                   # width of a line on the ground, where a road without walls has one
 BEHIND = 60                             # so far behind the line that holds the middle of a figure the walls are drawn,
                                         # as on RATMAZE1: else half of the figure is in them
 FRONT = 120                             # so high at most a wall is drawn that stands across between camera and road
@@ -219,6 +220,37 @@ class Road:
         """The walls as they are drawn, like walls: they begin BEHIND further out, the road is drawn up to them."""
         return self._walls(self.seen_left, self.seen_right)
 
+    def lines(self):
+        """[(piece, "links" or "rechts", ring)] of a line on the ground beside the road, on the sides without a wall: ring
+        [(x, y, z)] near left, far left, far right, near right as seen in driving direction."""
+        out, n = [], len(self.points)
+        rims = {side: self._edge(side, LINE) for side in SIDES if side not in self.sides}
+        for i in range(n):
+            k = (i + 1) % n
+            for side, rim in rims.items():
+                a, b = (rim, self.left) if side == "links" else (self.right, rim)
+                out.append((i, side, [a[i], a[k], b[k], b[i]]))
+        return out
+
+    def aprons(self, reach):
+        """[(piece, ring)] of level ground beside the road on both sides, reach wide, rings like those of floors. Inside a
+        bend it is as wide as the bend allows."""
+        out, n = [], len(self.points)
+        for side, edge in zip(SIDES, (self.left, self.right)):
+            wide = [reach] * n
+            while True:
+                rim = self._edge(side, wide)
+                quads = [[rim[i], rim[k], edge[k], edge[i]] if side == "links" else [edge[i], edge[k], rim[k], rim[i]]
+                         for i, k in ((i, (i + 1) % n) for i in range(n))]
+                tight = [i for i, q in enumerate(quads) if wide[i] + wide[(i + 1) % n] and min(
+                    _turn(q[a][:2], q[(a + 1) % 4][:2], q[(a + 2) % 4][:2]) for a in range(4)) <= 0]
+                if not tight:
+                    break
+                for i in {k % n for i in tight for k in (i, i + 1)}:
+                    wide[i] = max(0, wide[i] - 50)
+            out += [(i, ring) for i, q in enumerate(quads) if wide[i] and wide[(i + 1) % n] for ring in _pieces(q)[0]]
+        return out
+
     def seen_heights(self):
         """{"links": [height], "rechts": [height]}: how high over the road the walls are drawn at every cross-section, of
         the sides that have one. The camera of a race always looks towards +x and -y: a wall that stands between it and
@@ -247,7 +279,8 @@ class Road:
 
     def _edge(self, side, beyond=0):
         out, sign = [], 1 if side == "links" else -1
-        for (x, y, z, width), u, v in zip(self.points, self._units[-1:] + self._units, self._units):
+        more = beyond if isinstance(beyond, list) else [beyond] * len(self.points)
+        for (x, y, z, width), u, v, beyond in zip(self.points, self._units[-1:] + self._units, self._units, more):
             # a line that turns back on itself has no bisector: any far corner will do, _tight finds it
             k = sign * (width / 2 + beyond) / max(1 + u[0] * v[0] + u[1] * v[1], 1e-6)
             out.append((round(x + (u[1] + v[1]) * k), round(y - (u[0] + v[0]) * k), z))

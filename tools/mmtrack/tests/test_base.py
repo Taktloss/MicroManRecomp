@@ -16,7 +16,7 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), HERE]
 import synth  # noqa: E402
 import test_course  # noqa: E402
 import test_decor  # noqa: E402
-from mmtrack import base, blocks, decor, gt, images, laps, objects, road, spatial, visual  # noqa: E402
+from mmtrack import base, blocks, decor, gt, images, laps, objects, road, sections, spatial, visual  # noqa: E402
 from mmtrack.ground import Ground  # noqa: E402
 from test_road import loop, strasse  # noqa: E402
 
@@ -233,6 +233,69 @@ class RoadTest(unittest.TestCase):
             self.assertGreater(len(base._parts(r)), len(parts))
         with mock.patch.object(base, "CROWD", 1), self.assertRaises(road.RoadError):
             base._parts(r)
+
+
+OPEN = dict(OVAL, wand={"hoehe": 500, "links": False, "rechts": False})
+BEES = {"c13": (1, b".\\bee2..wed v1\0"), "c14": (4, bytes(64))}
+
+
+class FlightTest(unittest.TestCase):
+    """A track on the circuit of the bees."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bee = track(OPEN, **BEES)
+        cls.payload, cls.road = cls.bee.chunk(0, 0).payload, road.read(OPEN)
+
+    def test_whoever_is_far_from_the_road_is_eliminated(self):
+        patterns = chunk(self.bee, 20).payload
+        kind = {k: patterns[64 * k] for k in range(len(patterns) // 64)}
+        r, seen, plain = self.road, set(), ground_payload(OPEN)
+        secs = spatial.sections(self.payload)
+        for s, g in list(zip(secs, sections._grids(self.payload, secs)))[1:]:
+            x0, y0 = (-(row[3] >> 12) for row in g.rows[:2])
+            w, h, nx, ny, grid = struct.unpack_from("<4HI", self.payload, s.offset + 0xB0)
+            for c in range(nx * ny):
+                x, y = x0 + c % nx * w + w // 2, y0 + c // nx * h + h // 2
+                off = min(math.dist((x, y), p[:2]) for p in r.points)
+                got = kind[self.payload[s.offset + grid + 8 * c + 3]]
+                if off < 400 + base.LEASH - 100:
+                    self.assertEqual(got, 0, (x, y))
+                if off > 400 + base.LEASH + 500:
+                    self.assertEqual(got, base.DEADLY, (x, y))
+                seen.add(got)
+        self.assertEqual(seen, {0, base.DEADLY})
+        west = min(p[0] for p in r.right + r.left)                      # the same room at the outermost place
+        self.assertLessEqual(min(-(g.rows[0][3] >> 12) for g in sections._grids(self.payload, secs)[1:]), west - base.LEASH)
+        self.assertEqual({len(plain)} & {len(self.payload)}, set())     # the lines are drawn on it alone
+
+    def test_lines_on_the_ground_take_turns_like_the_walls(self):
+        rims = [(i, side, ring) for i, side, ring in self.road.lines()]
+        self.assertEqual(len(rims), 2 * len(OPEN["punkte"]))
+        for i, side, ring in rims:
+            self.assertEqual({p[2] for p in ring}, {-4194})
+            self.assertAlmostEqual(math.dist(ring[0], ring[3]), road.LINE, delta=8)
+        half = dict(OPEN, wand={"hoehe": 500, "links": True, "rechts": False})
+        self.assertEqual({side for _, side, _ in road.read(half).lines()}, {"rechts"})
+        self.assertEqual(road.read(OVAL).lines(), [])
+
+    def test_ground_beside_the_road_carries(self):
+        floors = Ground(self.payload)
+        for i, ((x, y, z, w), u) in enumerate(zip(self.road.points, self.road._units)):
+            for side in 1, -1:
+                for off in w // 2 - 50, w // 2 + base.LEASH - 60:
+                    at = round(x + side * u[1] * off), round(y - side * u[0] * off)
+                    self.assertIn(z, [found[0] for found in floors.column(*at)], (i, side, off))
+
+    def test_ground_beside_a_tight_bend(self):
+        sharp = road.read(dict(synth.tight_loop(), wand=OPEN["wand"]))
+        for _, ring in sharp.aprons(base.LEASH):
+            self.assertGreater(blocks._area2([p[:2] for p in ring]), 0)
+
+    def test_no_way_over_itself(self):
+        with self.assertRaises(road.RoadError) as e:
+            track(synth.eight(), **BEES)
+        self.assertIn("Beim Fliegen", str(e.exception))
 
 
 class StoreyTest(unittest.TestCase):
