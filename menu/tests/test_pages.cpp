@@ -1,0 +1,171 @@
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+
+#include <unistd.h>
+
+#include "check.h"
+#include "fake_host.h"
+
+using namespace mm;
+namespace fs = std::filesystem;
+
+static int row_of(const Menu &m, const std::string &id) {
+    for (size_t i = 0; i < m.screen().rows.size(); i++)
+        if (m.screen().rows[i].id == id) return (int)i;
+    return -1;
+}
+static const Row &row(const Menu &m, const std::string &id) {
+    const int i = row_of(m, id);
+    if (i < 0) { std::printf("no row %s\n", id.c_str()); std::exit(1); }
+    return m.screen().rows[i];
+}
+static void go_to(Menu &m, const std::string &id) {
+    if (m.cursor().zone != Zone::Rows) m.key(Key::Right, Device::Keyboard);
+    for (int n = 0; n < 60 && m.cursor().index != row_of(m, id); n++) m.key(Key::Down, Device::Keyboard);
+    CHECK(m.cursor().index == row_of(m, id));
+}
+
+int main() {
+    set_language(Lang::De);
+    {   /* the start page does what it says */
+        FakeHost h; Pages p(h); Menu m(p, "start");
+        CHECK(m.screen().start && m.screen().rows.size() == 6 && m.screen().status == "Disc erkannt");
+        m.key(Key::Accept, Device::Keyboard);
+        CHECK(h.gone.size() == 1 && h.gone[0] == Host::Go::Play);
+        m.key(Key::Back, Device::Keyboard);
+        CHECK(h.gone.size() == 1);                                   /* back never quits before the game runs */
+        go_to(m, "quit"); m.key(Key::Accept, Device::Keyboard);
+        CHECK(h.gone.back() == Host::Go::Quit);
+        h.disc_path = ""; m.refresh();
+        CHECK(m.screen().status == "Noch keine Disc gewählt");
+        const size_t before = h.gone.size();
+        go_to(m, "play"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().id == "files" && h.gone.size() == before);  /* playing needs a disc: choose one */
+    }
+    {   /* language: the menu's own, and the game's for a skipped intro, which stays off */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        go_to(m, "language"); m.key(Key::Right, Device::Keyboard);
+        CHECK(language() == Lang::Es && m.screen().rows[m.cursor().index].id == "language");
+        CHECK(h.calls.size() == 1 && h.calls[0] == "mmr.direct/skip-intro/language=spanish");
+        CHECK(!h.find("mmr.direct", "skip-intro")->on);
+        m.key(Key::Left, Device::Keyboard);
+        CHECK(language() == Lang::De);
+    }
+    {   /* shape of the picture: off is 4:3 */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        CHECK(row(m, "aspect").value == "4:3");
+        go_to(m, "aspect"); m.key(Key::Right, Device::Keyboard);
+        CHECK(h.find("mmr.widescreen", "widescreen")->on && row(m, "aspect").value == "16:9");
+        m.key(Key::Right, Device::Keyboard);
+        CHECK(row(m, "aspect").value == "Ganzer Bildschirm");
+        m.key(Key::Right, Device::Keyboard);
+        CHECK(!h.find("mmr.widescreen", "widescreen")->on && row(m, "aspect").value == "4:3");
+        m.key(Key::Left, Device::Keyboard);
+        CHECK(row(m, "aspect").value == "Ganzer Bildschirm");
+    }
+    {   /* sharpness: choosing one switches a switched-off mod on; an option hides with its switch */
+        FakeHost h; h.find("psx.internal", "internal-resolution")->on = false;
+        Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        const std::string id = "mod:psx.internal/internal-resolution/resolution", hd = "mod:psx.hd/hd-textures";
+        CHECK(row(m, id).value == "1x");
+        go_to(m, id); m.key(Key::Right, Device::Keyboard);
+        CHECK(h.find("psx.internal", "internal-resolution")->on);
+        CHECK(row(m, id).value == "2x");
+        CHECK(row_of(m, hd + "/enlarge") > 0 && row_of(m, hd + "/dump") < 0);
+        go_to(m, hd); m.key(Key::Accept, Device::Keyboard);
+        CHECK(row_of(m, hd + "/enlarge") < 0 && !row(m, hd).on);
+    }
+    {   /* volume stops at its ends, a device goes round */
+        FakeHost h; h.sets[Set::Volume] = 19; Pages p(h); Menu m(p, "start"); m.open("settings", "sound");
+        const std::string v = "set:" + std::to_string((int)Set::Volume);
+        go_to(m, v);
+        for (int i = 0; i < 4; i++) m.key(Key::Right, Device::Gamepad);
+        CHECK(row(m, v).value == "100 %");
+    }
+    {   /* cheats and numbers */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("mods", "cheats");
+        const std::string n = "mod:mmr.cheats/infinite-lives/count";
+        go_to(m, n); m.key(Key::Left, Device::Keyboard);
+        CHECK(row(m, n).value == "8");
+        h.find("mmr.cheats", "infinite-lives")->options[0].value = "1"; m.refresh(); m.key(Key::Left, Device::Keyboard);
+        CHECK(row(m, n).value == "1");
+    }
+    {   /* every switch of every mod has exactly one place; hidden ones and tracks do not show among the mods */
+        FakeHost h; Pages p(h); Menu m(p, "start"); std::map<std::string, int> seen;
+        for (auto &f : h.features) f.on = !f.hidden;
+        for (const char *t : {"settings/picture", "settings/sound", "settings/controls", "settings/game", "mods/cheats", "mods/others", "tracks/list"}) {
+            const std::string s = t; const size_t c = s.find('/');
+            m.reset(); m.open(s.substr(0, c), s.substr(c + 1));
+            for (const Row &r : m.screen().rows) seen[r.id]++;
+        }
+        for (const auto &f : h.features) {
+            const std::string id = std::string("mod:") + f.package + "/" + f.id;
+            const bool folded = !std::strcmp(f.id, "widescreen") || !std::strcmp(f.id, "internal-resolution");  /* shown as one choice */
+            CHECK(seen[id] == (f.hidden || folded ? 0 : 1));
+        }
+        CHECK(seen["aspect"] == 1);
+    }
+    {   /* own tracks: counted on the second page only when they are beside the originals */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("tracks");
+        CHECK(m.screen().rows.size() == 3 && m.screen().status == "1 von 32 eingeschaltet");
+        CHECK(row(m, "mod:mmr.track.burg/circuit-ratmaze1").help == "Diese Strecke ersetzt eine aus dem Spiel.");
+        go_to(m, "mod:mmr.track.torte/extra-circuit"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().status == "2 von 32 eingeschaltet" && h.calls[0] == "mmr.track.torte/extra-circuit=true");
+        h.features.clear(); m.refresh();
+        CHECK(m.screen().rows.empty() && !m.screen().empty.empty());
+    }
+    {   /* choosing files with a gamepad */
+        const fs::path d = fs::temp_directory_path() / ("mm_files_" + std::to_string(::getpid()));
+        fs::create_directories(d / "Ordner");
+        for (const char *f : {"spiel.cue", "spiel.bin", "ohne.bin", "x.CHD", "notiz.txt", ".geheim.cue", "a.psxmod", "bad.psxmod"}) std::ofstream(d / f) << "x";
+        FakeHost h; h.disc_path = (d / "spiel.cue").string();
+        Pages p(h); Menu m(p, "start"); m.open("settings", "game");
+        go_to(m, "disc"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().id == "files" && m.screen().rows.size() == 5);  /* up, three discs, one folder */
+        CHECK(row_of(m, "file:" + (d / "spiel.bin").string()) < 0 && row_of(m, "file:" + (d / "ohne.bin").string()) > 0);
+        go_to(m, "file:" + (d / "x.CHD").string()); m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.disc_path == (d / "x.CHD").string() && m.screen().id == "settings");
+        go_to(m, "disc"); m.key(Key::Accept, Device::Gamepad);
+        go_to(m, "dir:" + (d / "Ordner").string()); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().rows.size() == 2);                             /* up, and that there is nothing */
+        fs::remove_all(d / "Ordner"); m.refresh();
+        CHECK(row(m, "shut").kind == Kind::Info);
+
+        setenv("HOME", d.c_str(), 1);
+        m.reset(); m.open("tracks", "more"); go_to(m, "add"); m.key(Key::Accept, Device::Gamepad);
+        go_to(m, "file:" + (d / "bad.psxmod").string()); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.screen().id == "files" && m.screen().status == "Das ging nicht: not a package");
+        go_to(m, "file:" + (d / "a.psxmod").string()); m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.added == (d / "a.psxmod").string() && m.screen().id == "tracks" && m.screen().status == "Hinzugefügt. Jetzt noch einschalten.");
+        fs::remove_all(d);
+    }
+    {   /* inside the game */
+        FakeHost h; h.inside = true; Pages p(h); Menu m(p, "start");
+        CHECK(m.screen().rows[0].id == "resume" && m.screen().status == "Das Spiel hält an");
+        go_to(m, "main"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.gone.empty() && m.asking());
+        m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.gone.size() == 1 && h.gone[0] == Host::Go::MainMenu);
+        m.key(Key::Back, Device::Gamepad);
+        CHECK(h.gone.back() == Host::Go::Resume);
+        /* the game does a change later: the page shows it at once, twice is back again */
+        m.open("mods", "cheats");
+        const std::string id = "mod:mmr.cheats/all-characters";
+        go_to(m, id); m.key(Key::Accept, Device::Gamepad);
+        CHECK(row(m, id).on && !h.find("mmr.cheats", "all-characters")->on);
+        m.key(Key::Accept, Device::Gamepad);
+        CHECK(!row(m, id).on && h.calls.back() == "mmr.cheats/all-characters=false");
+    }
+    {   /* in a network game only the picture settings of this player */
+        FakeHost h; h.inside = h.online = true; Pages p(h); Menu m(p, "start");
+        CHECK(!row(m, "restart").enabled && m.screen().status == "Online: Das Spiel läuft weiter");
+        for (const char *t : {"cheats", "others"}) { m.reset(); m.open("mods", t); for (const Row &r : m.screen().rows) CHECK(!r.enabled); }
+        m.reset(); m.open("settings", "picture");
+        CHECK(row(m, "set:" + std::to_string((int)Set::Fullscreen)).enabled && !row(m, "aspect").enabled);
+        go_to(m, "language"); m.key(Key::Right, Device::Keyboard);
+        CHECK(h.calls.empty());
+        set_language(Lang::De);
+    }
+    std::puts("pages ok");
+}

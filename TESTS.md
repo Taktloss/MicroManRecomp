@@ -297,6 +297,21 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Netplay auf einer Strecke mit Möbeln: `desync 0`
       (2026-12-29: ok, Zweikampf in der Küche, einer mit HD, einer ohne)
 
+## N – Startmenü und Menü im Spiel (Teil 27)
+- [ ] `cmake -S menu/tests -B build/menutest-ctest && cmake --build build/menutest-ctest && ctest --test-dir build/menutest-ctest`: alles grün
+      (2026-12-29: 6 von 6)
+- [ ] Jede Seite nur mit Tastatur und nur mit Gamepad; Maus im breiten Fenster (Tastatur 2026-12-29 ok; Gamepad nur im Test, nicht mit echtem Gerät)
+- [ ] Spielen, F10, Hauptmenü, wieder Spielen, dreimal; Neu starten landet im Spiel; Beenden beendet (2026-12-29: ok)
+- [ ] F10 im Rennen hält an; Taste beim Schließen gehalten: kommt erst nach dem Loslassen im Spiel an (2026-12-29: ok)
+- [ ] Netzwerkrennen: F10, dann Esc zwei Sekunden halten: Rennen läuft weiter (2026-12-29: ok, `desync 0`)
+- [ ] Im Spiel erst Schärfe, dann VSync ändern: Schärfe bleibt; Vollbild ändern, Hauptmenü: Wert steht noch da (2026-12-29: ok)
+- [ ] Mausrad in langer Liste: nach unten drehen geht nach unten und bleibt dort (2026-12-29: ok im Test)
+- [ ] Schärfe und Lautstärke im Rennen: wirken sofort und stehen nach einem Neustart noch da (2026-12-29: Schärfe ok, Lautstärke wird gespeichert)
+- [ ] Eigene Strecken: `.psxmod` nur mit Tasten hinzufügen, einschalten, zweite Seite der Streckenwahl (2026-12-29: ok bis zum Laden des Pakets)
+- [ ] Ohne gewählte Disc beginnt die alte Ersteinrichtung; `MMR_ALTES_MENUE=1` zeigt überall das alte Menü (2026-12-29: Ersteinrichtung ok)
+- [ ] Netzwerkspiel, alte Tastenbelegung und alte Einstellungen öffnen und mit „Zurück“ verlassen; Fenster dort schließen beendet
+- [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
+
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)
 - [ ] Keine Ruckler beim Laden neuer Bereiche (Overlays)

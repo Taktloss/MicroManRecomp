@@ -73,6 +73,23 @@ target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_ram8.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_widescreen.c")
 
+# Our own menu, before the start and inside the game (menu/). recomp-ui stays as it is: the one call to its user
+# interface is renamed for that one file, and so is the picture swap inside the old interface, which tells
+# menu/mm_start.cpp when the player leaves an old page.
+if(PSX_RECOMP_UI)
+    set(_mm_rui "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/src/common")
+    if(RECOMP_UI_ROOT)
+        set(_mm_rui "${RECOMP_UI_ROOT}/src/common")
+    endif()
+    foreach(_mm_part core text pages draw figure figure_disc common start game)
+        target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
+    endforeach()
+    set_property(SOURCE "${_mm_rui}/launcher_ng_capi.c"
+        APPEND PROPERTY COMPILE_DEFINITIONS "launcher_backend_run=mmr_menu_run")
+    set_property(SOURCE "${_mm_rui}/backends/imgui/launcher_imgui.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS "launcher_platform_present=mmr_old_present")
+endif()
+
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
 # files that exist — never fail POST_BUILD when game_options.toml is absent.
 foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
