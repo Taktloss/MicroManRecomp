@@ -14,6 +14,7 @@
 
 #include "host_osd.h"
 #include "mm_common.h"
+#include "mm_figure.h"
 #include "mod_plugins.h"
 #include "psx_menu_host.h"
 
@@ -104,6 +105,7 @@ SDL_Window *g_window;
 std::thread::id g_main;
 std::unique_ptr<Shown> g_menu;
 Input g_input;
+PreviewLoader g_hd;           /* like the canvas, only on the drawing thread */
 Canvas &g_canvas = *new Canvas;   /* only on the drawing thread; never destroyed, OpenGL is gone when the program ends */
 Uint64 g_began;
 
@@ -225,6 +227,7 @@ void draw(void *, int w, int h) {
     v.in_game = true;
     v.backdrop = .78f;
     v.pad = g_input.pad();
+    if (g_menu->menu.screen().hd.shown) v.preview = g_hd.get(g_menu->menu.screen().hd.enlarge);
     g_canvas.draw(g_menu->menu, v);
 }
 
@@ -232,6 +235,7 @@ void detach(void *) {
     std::lock_guard<std::mutex> l(g_lock);
     g_menu.reset();
     g_held.forget();
+    g_hd.drop();
     g_canvas.close();
     g_host = nullptr;
 }

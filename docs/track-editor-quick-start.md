@@ -1,0 +1,81 @@
+# Track editor: your own track in five minutes
+
+[Deutsch](strecken-editor-kurz.md) · Everything in detail (German): [full guide](strecken-editor.md)
+
+![The editor: the road from above, the height profile below, the values on the right](bilder/strecken-editor.png)
+
+You need the game, set up and running, and your own disc of Micro Maniacs (PAL, SLES-01921).
+
+## 1. Start
+
+In the folder of the project:
+
+```bash
+python3 -m tools.mmtrack edit
+```
+
+On Linux you can also double-click `Strecken-Editor.desktop`. The first time, the editor asks for the `.cue` of your disc, the folder
+of the game and a folder for your tracks. Choose the language at the top right.
+
+## 2. Begin with an example
+
+"Open" shows finished examples. A click makes a copy that you can drive and change. Tortenschlacht (the cake) is the easiest one.
+"New" begins with an empty oval instead.
+
+## 3. Change it
+
+| You want | Do this |
+|---|---|
+| Move the road | drag a point |
+| A new bend | double-click the road to add a point, then drag it |
+| Hills | drag the point up or down in the height profile below |
+| A bridge | drag the road across itself, then press "Build a bridge" below |
+| Obstacles, trees, houses | "Add obstacle" or "Add decoration", then click on the map |
+| Another surface, your own pictures | click the picture beside the floor or wall on the right |
+| Undo | Ctrl+Z |
+
+Switch to "3D" or "Both" at the top. "Ride" shows the lap with the camera of the game. Red messages below are errors: click one to
+jump to the place.
+
+## 4. Drive
+
+"Drive" builds the track and starts the game right in a race on it.
+
+## 5. Put it into the game
+
+1. Press "Install in the game".
+2. Switch the track on in the main menu of the game.
+3. In time trial or versus, press **L1 or R1** for the page with your tracks.
+
+Switch on the [HD textures](hd-texturen.md) to see your own pictures sharp.
+
+## What is in the folders
+
+```
+My track/                    your track folder, this is what the editor works on
+├── track.json               the road, decoration, surfaces
+├── editor.json              state of the editor
+├── menue.png                your picture for the track selection (optional)
+├── textures/
+│   └── eigene/              your pictures
+└── paket/                   made when you build
+    ├── <id>/1.0.0/          the finished track for the game
+    └── <id>-hd/             your pictures in full size
+```
+
+A track package for the [Android app](../README.md#android-app) is a ZIP that ends in `.psxmod`:
+
+```
+My track.psxmod
+├── manifest.toml            name, place in the track selection, matching disc
+├── assets/                  the finished track with name, outline and menu picture
+└── hd/                      pictures in full size (only the Android app uses them)
+```
+
+The editor does not make this file yet: put what is inside `paket/<id>/1.0.0/` into a ZIP, add the `.png` files of `<id>-hd/` as a
+folder `hd`, and change the ending.
+
+## Passing tracks on
+
+**Do not pass on finished packages:** they also hold data from your disc. You may pass on the track folder without `paket` if you have
+the right to share its pictures and it is not a converted track of the game. Others build it with their own disc.

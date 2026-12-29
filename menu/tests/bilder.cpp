@@ -7,19 +7,22 @@
 
 #include "imgui.h"
 #include "../mm_draw.h"
+#include "../mm_preview.h"
 #include "fake_host.h"
 
 using namespace mm;
 
-struct Picture {
+struct Paper {
     int w, h;
     std::vector<float> px;
-    Picture(int w_, int h_) : w(w_), h(h_), px((size_t)w_ * h_ * 3, 0.f) {}
+    Paper(int w_, int h_) : w(w_), h(h_), px((size_t)w_ * h_ * 3, 0.f) {}
 };
 
 /* triangles with colours, texture and clipping, as a graphics card would */
-static void raster(Picture &out, const ImDrawList &d, const unsigned char *tex, int tw, int th) {
+static mm::Picture hd_picture;       /* the only texture beside the letters: number 7 */
+static void raster(Paper &out, const ImDrawList &d, const unsigned char *tex, int tw, int th) {
     for (const ImDrawCmd &c : d.CmdBuffer) {
+        const bool photo = (unsigned long long)c.GetTexID() == 7;
         const ImDrawIdx *ix = d.IdxBuffer.Data + c.IdxOffset;
         for (unsigned i = 0; i + 2 < c.ElemCount; i += 3) {
             const ImDrawVert *v[3];
@@ -42,8 +45,15 @@ static void raster(Picture &out, const ImDrawList &d, const unsigned char *tex, 
                     const int iu = (int)std::floor(u), it = (int)std::floor(t);
                     const auto at = [&](int p, int q) { return (float)tex[std::clamp(q, 0, th - 1) * tw + std::clamp(p, 0, tw - 1)]; };
                     const float fu = u - iu, ft = t - it;
-                    const float cover = ((at(iu, it) * (1 - fu) + at(iu + 1, it) * fu) * (1 - ft) + (at(iu, it + 1) * (1 - fu) + at(iu + 1, it + 1) * fu) * ft) / 255;
                     const auto part = [&](int sh) { return (v[0]->col >> sh & 255) * w0 + (v[1]->col >> sh & 255) * w1 + (v[2]->col >> sh & 255) * w2; };
+                    if (photo) {
+                        const int px = std::clamp((int)((v[0]->uv.x * w0 + v[1]->uv.x * w1 + v[2]->uv.x * w2) * hd_picture.w), 0, hd_picture.w - 1);
+                        const int py = std::clamp((int)((v[0]->uv.y * w0 + v[1]->uv.y * w1 + v[2]->uv.y * w2) * hd_picture.h), 0, hd_picture.h - 1);
+                        const int shift[3] = {IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT};
+                        for (int k = 0; k < 3; k++) out.px[((size_t)y * out.w + x) * 3 + k] = hd_picture.rgba[((size_t)py * hd_picture.w + px) * 4 + k] * part(shift[k]) / 255;
+                        continue;
+                    }
+                    const float cover = ((at(iu, it) * (1 - fu) + at(iu + 1, it) * fu) * (1 - ft) + (at(iu, it + 1) * (1 - fu) + at(iu + 1, it + 1) * fu) * ft) / 255;
                     const float alpha = part(IM_COL32_A_SHIFT) / 255 * cover;
                     float *p = &out.px[((size_t)y * out.w + x) * 3];
                     p[0] += (part(IM_COL32_R_SHIFT) - p[0]) * alpha;
@@ -54,7 +64,7 @@ static void raster(Picture &out, const ImDrawList &d, const unsigned char *tex, 
     }
 }
 
-static void save(const Picture &p, const std::string &file) {
+static void save(const Paper &p, const std::string &file) {
     FILE *f = std::fopen(file.c_str(), "wb");
     if (!f) { std::perror(file.c_str()); std::exit(1); }
     std::fprintf(f, "P6 %d %d 255\n", p.w, p.h);
@@ -89,6 +99,15 @@ static void dress(AndroidView &v, const std::string &name) {
 
 int main(int argc, char **argv) {
     const std::string folder = argc > 1 ? argv[1] : "";
+    mm::Picture figure;
+    if (argc > 2) {                 /* the dots test_figure wrote: a real one for the pictures */
+        figure.w = 160; figure.h = 104; figure.rgba.resize(160 * 104 * 4);
+        FILE *f = std::fopen(argv[2], "rb");
+        if (!f || std::fread(figure.rgba.data(), 1, figure.rgba.size(), f) != figure.rgba.size()) return 1;
+        std::fclose(f);
+    }
+    hd_picture = mm::preview(figure, 4);
+    Figure hd{7, hd_picture.w, hd_picture.h, ""};
     const struct { int w, h; } sizes[] = {{854, 480}, {1280, 800}, {3440, 1440}};
     const struct { const char *name; bool inside; const char *screen, *tab; int down; } pages[] = {
         {"start", false, "", "", 0}, {"bild", false, "settings", "picture", 5}, {"ton", false, "settings", "sound", 0},
@@ -132,6 +151,7 @@ int main(int argc, char **argv) {
                     v.w = (float)size.w; v.h = (float)size.h; v.time = 1; v.in_game = p.inside;
                     v.backdrop = p.inside ? .78f : 1;
                     v.pad = (Pad)(l % 3);
+                    v.preview = &hd;
                     v.busy = std::string(p.name) == "laden"; v.progress = .4f; v.can_cancel = true;
                     draw(d, fonts, menu, v);
                     ImGui::Render();
@@ -140,7 +160,7 @@ int main(int argc, char **argv) {
                         bad++;
                     }
                     if (r == 0 && !folder.empty() && (l == (int)Lang::De || (size.w == 1280 && l == (int)Lang::Fr))) {
-                        Picture out(size.w, size.h);
+                        Paper out(size.w, size.h);
                         if (p.inside) for (size_t i = 0; i < out.px.size(); i++) out.px[i] = (i / 3 % size.w / 40 + i / 3 / size.w / 40) % 2 ? 200.f : 90.f;
                         raster(out, *d, tex, tw, th);
                         save(out, folder + "/" + p.name + "_" + language_option((Lang)l) + "_" + std::to_string(size.w) + ".ppm");

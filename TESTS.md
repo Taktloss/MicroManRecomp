@@ -247,6 +247,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Zwei eigene Strecken mit derselben Vorlage (2026-12-29: ok, eigener Name, eigenes Bild, eigener Rekord)
 - [ ] Überschrift in allen fünf Sprachen, 4:3 und Breitbild (2026-12-29: ok)
 - [ ] „Fahren“ im Editor startet direkt auf der eigenen Strecke (2026-12-29: ok)
+- [ ] Eigene Strecke, freies Zeitfahren, eine Runde, Spiel hart beenden, neu starten: Rekord in der Streckenauswahl, Geist fährt die gespeicherte Runde;
+      langsamere Runden ersetzen weder Geist noch Datei (2026-12-29: ok, Tortenschlacht, Rekord 31,20 → 25,04)
 
 ## L – Intro überspringen
 - [ ] „Skip Intro“ an, Sprache Deutsch: nach dem Copyright-Bild ohne Tastendruck ins deutsche Hauptmenü
@@ -311,6 +313,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Ohne gewählte Disc beginnt die alte Ersteinrichtung; `MMR_ALTES_MENUE=1` zeigt überall das alte Menü (2026-12-29: Ersteinrichtung ok)
 - [ ] Netzwerkspiel, alte Tastenbelegung und alte Einstellungen öffnen und mit „Zurück“ verlassen; Fenster dort schließen beendet
 - [ ] Netplay-Rennen, einer öffnet das Menü und stellt um: Spiel läuft weiter, `desync 0` (2026-12-29: ok)
+- [ ] Einstellungen, Bild: HD-Vorschau folgt dem Schalter und „Texturen vergrößern“, vor dem Start und im Spiel (2026-12-29: ok)
 
 ## A – Android-App (Teil 30)
 - [ ] `python3 -m unittest tools.tests.test_android_app` (2026-12-29: 35 von 35) und `ctest` wie in N (7 von 7)
@@ -322,7 +325,13 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Fenster während des Bauens schließen: Frage, „Esc“ baut weiter, zweites Schließen bricht ab, alte App bleibt (2026-12-29: ok)
 - [ ] Andere Disc wählen, ohne Spielen beenden: beim nächsten Start ist sie noch gewählt (2026-12-29: ok)
 - [ ] Neue App über die alte: Spielstände und Einstellungen bleiben (2026-12-29: ok im Emulator)
+- [ ] Startseite: mit Finger und Gamepad alles erreichbar, sieht aus wie das Menü am PC (2026-12-29: ok im Emulator)
+- [ ] Sammelpaket und kaputte Datei zusammen hinzufügen: Strecken da, Meldung zur anderen; aus- und einschalten, löschen (2026-12-29: ok im Emulator)
+- [ ] Hinzugefügte Strecke im Zeitfahren auf der zweiten Seite, in HD (2026-12-29: ok im Emulator, Tortenschlacht)
+- [ ] Neue App über die alte: hinzugefügte Strecken bleiben (2026-12-29: ok im Emulator)
 - [ ] Auf einem echten Gerät: Tempo, Ton, Gamepad vor und nach dem Start, sperrt es die Installation?
+- [x] Ein Rennen auf einem echten Gerät ohne Tonaussetzer, Mice N Easy und eine eigene HD-Strecke (gemessen 2026-12-29, 0 Lücken; Höreindruck offen)
+- [ ] Codemasters-Film und Intro laufen auf einem echten Gerät ohne Flackern und ohne doppelte Bilder (Korrektur 2026-12-29, Bestätigung offen)
 
 ## F – Performance
 - [ ] Volle Bildrate im Rennen (50 Hz PAL bzw. 60 Hz NTSC)

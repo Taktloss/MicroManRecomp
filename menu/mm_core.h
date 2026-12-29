@@ -32,6 +32,7 @@ struct Screen {
     std::vector<Row> rows;
     std::string empty;       /* said when there are no rows */
     std::string status;      /* the line at the bottom */
+    struct { bool shown = false, on = false; int enlarge = 0; } hd;      /* the picture of what HD textures change */
 };
 
 class Menu;

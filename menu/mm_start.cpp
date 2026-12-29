@@ -288,6 +288,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     Input input;
     Canvas canvas;
     FigureLoader figure;
+    PreviewLoader hd;
     LauncherModPreparation work;
     bool close = false;
     const Uint64 began = SDL_GetTicks();
@@ -295,6 +296,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
 
     const auto close_picture = [&] {
         figure.drop();
+        hd.drop();
         canvas.close();
     };
     const auto old_page = [&](LngView view) {
@@ -362,6 +364,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         v.busy = busy;
         figure.poll();
         v.figure = figure.figure();
+        if (menu.screen().hd.shown) v.preview = hd.get(menu.screen().hd.enlarge);
         if (busy) {
             v.progress = work.job.status().fraction;
             v.can_cancel = work.job.can_cancel();

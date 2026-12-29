@@ -6,4 +6,24 @@
     <string name="need_disc">Cette appli joue ton propre disque. Copie ses fichiers sur l\'appareil, puis choisis-les ici. Il manque encore :%1$s</string>
     <string name="choose_disc">Choisir les fichiers</string>
     <string name="wrong_disc">Ce n\'était pas le bon fichier, ou il est abîmé.</string>
+    <string name="play">Jouer</string>
+    <string name="add_tracks">Ajouter des circuits</string>
+    <string name="tracks">Circuits personnels</string>
+    <string name="no_tracks">Aucun pour le moment. Copiez des paquets de circuits (.psxmod, ou un .zip qui en contient plusieurs) sur l’appareil et ajoutez-les ici.</string>
+    <string name="remove">Supprimer</string>
+    <string name="remove_ask">Supprimer « %1$s » ?</string>
+    <string name="keep">Garder</string>
+    <string name="adding">Ajout des circuits : %1$d %%</string>
+    <string name="added">Ajoutés : %1$d</string>
+    <string name="track_broken">L’un des fichiers n’est pas un paquet de circuit, ou il est endommagé.</string>
+    <string name="track_none">L’un des fichiers ne contient aucun circuit.</string>
+    <string name="track_other_disc">L’un des circuits est fait pour un autre disque.</string>
+    <string name="track_failed">L’enregistrement a échoué. Veuillez réessayer.</string>
+    <string name="track_full">Toutes les places pour les circuits sont prises. Supprimez-en un d’abord.</string>
+    <string name="quit">Quitter</string>
+    <string name="back">Retour</string>
+    <string name="tracks_help">Les circuits activés se trouvent sur la deuxième page du choix des circuits : L1 ou R1.</string>
+    <string name="tracks_on">%1$d sur %2$d activés</string>
+    <string name="key_accept">choisir</string>
+    <string name="key_back">retour</string>
 </resources>

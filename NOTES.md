@@ -2437,7 +2437,35 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   dafür nicht: Es benutzt den Weg mit zwei Quellen selbst.
 - Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
 
+### HD-Vorschau im Menü (2026-12-29)
+- Seite Bild: dieselbe Stelle links im Original, rechts in HD, die gewählte Seite ist umrandet (`menu/mm_preview.cpp`, gezeichnet in `mm_draw.cpp`). Die Figur kommt von der Disc des Spielers und wird mit
+  `hd_texture_enlarge()` des Spiels vergrößert, die Mauer ist unser eigenes Bild (`tools/menue_belag.py` schreibt `mm_preview_floor.inc`).
+- Im Spiel bleibt die Figur aus dem Startmenü. Ohne Startmenü (Android-App, „Neu starten“) zeigt die Vorschau nur die Mauer: Dort kennt das Menü die Disc nicht.
+
+### Startseite der App und Streckenpakete am Gerät (2026-12-29)
+- Seite in Java (`StartActivity`, Aussehen in `MenuLook`, Maße wie `menu/mm_draw.cpp`: wer dort etwas ändert, ändert es auch hier). Schrift, Figur und Strecken
+  kommen über `Tracks` aus `libmain.so` (`menu/mm_app_jni.cpp`, `mm_app_tracks.cpp`); geprüft und geschaltet wird mit dem `ModPackageManager` des Spiels.
+- Angenommen werden `.psxmod` und eine `.zip` mit mehreren davon. Ein belegter Platz auf der zweiten Seite wird durch einen freien ersetzt, wie in `job.py`.
+- **Ordner `hd/` im Paket** (neu, nur die App kennt ihn): die HD-Bilder der Strecke. Bei eingeschalteter Strecke liegen sie in `mods/texture-packs/SLES-01921/replacements/strecken`,
+  jeder Name nur einmal, sonst zeigt das Spiel keines von beiden. Der Editor schreibt noch keine `.psxmod`, das Hauptmenü am PC übergeht `hd/`.
+- Am Gerät hinzugefügte Pakete stehen in `mods/own.txt`. Eine neue App lässt sie in Ruhe; ihre Schalter kommen über `mods/state.old` in die neue Auswahl.
+- Die Gruppe „Circuits“ enthält auch 8 MB RAM, Skip Intro und die zweite Seite selbst: Eine Strecke erkennt man am Merkmal `extra-circuit` oder `circuit-…`.
+- Elf eigene Strecken gepackt: 36 MB, 756 HD-Bilder, im Spiel 297 MB entpackt, App 493 MB (Emulator). Pakete enthalten Daten der Disc, nie weitergeben.
+- Vor dem Übernehmen fragt die App `resolve()`, ob das Spiel damit noch startet. Ersetzt wird über `mods/.replaced`; `merge()` räumt bei jedem Start auf, was eine
+  mittendrin beendete App hinterlässt. Fehlt eine gewählte Version, startet das Spiel gar nicht: Dann gilt die neueste vorhandene.
+- Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
+
 ## Offene Fragen / unsichere Annahmen
+- **Android, Videos am Anfang (Flackern):** Ursache gefunden und behoben (psxrecomp `a4fb5236`), Bestätigung auf dem Tablet offen. Aufnahme vom Xiaomi Pad 6 (30 s): im Film war etwa jedes
+  zweite Bild das von drei Bildern vorher. `hr_end()` lässt unter OpenGL ES die interne Fläche gebunden (`d6d466ad`), `gl_renderer_present()` (24-Bit-Film), `…_present_blank()` und
+  `…_present_hold_last()` banden den Bildschirm nicht neu: Das Bild landete in der internen Fläche, gezeigt wurde ein alter Puffer. Im Emulator fiel es nicht auf, vermutlich weil der alte
+  Puffer dort das vorige Bild ist. Test: `test_gl_fmv_chroma.c` (vorher 3 Fehler, jetzt 0 von 22).
+- **Android, Tonaussetzer:** Gemessen auf dem Xiaomi Pad 6 (2026-12-29, vor der Änderung): Der Hauptfaden lastet einen Kern zu 93–99 % aus. Bildabstand im Mittel 41,8 ms auf Mice N Easy,
+  eigene HD-Strecke meist 20–25 Bilder/s, 40 ms wären richtig. Drossel wegen Hitze keine. Der Ton bekommt zu wenig Nachschub. Post-Processing aus half nicht. Jetzt zeichnet in der App ein
+  zweiter Faden (`PSX_RENDER_THREAD=1` in `GameActivity`); im Emulator 38 % und 32 % statt eines Fadens, Menü, Rennen und Menü im Spiel ok. **Auf dem Tablet nachgemessen**
+  (2026-12-29, 16:45 bis 16:48, je 30 s mit gedrücktem Gas): Mice N Easy 40,00 ms je Bild, Fäden 72 % und 45 %; Tortenschlacht (HD) 40,04 ms, 75 % und 67 %; beide 0 neue Tonlücken laut
+  `dumpsys media.audio_flinger`, 5 s Ton dauern 5,0 s. Nur in den ersten rund 20 s nach dem Laden von Tortenschlacht liefen 5 s Ton noch 5,1 bis 5,3 s lang, ohne gemeldete Lücke.
+  Auflösung bleibt (Wunsch des Nutzers). Weitere Ideen, derzeit nicht nötig: Leistungshinweise an Android (ADPF), Hochrechnen auf dem Grafikchip. Der Grafikchip selbst ist noch nicht gemessen.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
@@ -2446,7 +2474,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.
   Die Seite wandelt ein gewähltes Bild in PNG um und legt es wie ein eigenes ab, mit `seite` 128 (Dinge und Pflanzen 64). Mit HD-Texturen im Spiel noch nicht gefahren.
 - **Eigene Strecken auf der zweiten Seite (Teil 28):**
-  - Rekorde eigener Strecken gelten nur bis zum Beenden (Zustand im Arbeitsspeicher und in Speicherständen, nicht auf der Karte).
+  - Rekord und schnellste Runde (Geist) jeder eigenen Strecke liegen seit 2026-12-29 in `mmr_<Prüfwert>.best` neben den Speicherkarten (`mods/plugins/mmr_best.h`, `mmr_extra.c`).
+    Der Name hängt am Inhalt der Strecke: Eine geänderte Strecke fängt neu an. Der Geist kommt nur im freien Zeitfahren zurück, die TT Challenge behält ihren eigenen.
+    Eine langsamere Runde ersetzt ihn nicht (im Original ersetzt ihn die erste Runde jedes Rennens immer). Im Netplay aus, dort nicht eigens nachgespielt.
   - Der Zeilenumbruch des Spiels bleibt hängen, wenn in einem Text ein Leerzeichen vor dem `\n` in derselben Zeile steht; Ursache nicht gefunden (Verdacht: BIOS `A0:22h` in OpenBIOS).
     Umgangen: Das Plugin schreibt dort `_`, die Schrift zeichnet es als Lücke.
   - `wtrace_arm`/`wtrace_dump` zeichnen in diesem Bau nichts auf; statt dessen gepollt und disassembliert.

@@ -6,4 +6,24 @@
     <string name="need_disc">Esta app usa tu propio disco. Copia sus archivos al dispositivo y elígelos aquí. Todavía falta:%1$s</string>
     <string name="choose_disc">Elegir archivos</string>
     <string name="wrong_disc">No era el archivo correcto, o está dañado.</string>
+    <string name="play">Jugar</string>
+    <string name="add_tracks">Añadir circuitos</string>
+    <string name="tracks">Circuitos propios</string>
+    <string name="no_tracks">Todavía no hay ninguno. Copia paquetes de circuitos (.psxmod o un .zip con varios) al dispositivo y añádelos aquí.</string>
+    <string name="remove">Borrar</string>
+    <string name="remove_ask">¿Borrar «%1$s»?</string>
+    <string name="keep">Conservar</string>
+    <string name="adding">Añadiendo circuitos: %1$d %%</string>
+    <string name="added">Añadidos: %1$d</string>
+    <string name="track_broken">Uno de los archivos no es un paquete de circuito o está dañado.</string>
+    <string name="track_none">En uno de los archivos no hay ningún circuito.</string>
+    <string name="track_other_disc">Uno de los circuitos es para otro disco.</string>
+    <string name="track_failed">No se ha podido guardar. Inténtalo de nuevo.</string>
+    <string name="track_full">Todos los puestos para circuitos están ocupados. Borra uno primero.</string>
+    <string name="quit">Salir</string>
+    <string name="back">Atrás</string>
+    <string name="tracks_help">Los circuitos activados están en la segunda página de la selección de circuitos: L1 o R1.</string>
+    <string name="tracks_on">%1$d de %2$d activados</string>
+    <string name="key_accept">elegir</string>
+    <string name="key_back">atrás</string>
 </resources>

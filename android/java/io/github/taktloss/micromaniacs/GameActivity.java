@@ -32,6 +32,8 @@ public class GameActivity extends SDLActivity {
             Os.setenv("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", "1024", false);
             // The back key opens the menu instead of leaving the game.
             Os.setenv("SDL_ANDROID_TRAP_BACK_BUTTON", "1", false);
+            // One core for the game, one for the drawing: together they are too much for a tablet, and the sound runs dry.
+            Os.setenv("PSX_RENDER_THREAD", "1", false);
         } catch (ErrnoException e) {
             // the default works, too
         }

@@ -363,6 +363,21 @@ void entries(const Painter &q, const Menu &m) {
     }
 }
 
+/* In the free place below the tabs. What the player has chosen is bright and framed. */
+void preview(const Painter &q, const Screen &s, const View &v) {
+    if (!s.hd.shown || !v.preview || !v.preview->texture) return;
+    const float x = 72, y = 494, w = 135, h = 150;
+    const std::string names[2] = {T(Text::Original), "HD"};
+    for (int i = 0; i < 2; i++) {
+        const float at = x + i * w;
+        const bool chosen = s.hd.on == (i == 1);
+        q.d->AddImage((ImTextureID)v.preview->texture, q.p(at, y), q.p(at + w, y + h), {i * .5f, 0}, {.5f + i * .5f, 1}, chosen ? WHITE : rgb(0xd4d9e6));
+        q.box(at + 8, y + h - 32, w - 16, 25, 12, chosen ? LIME : rgb(0x071c6c, 200));
+        q.text(q.f.small, at + w / 2, y + h - 20, chosen ? INK : PALE, names[i], w - 28, .5f);
+    }
+    q.frame(x + (s.hd.on ? w : 0), y, w, h, 3, LIME, 3);
+}
+
 void busy(const Painter &q, const View &v) {
     q.box(392, 262, 496, 196, 26, rgb(0x071c6c, 230));
     q.text(q.f.title, 640, 312, WHITE, T(Text::Preparing), 440, .5f);
@@ -423,6 +438,7 @@ void draw(ImDrawList *d, const Fonts &fonts, const Menu &m, const View &v) {
         if (!help.empty()) q.wrapped(q.f.small, 100, 612, m.asking() ? rgb(0xf4ffd0) : PALE, help, 560, 2);
     } else {
         page(q, m);
+        preview(q, page_now, v);
     }
     if (v.busy) {
         d->AddRectFilled({0, 0}, {v.w, v.h}, rgb(0x061048, 150));

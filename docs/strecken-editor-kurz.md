@@ -1,0 +1,81 @@
+# Strecken-Editor: in fünf Minuten zur eigenen Strecke
+
+[English](track-editor-quick-start.md) · Alles im Einzelnen: [ausführliche Anleitung](strecken-editor.md)
+
+![Der Editor: die Straße von oben, darunter das Höhenprofil, rechts die Werte](bilder/strecken-editor.png)
+
+Du brauchst das fertig eingerichtete Spiel und deine eigene Disc von Micro Maniacs (PAL, SLES-01921).
+
+## 1. Starten
+
+Im Ordner des Projekts:
+
+```bash
+python3 -m tools.mmtrack edit
+```
+
+Unter Linux geht auch ein Doppelklick auf `Strecken-Editor.desktop`. Beim ersten Mal fragt der Editor nach der `.cue` deiner Disc, dem
+Ordner des Spiels und einem Ordner für deine Strecken. Die Sprache wählst du oben rechts.
+
+## 2. Mit einem Beispiel anfangen
+
+„Öffnen“ zeigt fertige Beispiele. Ein Klick legt eine Kopie an, die du fahren und umbauen kannst. Die Tortenschlacht ist die leichteste.
+Mit „Neu“ beginnst du dagegen mit einem leeren Oval.
+
+## 3. Umbauen
+
+| Das willst du | So geht es |
+|---|---|
+| Straße verschieben | einen Punkt ziehen |
+| Neue Kurve | Doppelklick auf die Straße setzt einen Punkt, dann ziehen |
+| Berg und Tal | den Punkt im Höhenprofil unten nach oben oder unten ziehen |
+| Brücke | die Straße über sich selbst ziehen, dann unten „Brücke bauen“ |
+| Hindernisse, Bäume, Häuser | „Hindernis setzen“ oder „Deko setzen“, dann auf die Karte klicken |
+| Anderer Belag, eigene Bilder | rechts auf das Bild bei Boden oder Wand klicken |
+| Etwas zurücknehmen | Strg+Z |
+
+Oben schaltest du auf „3D“ oder „Beides“. „Fahrt“ zeigt die Runde mit der Kamera des Spiels. Rote Meldungen unten sind Fehler: Ein
+Klick darauf springt zur Stelle.
+
+## 4. Fahren
+
+„Fahren“ baut die Strecke und startet das Spiel gleich im Rennen darauf.
+
+## 5. Ins Spiel übernehmen
+
+1. „Im Spiel installieren“ drücken.
+2. Im Hauptmenü des Spiels die Strecke einschalten.
+3. Im Zeitfahren oder Zweikampf mit **L1 oder R1** auf die Seite mit deinen Strecken wechseln.
+
+Damit eigene Bilder scharf erscheinen, schalte die [HD-Texturen](hd-texturen.md) ein.
+
+## Was in den Ordnern liegt
+
+```
+Meine Strecke/               dein Streckenordner, ihn bearbeitet der Editor
+├── track.json               Verlauf der Straße, Deko, Beläge
+├── editor.json              Arbeitsstand des Editors
+├── menue.png                eigenes Bild für die Streckenwahl (freiwillig)
+├── textures/
+│   └── eigene/              deine Bilder
+└── paket/                   entsteht beim Bauen
+    ├── <Kennung>/1.0.0/     die fertige Strecke für das Spiel
+    └── <Kennung>-hd/        deine Bilder in voller Größe
+```
+
+Ein Streckenpaket für die [Android-App](../README.md#android-app) ist ein ZIP mit der Endung `.psxmod`:
+
+```
+Meine Strecke.psxmod
+├── manifest.toml            Name, Platz in der Streckenwahl, passende Disc
+├── assets/                  die fertige Strecke mit Name, Umriss und Menübild
+└── hd/                      Bilder in voller Größe (nur die Android-App nutzt sie)
+```
+
+Der Editor erzeugt diese Datei noch nicht selbst: Packe den Inhalt von `paket/<Kennung>/1.0.0/` in ein ZIP, dazu die `.png` aus
+`<Kennung>-hd/` als Ordner `hd`, und ändere die Endung.
+
+## Strecken weitergeben
+
+**Fertige Pakete nicht weitergeben:** Sie enthalten auch Daten von deiner Disc. Den Streckenordner ohne `paket` kannst du weitergeben, wenn
+du die Bilder darin weitergeben darfst und er keine umgebaute Strecke des Spiels ist. Andere bauen ihn mit ihrer eigenen Disc.

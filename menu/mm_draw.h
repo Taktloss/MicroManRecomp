@@ -29,6 +29,7 @@ struct View {
     bool in_game = false;
     Pad pad = Pad::Xbox;
     const Figure *figure = nullptr;
+    const Figure *preview = nullptr;  /* mm_preview.h: the original in the left half, HD in the right one */
     /* the work before the start: a card with a bar instead of the page. Below 0: no number known */
     bool busy = false;
     float progress = -1;

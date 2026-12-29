@@ -111,12 +111,14 @@ or installs it over USB. It needs a gamepad.
 The disc goes into the app, or stays out of it: then you copy its `.bin` files to the device yourself and choose them at
 the first start. Missing tools are downloaded from Google and GitHub after you have read and
 accepted Google's licence. The app contains your game either way: do not pass it on.
+Track packages (`.psxmod`, or a `.zip` with several) can be added in the app itself, on the page My tracks: they need no
+new app and stay when you install one.
 
 ### Your own tracks
 
 `python3 -m tools.mmtrack edit` opens a track editor in the browser: draw a new track, build it from your own disc and
 drive it. Put obstacles on the road and the computer drivers go round them. The road may lead over itself: one button makes a bridge of the crossing. Trees, houses, signs and arches stand beside it, and walls, floors and obstacles take patterns, your own pictures or textures of the game. The circuits of the game can be converted too: put obstacles and decor on them and exchange their textures. The track selection of the game shows your own name and picture for it. A 3D preview follows while you draw and can
-drive around the lap with the camera of the game. The guide is in German: [docs/strecken-editor.md](docs/strecken-editor.md).
+drive around the lap with the camera of the game. Start here: [quick start](docs/track-editor-quick-start.md) ([deutsch](docs/strecken-editor-kurz.md)). The full guide is in German: [docs/strecken-editor.md](docs/strecken-editor.md).
 
 <!-- retcomm-readme-launcher -->
 ## Retro Launcher

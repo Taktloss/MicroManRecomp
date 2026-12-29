@@ -156,6 +156,47 @@ public final class GameFilesTest {
         check(sync(a, dir) && text(dir, "mods/state.toml").equals("tracks 2"), "a new choice made on the computer arrives");
     }
 
+    /** Tracks added on the device: a new app neither deletes nor replaces them, and their switches are handed on. */
+    static void updateKeepsAddedTracks(File dir) throws IOException {
+        App a = app().put("mods/installed/t.app/1/x", "app 1").put("mods/installed/t.both/1/x", "app's");
+        sync(a, dir);
+        a.put("mods/state.toml", "tracks 1b");
+        sync(a, dir);
+        check(!new File(dir, "mods/state.old").exists(), "nothing added, nothing to hand on");
+        Files.write(new File(dir, "mods/own.txt").toPath(), "t.own\nt.both\n".getBytes());
+        new File(dir, "mods/installed/t.own/1").mkdirs();
+        Files.write(new File(dir, "mods/installed/t.own/1/x").toPath(), "own".getBytes());
+        Files.write(new File(dir, "mods/installed/t.both/1/x").toPath(), "player's newer".getBytes());
+        Files.write(new File(dir, "mods/state.toml").toPath(), "with own".getBytes());
+        check(!sync(a, dir), "nothing to do");
+        a.files.remove("mods/installed/t.app/1/x");
+        a.put("mods/installed/t.both/1/x", "app's 2").put("mods/state.toml", "tracks 2");
+        check(sync(a, dir), "update");
+        check(!new File(dir, "mods/installed/t.app/1/x").exists() && text(dir, "mods/installed/t.own/1/x").equals("own"), "own stays");
+        check(text(dir, "mods/installed/t.both/1/x").equals("player's newer"), "and is not replaced");
+        check(text(dir, "mods/state.toml").equals("tracks 2") && text(dir, "mods/state.old/state.toml").equals("with own"), "both choices are there");
+        a.put("mods/state.toml", "tracks 3");
+        sync(a, dir);
+        check(text(dir, "mods/state.old/state.toml").equals("with own"), "the one with the player's switches, until it is merged");
+        a.files.remove("mods/installed/t.both/1/x");
+        sync(a, dir);
+        check(text(dir, "mods/installed/t.both/1/x").equals("player's newer"), "gone from the app, still the player's");
+        Files.write(new File(dir, "mods/own.txt").toPath(), "t.own\n".getBytes());
+        a.put("mods/installed/t.both/1/x", "app's 3");
+        new File(dir, "mods/installed/t.both/1/x").delete();
+        check(sync(a, dir) && text(dir, "mods/installed/t.both/1/x").equals("app's 3"), "taken away: the app's is back");
+    }
+
+    static void whichDisc(File dir) throws IOException {
+        check(GameFiles.disc(dir).isEmpty(), "not known");
+        sync(app(), dir);
+        String is = GameFiles.disc(dir);
+        check(is.length() == 64, "inside");
+        File other = new File(dir, "small");
+        sync(small(app()), other);
+        check(GameFiles.disc(other).equals(is), "brought by the player");
+    }
+
     static void damagedFile(File dir) throws IOException {
         App a = app();
         sync(a, dir);
@@ -245,7 +286,7 @@ public final class GameFilesTest {
 
     public static void main(String[] args) throws IOException {
         Test[] all = {GameFilesTest::firstStartCopiesAll, GameFilesTest::tooLittleSpace, GameFilesTest::brokenCopyIsRepeated, GameFilesTest::leftoversMakeRoom,
-                GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::damagedFile,
+                GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::updateKeepsAddedTracks, GameFilesTest::whichDisc, GameFilesTest::damagedFile,
                 GameFilesTest::ownDisc, GameFilesTest::filesOfUnknownLength, GameFilesTest::fromOneKindToTheOther};
         for (int i = 0; i < all.length; i++) {
             Path dir = Path.of(args[0], "case" + i);

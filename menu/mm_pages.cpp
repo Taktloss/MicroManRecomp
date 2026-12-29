@@ -209,6 +209,12 @@ void Pages::picture(Screen &s) {
                 s.rows.push_back(r);
             }
     add_feature(s, "hd-textures", {"enlarge"});
+    if (const Feature *f = find("hd-textures")) {
+        s.hd.shown = true;
+        s.hd.on = enabled(*f);
+        for (const auto &o : f->options)
+            if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
+    }
     add_feature(s, "crt-filter");
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));
 }

@@ -20,12 +20,25 @@ struct Picture {
     std::string name;
 };
 
+const char *figure_name(int index);
 /* From the bytes of CHARSEL.MNG, as the disc has it (160 x 104). false: not what we know, nothing is drawn. */
 bool figure_of(const std::vector<uint8_t> &file, int index, Picture &out);
 /* As the television showed it (its dots are half as high again as wide), 'scale' times as wide, and smooth. */
 Picture enlarged(const Picture &, int scale);
 /* All of it, from the disc. */
 bool load_figure(const std::string &disc_path, int index, Picture &out);
+
+/* The picture for View::preview. get() needs the GL context; it draws anew only when something has changed. */
+class PreviewLoader {
+public:
+    const Figure *get(int enlarge);
+    void drop();
+
+private:
+    Figure picture_;
+    int enlarge_ = -1;
+    unsigned seen_ = 0;
+};
 
 /* Loads beside the menu; the picture appears when it is there. poll() and drop() need the GL context. */
 class FigureLoader {

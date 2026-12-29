@@ -20,6 +20,8 @@ uint32_t u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_
 
 }
 
+const char *figure_name(int index) { return index >= 0 && index < FIGURES ? PLACES[index].name : ""; }
+
 bool figure_of(const std::vector<uint8_t> &f, int index, Picture &out) {
     if (index < 0 || index >= FIGURES || f.size() < (size_t)SECTOR || std::memcmp(f.data(), "MUNG", 4)) return false;
     const int entries = f[6] | f[7] << 8;
