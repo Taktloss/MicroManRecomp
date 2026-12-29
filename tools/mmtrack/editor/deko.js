@@ -120,6 +120,6 @@ export function trifft(form, zustand, x, y, umkreis, boden) {
 
 /** The styles of a state that are own pictures or textures of the game, each once. */
 export function stile({ stuetzen = [], einstellungen: { boden = [], wand = [] }, hindernisse, deko }) {
-  const belag = stuetzen.flatMap((p) => Object.values(p.belag ?? {})).filter((s) => s !== GANZ);
+  const belag = stuetzen.flatMap((p) => [p.belag?.boden, p.belag?.wand]).filter((s) => s && s !== GANZ);
   return [...new Set([...boden, ...wand, ...belag, ...hindernisse.map((h) => h.stil), ...deko.flatMap((e) => Object.values(e.stile))])].filter((s) => s && !istFarbe(s));
 }

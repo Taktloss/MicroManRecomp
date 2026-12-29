@@ -464,7 +464,7 @@ function original(stil) {
 async function aussehen(titel, stil, wende, block = false, nurBilder = false) {
   if (tot || $("dialog").open) return;
   await formen.ruhig();
-  const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand, basis.stuetzen.flatMap((p) => Object.values(p.belag ?? {})),
+  const { ordner } = offen.strecke, basis = offen.zustand, benutzt = [basis.einstellungen.boden, basis.einstellungen.wand, basis.stuetzen.flatMap((p) => [p.belag?.boden, p.belag?.wand].filter(Boolean)),
     ...basis.hindernisse.map((h) => [h.stil]), ...basis.deko.map((e) => Object.values(e.stile))].flat();
   const a = await waehleAussehen({ nurBilder, titel, stil, platz: offen.folge?.platz, voll: (offen.folge?.fehler ?? []).length > 0,
     farben: [...new Set(benutzt.filter(hindernisse.istFarbe))],

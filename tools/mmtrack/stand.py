@@ -68,8 +68,8 @@ class OnRoad(NamedTuple):
         """z of the road at the point, rounded down; beside it that of the nearest piece."""
         def inside(ring):
             return min(Fraction(a * x + b * y + c) / (abs(a) + abs(b)) for a, b, c in _sides(ring))
-        ring = max(self.rings, key=inside)
-        return _height(_plane(ring[0], _normal(ring[0], ring[1], ring[-1])), x, y)
+        over = [r for r in self.rings if inside(r) > 0]     # the side of a half pipe lies above the floor
+        return min(_height(_plane(r[0], _normal(r[0], r[1], r[-1])), x, y) for r in over or [max(self.rings, key=inside)])
 
 
 class Stand(NamedTuple):
@@ -242,21 +242,40 @@ def _turned(rings):
     return [r if blocks._area2([p[:2] for p in r]) > 0 else r[::-1] for r in rings]
 
 
-def _linked(rings):
-    """[[number]] of the rings that hang together: two ways of a road that leads over itself share no corner."""
+def _linked(rings, circuit=False):
+    """[[number]] of the rings that hang together: two ways of a road that leads over itself share no corner. circuit: of
+    one of the game; on a new road the sides of a half pipe also hang on the floor on which their feet stand."""
     out = []                                            # [(numbers, corners)]
     for i, ring in enumerate(rings):
         mine = [s for s in out if not s[1].isdisjoint(ring)]
         out = [s for s in out if s not in mine] + [(
             [k for s in mine for k in s[0]] + [i], set(ring).union(*(s[1] for s in mine)))]
+    k = 0
+    while not circuit and k < len(out):
+        other = next((o for o in out if o is not out[k] and (_stands(out[k][1], o[0], rings) or _stands(o[1], out[k][0], rings))), None)
+        if other is None:
+            k += 1
+            continue
+        both = (out[k][0] + other[0], out[k][1] | other[1])
+        out, k = [o for o in out if o is not out[k] and o is not other] + [both], 0
     return sorted(sorted(numbers) for numbers, _ in out)
 
 
-def storeys(seen, rings):
+def _stands(corners, numbers, rings):
+    """Whether one of the corners lies on one of the rings, but for rounding. Two storeys are always further apart."""
+    for i in numbers:
+        r = rings[i]
+        a, b, c = _plane(r[0], _normal(r[0], r[1], r[-1]))
+        if any(abs(a * x + b * y + c - z) <= 2 and all(u * x + v * y + w >= 0 for u, v, w in _sides(r)) for x, y, z in corners):
+            return True
+    return False
+
+
+def storeys(seen, rings, circuit=False):
     """[[number of a ring]] of every storey of the road that carries the whole outline, the upper one first. rings: those
     of the road around it, counter-clockwise."""
     drawn, out = [p[::-1] for p in blocks.decompose(seen)], []
-    for numbers in _linked(rings):
+    for numbers in _linked(rings, circuit):
         there = {i: rings[i] for i in numbers}
         under_ = _covered(drawn, there, 0)
         if under_ and _lies_on(drawn, there.values()):
@@ -313,7 +332,7 @@ def _nearest(seen, rings, near):
     def far(numbers):
         zs = list(_heights(drawn, _covered(drawn, {i: rings[i] for i in numbers}, 0)))
         return max(min(zs) - near, near - max(zs), 0), abs(min(zs) + max(zs) - 2 * near)
-    return min(storeys(seen, rings), key=far, default=None)
+    return min(storeys(seen, rings, True), key=far, default=None)
 
 
 def ground_at(ground, x, y, near):

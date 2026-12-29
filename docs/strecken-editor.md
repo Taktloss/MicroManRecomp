@@ -63,7 +63,7 @@ Beim ersten Einrichten beginnt er mit „Einfach“.
 | Modus | Zu sehen |
 |---|---|
 | Einfach | Punkte mit Breite und Höhe; Hindernisse, Deko und Möbel setzen, schieben, verdoppeln, löschen und ihr Aussehen; ein Boden, eine Wand, Umgebung und fertige Räume; Name und Bild; Fahren und Installieren |
-| Normal | dazu Höhenprofil, Kurvenart und Griffe, Belag „Ab hier“, zweiter Boden und zweite Wand, übliche Breite, Maße, Drehung und Höhe, der eigene Raum, Richtung umkehren, Texturen der Originalstrecken |
+| Normal | dazu Höhenprofil, Kurvenart und Griffe, Belag und Halfpipe „Ab hier“, zweiter Boden und zweite Wand, übliche Breite, Maße, Drehung und Höhe, der eigene Raum, Richtung umkehren, Texturen der Originalstrecken |
 | Experte | alles, auch Wandhöhe, Sammelteile, Zielzeit, Fahrlinie, Mod-ID und „Bauen“ |
 
 Die folgenden Abschnitte beschreiben den Modus „Experte“. Ist etwas Verborgenes anders als üblich, steht das unten in der rechten Spalte.
@@ -216,6 +216,12 @@ Rechts hat jeder Boden, jede Wand, jedes Hindernis und jedes Teil Deko einen Kno
   und Linien an ihrem Platz. Dafür Boden 1 und 2 gleich machen. Wer selbst eine Straße malt: Oben im Bild ist vorn in Fahrtrichtung.
 - **Ab hier ein anderer Belag (Teil 25):** Punkt anklicken, rechts unter „Ab hier“ Boden oder Wand wählen. Das gilt, bis ein anderer Punkt etwas
   anderes sagt, auch über den Start hinweg. „Wie davor“ nimmt den Wechsel weg, „Wie ganze Strecke“ beendet den Belag an diesem Punkt.
+- **Halfpipe (Teil 33):** Punkt anklicken, unter „Ab hier“ die Form „Halfpipe“ wählen. Beide Seiten der Straße gehen dann nach oben, und man fährt sie hoch
+  und wieder herunter. „Steilheit“ (20 bis 55°) und „Höhe der Seiten“ (100 bis 600) stellen sie ein; mit steilen, hohen Seiten wird daraus eine oben offene
+  Röhre. Sie gilt bis zum nächsten Wechsel und läuft an beiden Enden sanft aus.
+  - Hohe Seiten brauchen eine breite Straße, für 50° und 400 etwa 1620. Ist sie schmaler, werden die Seiten niedriger, und unten steht, welche Breite nötig ist.
+  - Flach bleibt es am Start, an Kreuzungen und in einem Streifen in der Mitte, dort fahren die Computerfahrer.
+  - Eigene Bilder liegen einmal über der ganzen Breite, auch über den Schrägen. Auf Bienenstrecken gibt es keine Halfpipe.
 - **HD (Teil 25):** Bilder, die groß genug sind, tragen das Zeichen „HD“. Am schönsten sind quadratische Bilder ab 512 × 512; der Editor behält bis
   1024 × 1024. Mit eingeschalteten [HD-Texturen](hd-texturen.md) zeigt das Spiel sie in voller Größe. „Fahren“ und „Im Spiel installieren“ bringen
   sie von selbst mit. Die Muster selbst gibt es nur in der normalen Größe.

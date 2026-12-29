@@ -14,7 +14,7 @@ import json
 import math
 import re
 
-from . import (base, blocks, course, curve, drive, images, kulisse, menu, obstacles, road, room, schmuck, sicht, stand,
+from . import (base, blocks, course, curve, drive, images, halfpipe, kulisse, menu, obstacles, road, room, schmuck, sicht, stand,
                start, trackdir, visual)
 from .line import _in_ring
 from .sprache import T, Text
@@ -80,8 +80,9 @@ def _surfaces(entries):
     """[{"boden", "wand": style} or None] of the points: what the road has from there on."""
     out = [e.get("belag") for e in entries]
     for b in out:
-        _need(b is None or isinstance(b, dict) and set(b) <= set(road.PARTS) and all(
-            isinstance(v, str) and v for v in b.values()), "belag")
+        _need(b is None or isinstance(b, dict) and set(b) <= {*road.PARTS, road.FORM} and all(
+            isinstance(v, str) and v for v in b.values()) and (
+            b.get(road.FORM, road.WHOLE) == road.WHOLE or halfpipe.read(b[road.FORM])), "belag")
     return [{k: v.lower() if curve._color(v) else v for k, v in b.items()} if b else None for b in out]
 
 
@@ -161,7 +162,7 @@ def _marks(known):
 def floors_near(r, pieces=None):
     """A function that gives the floors of the road that an outline may touch, counter-clockwise; pieces: only of these."""
     floors = [(ring, [f(p[k] for p in ring) for f in (min, max) for k in (0, 1)])
-              for ring in stand._turned([ring for i, ring in r.floors() if pieces is None or i in pieces])
+              for ring in stand._turned([ring for i, ring in r.carriers() if pieces is None or i in pieces])
               if blocks._area2([p[:2] for p in ring])]
 
     def near(outline):
@@ -377,7 +378,7 @@ class Project:
             raise ProjectError(wrong)
         for e in strasse.get("belag", []):
             k = min(range(len(anchors)), key=lambda i: math.dist(_game(anchors[i][0]), e["ab"]))
-            self._surfaces[k] = {**(self._surfaces[k] or {}), **{part: e[part] for part in road.PARTS if part in e}}
+            self._surfaces[k] = {**(self._surfaces[k] or {}), **{part: e[part] for part in (*road.PARTS, road.FORM) if part in e}}
         self._surfaces = _surfaces([{"belag": b} for b in self._surfaces])
         try:
             props = curve.road_props(strasse, pair=True)
@@ -500,6 +501,7 @@ class Project:
                 "wandhoehen": [[r.seen_heights()[side][k % len(r.points)] / 1000 if side in r.sides else 0 for k in (i, i + 1)]
                                for i, side, _, _, _ in walls],
                 "teilung": [] if r is None else self._cuts(r),
+                "quer": self._across(r), "halfpipe": not flat,     # bees do not touch the road
                 "start": self._start(d), "hindernisse": bodies, "deko": parts, "kreuzungen": [] if r is None else [
                     {"nummer": k, "ort": _view((*c.place, 0))[:2], "oben": c.upper, "unten": c.lower, "luft": c.room,
                      "fehlt": max(0, road.ROOM - c.room)} for k, c in enumerate(r.crossings, 1)],
@@ -610,6 +612,17 @@ class Project:
         taken, free, errors = images.room(stock.container, entries, trackdir._image_names(j),
                                           trackdir.spare_tiles(stock, j))
         return {"belegt": taken, "frei": free}, [{"text": m, "orte": [], "stuetzen": [], "bilder": True} for m in errors]
+
+    @staticmethod
+    def _across(r):
+        """{piece: [[place, ...] at its first point, at its last]} across the road from left to right, where it is a half pipe."""
+        if r is None or not r.banks:
+            return {}
+        n = len(r.points)
+        lines = [r.seen_left, *r.banks.lines[1:-1], r.seen_right]
+        lines[0], lines[-1] = ([(*p[:2], q[2]) for p, q in zip(rim, line)] for rim, line in (
+            (r.seen_left, r.banks.lines[1]), (r.seen_right, r.banks.lines[-2])))
+        return {str(i): [[_view(line[k % n]) for line in lines] for k in (i, i + 1)] for i in sorted(r.banks.pieces)}
 
     @staticmethod
     def _cuts(r):
@@ -737,7 +750,7 @@ class Project:
                     return tuple(map(float, got))
             x, y = ([p[k] for p in b["polygon"]] for k in (0, 1))
             near = [] if road is None else [
-                r for _, r in road.floors() if min(p[0] for p in r) <= max(x) and max(p[0] for p in r) >= min(x)
+                r for _, r in road.carriers() if min(p[0] for p in r) <= max(x) and max(p[0] for p in r) >= min(x)
                 and min(p[1] for p in r) <= max(y) and max(p[1] for p in r) >= min(y) and blocks._area2([p[:2] for p in r])]
             got = stand.under(b, near) if near else None
             return got and tuple(map(float, got))

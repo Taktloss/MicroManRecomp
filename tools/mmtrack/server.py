@@ -23,7 +23,7 @@ import webbrowser
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (base, blocks, bruecke, curve, disc, gt, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
+from . import (base, blocks, bruecke, curve, disc, gt, halfpipe, hdpack, images, job, kulisse, limits, menu, muster, obstacles, pack, play, png, portrait,
                project, road, room, schmuck, store, trackdir)
 from .aside import Aside, Gone
 from .kulisse import mean, pixels
@@ -303,7 +303,7 @@ class Editor:
                 "grenzen": {"xy": [road.MIN_XY, road.MAX_XY], "z": [road.MIN_Z, 0],
                             "breite": [road.MIN_WIDTH, road.MAX_WIDTH], "zielzeit": [1, curve.LONGEST],
                             "hindernis": [1, blocks.MAX_VISIBLE_HEIGHT], "ueber": [-schmuck.OVER, schmuck.OVER],
-                            "deko": schmuck.MOST,
+                            "deko": schmuck.MOST, "halfpipe": {"winkel": list(halfpipe.ANGLE), "hoehe": list(halfpipe.HEIGHT)},
                             "raum": {"rand": [*room.NEAR_FAR, room.MARGIN], "tiefe": [*room.DEPTH, room.UNDER], "moebel": room.PIECES,
                                      "masse": room.SIZE, "hoehe": room.UP},
                             "kacheln": {"boden": base.TILE, "wand": base.WALL_TILE, "hinten": base.BACK_TILE, "hintenhoch": base.BACK_FINE},

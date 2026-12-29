@@ -1,5 +1,5 @@
 // The fields beside the track: of the chosen points, and of the whole road.
-import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen, belagBei, setzeBelag, GANZ, umgebung, setzeUmgebung, setzeRaum, setzeWand, waende, MOST_BILDER } from "./modell.js";
+import { setzeBreite, setzeHoehe, setzeArt, artVon, loesche, umdrehen, belagBei, setzeBelag, GANZ, halfpipe, halfpipeAus, umgebung, setzeUmgebung, setzeRaum, setzeWand, waende, MOST_BILDER } from "./modell.js";
 import * as hindernisse from "./hindernisse.js";
 import * as deko from "./deko.js";
 import * as moebel from "./moebel.js";
@@ -18,6 +18,7 @@ const BELAG = {
   boden: [satz("Boden"), satz("Boden ab hier"), satz("Boden: kein Wechsel an dieser Stelle"), satz("Boden: ab hier wieder wie die ganze Strecke")],
   wand: [satz("Wände"), satz("Wände ab hier"), satz("Wände: kein Wechsel an dieser Stelle"), satz("Wände: ab hier wieder wie die ganze Strecke")],
 };
+const NEUE_PIPE = [50, 400];
 /** The one choice of the simple mode while two take turns. */
 const EINER = { boden: satz("Boden: ersetzt beide, die sich abwechseln"), wand: satz("Wände: ersetzt beide, die sich abwechseln") };
 const raum = (was) => was.stil.startsWith("raum:");
@@ -52,7 +53,7 @@ export class Panel {
     const stuecke = umbau ? [] : [...moebelwahl].filter((n) => n < moebel.alle(zustand).length);
     const verdeckt = verborgen(zustand, { modus: this.h.modus, umbau, ueblich: this.h.ueblich(), teil: this.h.teil, raeume: this.h.raeume, vorrat: this.h.vorrat });
     const bild = JSON.stringify([this.h.modus, verdeckt, stuecke, stuecke.map((n) => { const { ort, ...rest } = moebel.alle(zustand)[n]; return rest; }), schmuck, titel, schmuck.map((n) => { const { mitte, eintrag, ...rest } = zustand.deko[n]; return rest; }), gewaehlt, nummer, lagen.map((l) => [l.ebenen, l.hoechstens, l.darunter]), koerper.map((h) => h.unten), this.h.textur, zustand.tausch,
-      kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art, p.belag]), nummern.map((n) => ["boden", "wand"].map((t) => belagBei(zustand, n, t))), zustand.einstellungen]);
+      kreuzung && [kreuzung.nummer, kreuzung.luft, kreuzung.fehlt, this.h.absage()], koerper.map((h) => [h.breite, h.laenge, h.hoehe, h.drehung, h.stil, !h.form]), nummern, punkte.map((p) => [p.radius, p.ort[2], p.art, p.belag]), nummern.map((n) => ["boden", "wand", "form"].map((t) => belagBei(zustand, n, t))), zustand.einstellungen]);
     const aktiv = this.ort.contains(document.activeElement) ? document.activeElement : null;
     if (bild === this.bild && this.h.bilder === this.bilder && this.h.kulisse === this.kulisse || ((aktiv?.id === "menuname") && !erzwingen)) return;
     Object.assign(this, { bild, bilder: this.h.bilder, kulisse: this.h.kulisse });
@@ -216,7 +217,25 @@ export class Panel {
           el("button", { id: `belag-${teil}-davor`, textContent: t("Wie davor"), title: davor, disabled: !eigen, onclick: () => nimm(null) }),
           el("button", { id: `belag-${teil}-ganz`, textContent: t("Wie ganze Strecke"), title: ganz, disabled: stil === GANZ, onclick: () => nimm(GANZ) }))];
     });
-    return [el("h3", { textContent: t("Ab hier") }), el("p", { textContent: t("Gilt in Fahrtrichtung bis zum nächsten Wechsel.") }), ...teile.flat()];
+    return [el("h3", { textContent: t("Ab hier") }), el("p", { textContent: t("Gilt in Fahrtrichtung bis zum nächsten Wechsel.") }),
+      ...(this.h.form?.halfpipe === false ? [] : this.#form(zustand, nummern)), ...teile.flat()];
+  }
+
+  /** Level or a half pipe from the chosen points on. */
+  #form(zustand, nummern) {
+    const hier = nummern.map((n) => belagBei(zustand, n, "form")), pipes = hier.map(halfpipeAus), alle = pipes.every(Boolean);
+    const nimm = (neu) => { this.h.setze(setzeBelag(this.h.zustand, nummern, "form", neu), true); this.zeige(true); };
+    const stelle = (mass) => (v) => {               // each point keeps its other number
+      const neu = pipes.map((p) => ({ ...p, [mass]: Math.round(v) }));
+      this.h.setze(nummern.reduce((z, n, i) => setzeBelag(z, [n], "form", halfpipe(neu[i].winkel, neu[i].hoehe)), this.h.zustand), true); this.zeige(true);
+    };
+    const { winkel, hoehe } = this.grenzen.halfpipe, art = alle ? "halfpipe" : pipes.some(Boolean) ? "" : "flach";
+    const wahl = this.#wahl("belag-form", t("Form"), art, [...(art ? [] : [["", t("gemischt")]]), ["flach", t("flach")], ["halfpipe", t("Halfpipe")]],
+      (v) => { if (v) nimm(v === "flach" ? GANZ : halfpipe(...NEUE_PIPE)); });
+    if (!alle) return [wahl];
+    return [wahl, this.#zahl("belag-winkel", t("Steilheit (°)"), gleich(pipes.map((p) => p.winkel)), winkel, stelle("winkel"), 5),
+      this.#zahl("belag-hoehe", t("Höhe der Seiten"), gleich(pipes.map((p) => p.hoehe)), hoehe, stelle("hoehe"), 50),
+      el("p", { textContent: t("Am Start und an Kreuzungen bleibt die Straße flach.") })];
   }
 
   /** Where the road crosses itself: how much room there is, and the button for it. */

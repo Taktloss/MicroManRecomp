@@ -73,3 +73,9 @@ test("a message about something hidden says where it is, in every language", asy
     assert.equal(mitModus(steil, "einfach"), steil);
   }
 });
+
+test("a half pipe is named where its choice is hidden", () => {
+  const z = zustand({}, { stuetzen: [punkt({ belag: { form: "halfpipe:50:400" } }), punkt()] });
+  assert.deepEqual(verborgen(z, welt("einfach")), [["normal", ["Form der Straße"]]]);
+  assert.deepEqual(verborgen(z, welt("normal")), []);
+});

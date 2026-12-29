@@ -434,6 +434,11 @@ export class Ansicht {
     for (const i of nummern) {
       const ton = von(boden, i, ["#8a8a8a", "#9b9b9b"]);
       this.#ringe(g, [stueck(form, i)], ton, ton, 0.7);
+      const quer = form.quer?.[i];
+      if (quer) for (let k = 0; k + 1 < quer[0].length; k++) {         // the sides of a half pipe: the higher the darker
+        const ring = [quer[0][k], quer[1][k], quer[1][k + 1], quer[0][k + 1]], mitte = quer[0].length / 2 - 1;
+        if (k !== mitte) this.#ringe(g, [ring], `rgb(0 0 0 / ${Math.min(0.32, 0.08 * Math.abs(k - mitte))})`, null);
+      }
     }
     for (const i of nummern) this.#ringe(g, form.waende.slice(i * seiten, (i + 1) * seiten), von(wand, i, ["#b0b0b0", "#d0d0d0"]), null);
   }

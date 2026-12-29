@@ -39,6 +39,7 @@ export function verborgen(zustand, { modus, umbau, ueblich, teil, raeume, vorrat
     [stuetzen.some((p) => p.art.some((a) => a === "VECTOR" || a === "FREE")), satz("Kurve")],
     [belag("boden"), satz("Boden ab hier")],
     [belag("wand"), satz("Wände ab hier")],
+    [belag("form"), satz("Form der Straße")],
     [hindernisse.some((h) => h.hoehe !== NEU || !h.form && (h.breite !== NEU || h.laenge !== NEU)), satz("Maße der Hindernisse")],
     [hindernisse.some((h) => h.unten === true), satz("Hindernisse unter einer Brücke")],
     [deko.some((d) => Object.entries(teil(d.art)?.masse ?? {}).some(([k, [, , neu]]) => d.masse[k] !== neu)), satz("Maße der Deko")],

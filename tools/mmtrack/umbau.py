@@ -114,7 +114,7 @@ class Umbau(Project):
         rings += [[(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)] for z, _, x0, y0, x1, y1 in self.ground.planes
                   if x0 <= lo[0] and y0 <= lo[1] and x1 >= hi[0] and y1 >= hi[1]]
         drawn, out = [p[::-1] for p in blocks.decompose(ring)], []
-        for numbers in stand.storeys(ring, rings):
+        for numbers in stand.storeys(ring, rings, True):
             zs = list(stand._heights(drawn, stand._covered(drawn, {i: rings[i] for i in numbers}, 0)))
             z = stand.ground_at(self.ground, *self._middle(ring), round((min(zs) + max(zs)) / 2))
             if z is not None and (not out or z - out[-1] > APART):

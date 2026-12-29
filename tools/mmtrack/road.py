@@ -12,6 +12,7 @@ from bisect import bisect_right
 from fractions import Fraction
 from typing import NamedTuple
 
+from . import halfpipe
 from .blocks import MAX_VISIBLE_HEIGHT
 from .drive import _overlap, _pieces
 from .line import _int
@@ -22,6 +23,7 @@ from .sprache import T
 MIN_WIDTH, MAX_WIDTH = 400, 3000
 START_WIDTH, START_RUN = 700, 900       # the start line lies in the middle of a stretch at least so wide and so long
 PARTS = "boden", "wand"         # of "aussehen" and "belag"
+FORM = "form"                   # of "belag" too: the shape, halfpipe.py
 WHOLE = "strecke"               # style in "belag": from here on what the whole road has
 NO_SURFACE = T("strasse: belag: Eintrag %d braucht ab mit drei ganzen Zahlen (x, y, z) und boden oder wand mit einem "
                "Stil (%r).")
@@ -138,6 +140,7 @@ class Road:
         self._heights = None            # of seen_heights
         self._stretches = None          # of _find_start
         self.crossings = []             # [Crossing], by survey
+        self.banks = None               # halfpipe.Banks, by survey
         self._tops = {}                 # {piece under a bridge: height of its walls}
         self._start = 0                 # in 1/UNIT from point 0, which is where _find_start counts from
         self._start = self._find_start()
@@ -162,7 +165,7 @@ class Road:
         nearest to z."""
         if self._rings is None:
             self._rings = {}                                # by squares, for decor asks thousands of times
-            for _, ring in self.floors():
+            for _, ring in self.carriers():
                 (x0, x1), (y0, y1) = ((min(v) // SQUARE, max(v) // SQUARE) for v in list(zip(*ring))[:2])
                 for i in range(int(x0), int(x1) + 1):
                     for k in range(int(y0), int(y1) + 1):
@@ -171,7 +174,7 @@ class Road:
         for ring in self._rings.get((x // SQUARE, y // SQUARE), ()):
             if min(p[0] for p in ring) <= x <= max(p[0] for p in ring) and self._in(ring, x, y):
                 found.append(self._ring_z(ring, x, y))
-                if not self.crossings:
+                if not self.crossings and not self.banks:
                     break
         return min(found, key=lambda v: v if z is None else abs(v - z), default=None)
 
@@ -209,6 +212,11 @@ class Road:
                 out.append(Problem(UNSEEN % (_name(self.points, below[0]), T("%d,%d") % divmod(tenths, 10)), below))
             if len(self.sides) < 2:
                 out.append(Problem(OPEN % _name(self.points, above[0]), above))
+        narrow = self.banks.narrow if self.banks else []
+        runs = _runs(self, {i for i, *_ in narrow})
+        for run in runs:
+            i, got, wanted, width = min((e for e in narrow if e[0] in {k % len(self.points) for k in run}), key=lambda e: (e[1] - e[2], e[0]))
+            out.append(Problem(halfpipe.NARROW % (_name(self.points, i), got, wanted, width), [i]))
         return out
 
     def walls(self):
@@ -264,7 +272,26 @@ class Road:
                     most.append(min(self.wall_height, FRONT / across) if across > 0 else self.wall_height)
                 most = [min(m, self._tops.get(i, m)) for i, m in enumerate(most)]
                 self._heights[side] = [round(min(a, b)) for a, b in zip(most[-1:] + most, most)]
+                if self.banks:
+                    self._heights[side] = [max(a, round(b) + halfpipe.SEEN) if b else a
+                                           for a, b in zip(self._heights[side], self.banks.heights)]
         return self._heights
+
+    def carriers(self):
+        """The floors, and on them the sides of a half pipe."""
+        return self.floors() + ([(i, ring) for i, _, ring in self.banks.faces()] if self.banks else [])
+
+    def bank(self, i):
+        """How high the walls beside piece i are at least, for its sides go up."""
+        if not self.banks or i not in self.banks.pieces:
+            return 0
+        return round(max(self.banks.heights[i], self.banks.heights[(i + 1) % len(self.points)])) + halfpipe.RAIL
+
+    def free(self, s):
+        """The width for the computer drivers: that of the level middle."""
+        if self.banks and self._locate(s)[0] in self.banks.pieces:
+            return min(self.width(s), 2 * halfpipe.FLAT)
+        return self.width(s)
 
     def _walls(self, left, right):
         out, n = [], len(self.points)
@@ -274,7 +301,7 @@ class Road:
             for side in self.sides:
                 a, b = (left, self._outer[side]) if side == "links" else (self._outer[side], right)
                 out.append((i, side, [p[:2] for p in (a[i], a[k], b[k], b[i])], max(z),
-                            min(z) - self._tops.get(i, self.wall_height)))
+                            min(z) - max(self._tops.get(i, self.wall_height), self.bank(i))))
         return out
 
     def _edge(self, side, beyond=0):
@@ -366,23 +393,34 @@ def survey(strasse):
         return None, problems + [Problem(SAME % (_name(points, i), _name(points, i + 1)), [i, (i + 1) % n])
                                  for i in same]
     road = Road(points, wall)
-    return road, problems + _check(road)
+    problems += _check(road)
+    given = forms(strasse) if not belag(strasse) else []
+    if any(given):
+        banks = halfpipe.Banks(road, given)
+        road.banks, road._heights, road._rings = banks if banks.pieces or banks.narrow else None, None, None
+    return road, problems
+
+
+def forms(strasse):
+    """[(degrees, height) or None] of the pieces."""
+    return [halfpipe.read(s) for s in _along(strasse, FORM, [WHOLE] * len(strasse["punkte"]))]
 
 
 def styles(strasse):
     """{"boden": [style], "wand": [style]}, one for every piece of a road whose points and surfaces are right (belag).
     A surface counts from the point next to its place to the next change, past point 0 as well."""
+    looks = {**oval()["aussehen"], **strasse.get("aussehen", {})}
+    return {part: _along(strasse, part, [looks[part][i % len(looks[part])] for i in range(len(strasse["punkte"]))]) for part in PARTS}
+
+
+def _along(strasse, part, usual):
+    """What of "belag" holds on every piece, where nothing does the usual."""
     points = [(p["x"], p["y"], p["z"]) for p in strasse["punkte"]]
-    looks, out = {**oval()["aussehen"], **strasse.get("aussehen", {})}, {}
-    changes = [(min(range(len(points)), key=lambda i: math.dist(points[i], e["ab"])), e) for e in strasse.get("belag", [])]
-    for part in PARTS:
-        out[part] = [looks[part][i % len(looks[part])] for i in range(len(points))]
-        at = {i: e[part] for i, e in changes if part in e}
-        now = at[max(at)] if at else WHOLE
-        for i in range(len(points)):
-            now = at.get(i, now)
-            if now != WHOLE:
-                out[part][i] = now
+    at = {min(range(len(points)), key=lambda i: math.dist(points[i], e["ab"])): e[part] for e in strasse.get("belag", []) if part in e}
+    now, out = at[max(at)] if at else WHOLE, []
+    for i, style in enumerate(usual):
+        now = at.get(i, now)
+        out.append(style if now == WHOLE else now)
     return out
 
 
@@ -391,10 +429,13 @@ def belag(strasse):
     entries = strasse.get("belag", [])
     if not isinstance(entries, list):
         return [T("strasse: belag muss eine Liste sein (%r).") % (entries,)]
-    return [NO_SURFACE % (n, e) for n, e in enumerate(entries, 1) if not (
+    parts = *PARTS, FORM
+    wrong = [NO_SURFACE % (n, e) for n, e in enumerate(entries, 1) if not (
         isinstance(e, dict) and isinstance(e.get("ab"), list) and len(e["ab"]) == 3
-        and all(_int(v, -32768, 32767) for v in e["ab"]) and any(p in e for p in PARTS)
-        and all(isinstance(e.get(p, ""), str) for p in PARTS))]
+        and all(_int(v, -32768, 32767) for v in e["ab"]) and any(p in e for p in parts)
+        and all(isinstance(e.get(p, ""), str) for p in parts))]
+    return wrong or [halfpipe.WRONG % (n, *halfpipe.ANGLE, *halfpipe.HEIGHT, e[FORM]) for n, e in enumerate(entries, 1)
+                     if e.get(FORM, WHOLE) != WHOLE and halfpipe.read(e[FORM]) is None]
 
 
 def oval():

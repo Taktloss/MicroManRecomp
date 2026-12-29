@@ -116,7 +116,14 @@ export function umdrehen(zustand) {
 
 // ---- surfaces: belag {"boden", "wand"} of a point counts from there to the next change
 
-const TEILE = ["boden", "wand"];
+const TEILE = ["boden", "wand", "form"];
+
+/** The shape of a half pipe as belag.form has it, and back; null for a level road. */
+export const halfpipe = (winkel, hoehe) => `halfpipe:${winkel}:${hoehe}`;
+export function halfpipeAus(form) {
+  const [name, winkel, hoehe] = (form ?? "").split(":");
+  return name === "halfpipe" ? { winkel: Number(winkel), hoehe: Number(hoehe) } : null;
+}
 export const GANZ = "strecke";                            // what the whole road has
 
 /** The style from a point on. */

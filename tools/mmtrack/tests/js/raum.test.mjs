@@ -327,3 +327,16 @@ test("jedes Stück der Straße hat seinen eigenen Belag", () => {
   assert.ok(ecken(g.get("bild:holz")).length > 0);
   assert.deepEqual(ecken(g.get("bild:holz")).length, ecken(r.strasse(form(), { ...schau, boden: ["bild:holz"], wand: ["farbe:112233"] }, {}, MASSE).get("bild:holz")).length / 4);
 });
+
+test("strasse: a piece of a half pipe goes up at the sides, with the picture once across all of it", () => {
+  const f = form(), quer = (k) => [0, 0, 1, 1].map((hoch, n) => [0, 1].map((a) => f.links[k][a] + (f.rechts[k][a] - f.links[k][a]) * [0, 0.3, 0.7, 1][n]).concat(4 + (n % 3 ? 0 : 0.5)));
+  f.quer = { 0: [quer(0), quer(1)] };
+  const glatt = ecken(r.strasse(f, { ...schau, links: true, rechts: true }, {})).filter((q) => q.farbe[0] === 1 && q.farbe[1] === 0);
+  assert.equal(glatt.filter((q) => Math.abs(q.ort[2] - 4.5) < 1e-6).length > 0, true);
+  assert.ok(glatt.every((q) => q.normale[2] > 0));
+  const bild = ecken(r.strasse(f, { ...schau, boden: ["bild:weg"] }, {}, MASSE).get("bild:weg")).filter((q) => q.normale[2] > 0.1);
+  const [u] = [bild.map((q) => q.uv[0])];
+  assert.deepEqual([Math.min(...u), Math.max(...u)], [0, 1]);
+  const an = (o) => bild.filter((q) => Math.hypot(...q.ort.map((v, a) => v - o[a])) < 1e-5).map((q) => q.uv[0]);
+  nah([Math.max(...an(quer(0)[1]))], [0.3], 0.01);
+});

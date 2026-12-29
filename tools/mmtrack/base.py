@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 from . import blockcut, blocks, cells, course, decor, drive, gt, images as imgs, insert, objects, \
     ownsection, road as roads, spatial, stand, visual, vram
-from . import room
+from . import halfpipe, room
 from .limit import GAP, JUMP, REACH
 from .line import NO_NODE, _int
 from .road import RoadError
@@ -84,6 +84,7 @@ NO_LOOK = T("strasse: aussehen: %s muss eine Liste mit mindestens einem Stil sei
 NO_STYLE = T("strasse: %s: %s: Stil %s gibt es auf dieser Vorlage nicht (vorhanden: %s).")
 NO_IMAGE = T("strasse: %s: %s: Bild %s gibt es nicht (vorhanden: %s).")
 NO_IMAGES = T("strasse: %s: %s: Die Vorlage hat keine deckende texturierte Fläche für Bilder; Farben nehmen.")
+LIP_LAYER = 8                       # of the rim of a half pipe: under the wall beside it
 LAYER = 15                          # bits 0-4 of byte visual.ORDER of a polygon: how much earlier (under 16) or later than its
                                     # depth says the game paints it. A copied face brought that of its place along, and
                                     # the meadow covered the road. Figures have 16. At 20 the road hid their shadow and
@@ -92,6 +93,7 @@ NEUTRAL = 128, 128, 128             # colours of a face that shows its texture a
 TOO_MANY = T("Die Straße hat zu viele Punkte (%d) für %d Abschnitte; Punkte löschen.")
 NO_BRIDGE = T("Beim Fliegen darf die Straße nicht über sich selbst führen (bei %d, %d): Die Bienen fliegen so hoch, dass sie "
               "an die Brücke stoßen. Einen der beiden Wege verlegen.")
+NO_FORM = T("Beim Fliegen gibt es keine Halfpipe: Die Bienen berühren die Straße nicht. Die Form wieder auf flach stellen.")
 NO_PATTERN = T("Die Vorlage hat keinen Platz für das Untergrundmuster, das neben der Straße gebraucht wird.")
 
 
@@ -124,7 +126,7 @@ def build(stock, strasse, images=None, rings=(), tile=TILE, past=()):
     if "raum" in strasse:
         errors += room.check(strasse["raum"], road and road.points, {n: (s.w, s.h, bool(s.block)) for n, s in (images or {}).items()})
     if template.flies and road is not None:
-        errors += [NO_BRIDGE % tuple(map(round, c.place)) for c in road.crossings]
+        errors += [NO_BRIDGE % tuple(map(round, c.place)) for c in road.crossings] + [NO_FORM] * bool(road.banks)
     if errors:
         raise RoadError(errors)
 
@@ -287,7 +289,7 @@ def _parts(road, aprons={}):
     length. One that lies over itself is parted: the game tells two storeys by their sections."""
     n, sums = len(road.points), road._sums
     objects_of = [0] * n
-    for i, *_ in _floors(road) + _walls(road):
+    for i, *_ in _floors(road) + _walls(road) + (road.banks.faces() if road.banks else []):
         objects_of[i] += 1
     for i, rings in aprons.items():
         objects_of[i] += len(rings)
@@ -397,7 +399,8 @@ def _span(wall, roofs):
 def _net(road, cell):
     """Section 0: an endless level plane under the whole road, and a grid around it with the given cell."""
     rims = [p for side in (road.left, road.right) for p in side]
-    lo = [min(p[k] for p in rims) - AROUND for k in (0, 1)] + [min(p[2] for p in rims) - road.wall_height]
+    lo = [min(p[k] for p in rims) - AROUND for k in (0, 1)] + [
+        min(p[2] for p in rims) - max(road.wall_height, *map(road.bank, range(len(road.points))))]
     end = [max(p[k] for p in rims) + AROUND for k in (0, 1)]
     z = max(p[2] for p in rims) + DEPTH
     nx, ny = (-(-(end[k] - lo[k]) // CELL) for k in (0, 1))
@@ -434,6 +437,12 @@ def _section(road, pieces, looks, material, spares, rings=(), tile=TILE, aprons=
     for i in pieces if aprons else ():
         floors += aprons.get(i, [])
     slabs += [False] * (len(floors) - len(slabs))
+    level, feet = max(p[2] for r in floors for p in r), [None] * len(floors)
+    for i, _, ring in road.banks.faces() if road.banks else []:
+        if i in inside:                             # a side of a half pipe is solid down to the floor
+            floors.append(ring)
+            slabs.append(False)
+            feet.append(max(road.points[k % len(road.points)][2] for k in (i, i + 1)))
     hull = floors + [[(*p, z) for p in ring for z in (low, high)] for ring, low, high, _ in walls]
     if aprons:                                      # beside its outer edge as much room as beside the others
         hull = hull + [[(*(max(0, min(32700, c + d)) for c, d in zip(p, way)), p[2]) for p in ring]
@@ -441,7 +450,7 @@ def _section(road, pieces, looks, material, spares, rings=(), tile=TILE, aprons=
     out = bytearray(ownsection.alone(hull, bytes(32)))
     # level of the second grid: the game finds the section for a figure in the air anywhere over its road, else it
     # would take the net below and eliminate
-    struct.pack_into("<h", out, 0xC0, min(p[2] for r in hull for p in r) - max(p[2] for r in floors for p in r))
+    struct.pack_into("<h", out, 0xC0, min(p[2] for r in hull for p in r) - level)
 
     word = drive.surface_word(drive.SPEZIAL["normal"], material)
     out, offsets = insert.add_polys(bytes(out), 0, [drive._carrier(r, bytes(8 * len(r) + 8), word) for r in floors] +
@@ -450,8 +459,10 @@ def _section(road, pieces, looks, material, spares, rings=(), tile=TILE, aprons=
                                                     bytes(8 * len(r) + 8), word) for r, slab in zip(floors, slabs) if slab])
     below = iter(offsets[len(floors) + len(walls):])
     base = objects._base(spatial.sections(out)[0])
-    for ring, at, slab in zip(floors, offsets, slabs):
+    for ring, at, slab, foot in zip(floors, offsets, slabs, feet):
         lo, hi = ([f(p[k] for p in ring) for k in range(3)] for f in (min, max))
+        if foot is not None:
+            hi[2] = max(hi[2], foot)
         head = bytearray(objects.BOX_HEAD)
         struct.pack_into("<3h", head, 0, *lo)
         struct.pack_into("<3h", head, 8, *hi[:2], max(hi[2], lo[2] + 1))
@@ -542,7 +553,13 @@ def _drawn(road, pieces, looks, rings=(), tile=TILE, lines=False):
     # both strips on every piece, so that the corners of neighbours meet
     holes = [(r, there, _hole(r)) for r, there in rings]
     strips = {side: [road._edge(side, -STRIP + lap) for lap in (0, LAP)] for side in road.sides}
+    shaped = road.banks.pieces if road.banks else ()
+    for i in shaped:
+        if i in inside:
+            out += _side_on(road, i, looks, tile)
     for i in pieces:
+        if i in shaped:
+            continue
         k, left, right = (i + 1) % len(points), road.floor_left, road.floor_right
         for look, lo, hi in _lengthwise(road, i, looks):
             bands, inner = [], [left, right]
@@ -565,6 +582,9 @@ def _drawn(road, pieces, looks, rings=(), tile=TILE, lines=False):
             high = [road.seen_heights()[side][n] for n in (i, (i + 1) % len(points))]
             e, f, g, h = [(x, y, z - up) for (x, y, z), up in zip(foot, (*high, *high[::-1]))]
             inner, outer = ([b, a, e, f], [d, c, g, h])[::1 if side == "links" else -1]
+            if i in shaped:                             # behind the side of a half pipe it begins on top
+                up = [road.banks.heights[n] for n in ((i + 1) % len(points), i)][::1 if side == "links" else -1]
+                inner = [(x, y, z - round(max(0, h - roads.BEHIND))) for (x, y, z), h in zip(inner[:2], up)] + inner[2:]
             back = _faces_camera(inner)
             if back:                                    # its outer side is never seen, and would hide the figures
                 out += _back(look, inner)
@@ -575,6 +595,43 @@ def _drawn(road, pieces, looks, rings=(), tile=TILE, lines=False):
         if i in inside:
             out += _patch(looks["wand"][i % len(looks["wand"])], ring, (WALL_TILE,) * 2, False)
     return out + _rims(road, inside, looks)
+
+
+def _side_on(road, i, looks, tile):
+    """The faces of a piece of a half pipe, from line to line across the road, and the outside where it has no wall."""
+    banks, k, out = road.banks, (i + 1) % len(road.points), []
+    rings = [banks.ring(i, n) for n in range(len(banks.lines) - 1)]
+    wide = [math.sqrt((r[0][0] - r[3][0]) ** 2 + (r[0][1] - r[3][1]) ** 2) for r in rings]
+    for look, lo, hi in _lengthwise(road, i, looks):
+        for n, ring in enumerate(rings):
+            if wide[n] < 1:                         # no lip where there is no wall
+                continue
+            parts, lip = drive._pieces(ring)[0], n in (0, len(rings) - 1)
+            for part in _patch(look, [_between(ring[a], ring[b], t) for a, b, t in ((0, 1, lo), (0, 1, hi), (3, 2, hi), (3, 2, lo))],
+                               (tile, tile), True, parts, (lo, hi), (sum(wide[:n]) / sum(wide), sum(wide[:n + 1]) / sum(wide)),
+                               (banks.along(i, tile), 1 if lip else banks.across(n, tile))):
+                if lip:                             # else pieces of it cover the top of the wall
+                    part.raw[visual.ORDER] = part.raw[visual.ORDER] & ~31 | LIP_LAYER
+                out.append(_lit(part, halfpipe.light(ring)))
+    for side, line in ("links", 1), ("rechts", len(banks.lines) - 2):
+        if side not in road.sides:
+            a, b = (banks.lines[line][p] for p in ((i, k) if side == "rechts" else (k, i)))
+            foot = [(*p[:2], road.points[q][2]) for p, q in zip((a, b), (i, k) if side == "rechts" else (k, i))]
+            face = [*foot, b, a]
+            look = looks["boden"][i % len(looks["boden"])]
+            if _faces_camera(face):
+                out += [_lit(p, .7) for p in _patch(look, face, (tile, tile), False)]
+    return out
+
+
+def _lit(p, bright):
+    """A texture in the light of its slope; colours have it already (decor.shade)."""
+    if p.textured and bright != 1:
+        p.colors = [tuple(min(255, round(c * bright)) for c in rgb) for rgb in p.colors]
+        if p.nc > len(p.colors):                    # the last corner has its own elsewhere
+            r, g, b = p.colors[0]
+            p.raw[6:8], p.raw[14] = bytes((r, g)), b
+    return p
 
 
 def _rims(road, inside, looks):
@@ -712,20 +769,21 @@ def _between(p, q, t):
     return tuple(_round(a * t.denominator + (b - a) * t.numerator, t.denominator) for a, b in zip(p, q))
 
 
-def _patch(look, ring, tile, level, floors=None, part=(0, 1)):
+def _patch(look, ring, tile, level, floors=None, part=(0, 1), over=None, count=None):
     """gt.Poly faces of a quad with the look, on the side its ring shows (decor.normal), in tiles of at most this
     size (a-b, a-d). ring: of a level one near left, far left, far right, near right as seen in driving direction; of a wall
     right, left, top left, top right as seen from outside. floors: the rings whose planes give the heights. part: from
-    where to where along the road the quad has the own picture."""
+    where to where along the road the quad has the own picture, over: the same across the road, count: so many tiles, so that
+    neighbours share their corners."""
     a, b, c, d = ring
-    n, m = (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // size))
+    n, m = count or (max(1, -(-math.isqrt(max(sum((q - p) ** 2 for p, q in zip(*e)) for e in edges)) // size))
             for size, edges in zip(tile, (((a, b), (d, c)), ((a, d), (b, c)))))
 
     def corner(i, j):
         """The point i of n along a-b and j of m along a-d."""
         p = [_round(v * (n - i) * (m - j) + w * i * (m - j) + x * i * j + y * (n - i) * j, n * m)
              for v, w, x, y in zip(a, b, c, d)]
-        if floors and len(floors) > 1:
+        if floors and len(floors) > 1 and not (count and j in (0, m)):
             p[2] = _height(floors, *p[:2])
         return p
 
@@ -735,6 +793,8 @@ def _patch(look, ring, tile, level, floors=None, part=(0, 1)):
         along = lo + (hi - lo) * Fraction(i, columns)
         across, up = ((j, rows), (along.numerator, along.denominator)) if level else ((columns - i, columns), (j, rows))
         u, v, w, h = look.rect
+        if over and look.slot:
+            u, across = u + round((w - 1) * (over[0] + (over[1] - over[0]) * across[0] / across[1])), (0, 1)
         return u + _round((w - 1) * across[0], across[1]), v + _round((h - 1) * (up[1] - up[0]), up[1])
 
     out = []

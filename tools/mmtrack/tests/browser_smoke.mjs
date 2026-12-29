@@ -1246,7 +1246,7 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
     await s.js("document.querySelector('#profil').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))");
     await s.ruhig();
     assert.deepEqual(await z(), neu);
-    await pruefe("Punkt", { einfach: ["#breite", "#punkt-hoehe"], normal: ["#art", "#belag-boden", "#belag-wand"], experte: [] });
+    await pruefe("Punkt", { einfach: ["#breite", "#punkt-hoehe"], normal: ["#art", "#belag-form", "#belag-boden", "#belag-wand"], experte: [] });
     // with the keyboard, and letters typed there are no shortcuts
     await modus("einfach");
     await s.js("document.querySelector('#modus').focus()");
@@ -1593,6 +1593,20 @@ store.save(sys.argv[1], p, s, stamp)`, join(strecken, "Umbau"), cue], { encoding
   await s.auf("#belag-boden-davor"); await s.ruhig();
   assert.ok((await z()).stuetzen.every((p) => !p.belag));
   await s.taste("z", 2, 90); await s.ruhig();
+  assert.deepEqual(await z(), mitBelag);
+
+  // a half pipe from a point on: its numbers, both views, one step to undo
+  const waehle = (wahl, wert) => s.js(`(() => { const e = document.querySelector("${wahl}"); e.value = "${wert}"; e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await waehle("#belag-form", "halfpipe"); await s.ruhig();
+  assert.equal((await z()).stuetzen[5].belag.form, "halfpipe:50:400");
+  await s.bis("Object.keys(editor.form().quer).length > 0", "Halfpipe");
+  await s.tippe("#belag-winkel", "40"); await s.taste("Enter", 0, 13); await s.ruhig();
+  await s.tippe("#belag-hoehe", "300"); await s.taste("Enter", 0, 13); await s.ruhig();
+  assert.equal((await z()).stuetzen[5].belag.form, "halfpipe:40:300");
+  await s.bild("4c-halfpipe");
+  await waehle("#belag-form", "flach"); await s.ruhig();
+  assert.deepEqual(await s.js("editor.form().quer"), {});
+  for (let k = 0; k < 4; k++) await s.taste("z", 2, 90), await s.ruhig();
   assert.deepEqual(await z(), mitBelag);
 
   // the track selection: name, own picture, the drawn one again

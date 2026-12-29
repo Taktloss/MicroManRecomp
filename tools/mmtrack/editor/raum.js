@@ -117,9 +117,9 @@ function hoeheIn(dreiecke, [x, y]) {
 }
 
 /** A piece of the road with a picture, in tiles as the game has them (base._patch): seen in driving direction. */
-function bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, { boden }) {
+function bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, { boden }, [von, bis] = [0, 1]) {
   const laengs = Math.max(1, Math.ceil(Math.max(weit(a, b), weit(d, c)) / boden - 1e-6)), quer = Math.max(1, Math.ceil(Math.max(weit(a, d), weit(b, c)) / boden - 1e-6));
-  const einmal = stil.startsWith("bild:"), uv = (i, j) => (einmal ? [j / quer, 1 - i / laengs] : [j, laengs - i]);
+  const einmal = stil.startsWith("bild:"), uv = (i, j) => (einmal ? [von + (bis - von) * j / quer, 1 - i / laengs] : [j, laengs - i]);
   const ort = (i, j) => {
     const [s, t] = [i / laengs, j / quer], p = [0, 1].map((k) => (a[k] * (1 - s) + b[k] * s) * (1 - t) + (d[k] * (1 - s) + c[k] * s) * t);
     return [...p, hoeheIn(dreiecke, p)];
@@ -168,6 +168,11 @@ export function strasse(form, { boden, wand, links, rechts }, farben, masse) {
       const neben = (o, breite) => [o[0] + quer[0] * breite / 2000, o[1] + quer[1] * breite / 2000, o[2]];
       [a, b, c, d] = [neben(p, form.breiten[i]), neben(q, form.breiten[k]), neben(q, -form.breiten[k]), neben(p, -form.breiten[i])];
     }
+    const quer = form.links.length ? form.quer?.[i] : null;
+    if (quer) {
+      halfpipe(aus, quer, stil, farbe, bild && masse, { links, rechts });
+      continue;
+    }
     const dreiecke = form.teilung[i] === 2 ? [[a, b, d], [b, c, d]] : [[a, b, c], [a, c, d]];
     if (bild && masse) bildAufStrasse(aus, [a, b, c, d], dreiecke, stil, farbe, masse);
     else for (const t of dreiecke) dreieck(aus, ...t, oben, farbe);
@@ -182,6 +187,27 @@ export function strasse(form, { boden, wand, links, rechts }, farben, masse) {
     else koerperAuf(aus, ring, unten, hoehe, farbe);
   });
   return alle.fertig();
+}
+
+/** A piece of a half pipe, from side to side, and its back where no wall hides it. quer: the places across the road at both ends. */
+function halfpipe(aus, [hier, dort], stil, farbe, masse, waende) {
+  const breit = hier.slice(1).map((p, k) => Math.hypot(p[0] - hier[k][0], p[1] - hier[k][1])), ganz = breit.reduce((s, v) => s + v, 0) || 1;
+  let bis = 0;
+  breit.forEach((b, k) => {
+    const von = bis, [p, q, r, s] = [hier[k], dort[k], dort[k + 1], hier[k + 1]], dreiecke = [[p, q, r], [p, r, s]];
+    bis += b / ganz;
+    if (b < 1e-6) return;
+    if (masse) bildAufStrasse(aus, [p, q, r, s], dreiecke, stil, farbe, masse, [von, bis]);
+    else for (const t of dreiecke) dreieck(aus, ...t, [0, 0, 1], farbe);
+  });
+  const fuss = hier.length / 2 - 1;
+  for (const [an, k, innen] of [[waende.links, 1, 2], [waende.rechts, hier.length - 2, hier.length - 3]]) {
+    if (an) continue;
+    const [p, q] = [hier[k], dort[k]], unten = [[p[0], p[1], hier[fuss][2]], [q[0], q[1], dort[fuss][2]]];
+    const aussen = [p[0] - hier[innen][0], p[1] - hier[innen][1], 0];
+    dreieck(aus, p, q, unten[1], aussen, farbe, [[0, 0], [1, 0], [1, 1]]);
+    dreieck(aus, p, unten[1], unten[0], aussen, farbe, [[0, 0], [1, 1], [0, 1]]);
+  }
 }
 
 /** What was built in Blender, grey. */

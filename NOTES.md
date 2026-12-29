@@ -2482,11 +2482,14 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
-- **Wunsch (2026-12-29): Halfpipe und Röhren für Skateboard-Strecken.** Versuch 2026-12-30 (offscreen, Vorlage SK8BOARD, Gerade 1800 breit, Seiten als `befahrbar`, je ein Rennen mit fünf Figuren):
-  - Seiten mit 20° und 45° (400 hoch) und mit 19°, 40°, 59° (630 hoch): Die ferngesteuerte Figur fährt in beiden rund 425 hoch und wieder herunter, Tempo 1960 bis 2280 von 2240. Niemand scheidet aus, die Runden zählen.
-  - Die Computerfahrer bleiben unten auf ihrer Linie und werden nicht langsamer.
-  - Bildfehler: Die flache Straße darunter kommt zackig durch die flachen Teile der Schräge. Eine Halfpipe muss deshalb die Straße selbst sein (Querschnitt), nicht eine Auflage.
-  - Offen: Kurven, Berge, Sprung über den Rand, Netplay; geschlossene Röhre (die Kamera schaut schräg von oben, man sähe die Figur nicht; die Röhre müsste oben offen sein).
+- **Halfpipe (Teil 33, 2026-12-30), gebaut:** `belag` in track.json kennt neben `boden` und `wand` auch `form` (`halfpipe:Winkel:Höhe` oder `strecke`), Rechnung in `tools/mmtrack/halfpipe.py`.
+  - Der flache Boden bleibt als Körper darunter (Rundenzählung, Fahrlinie), je Seite liegen drei Flächen als feste Körper darauf. Gezeichnet wird nur der Querschnitt; eine flache Straße
+    darunter kam im Vorversuch zackig durch. Nachbarstücke müssen gleich viele Kacheln haben, sonst klaffen dünne Risse. Der Rand hinter der Schräge braucht eine frühere Zeichenstufe (`LIP_LAYER`) als die Mauer.
+  - Gefahren, je ein Rennen mit fünf Figuren auf der Skateboard-Vorlage: Gerade; fast die ganze Runde samt Kurven; ganze Runde über einen Berg ohne Wände; Skatepark mit Bildern und Deko; dazu eine Laufstrecke.
+    Niemand ausgeschieden. Netzspiel zu zweit 3708 Takte: `desync` 0. Zeitfahren mit Geist läuft.
+  - Hindernisse stehen auch auf den Schrägen: Seiten und Boden zählen als ein Stockwerk (`stand._linked`), sonst hielt der Bau die Schräge für eine Brücke.
+  - Nicht geprüft: Jetski-Vorlage, mehr als zwei im Netz, Gefühl beim Fahren von Hand, Sprung über den Rand ohne Wand.
+  - Geschlossene Röhre: nicht gebaut. Die Kamera schaut schräg von oben, man sähe die Figur nicht.
 - **Jetski (Teil 32), nicht geprüft:** Möbel in eigenen Räumen auf dieser Vorlage, mehr als zwei Teilnehmer im Netz, Klang mit dem Ohr, offener See statt Kanal (eigener Schritt).
 - **Mehr Bilder je Sekunde (Smooth motion, 2026-12-29):** Am PC im jetzigen Stand nachgemessen, versteckt, Schirm mit 144 Hz simuliert, Tortenschlacht, 6 s: 25 echte und 119 errechnete Bilder/s,
   Spieltempo unverändert, kein Aussetzen (`trips` 0), rund 0,4 ms je errechnetem Bild. Schalter „Flüssigere Bewegung“ (Einstellungen, Bild) vor dem Start und im Spiel, Vorgabe aus;

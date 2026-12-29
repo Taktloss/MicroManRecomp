@@ -214,3 +214,13 @@ test("Umgebung: keine, Vorlage oder eigener Raum", () => {
   assert.equal(wand(voll)[0].length, m.MOST_BILDER);
   assert.deepEqual(m.setzeRaum(m.setzeWand(hoch, "oben", 0, null), { tiefe: 9 }).einstellungen.raum, { ...raum, tiefe: 9 });
 });
+
+test("the shape of the road goes with the surfaces", () => {
+  const pipe = m.halfpipe(50, 400);
+  assert.equal(pipe, "halfpipe:50:400");
+  assert.deepEqual(m.halfpipeAus(pipe), { winkel: 50, hoehe: 400 });
+  for (const kein of ["strecke", "", null, undefined]) assert.equal(m.halfpipeAus(kein), null);
+  const s = m.setzeBelag(mitBelag(null, null, null, null), [1, 2], "form", pipe);
+  assert.deepEqual([0, 1, 2, 3].map((i) => m.belagBei(s, i, "form")), ["strecke", pipe, pipe, "strecke"]);
+  assert.deepEqual(lagen(m.umdrehen(s), "form"), lagen(s, "form"));
+});

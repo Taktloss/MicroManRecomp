@@ -386,3 +386,13 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Editor neu starten: Der gewählte Modus ist noch da
 - [ ] „Als Datei“ drücken, die `.psxmod` aufs Tablet kopieren, dort unter „Eigene Strecken“ hinzufügen, einschalten und fahren
 - [ ] Datei mit mehreren Strecken: am Tablet und am PC hinzufügen, eine ausschalten, zwei fahren, am Tablet das ganze Paket löschen
+
+## Strecken-Editor: Halfpipe
+
+- [x] `python3 -m unittest tools.mmtrack.tests.test_halfpipe` und alle Editor-Tests (2026-12-30)
+- [x] `MMTRACK_TEIL=rest node tools/mmtrack/tests/browser_smoke.mjs <cue>`: Form wählen, Zahlen ändern, zurück; `BROWSER OK` (2026-12-30)
+- [x] Fünf Figuren auf Gerade, Kurve, Berg ohne Wände: niemand scheidet aus, Runden zählen (2026-12-30, versteckt gefahren)
+- [x] Netzspiel zu zweit: `desync` 0; Zeitfahren mit Geist (2026-12-30)
+- [ ] Von Hand fahren: Seiten hoch und herunter, Gefühl, Kamera
+- [ ] Ohne Wände über den Rand springen
+- [ ] Halfpipe auf Jetski-Vorlage

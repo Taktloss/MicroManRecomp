@@ -192,7 +192,7 @@ def _line(road, past=(), bow=IN_AIR):
     n = round(road.length / STEP)
     along = [BEHIND + road.length * k / n for k in range(n + 1)]
     spots = [road.at(s) for s in along]
-    room = [half * half for s in along for half in [road.width(s) / 2 - MARGIN]]
+    room = [half * half for s in along for half in [road.free(s) / 2 - MARGIN]]
     if past:
         spots, near = _bows(road, along, spots, past, bow)
         room = [min(r, HOLDS * HOLDS) if k else r for r, k in zip(room, near)]
@@ -256,7 +256,7 @@ def _bows(road, along, spots, past, bow):
 
 def _limits(road, s, bow):
     """How far (to the right, as a negative number, and to the left) of the middle of the road a bow may lead."""
-    half = road.width(s) / 2
+    half = road.free(s) / 2
     left, right = (half - bow.inside if side in road.sides else half + bow.outside for side in SIDES)
     return -right, left
 
