@@ -94,6 +94,8 @@ starvation_dump.jsonl
 
 # Pictures made from the player's own disc (tools.anzeigen.eigene, texture dumps).
 /mods/texture-packs/
+# sharper drawings of the figures, made from the disc
+/figures/
 
 # Reference material from third parties / the original game (MicroManRecomp):
 # gameplay video of the original disc and the psx-spx page copy stay local.

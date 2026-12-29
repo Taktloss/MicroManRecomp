@@ -455,7 +455,7 @@ def game_files(root: Path, program: Path, built: Path, disc: Path,
     if chosen:
         out.append(("mods/state.toml", mods_state(chosen).encode()))
     on = set(re.findall(r'(?m)^id = "([^"]+)"', chosen))
-    folders = [(built / "bios", "bios"), (built / "assets", "assets")]
+    folders = [(built / "bios", "bios"), (built / "assets", "assets"), (program / "figures", "figures")]
     folders += [(program / "mods" / d, "mods/" + d) for d in ("bundled", "bundled-textures", "texture-packs")]
     installed = program / "mods" / "installed"
     if installed.is_dir():

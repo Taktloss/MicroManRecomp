@@ -92,7 +92,8 @@ void FigureLoader::want(const std::string &disc_path, bool hidden_too) {
             Picture small;
             found_ = load_figure(path, index, small);
             if (found_) {
-                picture_ = enlarged(small, 5);
+                const char *base = SDL_GetBasePath();
+                if (!sharp_figure(base ? base : ".", small.name, picture_)) picture_ = enlarged(small, 5);
                 std::lock_guard<std::mutex> l(g_lock);
                 g_small = std::move(small);
                 g_loaded++;

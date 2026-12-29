@@ -25,6 +25,8 @@ const char *figure_name(int index);
 bool figure_of(const std::vector<uint8_t> &file, int index, Picture &out);
 /* As the television showed it (its dots are half as high again as wide), 'scale' times as wide, and smooth. */
 Picture enlarged(const Picture &, int scale);
+/* <folder>/figures/<name>.png, a sharper drawing the player has made; false: none, or not in the shape of the disc's. */
+bool sharp_figure(const std::string &folder, const std::string &name, Picture &out);
 /* All of it, from the disc. */
 bool load_figure(const std::string &disc_path, int index, Picture &out);
 

@@ -94,7 +94,7 @@ if(PSX_RECOMP_UI)
     if(RECOMP_UI_ROOT)
         set(_mm_rui "${RECOMP_UI_ROOT}/src/common")
     endif()
-    foreach(_mm_part core text pages android android_job draw figure preview figure_disc common start game)
+    foreach(_mm_part core text pages android android_job draw figure preview figure_disc figure_file common start game)
         target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
     endforeach()
     if(ANDROID)   # the app's start page

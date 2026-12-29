@@ -2,6 +2,7 @@
 #include <jni.h>
 
 #include <chrono>
+#include <filesystem>
 #include <thread>
 
 #include "mm_app_tracks.h"
@@ -75,7 +76,8 @@ TRACKS(jintArray, figure)(JNIEnv *env, jclass, jstring disc, jint index) {
     guarded([&] {
         mm::Picture small;
         if (!mm::load_figure(text(env, disc), index, small)) return 0;
-        const mm::Picture p = mm::enlarged(small, 5);
+        mm::Picture p;      /* the disc lies in the folder "disc" of the app's files */
+        if (!mm::sharp_figure(std::filesystem::path(text(env, disc)).parent_path().parent_path().string(), small.name, p)) p = mm::enlarged(small, 5);
         out = {p.w, p.h};
         for (size_t i = 0; i + 3 < p.rgba.size(); i += 4)
             out.push_back((jint)((uint32_t)p.rgba[i + 3] << 24 | p.rgba[i] << 16 | p.rgba[i + 1] << 8 | p.rgba[i + 2]));
