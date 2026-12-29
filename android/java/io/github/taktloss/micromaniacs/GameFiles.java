@@ -142,6 +142,7 @@ final class GameFiles {
                 note.write(line(path, e));
             }
         }
+        if (!own.isEmpty() && !wanted.containsKey(CHOICE) && new File(dir, CHOICE).isFile()) keep(new File(dir, CHOICE), new File(dir, CHOICE_BEFORE));
         begun.putAll(had);
         for (String path : begun.keySet())
             if (!wanted.containsKey(path) && !isPlayers(path) && !isOwn(path, own) && !(wanted.containsKey(DISC) && path.startsWith("disc/")))

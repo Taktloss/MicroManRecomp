@@ -82,8 +82,12 @@ public class StartActivity extends Activity {
     /** The letters of the game's menu; without them (no code for this device) those of Android. */
     private Typeface font(boolean bold) {
         File file = new File(getCacheDir(), bold ? "bold.ttf" : "plain.ttf");
-        try (OutputStream out = new FileOutputStream(file)) {
-            out.write(Tracks.font(bold));
+        File fresh = new File(getCacheDir(), file.getName() + ".new");       // the old one may still be in use
+        try {
+            try (OutputStream out = new FileOutputStream(fresh)) {
+                out.write(Tracks.font(bold));
+            }
+            if (!fresh.renameTo(file)) throw new IOException("rename " + fresh);
             return new Typeface.CustomFallbackBuilder(new FontFamily.Builder(new Font.Builder(file).build()).build())
                     .setSystemFallback("sans-serif").build();
         } catch (IOException | LinkageError e) {
@@ -343,8 +347,10 @@ public class StartActivity extends Activity {
             back = () -> page("", t.id, true);
             label(getString(R.string.remove_ask, t.name), 426, 288, 428, 20, MenuLook.WHITE).setMaxLines(2);
             first = entry(R.string.keep, 412, 350, 456, 46, 21, v -> onBackPressed());
-            entry(R.string.remove, 412, 402, 456, 46, 21, v ->
-                    WORK.execute(() -> page(Tracks.remove(mods(), t.id) ? "" : getString(R.string.track_failed), "", true)));
+            entry(R.string.remove, 412, 402, 456, 46, 21, v -> {
+                busy("", -1);          // a second tap finds nothing to press
+                WORK.execute(() -> page(Tracks.remove(mods(), t.id) ? "" : getString(R.string.track_failed), "", true));
+            });
             first.requestFocus();
             device();
         });
@@ -395,7 +401,7 @@ public class StartActivity extends Activity {
             } catch (GameFiles.NoSpace e) {
                 show(noSpace(e), -1);
                 return;
-            } catch (IOException | SecurityException e) {
+            } catch (IOException | RuntimeException e) {         // whatever another app answers
                 wrong = true;
             }
         }
@@ -438,10 +444,11 @@ public class StartActivity extends Activity {
         }
         empty(aside);
         StringBuilder say = new StringBuilder();
-        if (count[Tracks.OK] > 0) say.append(getString(R.string.added, count[Tracks.OK])).append('\n');
+        if (count[Tracks.OK] > 0) say.append(getString(R.string.added, count[Tracks.OK])).append(' ');
+        if (!space.isEmpty()) say.append(space).append(' ');         // first: there is room for two lines
         int[] why = {0, R.string.track_broken, R.string.track_none, R.string.track_other_disc, R.string.track_failed, R.string.track_full};
-        for (int i = 1; i < why.length; i++) if (count[i] > 0) say.append(getString(why[i])).append('\n');
-        page(say.append(space).toString().trim(), "", true);
+        for (int i = 1; i < why.length; i++) if (count[i] > 0) say.append(getString(why[i])).append(' ');
+        page(say.toString().trim(), "", true);
     }
 
     private static void empty(File folder) {

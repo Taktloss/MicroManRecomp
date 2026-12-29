@@ -1,5 +1,6 @@
 /* The tracks of the Android app (mm_app_tracks.cpp) with real packages in a folder of their own. */
 #include "../mm_app_tracks.h"
+#include "mod_packages.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -26,8 +27,8 @@ static std::string read(const fs::path &at) {
     return s.str();
 }
 static std::string manifest(const std::string &id, const std::string &name, const std::string &place, const std::string &group = "Circuits",
-                            const std::string &disc = kDisc, const std::string &feature = "extra-circuit") {
-    return "format_version = 11\nid = \"" + id + "\"\nversion = \"1.0.0\"\nname = \"" + name + "\"\nauthor = \"a\"\ndescription = \"d\"\n"
+                            const std::string &disc = kDisc, const std::string &feature = "extra-circuit", const std::string &version = "1.0.0") {
+    return "format_version = 11\nid = \"" + id + "\"\nversion = \"" + version + "\"\nname = \"" + name + "\"\nauthor = \"a\"\ndescription = \"d\"\n"
            "license = \"l\"\nresolver = \"declarative\"\n[[target]]\ngame_id = \"SLES-01921\"\ndisc_sha256 = \"" + disc + "\"\n"
            "[[feature]]\nid = \"" + feature + "\"\nname = \"" + name + "\"\ndescription = \"d\"\ngroup = \"" + group + "\"\ndefault_enabled = false\n"
            "[[plugin]]\nfeature = \"" + feature + "\"\nid = \"" + (feature[0] == 'e' ? "mmr.extra." : "mmr.track.") + place + "\"\n";
@@ -51,6 +52,9 @@ static std::string now(const AppTracks &t) {
 #define SAME(a, b) do { const std::string is = (a); if (is != (b)) { std::printf("%s:%d: %s\n", __FILE__, __LINE__, is.c_str()); failed = 1; } } while (0)
 
 int main() {
+    /* in the app the game's own code does this */
+    for (int i = 1; i <= 32; i++) PSXRecompV4::mod_register_activation_plugin("mmr.extra." + std::string(i < 10 ? "0" : "") + std::to_string(i), [] {});
+    for (const char *id : {"mmr.track.diy", "mmr.track.foo"}) PSXRecompV4::mod_register_activation_plugin(id, [] {});
     desk = fs::temp_directory_path() / "mm_app_tracks_test";
     if (const char *at = std::getenv("MM_TEST_DIR")) desk = fs::path(at) / "mm_app_tracks_test";
     fs::remove_all(desk);
@@ -127,6 +131,59 @@ int main() {
     write(mods / "state.old/state.toml", "broken [");
     CHECK(t.merge() && !fs::exists(mods / "state.old"));
     SAME(now(t), "App+app Oval 2+own ");
+
+    /* the player's newer build of a track the app brings: taken away again, the app's comes back and the game must start */
+    const auto starts = [&] {
+        PSXRecompV4::ModPackageManager m(mods);
+        return m.scan() && m.load_state() && m.resolve("SLES-01921", "", kDisc).errors.empty();
+    };
+    CHECK(t.add(package("x.psxmod", manifest("t.x", "X", "09", "Circuits", kDisc, "extra-circuit", "1.1.0")), kDisc) == Added::Ok);
+    CHECK(t.remove("t.x"));
+    write(mods / "installed/t.x/1.0.0/manifest.toml", manifest("t.x", "X", "09"));
+    CHECK(starts());
+    CHECK(t.set("t.x", true));
+    std::string wrong = read(mods / "state.toml");       /* the choice of a version that is gone, as an app ended halfway leaves it */
+    const std::string its = "id = \"t.x\"\n";
+    if (const size_t at = wrong.find(its); at < wrong.size()) wrong.insert(at + its.size(), "version = \"1.1.0\"\n");
+    write(mods / "state.toml", wrong);
+    CHECK(!starts());
+    CHECK(t.merge());
+    CHECK(starts());
+    SAME(now(t), "App+app Oval 2+own X+app ");
+
+    /* ended while one was being replaced: before the new one was there, and after */
+    fs::create_directories(mods / ".replaced");
+    fs::rename(mods / "installed/t.one", mods / ".replaced/t.one");
+    CHECK(t.merge() && !fs::exists(mods / ".replaced") && read(mods / "installed/t.one/1.0.0/assets/body.bin") == "newer");
+    fs::create_directories(mods / ".replaced");
+    fs::copy(mods / "installed/t.one", mods / ".replaced/t.one", fs::copy_options::recursive);
+    write(mods / "installed/t.one/1.0.0/assets/body.bin", "newest");
+    CHECK(t.merge() && !fs::exists(mods / ".replaced") && read(mods / "installed/t.one/1.0.0/assets/body.bin") == "newest");
+
+    /* what the game would refuse at its start is refused here, and the one it would replace stays */
+    const std::string intact = read(mods / "state.toml") + read(mods / "own.txt");
+    CHECK(t.add(package("one.psxmod", manifest("t.one", "Oval 3", "03") + "[[dependency]]\nid = \"t.nowhere\"\nversion = \"*\"\n", "needy"), kDisc) == Added::Broken);
+    CHECK(t.add(package("esc.psxmod", manifest("t.one", "Oval 3", "03", "Circuits", kDisc, "extra-circuit", "1.0.0-a/../../../../../fled")), kDisc) == Added::Broken);
+    CHECK(!fs::exists(desk / "fled") && !fs::exists(mods / "fled"));
+    std::string aimless = manifest("t.one", "Oval 3", "03");
+    aimless.erase(aimless.find("[[target]]"), aimless.find("[[feature]]") - aimless.find("[[target]]"));
+    CHECK(t.add(package("aim.psxmod", aimless), kDisc) != Added::Ok);
+    CHECK(read(mods / "state.toml") + read(mods / "own.txt") == intact && read(mods / "installed/t.one/1.0.0/assets/body.bin") == "newest");
+
+    /* rebuilt with another feature: what was on in the old one does not switch the new one on */
+    CHECK(t.add(package("c.psxmod", manifest("t.c", "C", "diy", "Circuits", kDisc, "circuit-diy")), kDisc) == Added::Ok);
+    CHECK(t.add(package("c.psxmod", manifest("t.c", "C", "foo", "Circuits", kDisc, "circuit-foo")), kDisc) == Added::Ok);
+    CHECK(t.set("t.c", false));
+    fs::create_directories(mods / "state.old");
+    fs::copy_file(mods / "state.toml", mods / "state.old/state.toml");
+    write(mods / "state.toml", choice);
+    CHECK(t.merge());
+    SAME(now(t), "App+app C-own Oval 2+own X-app ");
+
+    /* a new app brings a track for the place the player's has: the player's moves */
+    write(mods / "installed/t.new/1.0.0/manifest.toml", manifest("t.new", "Neu", "03"));
+    CHECK(t.merge() && t.set("t.new", true));
+    SAME(now(t), "App+app C-own Neu+app Oval 2+own X-app ");
 
     fs::remove_all(desk);
     if (!failed) std::puts("app tracks ok");

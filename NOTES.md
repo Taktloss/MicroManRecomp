@@ -2446,6 +2446,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Am Gerät hinzugefügte Pakete stehen in `mods/own.txt`. Eine neue App lässt sie in Ruhe; ihre Schalter kommen über `mods/state.old` in die neue Auswahl.
 - Die Gruppe „Circuits“ enthält auch 8 MB RAM, Skip Intro und die zweite Seite selbst: Eine Strecke erkennt man am Merkmal `extra-circuit` oder `circuit-…`.
 - Elf eigene Strecken gepackt: 36 MB, 756 HD-Bilder, im Spiel 297 MB entpackt, App 493 MB (Emulator). Pakete enthalten Daten der Disc, nie weitergeben.
+- Vor dem Übernehmen fragt die App `resolve()`, ob das Spiel damit noch startet. Ersetzt wird über `mods/.replaced`; `merge()` räumt bei jedem Start auf, was eine
+  mittendrin beendete App hinterlässt. Fehlt eine gewählte Version, startet das Spiel gar nicht: Dann gilt die neueste vorhandene.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen

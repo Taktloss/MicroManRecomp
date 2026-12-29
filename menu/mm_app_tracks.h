@@ -31,11 +31,12 @@ public:
     bool remove(const std::string &id);
     /* After a new app has brought its own choice (GameFiles.java keeps the old one in state.old): the tracks the
      * player added keep theirs. */
-    bool merge();      /* at every start; also looks after the pictures */
+    bool merge();      /* at every start; also puts right what an app ended halfway has left, and looks after the pictures */
 
 private:
     std::vector<std::string> own() const;
     void pictures() const;
+    void recover() const;
     bool write_own(const std::vector<std::string> &ids) const;
     std::filesystem::path mods_;
 };
