@@ -319,6 +319,8 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Erster Start packt aus, dann Intro, Menüs, Rennen; Farben wie am PC (2026-12-29: ok im Emulator)
 - [ ] Zurück-Taste öffnet das Menü, Hintergrund und zurück: Ton aus und an, Bild da (2026-12-29: ok im Emulator)
 - [ ] „Disc getrennt“: App fragt danach, lehnt eine falsche Datei ab, nimmt beide Spuren zusammen, Rennen läuft (2026-12-29: ok im Emulator)
+- [ ] Fenster während des Bauens schließen: Frage, „Esc“ baut weiter, zweites Schließen bricht ab, alte App bleibt (2026-12-29: ok)
+- [ ] Andere Disc wählen, ohne Spielen beenden: beim nächsten Start ist sie noch gewählt (2026-12-29: ok)
 - [ ] Neue App über die alte: Spielstände und Einstellungen bleiben (2026-12-29: ok im Emulator)
 - [ ] Auf einem echten Gerät: Tempo, Ton, Gamepad vor und nach dem Start, sperrt es die Installation?
 

@@ -2425,6 +2425,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ### Android-App (Teil 30, 2026-12-29)
 - Dasselbe Projekt baut PC und Android (`if(ANDROID)` in `CMakeLists.txt` und `psxrecomp`). Hülle in `android/`, Bau, Kopieren und Installieren in `tools/android_app.py`,
   Seite „Android-App“ unter Einstellungen in `menu/mm_android*`. Ohne Netzwerkspiel, Tasten auf dem Bildschirm und VR.
+- Fenster schließen während der Arbeit an der App fragt nach wie „Beenden“ (`Menu::may_close`). Welche Disc-Spur eine Datei ist, erkennt die App am Inhalt, auch ohne Größenangabe (Cloud).
+- Eine im Startmenü gewählte Disc wird auch beim Beenden ohne Spielen gemerkt: `psx_launcher_disc_chosen()` in `psxrecomp`, `recomp-ui` unverändert.
 - Zwei Arten, Zeile „Disc“ auf der Seite (`menu.ini`: `android_disc`): „in der App“ (387 MB) oder „getrennt“ (60 MB). Getrennt fragt die App beim ersten Start nach den `.bin`-Dateien
   (`disc.txt` in der App nennt Größe, SHA-256 und Namen, geprüfte stehen in `.disc`). Wechsel und neue Fassungen fragen nicht noch einmal, solange es dieselbe Disc ist.
 - Die App enthält Spielcode, Strecken und Mods, je nach Art auch die Disc. Beide Arten nie weitergeben. Sie bleibt beim Programm in `android/`, der Schlüssel in `~/.local/share/micromaniacs-recomp/`. Mit einem
@@ -2436,7 +2438,6 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Unterbricht Android das Auspacken, geht es beim nächsten Start weiter (`.part`, `.ready`). Alle 32 MB wird geschrieben, sonst beendet Android die App wegen Speichermangels.
 
 ## Offene Fragen / unsichere Annahmen
-- **Startmenü:** Wer nach „Hauptmenü“ eine andere Disc wählt und dann ohne Spielen beendet, findet beim nächsten Start wieder die alte (beim Spielen wird sie gemerkt).
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.

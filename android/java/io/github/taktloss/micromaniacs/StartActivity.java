@@ -139,21 +139,16 @@ public class StartActivity extends Activity {
         new Thread(() -> take(chosen), "disc").start();
     }
 
-    /** Which file is which is told by its size, whether it is the right one by its checksum. */
+    /** Which file is which is told by its content: the player may choose them in any order, from any place. */
     private void take(List<Uri> chosen) {
         File dir = getFilesDir();
         boolean wrong = false;
         synchronized (StartActivity.class) {
             for (Uri uri : chosen) {
                 try (AssetFileDescriptor file = getContentResolver().openAssetFileDescriptor(uri, "r")) {
-                    GameFiles.Track track = null;
-                    for (GameFiles.Track t : GameFiles.missing(dir)) if (file != null && t.size == file.getLength()) track = t;
-                    if (track == null) {
-                        wrong = true;
-                        continue;
-                    }
+                    if (file == null) throw new IOException("no file");
                     int[] last = {-1};
-                    GameFiles.take(file.createInputStream(), dir, track, dir.getUsableSpace(), (done, total) -> {
+                    GameFiles.take(file.createInputStream(), dir, file.getLength(), GameFiles.missing(dir), dir.getUsableSpace(), (done, total) -> {
                         int now = (int) (done * 1000 / total);
                         if (now == last[0]) return;
                         last[0] = now;

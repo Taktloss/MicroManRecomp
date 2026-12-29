@@ -67,6 +67,9 @@ public:
     void back();
     void reset();              /* to the first page */
     void refresh();            /* ask the source again; the cursor stays on its row */
+    /* The window is to be closed: true when that needs no question, or the question was there already. Else it is asked
+     * now, on this row of the first page. */
+    bool may_close(const std::string &row);
     void stand(const std::string &row);   /* put the cursor there, if it is among the rows */
 
     const Screen &screen() const { return now_; }

@@ -18,6 +18,7 @@
 
 #include "launcher_binds.h"
 #include "launcher_debug.h"
+#include "launcher_disc_choice.h"
 #include "launcher_gl.h"
 #include "launcher_input.h"
 #include "launcher_mod_preparation.h"
@@ -328,10 +329,12 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         int ww = 0, wh = 0;
         SDL_GetWindowSize(p->window, &ww, &wh);
         SDL_Event e;
+        bool asked = false;               /* SDL sends a quit after the close of the last window */
         if (SDL_WaitEventTimeout(&e, 16)) do {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
                 if (busy) close = true;
-                else p->should_quit = true;
+                else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && !menu.may_close("quit")) asked = true;
+                else if (!asked) p->should_quit = true;
             } else if (busy) {
                 if ((e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) || (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST))
                     work.job.request_cancel();
@@ -420,11 +423,21 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
 
 }
 
-extern "C" LngAction mmr_menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+static LngAction menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     const char *old = SDL_getenv("MMR_ALTES_MENUE");
     if (!(old && *old == '1') && !m->in_session) {
         const LngAction act = run(p, m, th);
         if (act != LNG_ACTION_NONE) return act;
     }
     return old_menu(p, m, th);
+}
+
+extern "C" LngAction mmr_menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+    const std::string before = m->rom_full;
+    psx_launcher_disc_chosen("");
+    const LngAction act = menu_run(p, m, th);
+    /* another disc, and the right one: kept without playing first */
+    if (act == LNG_ACTION_QUIT && !m->profile_handoff && before != m->rom_full && launcher_model_can_launch(m))
+        psx_launcher_disc_chosen(m->rom_full);
+    return act;
 }

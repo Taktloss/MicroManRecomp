@@ -99,6 +99,19 @@ void Menu::back() {
     show();
 }
 
+bool Menu::may_close(const std::string &row) {
+    if (stack_.empty() && asked_ == row) return true;
+    const Screen first = source_.screen(stack_.empty() ? at_.screen : stack_.front().screen, "");
+    for (int i = 0; i < (int)first.rows.size(); i++) {
+        if (first.rows[i].id != row || first.rows[i].confirm.empty()) continue;
+        reset();
+        stand(row);
+        asked_ = row;
+        return false;
+    }
+    return true;
+}
+
 void Menu::reset() {
     asked_.clear();
     if (!stack_.empty()) at_ = stack_.front();

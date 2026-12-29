@@ -217,6 +217,25 @@ static void leaving_asks_first() {
     CHECK(!find(d.menu.screen(), "old-menu")->confirm.empty());
 }
 
+static void closing_the_window_asks_too() {
+    Desk d;
+    d.page();
+    CHECK(d.menu.may_close("quit"));
+    d.view.task = Task::Build;
+    d.frame();
+    CHECK(!d.menu.may_close("quit"));
+    d.frame();
+    SAME(d.at(), "quit");
+    SAME(d.menu.help(), T(Text::AskStopApp));
+    CHECK(d.menu.may_close("quit"));                     /* closed once more */
+    d.press(Key::Back);                                  /* no: it goes on */
+    CHECK(d.host.gone.empty() && d.view.working() && !d.menu.asking());
+    CHECK(!d.menu.may_close("quit"));
+    done(d.view, Task::Build);
+    d.frame();
+    CHECK(d.menu.may_close("quit"));
+}
+
 static void words_for_every_error() {
     for (int l = 0; l < (int)Lang::Count; l++) {
         set_language((Lang)l);
@@ -349,6 +368,7 @@ int main() {
     rows_stay_while_it_builds();
     a_late_yes_builds_nothing();
     leaving_asks_first();
+    closing_the_window_asks_too();
     words_for_every_error();
     devices();
     with_or_without_the_disc();

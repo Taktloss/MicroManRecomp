@@ -162,11 +162,42 @@ final class GameFiles {
         return out;
     }
 
-    static void take(InputStream in, File dir, Track t, long free, Progress progress) throws IOException {
-        free += drop(new File(dir, t.path + ".new"));
-        if (t.size + SPARE > free) throw new NoSpace(t.size + SPARE - free);
-        copyOne(path -> in, t.path, t.entry, new File(dir, t.path), 0, t.size, progress);
-        note(new File(dir, DISC_THERE), t);
+    /** Takes one of the files that are missing. Which one is told by its content; size (0 or less: not known) only saves
+     *  reading a file that cannot be it. */
+    static void take(InputStream in, File dir, long size, List<Track> lacks, long free, Progress progress) throws IOException {
+        long most = 0;
+        for (Track t : lacks) {
+            free += drop(new File(dir, t.path + ".new"));
+            if (size <= 0 || t.size == size) most = Math.max(most, t.size);
+        }
+        if (most == 0) throw new WrongFile("size " + size);
+        if (most + SPARE > free) throw new NoSpace(most + SPARE - free);
+        File fresh = new File(dir, lacks.get(0).path + ".new");
+        fresh.getParentFile().mkdirs();
+        try {
+            MessageDigest sum = sha256();
+            long done = 0;
+            try (InputStream from = in; OutputStream out = new FileOutputStream(fresh)) {
+                byte[] buffer = new byte[1 << 20];
+                for (int n; (n = from.read(buffer)) > 0; ) {
+                    done += n;
+                    if (done > most) throw new WrongFile("too long");
+                    sum.update(buffer, 0, n);
+                    out.write(buffer, 0, n);
+                    progress.at(done, most);
+                }
+            }
+            String is = hex(sum);
+            for (Track t : lacks) {
+                if (t.size != done || !t.entry.sha.equals(is)) continue;
+                if (!fresh.renameTo(new File(dir, t.path))) throw new IOException("cannot write " + t.path);
+                note(new File(dir, DISC_THERE), t);
+                return;
+            }
+            throw new WrongFile("another file");
+        } finally {
+            drop(fresh);
+        }
     }
 
     private static void note(File there, Track t) throws IOException {

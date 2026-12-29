@@ -185,21 +185,45 @@ public final class GameFilesTest {
         List<GameFiles.Track> lacks = GameFiles.missing(dir);
         check(lacks.size() == 1 && lacks.get(0).name.equals("My (Track 1).bin") && lacks.get(0).size == 3000, "asks for it");
         try {
-            GameFiles.take(in("x".repeat(3000)), dir, lacks.get(0), PLENTY, (d, t) -> {});
+            GameFiles.take(in("x".repeat(3000)), dir, 3000, lacks, PLENTY, (d, t) -> {});
             check(false, "another disc of the same size");
         } catch (GameFiles.WrongFile expected) { }
         check(GameFiles.missing(dir).size() == 1 && !new File(dir, "disc/track1.bin.new").exists(), "nothing taken");
         try {
-            GameFiles.take(in("t".repeat(3000)), dir, lacks.get(0), 1000, (d, t) -> {});
+            GameFiles.take(in("t".repeat(3000)), dir, 3000, lacks, 1000, (d, t) -> {});
             check(false, "no room");
         } catch (GameFiles.NoSpace expected) { }
-        GameFiles.take(in("t".repeat(3000)), dir, lacks.get(0), PLENTY, (d, t) -> {});
+        GameFiles.take(in("t".repeat(3000)), dir, 3000, lacks, PLENTY, (d, t) -> {});
         check(GameFiles.missing(dir).isEmpty(), "complete");
         a.put("game.toml", "two");
         sync(a, dir);
         check(GameFiles.missing(dir).isEmpty() && text(dir, "game.toml").equals("two"), "an update does not ask again");
         Files.write(new File(dir, "disc/track1.bin").toPath(), "short".getBytes());
         check(GameFiles.missing(dir).size() == 1, "damaged");
+    }
+
+    /** Some places, a cloud for one, do not say how long a file is. */
+    static void filesOfUnknownLength(File dir) throws IOException {
+        App a = app();
+        a.put("disc/track2.bin", "v".repeat(500));
+        String list = "";
+        for (String l : new String(a.list()).split("\n")) if (l.contains("disc/track")) list += l + "\tT\n";
+        a.files.remove("disc/track1.bin");
+        a.files.remove("disc/track2.bin");
+        a.put("disc.txt", list);
+        sync(a, dir);
+        check(GameFiles.missing(dir).size() == 2, "both");
+        for (String wrong : new String[] {"", "v".repeat(499), "w".repeat(500), "t".repeat(3001), "t".repeat(9000)})
+            try {
+                GameFiles.take(in(wrong), dir, -1, GameFiles.missing(dir), PLENTY, (d, t) -> {});
+                check(false, "wrong file of " + wrong.length());
+            } catch (GameFiles.WrongFile expected) { }
+        check(GameFiles.missing(dir).size() == 2 && new File(dir, "disc").list((d, n) -> n.endsWith(".new")).length == 0, "nothing taken");
+        long[] top = {0};
+        GameFiles.take(in("v".repeat(500)), dir, -1, GameFiles.missing(dir), PLENTY, (d, t) -> top[0] = Math.max(top[0], d * 1000 / t));
+        check(top[0] <= 1000 && GameFiles.missing(dir).size() == 1 && text(dir, "disc/track2.bin").startsWith("v"), "the second, told by its content");
+        GameFiles.take(in("t".repeat(3000)), dir, 0, GameFiles.missing(dir), PLENTY, (d, t) -> {});
+        check(GameFiles.missing(dir).isEmpty() && text(dir, "disc/track1.bin").startsWith("t"), "complete");
     }
 
     static void fromOneKindToTheOther(File dir) throws IOException {
@@ -222,7 +246,7 @@ public final class GameFilesTest {
     public static void main(String[] args) throws IOException {
         Test[] all = {GameFilesTest::firstStartCopiesAll, GameFilesTest::tooLittleSpace, GameFilesTest::brokenCopyIsRepeated, GameFilesTest::leftoversMakeRoom,
                 GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::damagedFile,
-                GameFilesTest::ownDisc, GameFilesTest::fromOneKindToTheOther};
+                GameFilesTest::ownDisc, GameFilesTest::filesOfUnknownLength, GameFilesTest::fromOneKindToTheOther};
         for (int i = 0; i < all.length; i++) {
             Path dir = Path.of(args[0], "case" + i);
             Files.createDirectories(dir);
