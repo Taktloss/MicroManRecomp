@@ -85,7 +85,11 @@ Python, and builds with Apple's clang (under two minutes on an M4).
 is not signed: if macOS refuses to open it, Control-click it and choose Open.
 A disc kept in Documents or Downloads makes macOS ask whether Terminal may read
 that folder. Player 1 starts on the keyboard: pick your controller in the
-launcher's PLAYER 1 tab.
+start menu under Settings, Controls.
+
+The start menu works with mouse, keyboard or gamepad, in the five languages of
+the game. The same menu opens while playing: F10, Ctrl+L, or Select and the left
+stick pressed together. `MMR_ALTES_MENUE=1` brings back the framework's launcher.
 
 The release zip contains **no game code**: only the runtime setup host, the
 framework tools and OpenBIOS.

@@ -2407,7 +2407,23 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Die Streckenliste eines Turniers (`0x80087AEC`) fragt Namen mit a1 = 0, das Raster mit 1. Auf Seite 2 bekommt nur a1 ≠ 0 eigene Namen. Im Spiel war das Turnier von Seite 2 aus im Zeitfahren nicht zu erreichen.
 - Module (`0x80068A5C`): 1 Hauptmenü, 2 Rennen, 4 Ergebnis, 5 Figurenwahl, 6 Streckenwahl.
 
+### Startmenü und Menü im Spiel (Teil 27, 2026-12-29)
+- Code in `menu/`: `mm_core` Bedienung, `mm_text` fünf Sprachen, `mm_pages` Seiten (für beide Menüs dieselben), `mm_draw` Aussehen, `mm_common` Eingabe und Bild,
+  `mm_figure` Figuren, `mm_start` vor dem Start, `mm_game` im Spiel. `recomp-ui` und `psxrecomp` sind unverändert: `CMakeLists.txt` benennt nur zwei Aufrufe
+  in `recomp-ui` um (`launcher_backend_run`, `launcher_platform_present`). `MMR_ALTES_MENUE=1` schaltet auf das alte Menü zurück.
+- Das alte Menü bleibt für Netzwerkspiel, Tastenbelegung, übrige Einstellungen und die Ersteinrichtung. Eine alte Seite gilt als verlassen, sobald sie zu ihrer Startseite geht.
+- `menu.ini` neben dem Programm merkt sich Sprache und Lautstärke. Die Lautstärke speichert das Framework selbst nirgends.
+- Wo was gespeichert wird: Vollbild, VSync, Tongerät, Spieler, Speicherkarten in `settings.toml`; Schärfe, HD, Röhrenbild, Bildformat, Klang, Intro, Zurückspulen, Cheats und
+  Strecken in `mods/state.toml` (gleiche Schnittstelle wie das alte Menü). Ohne Änderung bleibt `settings.toml` bytegleich.
+- Im Spiel wirken sofort: Vollbild, VSync, Lautstärke und Optionen, die das Framework live übernimmt. Alles andere trägt den Hinweis „Gilt ab dem nächsten Start“.
+- Gehaltene Tasten: Nach dem Schließen meldet das Menü dem Framework noch „offen“ (ohne Pause und Bild), bis alles losgelassen ist, was beim Schließen gedrückt war.
+- „Neu starten“ setzt `PSX_NO_LAUNCHER=1` für den neuen Prozess, sonst käme das Startmenü.
+- Figuren: `MANIACS/DATA/CHARSEL.MNG` von der Disc des Spielers, alle zwölf bildpunktgleich zu `tools/anzeigen/eigene.py`. Die vier geheimen erscheinen nur mit dem
+  Cheat „alle Figuren“ (die Speicherkarte kennt die Freischaltung nicht). Nichts davon liegt im Repo.
+- Die Menüdateien übersetzen auch mit MinGW; einen ganzen Windows-Bau gab es dazu noch nicht (`build-ci-win` ist unbrauchbar, seine SDL-Quelle lag in `/tmp`).
+
 ## Offene Fragen / unsichere Annahmen
+- **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
 - **Strecken-Editor Teil 27:** Die Übersetzungen hat kein Muttersprachler gelesen.
 - **Sammlung im Editor (Teil 28, 2026-12-29):** `tools/mmtrack/texturen`, 217 Bilder als WebP (512 Punkte, zusammen 6,7 MB) mit `texturen.json` (Art, Namen in fünf Sprachen).
   125 davon mit einem Bildgenerator erzeugt, 92 aus den eigenen Strecken; nichts vom Spiel. Fotoflächen sind entlang der besten Überlappung nahtlos gemacht.

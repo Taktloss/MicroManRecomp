@@ -6,9 +6,9 @@ namespace mm {
 namespace {
 
 const char *const words[][(int)Lang::Count] = {
-#define MM_TEXT(id, en, fr, de, es, it) {en, fr, de, es, it},
+#define MMR_TEXT(id, en, fr, de, es, it) {en, fr, de, es, it},
 #include "mm_text.inc"
-#undef MM_TEXT
+#undef MMR_TEXT
 };
 Lang now = Lang::En;
 

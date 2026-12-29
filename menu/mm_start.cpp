@@ -182,6 +182,9 @@ public:
         return there;
     }
     void open_editor() override {
+        static Uint64 last;                 /* the browser takes a moment: an impatient second press is the same wish */
+        if (last && SDL_GetTicks() - last < 5000) return;
+        last = SDL_GetTicks();
 #ifdef _WIN32
         const char *python = "python";
 #else

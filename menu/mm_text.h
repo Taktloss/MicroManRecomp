@@ -9,9 +9,9 @@ namespace mm {
 enum class Lang { En, Fr, De, Es, It, Count };   /* the order of the game (0x800698D4) */
 
 enum class Text {
-#define MM_TEXT(id, en, fr, de, es, it) id,
+#define MMR_TEXT(id, en, fr, de, es, it) id,
 #include "mm_text.inc"
-#undef MM_TEXT
+#undef MMR_TEXT
     Count
 };
 
