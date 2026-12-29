@@ -80,11 +80,36 @@ void save_volume(int percent) {
     write_ini(i);
 }
 
+Changed g_changed;
+
 /* ---- input */
 
 void Input::clear() {
     held_ = -1;
     sticks_.clear();
+    /* a stick at rest says nothing by itself, so look */
+    int n = 0;
+    SDL_JoystickID *all = SDL_GetGamepads(&n);
+    for (int i = 0; all && i < n; i++)
+        if (SDL_Gamepad *g = SDL_GetGamepadFromID(all[i]))
+            sticks_.push_back({all[i], {std::abs((int)SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX)) < RESTING,
+                                        std::abs((int)SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY)) < RESTING}, {0, 0}});
+    SDL_free(all);
+}
+
+bool Held::event(const SDL_Event &e) {
+    const auto pad = [&] { return std::pair<int, int>((int)e.gbutton.which + 1, e.gbutton.button); };
+    switch (e.type) {
+    case SDL_EVENT_KEY_DOWN: down_.insert({0, e.key.scancode}); return wait_.count({0, e.key.scancode}) != 0;
+    case SDL_EVENT_KEY_UP: down_.erase({0, e.key.scancode}); wait_.erase({0, e.key.scancode}); return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: down_.insert(pad()); return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: down_.erase(pad()); wait_.erase(pad()); return false;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        for (auto *s : {&down_, &wait_})
+            for (auto i = s->begin(); i != s->end();) i = i->first == (int)e.gdevice.which + 1 ? s->erase(i) : std::next(i);
+        return false;
+    default: return false;
+    }
 }
 
 void Input::press(Menu &m, Key k, Uint64 now) {
@@ -173,7 +198,7 @@ bool Input::event(const SDL_Event &e, Menu &m, float ww, float wh) {
         return true;
     }
     case SDL_EVENT_MOUSE_WHEEL:
-        if (e.wheel.y != 0) m.wheel(e.wheel.y > 0 ? -1 : 1);
+        if (e.wheel.y != 0) m.wheel(e.wheel.y > 0 ? 1 : -1);
         return true;
     default:
         return false;

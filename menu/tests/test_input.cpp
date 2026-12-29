@@ -81,5 +81,37 @@ int main() {
     mouse.motion.x += 9;
     in.event(mouse, m, 1920, 720);
     SAME(at(), 4);
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.y = -1;                                       /* towards the player: down the list */
+    FakeHost many;
+    for (int i = 0; i < 30; i++) many.features.push_back({"mmr.track.x", "extra-circuit", "Strecke", "Circuits", false, false, {}});
+    Pages long_pages(many);
+    Menu list(long_pages, "start");
+    list.open("tracks", "list");
+    in.event(wheel, list, 1280, 720);
+    SAME(list.first_row(), 1);
+
+    {   /* the menu closes with Esc still down: its repeats stay here, another key does not */
+        Held h;
+        SDL_Event esc = key(SDLK_ESCAPE), other = key(SDLK_X);
+        esc.key.scancode = SDL_SCANCODE_ESCAPE; other.key.scancode = SDL_SCANCODE_X;
+        CHECK(!h.event(esc));
+        h.wait();
+        CHECK(h.waiting());
+        esc.key.repeat = true;
+        CHECK(h.event(esc) && !h.event(other));
+        esc.type = SDL_EVENT_KEY_UP;
+        CHECK(!h.event(esc) && !h.waiting());
+        esc.type = SDL_EVENT_KEY_DOWN; esc.key.repeat = false;
+        CHECK(!h.event(esc));
+        h.event(button(3, 0, true)); h.event(button(4, 0, true));
+        esc.type = other.type = SDL_EVENT_KEY_UP; h.event(esc); h.event(other);
+        h.wait();
+        SDL_Event gone{};
+        gone.type = SDL_EVENT_GAMEPAD_REMOVED; gone.gdevice.which = 3;
+        h.event(gone); CHECK(h.waiting());
+        h.event(button(4, 0, false)); CHECK(!h.waiting());
+    }
     std::puts("input ok");
 }

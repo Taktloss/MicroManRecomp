@@ -6,12 +6,10 @@
  */
 #include <SDL3/SDL.h>
 
-#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <thread>
 
 #include "host_osd.h"
@@ -58,9 +56,16 @@ public:
             save_volume(i * 5);
             return;
         }
-        if (s == Set::Fullscreen) video_.fullscreen = i;
-        else video_.vsync = kVsync[i];
-        h_->video_apply(&video_);
+        if (s == Set::Fullscreen) g_changed.fullscreen = video_.fullscreen = i;
+        else {
+            video_.vsync = kVsync[i];
+            g_changed.vsync = i;
+        }
+        PsxHostVideoSettings now{};         /* the sharpness may have changed since the menu opened */
+        h_->video_get(&now);
+        now.fullscreen = video_.fullscreen;
+        now.vsync = video_.vsync;
+        h_->video_apply(&now);
     }
 
     bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
@@ -94,22 +99,18 @@ SDL_Window *g_window;
 std::thread::id g_main;
 std::unique_ptr<Shown> g_menu;
 Input g_input;
-Canvas g_canvas;             /* only on the drawing thread */
+Canvas &g_canvas = *new Canvas;   /* only on the drawing thread; never destroyed, OpenGL is gone when the program ends */
 Uint64 g_began;
 
-/* What is still held when the menu closes must not reach the game: until all of it is let go, the runtime
- * goes on believing the menu is open, only without the pause and without a picture. */
-std::set<int> g_held;        /* gamepad buttons, id * 256 + button */
-std::set<int> g_wait_pad;
-std::vector<int> g_wait_keys;
+/* Until all of it is let go, the runtime goes on believing the menu is open, only without the pause and a picture. */
+Held g_held;
 
 void open_menu() {
     g_menu = std::make_unique<Shown>(g_host);
     load_language(g_menu->host.mods());
     g_menu->menu.refresh();
     g_input.clear();
-    g_wait_pad.clear();
-    g_wait_keys.clear();
+    g_held.forget();
     g_began = SDL_GetTicks();
     g_host->set_paused(1);              /* a network game goes on */
 }
@@ -118,19 +119,8 @@ void close_menu() {
     if (!g_menu) return;
     g_menu.reset();
     g_input.clear();
-    g_wait_pad = g_held;
-    int n = 0;
-    const bool *down = SDL_GetKeyboardState(&n);
-    g_wait_keys.clear();
-    for (int i = 0; i < n; i++)
-        if (down[i]) g_wait_keys.push_back(i);
+    g_held.wait();
     g_host->set_paused(0);
-}
-
-bool letting_go() {
-    const bool *down = SDL_GetKeyboardState(nullptr);
-    g_wait_keys.erase(std::remove_if(g_wait_keys.begin(), g_wait_keys.end(), [&](int k) { return !down[k]; }), g_wait_keys.end());
-    return !g_wait_keys.empty() || !g_wait_pad.empty();
 }
 
 void put_environment(const char *name, const char *value) {
@@ -164,7 +154,6 @@ int attach(void *, void *window, void *, const PsxMenuHost *host) {
     static bool first = true;           /* started without the start menu, or anew: the volume is not set yet */
     if (const int v = saved_volume(); first && v >= 0) host_volume_set(v);
     first = false;
-    g_held.clear();
     return 1;
 }
 
@@ -172,23 +161,15 @@ int event(void *, const void *p) {
     if (!p) return 0;
     const SDL_Event &e = *(const SDL_Event *)p;
     std::lock_guard<std::mutex> l(g_lock);
+    const bool repeat = g_held.event(e);
     if (!g_host) return 0;
+    if (repeat && !g_menu) return 1;
     bool toggle = false;
     if (e.type == SDL_EVENT_KEY_DOWN)
         toggle = !e.key.repeat && (e.key.key == SDLK_F10 || (e.key.key == SDLK_L && (e.key.mod & SDL_KMOD_CTRL)));
-    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-        const int pad = (int)e.gbutton.which * 256, b = e.gbutton.button;
-        g_held.insert(pad + b);
-        toggle = (b == SDL_GAMEPAD_BUTTON_BACK || b == SDL_GAMEPAD_BUTTON_LEFT_STICK) && g_held.count(pad + SDL_GAMEPAD_BUTTON_BACK) &&
-                 g_held.count(pad + SDL_GAMEPAD_BUTTON_LEFT_STICK);
-    }
-    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
-        g_held.erase((int)e.gbutton.which * 256 + e.gbutton.button);
-        g_wait_pad.erase((int)e.gbutton.which * 256 + e.gbutton.button);
-    }
-    if (e.type == SDL_EVENT_GAMEPAD_REMOVED)
-        for (std::set<int> *s : {&g_held, &g_wait_pad})
-            for (auto i = s->begin(); i != s->end();) i = *i / 256 == (int)e.gdevice.which ? s->erase(i) : std::next(i);
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        toggle = (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK) &&
+                 g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_BACK) && g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_LEFT_STICK);
     if (toggle) {
         if (g_menu) close_menu();
         else open_menu();
@@ -213,10 +194,10 @@ int event(void *, const void *p) {
 int is_open(void *) {
     std::lock_guard<std::mutex> l(g_lock);
     if (std::this_thread::get_id() != g_main) return g_menu != nullptr;
-    if (!g_menu) return g_host && letting_go();
+    if (!g_menu) return g_host && g_held.waiting();
     g_input.tick(g_menu->menu, SDL_GetTicks());
     act();
-    return g_menu || letting_go();
+    return g_menu || g_held.waiting();
 }
 
 void set_open(void *, int open) {
@@ -225,8 +206,7 @@ void set_open(void *, int open) {
     if (open && !g_menu) open_menu();
     if (!open) {
         close_menu();
-        g_wait_keys.clear();
-        g_wait_pad.clear();
+        g_held.forget();
     }
 }
 
@@ -246,8 +226,7 @@ void draw(void *, int w, int h) {
 void detach(void *) {
     std::lock_guard<std::mutex> l(g_lock);
     g_menu.reset();
-    g_wait_keys.clear();
-    g_wait_pad.clear();
+    g_held.forget();
     g_canvas.close();
     g_host = nullptr;
 }

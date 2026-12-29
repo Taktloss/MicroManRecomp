@@ -273,6 +273,14 @@ void Pages::files(Screen &s, const std::string &folder) {
     s.status = folder;
     s.empty = T(Text::FolderEmpty);
     if (at.has_parent_path() && at != at.root_path()) s.rows.push_back(row("dir:" + at.parent_path().u8string(), T(Text::FolderUp)));
+#ifdef _WIN32
+    if (at == at.root_path())
+        for (char c = 'A'; c <= 'Z'; c++) {
+            const std::string drive = std::string(1, c) + ":\\";
+            std::error_code no;
+            if (fs::u8path(drive) != at && fs::exists(fs::u8path(drive), no)) s.rows.push_back(row("dir:" + drive, drive));
+        }
+#endif
     std::vector<Row> folders, found;
     std::error_code ec;
     fs::directory_iterator it(at, fs::directory_options::skip_permission_denied, ec);
@@ -287,7 +295,7 @@ void Pages::files(Screen &s, const std::string &folder) {
         std::error_code no;
         if (it->is_directory(no)) {
             folders.push_back(row("dir:" + full, name + "/"));
-        } else if (for_disc_ ? ends(name, ".cue") || ends(name, ".chd") || ends(name, ".bin") : ends(name, ".psxmod")) {
+        } else if (for_disc_ ? ends(name, ".cue") || ends(name, ".chd") || ends(name, ".bin") || ends(name, ".iso") || ends(name, ".img") || ends(name, ".car") : ends(name, ".psxmod")) {
             /* a .bin beside its .cue is a part of it */
             if (for_disc_ && ends(name, ".bin") && fs::exists(fs::path(it->path()).replace_extension(".cue"), no)) continue;
             found.push_back(row("file:" + full, name));

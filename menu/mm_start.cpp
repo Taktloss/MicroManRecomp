@@ -42,11 +42,19 @@ extern "C" void mmr_old_present(LauncherPlatform *p) {
     }
 }
 
+/* The old pages have the volume, too, but nobody else writes it down. */
+static LngAction old_menu(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
+    const int before = m->s.volume;
+    const LngAction act = launcher_backend_run(p, m, th);
+    if (m->s.volume != before) mm::save_volume(m->s.volume);
+    return act;
+}
+
 LngAction mm_old_page(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th, LngView view) {
     launcher_model_set_view(m, view);
     g_old = m;
     g_back = false;
-    LngAction act = launcher_backend_run(p, m, th);
+    LngAction act = old_menu(p, m, th);
     g_old = nullptr;
     if (!g_back || act != LNG_ACTION_QUIT) return act;
     p->should_quit = false;
@@ -250,6 +258,9 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     if (const int v = saved_volume(); v >= 0 && !g_volume_known) launcher_model_volume_delta(m, v - m->s.volume);
     g_volume_known = true;            /* back from the game its own volume counts */
     StartHost host(m);
+    if (g_changed.fullscreen >= 0) host.set(Set::Fullscreen, g_changed.fullscreen);
+    if (g_changed.vsync >= 0) host.set(Set::Vsync, g_changed.vsync);
+    g_changed = {};
     Pages pages(host);
     load_language(m->mods);
     Menu menu(pages, "start");
@@ -335,6 +346,8 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         glClear(GL_COLOR_BUFFER_BIT);
         if (!canvas.draw(menu, v)) {
             std::fprintf(stderr, "menu: cannot draw here, the old menu opens\n");
+            host.save_mods();
+            close_picture();
             return LNG_ACTION_NONE;
         }
         if (busy) {
@@ -352,7 +365,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
             if (launcher_model_bios_blocks_play(m) || !launcher_model_can_launch(m) || !launcher_model_prepare_rom_patch(m)) {
                 host.save_mods();             /* the old menu knows what is missing, and says it */
                 close_picture();
-                return launcher_backend_run(p, m, th);
+                return old_menu(p, m, th);
             }
             switch (work.launch(m->mods, m->in_session, launcher_model_effective_rom_path(m))) {
             case LauncherModPreparation::Request::Ready: m->action = LNG_ACTION_LAUNCH; break;
@@ -366,7 +379,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         case Host::Go::OldMenu:
             host.save_mods();
             close_picture();
-            return launcher_backend_run(p, m, th);
+            return old_menu(p, m, th);
         case Host::Go::Quit: m->action = LNG_ACTION_QUIT; break;
         default: break;
         }
@@ -390,5 +403,5 @@ extern "C" LngAction mmr_menu_run(LauncherPlatform *p, LauncherModel *m, const L
         const LngAction act = run(p, m, th);
         if (act != LNG_ACTION_NONE) return act;
     }
-    return launcher_backend_run(p, m, th);
+    return old_menu(p, m, th);
 }

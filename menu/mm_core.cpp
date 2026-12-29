@@ -37,6 +37,8 @@ void Menu::set_row(int row) {
     at_.scroll = std::clamp(at_.scroll, 0, std::max(0, count - n));
 }
 
+void Menu::keep_scroll() { at_.scroll = std::clamp(at_.scroll, 0, std::max(0, (int)now_.rows.size() - visible_rows())); }
+
 /* Reads the screen and puts the cursor back on the row it stood on, by its name: the rows may have moved, and
  * their words may be in another language now. */
 void Menu::show() {
@@ -45,7 +47,7 @@ void Menu::show() {
     if (at_.cursor.zone == Zone::Tabs) {
         if (tab_count()) {
             at_.cursor.index = std::clamp(at_.cursor.index, 0, tab_count() - 1);
-            at_.scroll = std::clamp(at_.scroll, 0, std::max(0, (int)now_.rows.size() - visible_rows()));
+            keep_scroll();
             return;
         }
         at_.cursor.zone = Zone::Rows;
@@ -53,6 +55,10 @@ void Menu::show() {
     int row = -1;
     for (int i = 0; i < (int)now_.rows.size(); i++)
         if (now_.rows[i].id == at_.row && can_stand(i)) row = i;
+    if (row >= 0 && row == at_.cursor.index) {      /* nothing moved: the wheel may have turned the list away from it */
+        keep_scroll();
+        return;
+    }
     if (row < 0) {
         const int near = std::clamp(at_.cursor.index, 0, std::max(0, (int)now_.rows.size() - 1));
         row = near_row(near, 1);

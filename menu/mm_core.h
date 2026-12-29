@@ -95,6 +95,7 @@ private:
     void act();
     void turn(int dir);
     void show();
+    void keep_scroll();
 
     Source &source_;
     Screen now_;

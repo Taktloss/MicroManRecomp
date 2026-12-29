@@ -5,7 +5,9 @@
 #include <SDL3/SDL.h>
 
 #include <functional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "mm_draw.h"
@@ -41,6 +43,24 @@ private:
     std::vector<Stick> sticks_;
     Pad pad_ = Pad::Xbox;
 };
+
+/* What is still held when the menu closes must not reach the game: neither as a button that is down, nor as the
+ * repeats of a key. A held Esc would leave a network game. */
+class Held {
+public:
+    bool event(const SDL_Event &);        /* every event; true: a repeat of something that has to be let go first */
+    void wait() { wait_ = down_; }        /* the menu closes */
+    void forget() { wait_.clear(); }
+    bool waiting() const { return !wait_.empty(); }
+    bool button(SDL_JoystickID pad, int b) const { return down_.count({(int)pad + 1, b}) != 0; }
+
+private:
+    std::set<std::pair<int, int>> down_, wait_;   /* {0, scancode} or {gamepad + 1, button} */
+};
+
+/* Changed inside the game: the start menu that follows gets the old values from the runtime. -1: nothing changed. */
+struct Changed { int fullscreen = -1, vsync = -1; };
+extern Changed g_changed;
 
 /* An ImGui context of our own, for the time one menu is open. Never leaves another one switched. */
 class Canvas {

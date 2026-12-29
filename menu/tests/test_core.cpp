@@ -98,6 +98,7 @@ int main() {
         for (int i = 0; i < 39; i++) m.key(Key::Down, Device::Gamepad);
         SAME(on(m), std::string("r39")); SAME(m.first_row(), 31);
         m.wheel(100); SAME(m.first_row(), 0); SAME(on(m), std::string("r39"));
+        m.wheel(-2); m.refresh(); SAME(m.first_row(), 2); SAME(on(m), std::string("r39"));   /* asked again every picture */
         m.key(Key::Down, Device::Gamepad); SAME(on(m), std::string("r0")); SAME(m.first_row(), 0);
         m.reset(); SAME(m.depth(), (size_t)1);
     }
