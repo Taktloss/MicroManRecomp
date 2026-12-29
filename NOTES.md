@@ -2456,6 +2456,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
 ## Offene Fragen / unsichere Annahmen
+- **Android, Videos am Anfang:** Laut Sprachmitschnitt flackern Codemasters-Film und Intro auf dem Xiaomi Pad 6 (Adreno, 144 Hz) und ruckeln. Im Emulator nicht nachzustellen: 24 s
+  aufgenommen (1440 Bilder), kein zurückspringendes oder schwarzes Bild. Ursache offen; nächster Schritt ist eine Aufnahme auf dem Tablet.
 - **Android-App (Teil 30):** Nur im Emulator (`x86_64`, Android 16) gespielt, die Fassung für echte Geräte nur gebaut und kopiert. Offen auf dem Tablet: Tempo, Wärme, Ton,
   echtes Gamepad (auch erst nach dem Start verbunden), ob es die Installation über Kabel sperrt.
 - **Startmenü Teil 27:** Mit einem echten Gamepad, unter Windows und auf macOS nicht ausprobiert.
