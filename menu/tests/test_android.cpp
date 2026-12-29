@@ -285,6 +285,24 @@ static void devices() {
     CHECK(d.view.error.empty() && d.view.devices_known && d.view.devices.empty());
 }
 
+static void with_or_without_the_disc() {
+    Desk d;
+    d.page();
+    d.ready();
+    d.frame();
+    CHECK(d.view.with_disc);
+    d.press(Key::Down);
+    SAME(d.at(), "with-disc");
+    const std::string in = d.menu.screen().rows[d.menu.cursor().index].value;
+    d.press(Key::Right);
+    CHECK(!d.view.with_disc && d.menu.screen().rows[d.menu.cursor().index].value != in);
+    d.press(Key::Left);
+    CHECK(d.view.with_disc);
+    d.view.task = Task::Build;
+    d.frame();
+    CHECK(!find(d.menu.screen(), "with-disc")->enabled);
+}
+
 static void a_blocked_device() {
     Desk d;
     d.page();
@@ -322,6 +340,7 @@ int main() {
     leaving_asks_first();
     words_for_every_error();
     devices();
+    with_or_without_the_disc();
     a_blocked_device();
     std::puts("android ok");
 }

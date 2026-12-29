@@ -396,7 +396,7 @@ void Pages::tick(Menu &menu) {
 
 void Pages::change(Menu &, const std::string &screen, const std::string &id, int dir) {
     message_.clear();
-    if (AndroidView *v = host_.android(); v && (id == "device" || screen == "license")) {
+    if (AndroidView *v = host_.android(); v && (id == "device" || id == "with-disc" || screen == "license")) {
         android_change(*v, id, dir);
         return;
     }

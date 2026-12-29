@@ -3,4 +3,7 @@
     <string name="unpacking">Descomprimiendo el juego: %1$d %%\nSolo hace falta la primera vez.</string>
     <string name="no_space">No hay espacio suficiente. Libera %1$d MB más y vuelve a empezar.</string>
     <string name="failed">No se ha podido descomprimir el juego: %1$s</string>
+    <string name="need_disc">Esta app usa tu propio disco. Copia sus archivos al dispositivo y elígelos aquí. Todavía falta:%1$s</string>
+    <string name="choose_disc">Elegir archivos</string>
+    <string name="wrong_disc">No era el archivo correcto, o está dañado.</string>
 </resources>

@@ -426,7 +426,13 @@ def language(program: Path) -> str:
     return m.group(1) if m else "en"
 
 
-def game_files(root: Path, program: Path, built: Path, disc: Path) -> list[tuple[str, Path | bytes]]:
+def file_hash(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def game_files(root: Path, program: Path, built: Path, disc: Path,
+               with_disc: bool = True) -> list[tuple[str, Path | bytes]]:
     """What the app unpacks into its folder on the first start (android/java/…/GameFiles.java)."""
     out: list[tuple[str, Path | bytes]] = disc_files(disc)
     args = ["--game", "game.toml", "--disc", out[0][0], "--no-launcher", "--memcard-dir", "saves"]
@@ -434,6 +440,11 @@ def game_files(root: Path, program: Path, built: Path, disc: Path) -> list[tuple
             ("game.toml", game_toml((root / "game.toml").read_text(encoding="utf-8")).encode()),
             ("settings.toml", ('[video]\nrenderer = "opengl"\nfullscreen = 1\n\n[controller]\np1_device = "auto"\n\n'
                                f'[localization]\nlanguage = "{language(program)}"\n').encode())]
+    if not with_disc:
+        # The player brings the disc: the app names the files it wants and knows the right ones (GameFiles.missing).
+        tracks = [(n, f) for n, f in out if isinstance(f, Path)]
+        out = [(n, f) for n, f in out if not isinstance(f, Path)]
+        out.append(("disc.txt", "".join(f"{f.stat().st_size} {file_hash(f)} {n}\t{f.name}\n" for n, f in tracks).encode()))
     if (root / "game_options.toml").is_file():
         out.append(("game_options.toml", root / "game_options.toml"))
     state = program / "mods" / "state.toml"
@@ -480,7 +491,7 @@ def keystore(env: Mapping[str, str], job: Job) -> Path:
 
 
 def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: Callable[[dict], None], job: Job,
-          abi: str = "arm64-v8a") -> Path:
+          abi: str = "arm64-v8a", with_disc: bool = True) -> Path:
     if not list((root / "generated").glob("*_dispatch.c")):
         raise ToolError("no_code", "generated/ is empty: set the game up on this PC first")
     if jdk_version(env) < MIN_JDK:
@@ -548,7 +559,7 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
     for lib in libs:
         run(strip, "--strip-unneeded", "-o", stage / lib.name, lib)
 
-    files = game_files(root, program, out, disc)
+    files = game_files(root, program, out, disc, with_disc)
     packed, aligned, signed = stage / "packed.apk", stage / "aligned.apk", stage / APP
     shutil.move(stage / "base.apk", packed)
     total = sum(f.stat().st_size if isinstance(f, Path) else len(f) for _, f in files)
@@ -716,7 +727,7 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
 
     what, code = argv[0], 0
     try:
-        opts = options(argv[1:], ("--sha1", "--disc", "--from", "--serial", "--abi"))
+        opts = options(argv[1:], ("--sha1", "--disc", "--from", "--serial", "--abi", "--with-disc"))
         if what == "check":
             for m in check(root, env):
                 emit({"event": "missing", **m})
@@ -730,7 +741,8 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
             fetch(root, env, emit, job)
         elif what == "build":
             disc, program = need(opts, "disc", "from")
-            build(root, env, Path(disc).resolve(), Path(program).resolve(), emit, job, opts.get("abi", "arm64-v8a"))
+            build(root, env, Path(disc).resolve(), Path(program).resolve(), emit, job, opts.get("abi", "arm64-v8a"),
+                  opts.get("with-disc", "yes") != "no")
         elif what == "devices":
             devices(env, emit, job)
         elif what in ("push", "install"):

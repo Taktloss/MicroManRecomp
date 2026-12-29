@@ -22,6 +22,8 @@ namespace mm {
 void load_language(const RecompLauncherCModProvider *);
 void save_language();
 /* So does the volume, which the game itself forgets. -1: none saved. */
+bool saved_app_disc();                  /* the Android app is built with the disc inside */
+void save_app_disc(bool inside);
 int saved_volume();
 void save_volume(int percent);
 

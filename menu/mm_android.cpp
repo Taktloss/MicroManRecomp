@@ -303,6 +303,11 @@ void android_rows(const AndroidView &v, Screen &s) {
     }
     s.rows.push_back(app);
 
+    Row with = line("with-disc", T(Text::Disc), Kind::Choice, T(v.with_disc ? Text::AppDiscInHelp : Text::AppDiscOutHelp));
+    with.value = T(v.with_disc ? Text::AppDiscIn : Text::AppDiscOut);
+    with.enabled = !v.working();
+    s.rows.push_back(with);
+
     const int ready = ready_count(v);
     const auto *chosen = android_device(v);
     Row device = line("device", T(Text::Device), ready > (chosen ? 1 : 0) ? Kind::Choice : Kind::Action, T(Text::DeviceHelp));
@@ -343,6 +348,8 @@ void android_change(AndroidView &v, const std::string &row, int dir) {
         const int last = license_pages(v) - 1;
         v.license_page = std::clamp(v.license_page + dir, 0, last);
         v.license_seen = v.license_seen || v.license_page == last;
+    } else if (row == "with-disc") {
+        if (!v.working()) v.with_disc = !v.with_disc;
     } else if (row == "device") {
         std::vector<std::string> ready;
         for (const auto &d : v.devices)

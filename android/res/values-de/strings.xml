@@ -3,4 +3,7 @@
     <string name="unpacking">Das Spiel wird ausgepackt: %1$d %%\nDas ist nur beim ersten Mal nötig.</string>
     <string name="no_space">Auf dem Gerät ist zu wenig Platz. Bitte %1$d MB frei machen und neu starten.</string>
     <string name="failed">Das Spiel ließ sich nicht auspacken: %1$s</string>
+    <string name="need_disc">Diese App spielt deine eigene Disc. Kopiere ihre Dateien aufs Gerät und wähle sie hier aus. Es fehlt noch:%1$s</string>
+    <string name="choose_disc">Dateien wählen</string>
+    <string name="wrong_disc">Das war nicht die richtige Datei, oder sie ist beschädigt.</string>
 </resources>

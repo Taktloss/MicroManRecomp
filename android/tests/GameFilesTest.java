@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -148,13 +149,64 @@ public final class GameFilesTest {
         check(sync(a, dir) && text(dir, "game.toml").equals("one"), "missing file comes back");
     }
 
+    /** An app without the disc: the player brings its files. */
+    static App small(App full) throws IOException {
+        App a = new App();
+        a.files.putAll(full.files);
+        a.files.remove("disc/track1.bin");
+        for (String l : new String(full.list()).split("\n"))
+            if (l.endsWith("disc/track1.bin")) a.put("disc.txt", l + "\tMy (Track 1).bin\n");
+        return a;
+    }
+
+    static InputStream in(String s) {
+        return new ByteArrayInputStream(s.getBytes());
+    }
+
+    static void ownDisc(File dir) throws IOException {
+        App full = app(), a = small(full);
+        sync(a, dir);
+        List<GameFiles.Track> lacks = GameFiles.missing(dir);
+        check(lacks.size() == 1 && lacks.get(0).name.equals("My (Track 1).bin") && lacks.get(0).size == 3000, "asks for it");
+        try {
+            GameFiles.take(in("x".repeat(3000)), dir, lacks.get(0), PLENTY, (d, t) -> {});
+            check(false, "another disc of the same size");
+        } catch (GameFiles.WrongFile expected) { }
+        check(GameFiles.missing(dir).size() == 1 && !new File(dir, "disc/track1.bin.new").exists(), "nothing taken");
+        try {
+            GameFiles.take(in("t".repeat(3000)), dir, lacks.get(0), 1000, (d, t) -> {});
+            check(false, "no room");
+        } catch (GameFiles.NoSpace expected) { }
+        GameFiles.take(in("t".repeat(3000)), dir, lacks.get(0), PLENTY, (d, t) -> {});
+        check(GameFiles.missing(dir).isEmpty(), "complete");
+        a.put("game.toml", "two");
+        sync(a, dir);
+        check(GameFiles.missing(dir).isEmpty() && text(dir, "game.toml").equals("two"), "an update does not ask again");
+        Files.write(new File(dir, "disc/track1.bin").toPath(), "short".getBytes());
+        check(GameFiles.missing(dir).size() == 1, "damaged");
+    }
+
+    static void fromOneKindToTheOther(File dir) throws IOException {
+        App full = app();
+        sync(full, dir);
+        check(GameFiles.missing(dir).isEmpty(), "the disc is in the app");
+        sync(small(full), dir);
+        check(GameFiles.missing(dir).isEmpty(), "the disc of the big app stays");
+        App other = small(new App().put("disc/track1.bin", "u".repeat(3000)));
+        sync(other, dir);
+        check(GameFiles.missing(dir).size() == 1, "not for another disc");
+        sync(full, dir);
+        check(GameFiles.missing(dir).isEmpty() && text(dir, "disc/track1.bin").startsWith("t"), "and back");
+    }
+
     interface Test {
         void run(File dir) throws IOException;
     }
 
     public static void main(String[] args) throws IOException {
         Test[] all = {GameFilesTest::firstStartCopiesAll, GameFilesTest::tooLittleSpace, GameFilesTest::brokenCopyIsRepeated,
-                GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::damagedFile};
+                GameFilesTest::updateKeepsThePlayersFiles, GameFilesTest::damagedFile,
+                GameFilesTest::ownDisc, GameFilesTest::fromOneKindToTheOther};
         for (int i = 0; i < all.length; i++) {
             Path dir = Path.of(args[0], "case" + i);
             Files.createDirectories(dir);

@@ -3,4 +3,7 @@
     <string name="unpacking">Il gioco viene estratto: %1$d %%\nServe solo la prima volta.</string>
     <string name="no_space">Spazio insufficiente. Libera altri %1$d MB e riavvia.</string>
     <string name="failed">Impossibile estrarre il gioco: %1$s</string>
+    <string name="need_disc">Questa app usa il tuo disco. Copia i suoi file sul dispositivo e sceglili qui. Manca ancora:%1$s</string>
+    <string name="choose_disc">Scegli i file</string>
+    <string name="wrong_disc">Non era il file giusto, oppure è danneggiato.</string>
 </resources>

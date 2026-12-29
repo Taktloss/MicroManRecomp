@@ -23,6 +23,7 @@ struct AndroidView {
     int license_page = 0;
     bool license_seen = false;       /* down to its end */
 
+    bool with_disc = true;           /* else the player chooses it on the device */
     long long app_size = 0;          /* 0: no app yet */
     std::string app_time;
     std::vector<Device> devices, found;

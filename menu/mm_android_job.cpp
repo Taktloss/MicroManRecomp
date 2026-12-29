@@ -98,7 +98,7 @@ void AndroidJob::start(AndroidView &v, Task task, const std::string &disc) {
     case Task::License: add({"license"}); break;
     case Task::Accept: add({"accept-license", "--sha1", v.license_sha1}); break;
     case Task::Fetch: add({"fetch"}); break;
-    case Task::Build: add({"build", "--disc", disc, "--from", program_}); break;
+    case Task::Build: add({"build", "--disc", disc, "--from", program_, "--with-disc", v.with_disc ? "yes" : "no"}); break;
     case Task::Devices: add({"devices"}); break;
     case Task::Push: case Task::Install:
         if (!d) return;

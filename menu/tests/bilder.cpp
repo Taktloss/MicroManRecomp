@@ -83,6 +83,7 @@ static void dress(AndroidView &v, const std::string &name) {
         v.devices = {{"A", "Xiaomi Pad 6", "device", ""}, {"B", "Pixel 6", "device", ""}};
     }
     if (name == "app_fertig") v.finished = Task::Push;
+    if (name == "app_fertig") v.with_disc = false;
     if (name == "app_gesperrt") { v.error = "blocked"; v.failed = Task::Install; }
 }
 

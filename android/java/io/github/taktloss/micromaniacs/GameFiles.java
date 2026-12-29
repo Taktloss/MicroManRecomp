@@ -42,10 +42,39 @@ final class GameFiles {
         }
     }
 
+    /** Not the file that was asked for. */
+    static final class WrongFile extends IOException {
+        private static final long serialVersionUID = 1;
+
+        WrongFile(String what) {
+            super(what);
+        }
+    }
+
     private static final class Entry {
         long size;
         String sha;
     }
+
+    /** A file of the player's disc that is still to come; name is the one it has on the computer. */
+    static final class Track {
+        private final Entry entry;
+        private final String path;
+        final String name;
+        final long size;
+
+        Track(Entry entry, String path, String name) {
+            this.entry = entry;
+            this.path = path;
+            this.name = name;
+            this.size = entry.size;
+        }
+    }
+
+    /** Only in an app without the disc: size, SHA-256, path, tab, name of each of its files. */
+    private static final String DISC = "disc.txt";
+    /** The files of the disc that have been checked here. */
+    private static final String DISC_THERE = ".disc";
 
     private static final String LIST = "files.txt";
     private static final long SPARE = 50L << 20;       // saves, log
@@ -98,7 +127,8 @@ final class GameFiles {
         }
         begun.putAll(had);
         for (String path : begun.keySet())
-            if (!wanted.containsKey(path) && !isPlayers(path)) new File(dir, path).delete();
+            if (!wanted.containsKey(path) && !isPlayers(path) && !(wanted.containsKey(DISC) && path.startsWith("disc/")))
+                new File(dir, path).delete();
         File fresh = new File(dir, ".ready.new");
         try (OutputStream out = new FileOutputStream(fresh)) {
             out.write(listed);
@@ -106,6 +136,64 @@ final class GameFiles {
         if (!fresh.renameTo(ready)) throw new IOException("rename " + fresh);
         part.delete();
         return true;
+    }
+
+    /** What the player still has to bring; empty when the disc is in the app. */
+    static List<Track> missing(File dir) throws IOException {
+        List<Track> out = new ArrayList<>();
+        File list = new File(dir, DISC), there = new File(dir, DISC_THERE);
+        if (!list.isFile()) return out;
+        Map<String, Entry> known = there.isFile() ? parse(read(there)) : new LinkedHashMap<>();
+        for (Map.Entry<String, Entry> e : parse(read(list)).entrySet()) {
+            String[] names = e.getKey().split("\t", 2);
+            Track t = new Track(e.getValue(), names[0], names[names.length - 1]);
+            File at = new File(dir, t.path);
+            if (at.isFile() && at.length() == t.size) {
+                Entry was = known.get(t.path);
+                if (was != null && was.sha.equals(t.entry.sha)) continue;
+                if (sum(at).equals(t.entry.sha)) {       // left by an app that had the disc inside
+                    note(there, t);
+                    continue;
+                }
+            }
+            out.add(t);
+        }
+        return out;
+    }
+
+    static void take(InputStream in, File dir, Track t, long free, Progress progress) throws IOException {
+        if (t.size + SPARE > free) throw new NoSpace(t.size + SPARE - free);
+        copyOne(path -> in, t.path, t.entry, new File(dir, t.path), 0, t.size, progress);
+        note(new File(dir, DISC_THERE), t);
+    }
+
+    private static void note(File there, Track t) throws IOException {
+        try (OutputStream out = new FileOutputStream(there, true)) {
+            out.write(line(t.path, t.entry));
+        }
+    }
+
+    private static MessageDigest sha256() throws IOException {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IOException(impossible);
+        }
+    }
+
+    private static String hex(MessageDigest sum) {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : sum.digest()) hex.append(String.format("%02x", b));
+        return hex.toString();
+    }
+
+    private static String sum(File f) throws IOException {
+        MessageDigest sum = sha256();
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buffer = new byte[1 << 20];
+            for (int n; (n = in.read(buffer)) > 0; ) sum.update(buffer, 0, n);
+        }
+        return hex(sum);
     }
 
     private static boolean isPlayers(String path) {
@@ -117,12 +205,7 @@ final class GameFiles {
             throws IOException {
         File parent = to.getParentFile(), fresh = new File(to.getPath() + ".new");
         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("mkdir " + parent);
-        MessageDigest sum;
-        try {
-            sum = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IOException(impossible);
-        }
+        MessageDigest sum = sha256();
         long size = 0;
         try (InputStream in = app.open(path); FileOutputStream out = new FileOutputStream(fresh)) {
             byte[] buffer = new byte[1 << 20];
@@ -130,15 +213,14 @@ final class GameFiles {
                 out.write(buffer, 0, n);
                 sum.update(buffer, 0, n);
                 size += n;
+                if (size > e.size) break;
                 if (size % (32 << 20) < n) out.getFD().sync();      // half a gigabyte must not pile up in memory
                 progress.at(done + size, total);
             }
         }
-        StringBuilder hex = new StringBuilder();
-        for (byte b : sum.digest()) hex.append(String.format("%02x", b));
-        if (size != e.size || !hex.toString().equals(e.sha)) {
+        if (size != e.size || !hex(sum).equals(e.sha)) {
             fresh.delete();
-            throw new IOException("damaged in the app: " + path);
+            throw new WrongFile("damaged: " + path);
         }
         if (to.exists() && !to.delete()) throw new IOException("delete " + to);
         if (!fresh.renameTo(to)) throw new IOException("rename " + fresh);

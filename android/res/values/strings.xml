@@ -3,4 +3,7 @@
     <string name="unpacking">Unpacking the game: %1$d %%\nOnly needed the first time.</string>
     <string name="no_space">Not enough room on this device. Please free another %1$d MB and start again.</string>
     <string name="failed">The game could not be unpacked: %1$s</string>
+    <string name="need_disc">This app plays your own disc. Copy its files to the device, then choose them here. Still missing:%1$s</string>
+    <string name="choose_disc">Choose files</string>
+    <string name="wrong_disc">That was not the right file, or it is damaged.</string>
 </resources>

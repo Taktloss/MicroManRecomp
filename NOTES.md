@@ -2425,7 +2425,9 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ### Android-App (Teil 30, 2026-12-29)
 - Dasselbe Projekt baut PC und Android (`if(ANDROID)` in `CMakeLists.txt` und `psxrecomp`). Hülle in `android/`, Bau, Kopieren und Installieren in `tools/android_app.py`,
   Seite „Android-App“ unter Einstellungen in `menu/mm_android*`. Ohne Netzwerkspiel, Tasten auf dem Bildschirm und VR.
-- Die App enthält Spielcode, Strecken, Mods und die ganze Disc. Sie bleibt beim Programm in `android/`, der Schlüssel in `~/.local/share/micromaniacs-recomp/`. Mit einem
+- Zwei Arten, Zeile „Disc“ auf der Seite (`menu.ini`: `android_disc`): „in der App“ (387 MB) oder „getrennt“ (60 MB). Getrennt fragt die App beim ersten Start nach den `.bin`-Dateien
+  (`disc.txt` in der App nennt Größe, SHA-256 und Namen, geprüfte stehen in `.disc`). Wechsel und neue Fassungen fragen nicht noch einmal, solange es dieselbe Disc ist.
+- Die App enthält Spielcode, Strecken und Mods, je nach Art auch die Disc. Beide Arten nie weitergeben. Sie bleibt beim Programm in `android/`, der Schlüssel in `~/.local/share/micromaniacs-recomp/`. Mit einem
   anderen Schlüssel nimmt das Gerät keine neue Fassung an, und ein Löschen dort nimmt die Spielstände mit.
 - Platz auf der Disc: Musik etwa 268 MB, Videos 165 MB, zweite Spur 34 MB fast nur Stille. Die App hat die Spuren als `.gz` (546 auf 304 MB); ausgepackt sind sie wieder bytegleich.
 - Gemessen (Ryzen, 5 bis 6 Compiler): erster Bau für `arm64-v8a` 1:18 min, höchstens 1,8 GB je Prozess, 0,7 GB Zwischenstand; danach 15 bis 25 s.

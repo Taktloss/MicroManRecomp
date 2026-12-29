@@ -264,6 +264,22 @@ class Build(Case):
                 self.assertEqual(z.getinfo(packed).compress_type, zipfile.ZIP_STORED)
         self.assertFalse((self.root / "build/android/app").exists())
 
+    def test_without_the_disc(self):
+        events = self.call("build", "--disc", self.disc, "--from", self.program, "--with-disc", "no")
+        self.assertEqual(events[-1]["code"], 0, events)
+        with zipfile.ZipFile(self.program / "android" / app.APP) as z:
+            self.assertFalse([n for n in z.namelist() if "track1" in n or "track2" in n])
+            self.assertIn(b'FILE "track1.bin" BINARY', z.read("assets/disc/game.cue"))
+            wanted = z.read("assets/disc.txt").decode().splitlines()
+            self.assertEqual([l.split(" ", 2)[2] for l in wanted],
+                             ["disc/track1.bin\tGame (Track 1).bin", "disc/track2.bin\tGame (Track 2).BIN"])
+            data = (self.disc.parent / "Game (Track 1).bin").read_bytes()
+            self.assertEqual(wanted[0].split(" ")[:2], [str(len(data)), hashlib.sha256(data).hexdigest()])
+            self.assertIn(" disc.txt\n", z.read("assets/files.txt").decode())
+        self.build()
+        with zipfile.ZipFile(self.program / "android" / app.APP) as z:
+            self.assertNotIn("assets/disc.txt", z.namelist())
+
     def test_same_key_every_time(self):
         self.build()
         ks = app.data_home(self.env) / "app.keystore"

@@ -70,12 +70,14 @@ class StartHost : public Host {
 public:
     explicit StartHost(LauncherModel *m) : m_(m), droid_possible_(AndroidJob::possible(editor_root())), droid_job_(editor_root(), program_folder()) {
         if (droid_possible_) AndroidJob::look_at_app(droid_, program_folder());
+        droid_.with_disc = disc_kept_ = saved_app_disc();
     }
     AndroidView *android() override { return droid_possible_ && m_->rom_present ? &droid_ : nullptr; }
     /* once a picture */
     void work_on_app(bool page_open) {
         if (!droid_possible_) return;
         if (droid_.wanted == Task::Build) save_mods();      /* the tool reads the files, not our memory */
+        if (droid_.with_disc != disc_kept_) save_app_disc(disc_kept_ = droid_.with_disc);
         droid_job_.tick(droid_, m_->rom_full, page_open);
     }
     void stop_app() {
@@ -265,7 +267,7 @@ private:
     LauncherPad pads_[LNG_MAX_PADS]{};
     int count_ = 0;
     AndroidView droid_;
-    bool droid_possible_;
+    bool droid_possible_, disc_kept_ = true;
     AndroidJob droid_job_;
 };
 
