@@ -405,3 +405,10 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Netzwerkspiel: einer schaltet im Rennen dauernd um, desync 0, Bildformat bleibt (2 Spieler auf einem PC, 2026-12-30)
 - [ ] Echtes Gamepad: Select + rechter Stick
 - [ ] Hören: „Besserer Klang“ geht beim Umschalten ohne Knacken aus und an
+
+## Erster Start und Last der Einstellungen
+- [x] Menütests (`menu/tests`): Schritte des ersten Starts, Fehler, falsche Disc, zweimal drücken zum Abbrechen; Last je Einstellung; Bilder in fünf Sprachen (2026-12-30)
+- [x] Ohne Werkzeug gestartet: Seite erscheint, kaputte `.zip` gewählt: Fehler steht auf der Seite, erneut wählbar (2026-12-30)
+- [x] Neu entpackte Download-Version (Linux): Disc wählen, bauen, Spiel startet von selbst neu (2026-12-30)
+- [ ] Werkzeug aus dem Netz holen (Windows)
+- [ ] Mit echtem Gamepad durch den ersten Start

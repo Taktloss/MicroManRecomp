@@ -16,6 +16,17 @@ enum class Set { Fullscreen, Vsync, Smooth, HdShown, Volume, AudioDevice, Player
 struct Choice { std::vector<std::string> names; int now = 0; };
 Choice volume_choice(int percent);      /* in steps of 5 */
 
+/* The very first start, before there is a game: the builder's tools, the disc, the building. */
+struct SetupView {
+    enum class Step { Tools, Disc } step = Step::Tools;
+    bool newer = false;            /* the tools are there, but there are newer ones */
+    bool working = false;
+    float progress = -1;           /* below 0: no number known */
+    bool disc_fits = false;
+    bool build = true;             /* false: the game is there already, only its disc is missing */
+    std::string detail, error;     /* in the words of the builder */
+};
+
 class Host {
 public:
     virtual ~Host() = default;
@@ -45,9 +56,13 @@ public:
     virtual void choose_disc(const std::string &) {}
     virtual bool has_editor() const { return false; }
     virtual void open_editor() {}
+    virtual const SetupView *setup() { return nullptr; }         /* null: all is set up */
+    virtual void setup_next() {}                                 /* does the step that is shown */
+    virtual void setup_skip() {}                                 /* goes on with the tools that are there */
+    virtual void setup_tools(const std::string &) {}             /* takes them from this file */
     virtual AndroidView *android() { return nullptr; }           /* null: no app can be built here */
 
-    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, Resume, Restart, MainMenu, Quit };
+    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, OldSetup, Resume, Restart, MainMenu, Quit };
     virtual void go(Go) = 0;
 };
 
@@ -82,6 +97,7 @@ private:
     void set_best();
     void picture(Screen &), sound(Screen &), controls(Screen &), game(Screen &);
     void cheats(Screen &), others(Screen &), tracks(Screen &);
+    void setup(const SetupView &, Screen &);
     void files(Screen &, const std::string &folder);
     void turn_mod(const std::string &row, int dir);
 
@@ -89,7 +105,7 @@ private:
     std::vector<std::unique_ptr<Feature>> features_;
     std::map<std::string, std::string> posted_;   /* in the game a change is done a moment later */
     std::string message_, folder_;
-    bool for_disc_ = false;
+    enum class For { Mod, Disc, Tools } for_ = For::Mod;
 };
 
 }

@@ -123,6 +123,13 @@ public:
     void open_editor() override { opened++; }
     bool editor = true;
     int opened = 0;
+    const mm::SetupView *setup() override { return first; }
+    void setup_next() override { nexts++; }
+    void setup_skip() override { skips++; }
+    void setup_tools(const std::string &f) override { tools = f; }
+    const mm::SetupView *first = nullptr;
+    int nexts = 0, skips = 0;
+    std::string tools;
     mm::AndroidView *android() override { return droid; }
     mm::AndroidView *droid = nullptr;
     void go(Go g) override { gone.push_back(g); }

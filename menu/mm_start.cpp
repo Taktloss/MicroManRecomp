@@ -23,6 +23,7 @@
 #include "launcher_gl.h"
 #include "launcher_input.h"
 #include "launcher_mod_preparation.h"
+#include "launcher_system_types.h"
 #include "mm_common.h"
 #include "mm_figure.h"
 #include "mod_plugins.h"
@@ -198,6 +199,58 @@ public:
     std::string disc() const override { return m_->rom_present ? m_->rom_full : ""; }
     void choose_disc(const std::string &path) override { launcher_model_set_rom(m_, path.c_str()); }
 
+    /* The first start. What this page does not have (a BIOS of the player's own that must be built in) the old one does. */
+    bool setting_up() const { return m_->setup_wizard_open || m_->setup_preparing; }
+    const SetupView *setup() override {
+        if (!setting_up() || !m_->setup_wizard_supported || launcher_model_disc_count(m_) > 1) return nullptr;
+        if (!m_->setup_preparing && m_->has_bios && (!m_->setup_bios_ok || launcher_model_setup_needs_bios_regen(m_))) return nullptr;
+        first_.step = m_->setup_needs_toolchain && m_->setup_page == 0 ? SetupView::Step::Tools : SetupView::Step::Disc;
+        first_.newer = m_->setup_tc_ready && m_->setup_tc_update_available && !m_->setup_tc_update_skipped;
+        first_.working = m_->setup_preparing;
+        first_.progress = m_->setup_prepare_fraction;
+        first_.build = m_->prepare_required_before_continue;
+        first_.disc_fits = m_->rom_present && std::strcmp(m_->rom_size, "--") != 0 &&
+            !(m_->profile && m_->profile->verify.mode == 1 && (m_->verify.verdict == 0 || m_->verify.verdict == 3)) &&
+            (first_.build || launcher_model_can_finish_setup(m_));
+        first_.detail = m_->setup_status;
+        first_.error = m_->setup_error;
+        return &first_;
+    }
+    void setup_next() override {
+        const SetupView *v = setup();
+        if (!v || v->working) return;
+        if (v->step == SetupView::Step::Tools) {
+            m_->setup_tc_auto = true;
+            launcher_model_start_ensure_toolchain(m_);
+        } else if (v->disc_fits) {
+            if (v->build) launcher_model_start_prepare_disc(m_, std::string(m_->rom_full).c_str());
+            else launcher_model_finish_setup(m_);
+        }
+    }
+    void setup_skip() override { launcher_model_skip_toolchain_update(m_); }
+    void setup_tools(const std::string &file) override {
+        if (m_->setup_preparing || file.size() >= sizeof m_->setup_tc_zip) return;
+        std::strcpy(m_->setup_tc_zip, file.c_str());
+        m_->setup_tc_auto = false;
+        launcher_model_start_ensure_toolchain(m_);
+    }
+    /* once a picture: the row to stand on when a step is done, else null */
+    const char *work_on_setup() {
+        launcher_model_poll_prepare_disc(m_);
+        const bool before = setting_up();
+        /* built, or started anew after the building with the disc still known: nothing left to ask */
+        if (m_->setup_wizard_open && (m_->prepare_required_before_continue || !looked_) && m_->action == LNG_ACTION_NONE && launcher_model_can_finish_setup(m_))
+            launcher_model_finish_setup(m_);
+        looked_ = true;
+        const SetupView *v = setup();
+        const int now = !v ? 0 : 1 + (int)v->step + 2 * v->working + 4 * v->disc_fits;
+        const bool fresh = now != stage_;
+        stage_ = now;
+        if (before && !setting_up()) return "play";
+        if (!fresh || !v || v->working) return nullptr;
+        return v->step == SetupView::Step::Disc && !v->disc_fits ? "disc" : "setup-next";
+    }
+
     static std::string program_folder() { const char *base = SDL_GetBasePath(); return base ? base : ""; }
 
     /* The editor belongs to the source, not to the game: only there where it lies beside it. */
@@ -288,6 +341,9 @@ private:
     LauncherPad pads_[LNG_MAX_PADS]{};
     int count_ = 0;
     bool original_ = saved_original() == 1;
+    SetupView first_;
+    int stage_ = 0;
+    bool looked_ = false;
     AndroidView droid_;
     bool droid_possible_, disc_kept_ = true;
     const bool kept_ = savestate_auto_ready() != 0;       /* read once: this menu is asked for every picture */
@@ -337,7 +393,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         return act;
     };
 
-    if (m->setup_wizard_open || m->view != LNG_VIEW_DASHBOARD) {      /* first setup, or back in the room of a network game */
+    if (m->view != LNG_VIEW_DASHBOARD) {      /* back in the room of a network game */
         const LngAction act = old_page(m->view);
         if (act != LNG_ACTION_NONE) return act;
     }
@@ -376,13 +432,22 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         if (busy && close) work.job.request_cancel();
 
         launcher_platform_refresh_metrics(p);
+        if (const char *at = host.work_on_setup()) {
+            menu.refresh();
+            menu.stand(at);
+        }
+        if (m->action != LNG_ACTION_NONE) break;            /* built: it starts anew */
+        if (host.setting_up() && !host.setup()) {
+            const LngAction act = old_page(LNG_VIEW_DASHBOARD);
+            if (act != LNG_ACTION_NONE) return act;
+        }
         host.work_on_app(!busy && menu.screen().id == "settings" && menu.tab() == "android");
         if (!busy) {
             host.poll_pads();
             input.tick(menu, SDL_GetTicks());
             pages.tick(menu);
             menu.refresh();
-            figure.want(host.disc(), host.mod_on("mmr.cheats", "all-characters"));
+            figure.want(host.setting_up() ? "" : host.disc(), host.mod_on("mmr.cheats", "all-characters"));
         }
 
         View v;
@@ -436,6 +501,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         case Host::Go::Netplay: go_on_where_left(false); act = old_page(LNG_VIEW_NETPLAY_MODE); break;
         case Host::Go::OldKeys: act = old_page(LNG_VIEW_CONTROLLER); break;
         case Host::Go::OldSettings: act = old_page(LNG_VIEW_SETTINGS); break;
+        case Host::Go::OldSetup: act = old_page(LNG_VIEW_DASHBOARD); break;
         case Host::Go::OldMenu:
             host.save_mods();
             close_picture();

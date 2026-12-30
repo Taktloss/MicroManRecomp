@@ -20,6 +20,7 @@ struct Row {
     float progress = 0;      /* Progress, 0 to 1; below 0: no number known */
     bool enabled = true;
     bool restart = false;    /* takes effect with the next start */
+    int load = -1;           /* what it asks of the graphics card: 0 nothing to 3 a lot; -1: nothing to say about it */
     std::string confirm;     /* asked before it is done: a second press does it */
 };
 
