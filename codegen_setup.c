@@ -5,6 +5,12 @@
 
 #include "psxrecomp_codegen_host.h"
 
+#include <stdlib.h>
+
+#if !defined(__ANDROID__) && defined(RECOMP_LAUNCHER)
+int mmr_choose_folder(const char* proposed, const char* missing, const char* result); /* menu/mm_folder_window.cpp */
+#endif
+
 static const PsxrecompCodegenHostConfig kCodegenConfig = {
     .display_name = "Micro Maniacs",
     .project_root_env = "MICRO_MANIACS_RECOMP_PROJECT_ROOT",
@@ -50,6 +56,13 @@ void psx_game_codegen_relaunch_or_exit(const char* disc_path) {
 }
 
 void psx_game_codegen_forward_if_built(int argc, char** argv) {
+#if !defined(__ANDROID__) && defined(RECOMP_LAUNCHER)
+    /* packaging/appimage/AppRun asks for the folder before there is one */
+    const char* proposed = getenv("MMR_CHOOSE_FOLDER");
+    const char* result = getenv("MMR_CHOOSE_RESULT");
+    if (proposed && proposed[0] && result && result[0])
+        exit(mmr_choose_folder(proposed, getenv("MMR_CHOOSE_MISSING"), result));
+#endif
     psxrecomp_codegen_host_forward_if_built(&kCodegenConfig, argc, argv);
 }
 

@@ -7,11 +7,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
 set(IMGUI ${ROOT}/recomp-ui/src/third_party/imgui)
-add_library(menu STATIC ../mm_core.cpp ../mm_text.cpp ../mm_pages.cpp ../mm_android.cpp ../mm_draw.cpp ../mm_figure.cpp ../mm_preview.cpp ${ROOT}/psxrecomp/runtime/src/hd_texture_enlarge.cpp
+add_library(menu STATIC ../mm_core.cpp ../mm_text.cpp ../mm_pages.cpp ../mm_folder.cpp ../mm_android.cpp ../mm_draw.cpp ../mm_figure.cpp ../mm_preview.cpp ${ROOT}/psxrecomp/runtime/src/hd_texture_enlarge.cpp
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp)
 target_include_directories(menu PUBLIC ${ROOT}/recomp-ui/src ${IMGUI} ${ROOT}/psxrecomp/runtime/include)
 enable_testing()
-foreach(name test_core test_text test_pages test_android test_figure test_preview bilder)
+foreach(name test_core test_text test_folder test_pages test_android test_figure test_preview bilder)
     add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE menu)
     add_test(NAME ${name} COMMAND ${name})

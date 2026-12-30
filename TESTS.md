@@ -412,5 +412,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Neu entpackte Download-Version (Linux): Disc wählen, bauen, Spiel startet von selbst neu (2026-12-30)
 - [x] Bau mittendrin beenden, neu starten: Einrichtungsseite kommt wieder und baut fertig (2026-12-31)
 - [x] AppImage (`scripts/build_appimage.sh`): erster Bau, zweiter Start ins Hauptmenü, Start mit altem `.appimage-kit`: baut neu, Spielstände und Einstellungen bleiben (2026-12-31)
+- [x] AppImage: Ordner wählen, zweiter Start fragt nicht, Ordner fehlt: Hinweis und neue Wahl (2026-12-31)
+- [ ] AppImage: anderes Laufwerk wählen und dort bauen, verschobener Ordner mit `--choose-folder`
 - [ ] Werkzeug aus dem Netz holen (Windows)
 - [ ] Mit echtem Gamepad durch den ersten Start
