@@ -1,0 +1,11 @@
+{
+ "name": "Nachtschicht",
+ "platz": 5,
+ "text": {
+  "de": "Mittel. Nachts im Computer: auf einer leuchtenden Leiterbahn und über ein buntes Flachbandkabel am Prozessor vorbei.",
+  "en": "Medium. Inside a computer at night: along a glowing circuit trace and over a colourful ribbon cable past the processor.",
+  "fr": "Moyen. La nuit dans un ordinateur : sur une piste de circuit lumineuse et une nappe de câbles colorée, près du processeur.",
+  "es": "Media. De noche dentro de un ordenador: por una pista de circuito luminosa y un cable plano de colores junto al procesador.",
+  "it": "Media. Di notte dentro un computer: su una pista di circuito luminosa e un cavo piatto colorato accanto al processore."
+ }
+}

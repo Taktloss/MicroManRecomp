@@ -1,0 +1,11 @@
+{
+ "name": "Stadtring",
+ "platz": 6,
+ "text": {
+  "de": "Mittel. Stadtkurs bei Nacht mit Randsteinen, Zebrastreifen, Laternen und hell erleuchteten Schaufenstern.",
+  "en": "Medium. A city circuit at night with kerbs, zebra crossings, street lamps and brightly lit shop windows.",
+  "fr": "Moyen. Un circuit urbain de nuit avec vibreurs, passages piétons, réverbères et vitrines éclairées.",
+  "es": "Media. Un circuito urbano de noche con pianos, pasos de cebra, farolas y escaparates iluminados.",
+  "it": "Media. Un circuito cittadino di notte con cordoli, strisce pedonali, lampioni e vetrine illuminate."
+ }
+}

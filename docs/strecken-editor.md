@@ -72,7 +72,7 @@ Wechseln sich zwei Böden oder Wände ab, zeigt „Einfach“ beide; was du dort
 ### Mit einem Beispiel anfangen (Teil 27)
 
 „Öffnen“ zeigt unter deinen eigenen Strecken fertige Beispiele: „Tortenschlacht“ (leicht), „Alpsee-Ring“ (mittel) und
-„Drachenschlund“ (schwer) und weitere, darunter die „Palmenbucht“ für Jetskis. Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
+„Drachenschlund“ (schwer) und neun weitere, darunter die „Küstenstraße“ (leicht), die „Nachtschicht“ im Computer und die „Palmenbucht“ für Jetskis. Ein Klick legt eine Kopie in deinen Streckenordner. Die kannst du sofort fahren und beliebig umbauen, das
 Beispiel selbst bleibt, wie es ist. Alle Bilder darin sind selbst gemalt, aus dem Spiel ist nichts dabei.
 
 ### Zeichnen

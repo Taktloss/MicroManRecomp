@@ -1,0 +1,11 @@
+{
+ "name": "Küstenstraße",
+ "platz": 4,
+ "text": {
+  "de": "Leicht. Eine ruhige Landstraße am Meer, mit Leuchtturm, Weinbergen und langer Steinbrücke, auch für kleine Kinder.",
+  "en": "Easy. A quiet country road by the sea with a lighthouse, vineyards and a long stone bridge, good for small children too.",
+  "fr": "Facile. Une route tranquille au bord de la mer, avec un phare, des vignes et un long pont de pierre, idéale aussi pour les petits.",
+  "es": "Fácil. Una carretera tranquila junto al mar, con faro, viñedos y un largo puente de piedra, también para los más pequeños.",
+  "it": "Facile. Una strada tranquilla lungo il mare, con faro, vigneti e un lungo ponte di pietra, adatta anche ai più piccoli."
+ }
+}
