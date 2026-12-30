@@ -29,7 +29,7 @@ if [ "${1:-}" = --choose-folder ]; then ask=1; shift; fi
 
 if [ -n "${MICRO_MANIACS_RECOMP_DATA_DIR:-}" ]; then data=$MICRO_MANIACS_RECOMP_DATA_DIR
 elif [ $ask = 0 ] && [ -n "$known" ] && [ -d "$known" ]; then data=$known
-elif [ $ask = 0 ] && [ -z "$known" ] && [ -e "$usual/.appimage-files" ]; then data=$usual
+elif [ $ask = 0 ] && [ -z "$known" ] && [ -x "$usual/build-release/$exe" ]; then data=$usual
 else
     missing=
     if [ -n "$known" ] && [ ! -d "$known" ]; then missing=$known; fi
