@@ -84,6 +84,8 @@ public:
     void set_original(bool on) override { plain = on; }
     bool plain = false;
     bool in_game() const override { return inside; }
+    bool vr() const override { return headset; }
+    bool headset = false;
     bool netplay() const override { return online; }
     bool has_main_menu() const override { return main_menu; }
     const RecompLauncherCModProvider *mods() const override { return &provider; }

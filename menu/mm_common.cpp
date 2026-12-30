@@ -175,7 +175,11 @@ void Input::press(Menu &m, Key k, Uint64 now) {
 void Input::tick(Menu &m, Uint64 now) {
     if (held_ < 0 || now < next_) return;
     m.key((Key)held_, Device::Gamepad);
+#ifdef MMR_VR
+    next_ = now + 200;
+#else
     next_ = now + 95;
+#endif
 }
 
 bool Input::event(const SDL_Event &e, Menu &m, float ww, float wh) {

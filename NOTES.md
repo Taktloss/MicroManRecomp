@@ -2846,6 +2846,15 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - 2026-12-31 – 0.2.4 veröffentlicht: AppImage für Linux (`scripts/build_appimage.sh`, `packaging/appimage`): enthält das Baupaket, legt es in `~/.local/share/MicroManiacsRecomp` ab. Dabei gefunden und in `codegen_setup.c` behoben: nach einem abgebrochenen Bau kam das Hauptmenü statt der Einrichtung. `packaging/linux/AppRun` gehört zum fertig gebauten Spiel und wird nicht weitergegeben.
 - 2026-12-30 – 0.2.3 veröffentlicht: erster Start im Aussehen unseres Menüs, Last jeder Bildeinstellung gemessen und im Menü gezeigt, „Weitere Effekte“ (Leuchten, glatte Kanten) auf der Seite „Bild“.
 - 2026-12-30 – 0.2.2 veröffentlicht: Modus Original/Enhanced (F3), Strecken „Dschungeltempel“ und „Mondbasis“.
+- 2026-12-29 – **Brille: eigene Strecken ruckelten, Ton stockte (behoben).** Gemessen auf der Pico 4 im Stadtring, Zeitfahren, HD an, je 30 bis 60 s:
+  - Vorher 35–38 Bilder je Sekunde bei 4x, 37–46 bei 3x, 44–49 bei 2x (nötig 50). Ein Faden trug Spiel und Zeichnen zu 99 %.
+  - `xrWaitFrame` läuft jetzt auf einem Hilfsfaden (Warten im Spiel 3,8 auf 0,9 ms). Allein brachte das keine 50.
+  - Der Zeichenfaden (`PSX_RENDER_THREAD=1`) war bei laufender OpenXR-Sitzung gesperrt (`gl_rth_eligible`). Auf Android freigegeben; die Controller fragt der Zeichenfaden ab,
+    das Menü wartet vor dem Umschalten der Tiefenkarte auf ihn. Danach glatte 50 bei 2x (Fäden 46 % und 47 %, Grafikchip 14 ms) und bei 3x (Grafikchip 18–21 ms, am Anschlag).
+  - Nutzer: Ton sauber. Offen: 4x, sehr große Strecken, langes Spielen (Wärme). Menü mitten im Rennen geht auf und zu (Nutzer).
+- 2026-12-29 – **Brille: ausgefranste Zahlen über naher Landschaft.** Der 3D-Effekt ließ die Landschaft vor der Anzeige gewinnen. Die Tiefenkarte hat jetzt einen zweiten Kanal für 2D
+  über der Szene; diese Stellen bleiben stehen und werden nicht überdeckt. Am PC nachgerechnet (veränderte Ziffernpunkte 0,6 % und 2,9 % auf 0). Auf der Brille glatt (Nutzer).
+- 2026-12-29 – Menü in der Brille: nur linke Menütaste halten (oder mit beiden Griffen). L-Stick + Start wieder entfernt, der Nutzer will es nicht.
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
 - 2026-12-30 – Projekt ruht: vier weitere Beispielstrecken, Forschungsnotizen in `docs/forschung/` (ohne Auszüge von der Disc), Abschnitt „Wiedereinstieg“. Alle vier

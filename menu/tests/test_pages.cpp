@@ -79,6 +79,16 @@ int main() {
         m.key(Key::Left, Device::Keyboard);
         CHECK(language() == Lang::De);
     }
+    {   /* in a headset: its own page first, the tracks inside the game, no way to a start menu that is not there */
+        FakeHost h; h.inside = h.headset = true; Pages p(h); Menu m(p, "start");
+        CHECK(row_of(m, "tracks") == 1 && row_of(m, "restart") > 0 && row_of(m, "main") < 0);
+        m.open("settings");
+        CHECK(m.screen().tabs[0].id == "vr" && m.screen().title == T(Text::TabVr));
+        h.headset = false; Menu n(p, "start");
+        CHECK(row_of(n, "tracks") < 0);
+        n.open("settings");
+        CHECK(n.screen().tabs[0].id == "picture");
+    }
     {   /* HD textures, on at the start: on and off inside the game at once; saved as well */
         FakeHost h; h.inside = true; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
         const std::string hd = "mod:psx.hd/hd-textures";

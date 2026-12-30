@@ -322,6 +322,7 @@ void Pages::picture(Screen &s) {
             if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
     }
     add_feature(s, "crt-filter", {"screen_model", "scanlines", "scanline_strength"});
+    if (host_.vr()) add_feature(s, "image-filtering", {"smoothing", "texture_filtering"});      /* all that changes at once, on one page */
     add_feature(s, "post-processing", {"antialiasing", "bloom", "bloom_strength", "shader"});
     add_feature(s, "occlusion", {"strength"});
     add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
@@ -353,6 +354,12 @@ void Pages::game(Screen &s) {
     s.rows.push_back(row("old-settings", T(Text::OldSettings), Kind::Action, T(Text::OldSettingsHelp)));
     s.rows.push_back(row("old-menu", T(Text::OldMenu), Kind::Action, T(Text::OldMenuHelp)));
     if (const AndroidView *v = host_.android(); v && v->working()) s.rows.back().confirm = T(Text::AskStopApp);
+}
+
+void Pages::headset(Screen &s) {
+    add_set(s, Set::Depth3d, T(Text::Depth3d), T(Text::Depth3dHelp));
+    add_set(s, Set::ScreenSize, T(Text::ScreenSize), T(Text::ScreenSizeHelp));
+    add_set(s, Set::ScreenDistance, T(Text::ScreenDistance), T(Text::ScreenDistanceHelp));
 }
 
 void Pages::cheats(Screen &s) {
@@ -502,7 +509,12 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
             const bool kept = host_.has_kept() && !host_.netplay();
             s.rows[4].confirm = T(kept ? Text::AskMainMenuKept : Text::AskMainMenu);
             s.rows[5].confirm = T(kept ? Text::AskQuitKept : Text::AskQuit);
-            if (!host_.has_main_menu()) s.rows.erase(s.rows.begin() + 3, s.rows.begin() + 5);
+            if (host_.vr()) {
+                s.rows.erase(s.rows.begin() + 4);
+                s.rows.insert(s.rows.begin() + 1, row("tracks", T(Text::Tracks)));
+            } else if (!host_.has_main_menu()) {
+                s.rows.erase(s.rows.begin() + 3, s.rows.begin() + 5);
+            }
             s.status = T(host_.netplay() ? Text::Online : Text::Paused);
         } else {
             s.rows = {row("play", T(Text::Play)), row("tracks", T(Text::Tracks)), row("netplay", T(Text::Netplay)),
@@ -519,9 +531,11 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
     } else if (id == "settings") {
         s.tabs = {{"picture", T(Text::TabPicture)}, {"sound", T(Text::TabSound)}, {"controls", T(Text::TabControls)}, {"game", T(Text::TabGame)}};
         if (inside) s.tabs.erase(s.tabs.begin() + 2);
+        if (host_.vr()) s.tabs.insert(s.tabs.begin(), {"vr", T(Text::TabVr)});
         if (droid) s.tabs.push_back({"android", T(Text::TabAndroid)});
-        const std::string at = tab.empty() ? "picture" : tab;
-        if (at == "picture") picture(s);
+        const std::string at = tab.empty() ? s.tabs[0].id : tab;
+        if (at == "vr") headset(s);
+        else if (at == "picture") picture(s);
         else if (at == "sound") sound(s);
         else if (at == "controls") controls(s);
         else if (at == "android" && droid) android_rows(*droid, s);
@@ -531,7 +545,8 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
         if (tab == "others") others(s);
         else cheats(s);
     } else if (id == "tracks") {
-        s.tabs = {{"list", T(Text::TabTracks)}, {"more", T(Text::Add)}};
+        s.tabs = {{"list", T(Text::TabTracks)}};
+        if (!inside) s.tabs.push_back({"more", T(Text::Add)});
         if (tab == "more") {
             s.rows.push_back(row("add", T(Text::ChooseFile), Kind::Action, T(Text::AddHelp)));
             if (host_.has_editor()) s.rows.push_back(row("editor", T(Text::Editor), Kind::Action, T(Text::EditorHelp)));
@@ -605,7 +620,7 @@ void Pages::change(Menu &, const std::string &screen, const std::string &id, int
         const int n = (int)c.names.size();
         if (!n) return;
         /* a volume ends at its ends, a list goes round */
-        const int next = set == Set::Volume ? std::clamp(c.now + dir, 0, n - 1) : (c.now + dir + n) % n;
+        const int next = set == Set::Volume || set >= Set::Depth3d ? std::clamp(c.now + dir, 0, n - 1) : (c.now + dir + n) % n;
         if (next != c.now) host_.set(set, next);
     } else {
         const Feature *f = find("internal-resolution");

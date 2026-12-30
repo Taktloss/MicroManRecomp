@@ -21,6 +21,19 @@
 #include "psx_menu_host.h"
 #include "savestate.h"
 
+#ifdef MMR_VR
+/* The headset's own part (vr/): the screen in front of the player, and starting the app again. */
+extern "C" {
+#include "stereo_depth.h"
+#include "gpu_gl_renderer.h"
+#include "psx_openxr.h"
+void psx_xr_cinema(float depth, float width, float distance);
+void psx_android_relaunch(void);
+}
+#include <atomic>
+#include <cstdio>
+#endif
+
 namespace {
 
 using namespace mm;
@@ -31,6 +44,26 @@ bool g_original;              /* what the player wants to see; the picture follo
 void switch_look(bool original) {
     if (original != g_original) save_original(g_original = original);
 }
+#ifdef MMR_VR
+constexpr float kDepth[] = {0.f, .020f, .032f, .045f}, kWidth[] = {1.6f, 2.f, 2.4f, 2.8f, 3.2f}, kDistance[] = {1.5f, 2.f, 2.5f, 3.f, 4.f, 5.f, 6.f};
+struct Cinema {
+    int depth = 2, width = 2, distance = 4;
+    static int within(int v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : v; }
+    void apply() const { psx_xr_cinema(kDepth[depth], kWidth[width], kDistance[distance]); }
+    void load() {
+        if (FILE *f = std::fopen("vr.txt", "r")) {
+            int a, b, c;
+            if (std::fscanf(f, "%d %d %d", &a, &b, &c) == 3) { depth = within(a, 4); width = within(b, 5); distance = within(c, 7); }
+            std::fclose(f);
+        }
+        apply();
+    }
+    void save() const {
+        if (FILE *f = std::fopen("vr.txt", "w")) { std::fprintf(f, "%d %d %d\n", depth, width, distance); std::fclose(f); }
+        apply();
+    }
+} g_cinema;
+#endif
 
 class GameHost : public Host {
 public:
@@ -41,6 +74,9 @@ public:
 
     bool in_game() const override { return true; }
     bool netplay() const override { return h_->netplay_active() != 0; }
+#ifdef MMR_VR
+    bool vr() const override { return true; }
+#endif
     const RecompLauncherCModProvider *mods() const override { return info_.mods; }
 
     /* HD textures were on at the start, so there are pictures to show. */
@@ -52,7 +88,11 @@ public:
 
     /* What the runtime takes over at once. The rest is set before the start. */
 #ifdef __ANDROID__
+#ifdef MMR_VR
+    bool has(Set s) const override { return s == Set::Volume || (s == Set::HdShown && hd_ready()) || s >= Set::Depth3d; }
+#else
     bool has(Set s) const override { return s == Set::Volume || (s == Set::HdShown && hd_ready()) || (s == Set::Smooth && video_.renderer == 1); }
+#endif
     bool has_main_menu() const override { return false; }
 #else
     bool has(Set s) const override {
@@ -75,6 +115,11 @@ public:
         }
         if (s == Set::HdShown) return {{off, on}, gpu_hd_textures_shown() ? 1 : 0};
         if (s == Set::Smooth) return {{off, on}, video_.frame_generation ? 1 : 0};
+#ifdef MMR_VR
+        if (s == Set::Depth3d) return {{off, T(Text::Weak), T(Text::Standard), T(Text::Strong)}, g_cinema.depth};
+        if (s == Set::ScreenSize) return {{"1", "2", "3", "4", "5"}, g_cinema.width};
+        if (s == Set::ScreenDistance) return {{"1.5 m", "2 m", "2.5 m", "3 m", "4 m", "5 m", "6 m"}, g_cinema.distance};
+#endif
         return volume_choice(host_volume_get());
     }
     bool later(Set s) const override { return s == Set::Smooth && !video_.render_thread; }      /* that one starts with the game */
@@ -88,6 +133,13 @@ public:
             save_volume(i * 5);
             return;
         }
+#ifdef MMR_VR
+        if (s >= Set::Depth3d) {
+            (s == Set::Depth3d ? g_cinema.depth : s == Set::ScreenSize ? g_cinema.width : g_cinema.distance) = i;
+            g_cinema.save();
+            return;
+        }
+#endif
         if (s == Set::Fullscreen) g_changed.fullscreen = video_.fullscreen = i;
         else if (s == Set::Smooth) g_changed.smooth = video_.frame_generation = i;
         else {
@@ -144,6 +196,11 @@ bool g_kept;                  /* what the open menu says about it; the save is o
 
 /* Until all of it is let go, the runtime goes on believing the menu is open, only without the pause and a picture. */
 Held g_held;
+#ifdef MMR_VR
+std::atomic<bool> g_asked{false};     /* the headset's buttons for the menu */
+bool g_first = true;           /* it opens by itself once, when the headset shows the game */
+int g_shown;
+#endif
 
 bool g_going_on;               /* started with "Resume": the state is about to be loaded */
 uint32_t g_done_before;       /* states saved and loaded until then */
@@ -159,6 +216,10 @@ void open_menu(bool save = true) {
     g_began = SDL_GetTicks();
     if (save) g_host->auto_save();                /* first: a game that stands still cannot be saved */
     g_host->set_paused(1);              /* a network game goes on */
+#ifdef MMR_VR
+    gl_renderer_render_thread_sync("menu");      /* the depth map belongs to the thread that draws */
+    stereo_depth_set_flat(1);
+#endif
 }
 
 void close_menu() {
@@ -167,6 +228,10 @@ void close_menu() {
     g_input.clear();
     g_held.wait();
     g_host->set_paused(0);
+#ifdef MMR_VR
+    gl_renderer_render_thread_sync("menu");
+    stereo_depth_set_flat(0);
+#endif
 }
 
 void act() {
@@ -177,6 +242,11 @@ void act() {
     close_menu();
     if (go == Host::Go::Restart) {
         go_on_where_left(false);
+#ifdef MMR_VR
+        psx_android_relaunch();         /* Android starts the app anew; this process ends */
+        g_host->request_exit(PSX_MENU_EXIT_QUIT);
+        return;
+#endif
         put_environment("PSX_NO_LAUNCHER", "1");      /* the new process inherits it: into the game, not into the start menu */
         g_host->request_exit(PSX_MENU_EXIT_RELAUNCH);
     }
@@ -213,6 +283,9 @@ int attach(void *, void *window, void *, const PsxMenuHost *host) {
     if (const int v = saved_volume(); first && v >= 0) host_volume_set(v);
     first = false;
     g_original = saved_original() == 1;
+#ifdef MMR_VR
+    g_cinema.load();
+#endif
     const char *load = std::getenv("PSX_LOAD_SLOT");      /* not SDL_getenv: it remembers what was set at the start */
     g_going_on = load && !std::strcmp(load, "auto");
     PSXSavestateStatus s{};
@@ -272,6 +345,17 @@ int is_open(void *) {
     if (std::this_thread::get_id() != g_main) return g_menu != nullptr;
     if (g_host) g_look.tick(g_original, g_host->netplay_active() != 0);
     if (!g_menu && g_host && g_going_on) wait_after_going_on();
+#ifdef MMR_VR
+    if (g_host && !g_menu) {
+        bool open = g_asked.exchange(false);
+        if (g_first && ++g_shown >= 150) {
+            PSXOpenXRStats xr;          /* the menu holds the game: only once the headset shows pictures */
+            psx_openxr_stats(&xr);
+            if (xr.submitted >= 30) { g_first = false; open = true; }
+        }
+        if (open) open_menu(false);
+    }
+#endif
     if (!g_menu) return g_host && g_held.waiting();
     if (!g_kept && savestate_auto_ready()) {
         g_kept = true;
@@ -326,3 +410,11 @@ const struct Registered {
 } registered;
 
 }
+
+#ifdef MMR_VR
+extern "C" int psx_android_menu_is_open(void) {
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_menu != nullptr;
+}
+extern "C" void psx_android_menu_open(void) { g_asked = true; }
+#endif

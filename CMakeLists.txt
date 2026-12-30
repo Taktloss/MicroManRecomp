@@ -115,6 +115,13 @@ if(PSX_RECOMP_UI)
     endif()
 endif()
 
+# The headset version of the app: the same game and menu on a screen in the room (OpenXR), with the headset's controllers.
+if(ANDROID AND PSX_OPENXR)
+    target_sources(psx-runtime PRIVATE "${PSXRECOMP_ROOT}/runtime/src/stereo_depth.c" "${CMAKE_CURRENT_SOURCE_DIR}/vr/vr_input.c")
+    target_compile_definitions(psx-runtime PRIVATE MMR_VR=1)
+    target_link_libraries(psx-runtime PRIVATE GLESv3 EGL)
+endif()
+
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
 # files that exist — never fail POST_BUILD when game_options.toml is absent.
 foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)

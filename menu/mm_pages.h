@@ -12,7 +12,7 @@
 
 namespace mm {
 
-enum class Set { Fullscreen, Vsync, Smooth, HdShown, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Count };
+enum class Set { Fullscreen, Vsync, Smooth, HdShown, Volume, AudioDevice, Player1, Player2, Player3, Player4, Card1, Card2, Depth3d, ScreenSize, ScreenDistance, Count };
 struct Choice { std::vector<std::string> names; int now = 0; };
 Choice volume_choice(int percent);      /* in steps of 5 */
 
@@ -34,6 +34,7 @@ public:
     virtual ~Host() = default;
     virtual bool in_game() const { return false; }
     virtual bool netplay() const { return false; }
+    virtual bool vr() const { return false; }                   /* in a headset: no start menu before the game, so its pages are all inside */
     virtual bool has_main_menu() const { return true; }          /* the phone app starts straight into the game */
     virtual const RecompLauncherCModProvider *mods() const { return nullptr; }
 
@@ -97,7 +98,7 @@ private:
     void add_set(Screen &, Set, const std::string &label, const std::string &help);
     bool best() const;      /* everything as we recommend it */
     void set_best();
-    void picture(Screen &), sound(Screen &), controls(Screen &), game(Screen &);
+    void picture(Screen &), sound(Screen &), controls(Screen &), game(Screen &), headset(Screen &);
     void cheats(Screen &), others(Screen &), tracks(Screen &);
     void setup(const SetupView &, Screen &);
     void files(Screen &, const std::string &folder);
