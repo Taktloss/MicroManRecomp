@@ -2494,6 +2494,19 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   mittendrin beendete App hinterlässt. Fehlt eine gewählte Version, startet das Spiel gar nicht: Dann gilt die neueste vorhandene.
 - Im Emulator kommen Tasten von `input gamepad` auf der Startseite an, aber nicht im Spiel; dort `input keyevent` nehmen.
 
+### Original und Enhanced (2026-12-30)
+- Ein Schalter statt vieler: `menu/mm_look.cpp` nimmt in „Original“ alles Verschönernde im laufenden Spiel weg und legt es beim
+  Zurückschalten wieder hin. Die eigenen Einstellungen in `mods/state.toml` ändern sich dabei nie, deshalb gibt es kein „Eigene“ als dritten
+  Wert. Gemerkt in `menu.ini` (`look = original|enhanced`). Taste F3, Gamepad Select + rechter Stick, Zeile „Modus“ unter Bild.
+- Kein Eingriff ins Framework: Schärfe, Filter, Punktmuster, Kantenglättung über `psx_mod_set_option_live`, HD-Texturen, ruhige Kanten und
+  Klang über ihre Schalter, die Bildbreite über `psx_debug_display_aspect` (auch in Bauten ohne Debug-Werkzeuge vorhanden). Online bleibt die
+  Bildbreite die des Hosts.
+- Allererster Start (kein `look` in `menu.ini`, nichts am Bild eingestellt): die Werte aus `kBest` in `menu/mm_pages.cpp`. Wer schon etwas
+  eingestellt hat, behält es und findet „Beste Einstellungen nehmen“. Auf Android gilt beides nicht.
+- **PGXP `perspective` reißt Löcher in den Boden** (große schwarze Dreiecke am Bildrand, Kitchen/Domestic, Greenhouse, Skateboard; auch ohne
+  `geometry`). `geometry` allein war auf vier Strecken in Fahrt ohne Löcher. Darum nur `geometry` ab Werk. Ursache der Löcher nicht untersucht.
+- Punktmuster ganz aus zeigt Farbstufen am Boden, `fine` (kleinere Punkte) nicht.
+
 ## Offene Fragen / unsichere Annahmen
 - **Halfpipe (Teil 33, 2026-12-30), gebaut:** `belag` in track.json kennt neben `boden` und `wand` auch `form` (`halfpipe:Winkel:Höhe` oder `strecke`), Rechnung in `tools/mmtrack/halfpipe.py`.
   - Der flache Boden bleibt als Körper darunter (Rundenzählung, Fahrlinie), je Seite liegen drei Flächen als feste Körper darauf. Gezeichnet wird nur der Querschnitt; eine flache Straße
@@ -2794,6 +2807,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 |-----|--------------|---------|--------|
 
 ## Sitzungsprotokoll
+- 2026-12-30 – Modus Original/Enhanced mit Taste F3 auf Zweig `modus-original-enhanced` gebaut, wartet auf das Urteil des Nutzers.
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
 - 2026-12-30 – Projekt ruht: vier weitere Beispielstrecken, Forschungsnotizen in `docs/forschung/` (ohne Auszüge von der Disc), Abschnitt „Wiedereinstieg“. Alle vier

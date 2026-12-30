@@ -192,6 +192,8 @@ public:
         mods_changed = false;
     }
 
+    bool original() const override { return original_; }
+    void set_original(bool on) override { save_original(original_ = on); }
     void language_changed() override { save_language(); }
     std::string disc() const override { return m_->rom_present ? m_->rom_full : ""; }
     void choose_disc(const std::string &path) override { launcher_model_set_rom(m_, path.c_str()); }
@@ -285,6 +287,7 @@ private:
     LauncherModel *m_;
     LauncherPad pads_[LNG_MAX_PADS]{};
     int count_ = 0;
+    bool original_ = saved_original() == 1;
     AndroidView droid_;
     bool droid_possible_, disc_kept_ = true;
     const bool kept_ = savestate_auto_ready() != 0;       /* read once: this menu is asked for every picture */
@@ -303,6 +306,12 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     if (g_changed.smooth >= 0 && host.has(Set::Smooth)) host.set(Set::Smooth, g_changed.smooth);
     g_changed = {};
     Pages pages(host);
+#ifndef __ANDROID__                /* a tablet has its own settings, and less strength */
+    if (saved_original() < 0) {
+        pages.first_look();
+        save_original(false);
+    }
+#endif
     load_language(m->mods);
     Menu menu(pages, "start");
     Input input;

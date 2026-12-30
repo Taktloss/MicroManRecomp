@@ -29,6 +29,9 @@ int saved_volume();
 void go_on_where_left(bool yes);
 void put_environment(const char *name, const char *value);
 void save_volume(int percent);
+/* The look, see mm_look.h. -1: never chosen, 0 with the improvements, 1 as on the console. */
+int saved_original();
+void save_original(bool original);
 
 /* Keys, gamepads and the mouse -> the menu. Everything on the main thread. */
 class Input {
