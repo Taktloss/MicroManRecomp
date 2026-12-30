@@ -1,0 +1,11 @@
+{
+ "name": "Dschungeltempel",
+ "platz": 13,
+ "text": {
+  "de": "Mittel. Alter Steinplattenweg durch den Urwald, vorbei an Tempeln, Steinköpfen und Goldschätzen, über Fluss und Holzbrücken.",
+  "en": "Medium. An old stone road through the jungle, past temples, stone heads and golden treasure, over a river and wooden bridges.",
+  "fr": "Moyen. Une vieille route de pierre dans la jungle, entre temples, têtes de pierre et trésors d'or, avec une rivière et des ponts de bois.",
+  "es": "Media. Un viejo camino de piedra por la selva, entre templos, cabezas de piedra y tesoros de oro, sobre un río y puentes de madera.",
+  "it": "Media. Una vecchia strada di pietra nella giungla, tra templi, teste di pietra e tesori d'oro, sopra un fiume e ponti di legno."
+ }
+}

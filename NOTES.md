@@ -2430,6 +2430,11 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   `menue.png`, also das eigene Bild für die Streckenauswahl, nie ein Bild aus dem Spiel (darauf wären Originalfiguren).
 - Öffnen legt eine Kopie im Streckenordner an, ein zweites Mal „… 2“ mit eigener Mod-ID. `test_beispiele.py` prüft jedes mitgelieferte Beispiel: alle Sprachen, nur eigene Bilder, keine fremden Dateien oder Pfade.
 
+- 2026-12-30, zwei weitere (jetzt 14): „Dschungeltempel“ (mittel) und „Mondbasis“ (schwer), Vorlage SK8BOARD. Bilder aus vier 3×3-Tafeln einer Bild-KI (Nano Banana), nichts aus dem Spiel.
+  Je Strecke drei Testrennen von rund 100 s, HD-Texturen an: fünf Figuren, zwei Runden (die langsamsten eine), niemand scheidet aus oder wird zurückgesetzt. Nur gemessen, das Urteil des Nutzers steht aus.
+- Lücken im Boden: Wo das Spiel eine Zelle nicht zeichnet, helfen Bodenstücke, die viel tiefer liegen (bis z +1500 statt −1800), oder ein großes Bild davor (Tempel). Im „Dschungeltempel“ bleibt
+  bei etwa 6,5 s am linken Bildrand kurz ein schmaler dunkler Strich.
+
 ### Eigene Strecken neben den Originalen (Teil 28, 2026-12-29)
 - `mods/plugins/mmr_extra.c`, Kernpaket `mmr.extra` (versteckt), je Strecke ein Paket mit Merkmal `extra-circuit` und Plugin `mmr.extra.01` bis `.32` (Platz = Punkt im Raster).
   Es wird nichts ausgetauscht, nur umgelenkt: Nach X steht im Spiel die Nummer der Vorlage, alles Weitere hält sie für eine der 41.
