@@ -11,7 +11,10 @@
 
 Every line it writes is one JSON object: missing, license, progress, step, log, apk, device, error, and result at the
 very end. The codes of error are fixed, the start menu has a text for each of them (menu/mm_text.inc).
+With --vr yes, check, fetch, build, push and install are about the version for a headset (OpenXR), an app of its own;
+build --saves FOLDER gives it the memory cards of that folder, for a device that has none yet.
 With --stop-on-stdin-eof the work is cancelled as soon as the calling program is gone or closes the pipe.
+MM_ANDROID_DEBUG=1 in the environment makes an app whose files the cable can read (adb shell run-as), for run.log.
 The app holds the game: it is only for the player's own devices.
 """
 from __future__ import annotations
@@ -45,8 +48,9 @@ GOOGLE = "https://dl.google.com/android/repository/"
 LICENSE_ID = "android-sdk-license"
 MIN_JDK = 17
 MIN_SDK, TARGET_SDK = 29, 34
-APP = "MicroManiacs.apk"
-ON_DEVICE = "/sdcard/Download/" + APP
+APP, APP_VR = "MicroManiacs.apk", "MicroManiacsVR.apk"
+ID_VR = "io.github.taktloss.micromaniacs.vr"
+DOWNLOADS = "/sdcard/Download/"
 KEY_PASS = "micromaniacs"       # guards nothing: whoever has the file can sign, therefore 0600
 CHUNK = 1 << 20
 PACK_LEVEL = 6
@@ -80,6 +84,7 @@ SDK = (
             "build/cmake/android.toolchain.cmake"),
 )
 SOURCE_SIZES = {"SDL3": 15606216, "psx_libwebp": 3834766}
+SOURCE_SIZES_VR = SOURCE_SIZES | {"psx_openxr_sdk": 723595}
 
 
 class ToolError(Exception):
@@ -156,22 +161,22 @@ def sdk_dir(env: Mapping[str, str]) -> tuple[Path, bool]:
     return own_tools(env), True
 
 
-def sources(root: Path) -> list[Package]:
+def sources(root: Path, vr: bool = False) -> list[Package]:
     """What the game is built from beside this folder; names and checksums are those of the framework."""
-    found = []
+    found, sizes = [], SOURCE_SIZES_VR if vr else SOURCE_SIZES
     text = (root / "psxrecomp" / "third_party" / "deps.manifest").read_text(encoding="utf-8")
     for line in text.splitlines():
         part = line.split()
-        if len(part) >= 4 and part[0] in SOURCE_SIZES and not line.startswith("#"):
-            found.append(Package(part[0], part[3], SOURCE_SIZES[part[0]], part[2],
+        if len(part) >= 4 and part[0] in sizes and not line.startswith("#"):
+            found.append(Package(part[0], part[3], sizes[part[0]], part[2],
                                  "src/" + part[1].removesuffix(".tar.gz"), "CMakeLists.txt"))
-    if len(found) != len(SOURCE_SIZES):
+    if len(found) != len(sizes):
         raise ToolError("compile", "psxrecomp/third_party/deps.manifest: entries missing")
     return found
 
 
-def to_fetch(root: Path, env: Mapping[str, str]) -> list[Package]:
-    wanted = (list(SDK) if sdk_dir(env)[1] else []) + sources(root)
+def to_fetch(root: Path, env: Mapping[str, str], vr: bool = False) -> list[Package]:
+    wanted = (list(SDK) if sdk_dir(env)[1] else []) + sources(root, vr)
     return [p for p in wanted if not (own_tools(env) / p.target / p.marker).is_file()]
 
 
@@ -211,7 +216,7 @@ def license_accepted(env: Mapping[str, str]) -> bool:
     return bool(lines) and re.fullmatch(r"[0-9a-f]{40}", lines[0]) is not None
 
 
-def check(root: Path, env: Mapping[str, str]) -> list[dict]:
+def check(root: Path, env: Mapping[str, str], vr: bool = False) -> list[dict]:
     out = []
     if not list((root / "generated").glob("*_dispatch.c")):
         out.append({"id": "code", "name": "generated/", "size": 0, "hint": ""})
@@ -221,7 +226,7 @@ def check(root: Path, env: Mapping[str, str]) -> list[dict]:
     if any(not shutil.which(t, path=env.get("PATH", "")) for t in ("cmake", "ninja")):
         out.append({"id": "cmake", "name": "CMake, Ninja", "size": 0, "hint": install_hint(
             {"dnf": "cmake ninja-build", "apt": "cmake ninja-build", "pacman": "cmake ninja"}, env)})
-    need = to_fetch(root, env)
+    need = to_fetch(root, env, vr)
     if any(p in SDK for p in need) and not license_accepted(env):
         out.append({"id": "license", "name": LICENSE_ID, "size": 0, "hint": ""})
     for p in need:
@@ -315,8 +320,9 @@ def _write(entries: list, links: dict[str, str], read: Callable, dest: Path, bad
             to.chmod(0o755)
 
 
-def fetch(root: Path, env: Mapping[str, str], emit: Callable[[dict], None], job: Job) -> None:
-    need = to_fetch(root, env)
+def fetch(root: Path, env: Mapping[str, str], emit: Callable[[dict], None], job: Job,
+          vr: bool = False) -> None:
+    need = to_fetch(root, env, vr)
     if any(p in SDK for p in need) and not license_accepted(env):
         raise ToolError("license", "Google's licence has not been accepted")
     tools = own_tools(env)
@@ -407,13 +413,13 @@ def game_toml(text: str) -> str:
     return new
 
 
-def mods_state(text: str) -> str:
-    """The choice made on the PC; a phone draws at most twice as sharp until the player asks for more."""
+def mods_state(text: str, most: int = 2) -> str:
+    """The choice made on the PC; a phone draws at most twice as sharp until the player asks for more, a headset three times."""
     parts = re.split(r"(?m)^(?=\[\[)", text)
     for i, part in enumerate(parts):
         if 'package_id = "psx.enhancement.internal-resolution"' in part:
             parts[i] = re.sub(r'(?m)^(resolution\s*=\s*)"(\d+)x"',
-                              lambda m: f'{m.group(1)}"{min(2, int(m.group(2)))}x"', part)
+                              lambda m: f'{m.group(1)}"{min(most, int(m.group(2)))}x"', part)
     return "".join(parts)
 
 
@@ -435,7 +441,7 @@ def file_hash(path: Path) -> str:
 
 
 def game_files(root: Path, program: Path, built: Path, disc: Path,
-               with_disc: bool = True) -> list[tuple[str, Path | bytes]]:
+               with_disc: bool = True, vr: bool = False, saves: Path | None = None) -> list[tuple[str, Path | bytes]]:
     """What the app unpacks into its folder on the first start (android/java/…/GameFiles.java)."""
     out: list[tuple[str, Path | bytes]] = disc_files(disc)
     args = ["--game", "game.toml", "--disc", out[0][0], "--no-launcher", "--memcard-dir", "saves"]
@@ -453,7 +459,8 @@ def game_files(root: Path, program: Path, built: Path, disc: Path,
     state = program / "mods" / "state.toml"
     chosen = state.read_text(encoding="utf-8") if state.is_file() else ""
     if chosen:
-        out.append(("mods/state.toml", mods_state(chosen).encode()))
+        out.append(("mods/state.toml", mods_state(chosen, 3 if vr else 2).encode()))
+    out += [("saves/" + f.name, f) for f in sorted(saves.glob("*.mcd"))] if saves else []
     on = set(re.findall(r'(?m)^id = "([^"]+)"', chosen))
     folders = [(built / "bios", "bios"), (built / "assets", "assets"), (program / "figures", "figures")]
     folders += [(program / "mods" / d, "mods/" + d) for d in ("bundled", "bundled-textures", "texture-packs")]
@@ -494,22 +501,22 @@ def keystore(env: Mapping[str, str], job: Job) -> Path:
 
 
 def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: Callable[[dict], None], job: Job,
-          abi: str = "arm64-v8a", with_disc: bool = True) -> Path:
+          abi: str = "arm64-v8a", with_disc: bool = True, vr: bool = False, saves: Path | None = None) -> Path:
     if not list((root / "generated").glob("*_dispatch.c")):
         raise ToolError("no_code", "generated/ is empty: set the game up on this PC first")
     if jdk_version(env) < MIN_JDK:
         raise ToolError("no_jdk", f"Java {MIN_JDK} or newer is missing")
-    lacking = to_fetch(root, env)
+    lacking = to_fetch(root, env, vr)
     if lacking:
         raise ToolError("no_tools", ", ".join(p.id for p in lacking))
     disc_bytes = sum(f.stat().st_size for _, f in disc_files(disc) if isinstance(f, Path))
-    out, stage = root / "build" / "android" / abi, root / "build" / "android" / "app"
+    out, stage = root / "build" / "android" / (abi + "-vr" if vr else abi), root / "build" / "android" / "app"
     room(root, 3 * disc_bytes + SPARE_BYTES + (0 if (out / "libmain.so").is_file() else BUILD_BYTES))
-    final = program / "android" / APP
+    final = program / "android" / app_name(vr)
     room(program, disc_bytes + SPARE_BYTES)
 
     sdk, tools = sdk_dir(env)[0], own_tools(env)
-    at = {p.id: sdk / p.target for p in SDK} | {p.id: tools / p.target for p in sources(root)}
+    at = {p.id: sdk / p.target for p in SDK} | {p.id: tools / p.target for p in sources(root, vr)}
     child = dict(env, NINJA_STATUS="[%f/%t] ", LC_ALL="C.UTF-8")
     said: list[str] = []
 
@@ -524,7 +531,7 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
     def run(*cmd: object) -> None:
         said.clear()
         if job.run(["nice", "-n", "15", *map(str, cmd)], child, line):
-            errors = [s for s in said if "error" in s.lower()] or said
+            errors = [s for s in said if re.search(r"\berror\b", s, re.I)] or said
             raise ToolError("compile", (errors[0] if errors else Path(str(cmd[0])).name)[:300])
 
     def step(name: str) -> None:
@@ -537,7 +544,8 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
         f"-DCMAKE_TOOLCHAIN_FILE={at['ndk'] / 'build/cmake/android.toolchain.cmake'}", f"-DANDROID_ABI={abi}",
         f"-DANDROID_PLATFORM=android-{MIN_SDK}", "-DPSXRECOMP_REQUIRE_GAME_C=ON", "-DPSX_SDL3_FETCH=ON",
         "-DPSX_ZLIB_FETCH=ON", f"-DFETCHCONTENT_SOURCE_DIR_SDL3={at['SDL3']}",
-        f"-DFETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP={at['psx_libwebp']}")
+        f"-DFETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP={at['psx_libwebp']}",
+        *(["-DPSX_OPENXR=ON", f"-DFETCHCONTENT_SOURCE_DIR_PSX_OPENXR_SDK={at['psx_openxr_sdk']}"] if vr else []))
     try:
         meminfo = Path("/proc/meminfo").read_text(encoding="ascii")
     except OSError:
@@ -551,7 +559,9 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
     bt, platform = at["build-tools"], at["platform"] / "android.jar"
     java = [*(at["SDL3"] / "android-project/app/src/main/java").rglob("*.java"), *(root / "android/java").rglob("*.java")]
     run(bt / "aapt2", "compile", "--dir", root / "android/res", "-o", stage / "res.zip")
-    run(bt / "aapt2", "link", "-I", platform, "--manifest", root / "android/AndroidManifest.xml", "--min-sdk-version",
+    run(bt / "aapt2", "link", "-I", platform, "--manifest", root / ("android/AndroidManifest-vr.xml" if vr else "android/AndroidManifest.xml"),
+        *(["--rename-manifest-package", ID_VR] if vr else []),
+        *(["--debug-mode"] if env.get("MM_ANDROID_DEBUG") else []), "--min-sdk-version",
         MIN_SDK, "--target-sdk-version", TARGET_SDK, "--version-code", 1, "--version-name", "1.0", "--java",
         stage / "gen", "-o", stage / "base.apk", stage / "res.zip")
     run(java_tool("javac", env), "-nowarn", "-encoding", "UTF-8", "-source", 17, "-target", 17, "-cp", platform,
@@ -562,8 +572,8 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
     for lib in libs:
         run(strip, "--strip-unneeded", "-o", stage / lib.name, lib)
 
-    files = game_files(root, program, out, disc, with_disc)
-    packed, aligned, signed = stage / "packed.apk", stage / "aligned.apk", stage / APP
+    files = game_files(root, program, out, disc, with_disc, vr, saves)
+    packed, aligned, signed = stage / "packed.apk", stage / "aligned.apk", stage / final.name
     shutil.move(stage / "base.apk", packed)
     total = sum(f.stat().st_size if isinstance(f, Path) else len(f) for _, f in files)
     done, last, listed = 0, 0.0, []
@@ -595,7 +605,7 @@ def build(root: Path, env: Mapping[str, str], disc: Path, program: Path, emit: C
         "--v4-signing-enabled", "false", "--out", signed, aligned)
     aligned.unlink()
     final.parent.mkdir(parents=True, exist_ok=True)
-    new = final.with_name(APP + ".new")
+    new = final.with_name(final.name + ".new")
     try:
         shutil.move(signed, new)
         job.check()
@@ -644,8 +654,12 @@ def devices(env: Mapping[str, str], emit: Callable[[dict], None], job: Job) -> N
               "hint": "" if hint == "device" else hint.replace(" ", "_")})
 
 
-def built(program: Path) -> Path:
-    apk = program / "android" / APP
+def app_name(vr: bool) -> str:
+    return APP_VR if vr else APP
+
+
+def built(program: Path, vr: bool = False) -> Path:
+    apk = program / "android" / app_name(vr)
     if not apk.is_file():
         raise ToolError("no_app", str(apk))
     return apk
@@ -655,20 +669,21 @@ def gone(text: str) -> bool:
     return bool(re.search(r"device .*not found|no devices|device offline|unauthorized|protocol fault|closed", text))
 
 
-def push(env: Mapping[str, str], program: Path, serial: str, job: Job) -> None:
+def push(env: Mapping[str, str], program: Path, serial: str, job: Job, vr: bool = False) -> None:
     """For devices that refuse an installation over the cable: there the file is tapped in Downloads."""
-    apk = built(program)
-    code, text = adb(env, job, "-s", serial, "push", str(apk), ON_DEVICE)
+    apk = built(program, vr)
+    there = DOWNLOADS + apk.name
+    code, text = adb(env, job, "-s", serial, "push", str(apk), there)
     if code:
         full = "No space left" in text
         raise ToolError("device_full" if full else "no_device" if gone(text) else "short_copy", text.strip()[-200:])
-    size = adb(env, job, "-s", serial, "shell", "stat", "-c", "%s", ON_DEVICE)[1].strip()
+    size = adb(env, job, "-s", serial, "shell", "stat", "-c", "%s", there)[1].strip()
     if size != str(apk.stat().st_size):
         raise ToolError("short_copy", f"{size} of {apk.stat().st_size} bytes")
 
 
-def install(env: Mapping[str, str], program: Path, serial: str, job: Job) -> None:
-    code, text = adb(env, job, "-s", serial, "install", "-r", str(built(program)))
+def install(env: Mapping[str, str], program: Path, serial: str, job: Job, vr: bool = False) -> None:
+    code, text = adb(env, job, "-s", serial, "install", "-r", str(built(program, vr)))
     if not code and "Success" in text:
         return
     m = re.search(r"INSTALL_[A-Z_]+", text)
@@ -730,9 +745,10 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
 
     what, code = argv[0], 0
     try:
-        opts = options(argv[1:], ("--sha1", "--disc", "--from", "--serial", "--abi", "--with-disc"))
+        opts = options(argv[1:], ("--sha1", "--disc", "--from", "--serial", "--abi", "--with-disc", "--vr", "--saves"))
+        vr = opts.get("vr", "no") == "yes"
         if what == "check":
-            for m in check(root, env):
+            for m in check(root, env, vr):
                 emit({"event": "missing", **m})
         elif what == "license":
             text = license_text(env)
@@ -740,11 +756,14 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
         elif what == "accept-license":
             accept_license(env, *need(opts, "sha1"))
         elif what == "fetch":
-            fetch(root, env, emit, job)
+            fetch(root, env, emit, job, vr)
         elif what == "build":
             disc, program = need(opts, "disc", "from")
+            with_disc = opts.get("with-disc", "yes") != "no"
+            if vr and not with_disc:
+                raise UsageError("a headset has no page to choose the disc on: --vr yes needs it in the app")
             build(root, env, Path(disc).resolve(), Path(program).resolve(), emit, job, opts.get("abi", "arm64-v8a"),
-                  opts.get("with-disc", "yes") != "no")
+                  with_disc, vr, Path(opts["saves"]).resolve() if opts.get("saves") else None)
         elif what == "devices":
             late = threading.Timer(20, job.cancel)      # a device that does not answer must not hold the menu
             late.daemon = True
@@ -753,7 +772,7 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
             late.cancel()
         elif what in ("push", "install"):
             program, serial = need(opts, "from", "serial")
-            (push if what == "push" else install)(env, Path(program).resolve(), serial, job)
+            (push if what == "push" else install)(env, Path(program).resolve(), serial, job, vr)
         else:
             raise UsageError(f"unknown command: {what}")
     except UsageError as e:

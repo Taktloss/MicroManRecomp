@@ -333,6 +333,33 @@ static void with_or_without_the_disc() {
     CHECK(!find(d.menu.screen(), "with-disc")->enabled);
 }
 
+static void for_a_headset() {
+    Desk d;
+    d.page();
+    d.ready();
+    d.frame();
+    CHECK(!find(d.menu.screen(), "kind"));               /* not where its source is missing */
+    d.view.vr_possible = true;
+    d.view.with_disc = false;
+    d.view.app_size = 5;
+    d.frame();
+    d.view.task = Task::Build;
+    d.frame();
+    CHECK(!find(d.menu.screen(), "kind")->enabled);
+    android_change(d.view, "kind", 1);
+    CHECK(!d.view.vr);
+    done(d.view, Task::Build);
+    d.frame();
+    while (d.at() != "kind") d.press(Key::Up);
+    d.press(Key::Right);
+    CHECK(d.view.vr && !d.view.checked && !d.view.app_size);     /* what was known is about the other app */
+    const Row *with = find(d.menu.screen(), "with-disc");
+    CHECK(!with->enabled);
+    SAME(with->value, T(Text::AppDiscIn));
+    d.press(Key::Left);
+    CHECK(!d.view.vr && !d.view.with_disc);              /* the choice for the tablet is kept */
+}
+
 static void a_blocked_device() {
     Desk d;
     d.page();
@@ -372,6 +399,7 @@ int main() {
     words_for_every_error();
     devices();
     with_or_without_the_disc();
+    for_a_headset();
     a_blocked_device();
     std::puts("android ok");
 }

@@ -23,6 +23,8 @@ struct AndroidView {
     int license_page = 0;
     bool license_seen = false;       /* down to its end */
 
+    bool vr_possible = false;        /* the source of the headset's version is there, too */
+    bool vr = false;                 /* the page is about that one */
     bool with_disc = true;           /* else the player chooses it on the device */
     long long app_size = 0;          /* 0: no app yet */
     std::string app_time;
@@ -66,6 +68,7 @@ public:
     void tick(AndroidView &, const std::string &disc, bool page_open);
 
     static bool possible(const std::string &root);      /* the source and the made code are there */
+    static bool vr_possible(const std::string &root);
     static void look_at_app(AndroidView &, const std::string &program);
 
 private:

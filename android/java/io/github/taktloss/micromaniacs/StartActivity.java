@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -107,11 +108,11 @@ public class StartActivity extends Activity {
     }
 
     /** The disc is packed as .gz. Read as a file: open() would map the whole disc into memory, and Android ends apps that take that much. */
-    private InputStream asset(String path) throws IOException {
+    static InputStream asset(AssetManager app, String path) throws IOException {
         try {
-            return getAssets().openFd(path).createInputStream();
+            return app.openFd(path).createInputStream();
         } catch (FileNotFoundException packed) {
-            return new GZIPInputStream(getAssets().openFd(path + ".gz").createInputStream(), 1 << 16);
+            return new GZIPInputStream(app.openFd(path + ".gz").createInputStream(), 1 << 16);
         }
     }
 
@@ -128,7 +129,7 @@ public class StartActivity extends Activity {
     private void unpack() {
         File dir = getFilesDir();
         try {
-            GameFiles.sync(this::asset, dir, dir.getUsableSpace(), progress(R.string.unpacking));
+            GameFiles.sync(path -> asset(getAssets(), path), dir, dir.getUsableSpace(), progress(R.string.unpacking));
         } catch (GameFiles.NoSpace e) {
             show(noSpace(e), -1);
             return;

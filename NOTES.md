@@ -2855,6 +2855,13 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - 2026-12-29 – **Brille: ausgefranste Zahlen über naher Landschaft.** Der 3D-Effekt ließ die Landschaft vor der Anzeige gewinnen. Die Tiefenkarte hat jetzt einen zweiten Kanal für 2D
   über der Szene; diese Stellen bleiben stehen und werden nicht überdeckt. Am PC nachgerechnet (veränderte Ziffernpunkte 0,6 % und 2,9 % auf 0). Auf der Brille glatt (Nutzer).
 - 2026-12-29 – Menü in der Brille: nur linke Menütaste halten (oder mit beiden Griffen). L-Stick + Start wieder entfernt, der Nutzer will es nicht.
+- 2026-12-30 – **Die Brillen-App kommt aus dem App-Bauer** (`tools/android_app.py … --vr yes`, im Startmenü „Gebaut für: VR-Brille“), auf dem Stand von 0.2.0.
+  - Eigene App (`io.github.taktloss.micromaniacs.vr`), neben der fürs Tablet und neben dem alten Versuch `com.mmr.spike`. Die Disc steckt immer darin.
+  - Sie startet ohne flache Seite direkt in der Brille und entpackt sich auf dem Faden des Spiels (`GameActivity.main`). „Weiterspielen“ geschieht beim Start von selbst,
+    „Neu starten“ im Menü verwirft es.
+  - Das Framework dafür ist die Kopie `build/vr/fw` (Zweig `vr-neu`, nicht hochgeladen). Der Zeiger des Submoduls in diesem Zweig zeigt noch auf den Stand ohne Brille:
+    Aus einem frischen Klon baut nur die App fürs Tablet, die Auswahl im Menü fehlt dort von selbst.
+  - **Offene Frage:** Zeigt die Pico in einer VR-App auch eine flache Android-Seite? Dafür fand sich kein Beleg. Dann ginge auch eine App ohne Disc.
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
 - 2026-12-30 – Projekt ruht: vier weitere Beispielstrecken, Forschungsnotizen in `docs/forschung/` (ohne Auszüge von der Disc), Abschnitt „Wiedereinstieg“. Alle vier

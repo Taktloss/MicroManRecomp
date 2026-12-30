@@ -1,22 +1,35 @@
 package io.github.taktloss.micromaniacs;
 
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
+
+import java.io.File;
+import java.io.IOException;
 
 /** The game itself. Its folder, arguments and log: android_prepare() in the runtime. */
 public class GameActivity extends SDLActivity {
     /** In the intent: go on where the game was left. */
     static final String CONTINUE = "continue";
+    /** In the intent: from the beginning, although the game was left in the middle. Only in the headset. */
+    private static final String AFRESH = "afresh";
+
+    /** The headset's version of the app (android/AndroidManifest-vr.xml). It has no start page, this is all of it. */
+    private boolean headset() {
+        return getPackageName().endsWith(".vr");
+    }
 
     @Override
     protected String[] getLibraries() {
@@ -46,15 +59,59 @@ public class GameActivity extends SDLActivity {
             // Graphics and programs share the memory here. One circuit needs about 160 MiB of HD pictures; more than this
             // only keeps those of the circuits before, until the system swaps and everything crawls.
             Os.setenv("PSX_HD_GL_CACHE_MIB", "256", false);
+            if (headset()) {
+                Os.setenv("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", "2048", true);
+                // How far away things are, for the picture of each eye; the game itself goes on without a depth test.
+                Os.setenv("PSX_GEOMETRY_CORRECTION", "1", false);
+                Os.setenv("PSX_PGXP_DEPTH", "0", false);
+                Os.setenv("PSX_PGXP_COLOR", "1", false);
+                Os.setenv("PSX_PERSPECTIVE_TEXTURING", "1", false);
+                Os.setenv("PSX_SUPERSAMPLE", "1.0", false);
+                Os.setenv("PSX_GL_KEEP_FBO", "1", false);
+                Os.setenv("PSX_AA_MODE", "off", false);
+            }
             // A state: the system ended the game in the background and brings it back now.
-            if ((state != null || getIntent().getBooleanExtra(CONTINUE, false)) && Tracks.kept(getFilesDir().getPath()))
+            if (!headset() && (state != null || getIntent().getBooleanExtra(CONTINUE, false)) && Tracks.kept(getFilesDir().getPath()))
                 Os.setenv("PSX_LOAD_SLOT", "auto", true);
         } catch (ErrnoException | LinkageError e) {
             // the default works, too
         }
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (!mBrokenLibraries) menuButton();
+        if (!mBrokenLibraries && !headset()) menuButton();
+    }
+
+    /** On the game's own thread. The headset shows no page before the game, so what that page does is done here: Android
+     *  would take the app for stuck if the disc were unpacked in onCreate. */
+    @Override
+    protected void main() {
+        if (headset() && !unpack()) {
+            finish();
+            return;
+        }
+        super.main();
+    }
+
+    private boolean unpack() {
+        File dir = getFilesDir();
+        try {
+            GameFiles.sync(path -> StartActivity.asset(getAssets(), path), dir, dir.getUsableSpace(), (done, total) -> { });
+            Tracks.merge(new File(dir, "mods").getPath());
+            if (!getIntent().getBooleanExtra(AFRESH, false) && Tracks.kept(dir.getPath())) Os.setenv("PSX_LOAD_SLOT", "auto", true);
+            return true;
+        } catch (IOException | ErrnoException | LinkageError e) {
+            Log.e("MicroManiacs", "unpack", e);
+            String say = e instanceof GameFiles.NoSpace ? getString(R.string.no_space, (((GameFiles.NoSpace) e).missing >> 20) + 1)
+                    : getString(R.string.failed, String.valueOf(e.getMessage()));
+            runOnUiThread(() -> Toast.makeText(getApplicationContext(), say, Toast.LENGTH_LONG).show());
+            return false;
+        }
+    }
+
+    /** Called by the headset's menu (vr/vr_input.c); the game then ends this process. */
+    public void restart() {
+        startActivity(new Intent(this, GameActivity.class).putExtra(AFRESH, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
 
     /** Opens and leaves the game's menu like the back key, for those who do not know that key: at the top in the middle, where

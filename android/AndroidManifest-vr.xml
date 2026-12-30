@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The version for a standalone headset (OpenXR; made on a Pico 4). tools/android_app.py gives it a name of its own, so
+     it can lie beside the other one. The app holds the game and is not for passing on. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.taktloss.micromaniacs">
+
+    <uses-feature android:glEsVersion="0x00030002" android:required="true" />
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
+    <queries>
+        <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Micro Maniacs VR"
+        android:icon="@mipmap/icon"
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:extractNativeLibs="true">
+
+        <meta-data android:name="pvr.app.type" android:value="vr" />
+        <meta-data android:name="com.pvr.hmd.trackingmode" android:value="6dof" />
+        <!-- lets the player's own computer measure over the cable where the time goes (simpleperf); nothing else -->
+        <profileable android:shell="true" />
+
+        <!-- no page before the game: whether a headset shows a flat page of such an app is not known for all of them -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -434,3 +434,11 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Stärke im Spielmenü umstellen; geteilter Bildschirm; Windows
 - [x] Netzwerkspiel (Challenge, 2 Spiele auf einem PC, eines mit und eines ohne Schatten) bis ins Rennergebnis: `desync` 0 nach 18251 Takten (2026-12-31)
 - [ ] Mit den Augen: Stärke „Normal“ angenehm?
+
+## V – App für die VR-Brille (nur Zweig `vr`)
+- [ ] `python3 -m unittest tools.tests.test_android_app` und die Menütests (Seite „Android-App“, Zeile „Gebaut für“)
+- [ ] `tools/android_app.py build … --vr yes` baut `MicroManiacsVR.apk`, die App fürs Tablet daneben bleibt, wie sie war
+- [ ] Erster Start in der Brille: entpackt sich von selbst, dann das Spiel auf der Leinwand, das Menü öffnet sich einmal
+- [ ] Menü: linke Menütaste halten; 3D-Tiefe, Größe und Abstand wirken sofort und bleiben nach einem Neustart
+- [ ] Mitten im Rennen zur Startseite der Brille, App neu öffnen: geht dort weiter; „Neu starten“ fängt von vorn an
+- [ ] 50 Bilder je Sekunde und sauberer Ton, eigene Strecke mit HD bei 3x (`run.log`, gebaut mit `MM_ANDROID_DEBUG=1`)

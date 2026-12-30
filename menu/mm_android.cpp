@@ -285,7 +285,14 @@ void android_rows(const AndroidView &v, Screen &s) {
     for (const auto &h : from) hosts += (hosts.empty() ? "" : ", ") + h;
     const AndroidView::Missing *own = lacks(v, "jdk") ? lacks(v, "jdk") : lacks(v, "cmake");
 
-    Row app = line("app", T(v.app_size ? Text::AppAgain : Text::AppBuild), Kind::Action, T(Text::AppBuildHelp));
+    if (v.vr_possible) {
+        Row kind = line("kind", T(Text::AppFor), Kind::Choice, T(Text::AppForHelp));
+        kind.value = T(v.vr ? Text::AppForVr : Text::AppForFlat);
+        kind.enabled = !v.working();
+        s.rows.push_back(kind);
+    }
+
+    Row app = line("app", T(v.app_size ? Text::AppAgain : Text::AppBuild), Kind::Action, T(v.vr ? Text::AppBuildVrHelp : Text::AppBuildHelp));
     if (v.working()) {
         app.label = T(v.stop ? Text::AppStopping : Text::AppStop);
         app.help = T(Text::AppStopHelp);
@@ -304,9 +311,9 @@ void android_rows(const AndroidView &v, Screen &s) {
     }
     s.rows.push_back(app);
 
-    Row with = line("with-disc", T(Text::Disc), Kind::Choice, T(v.with_disc ? Text::AppDiscInHelp : Text::AppDiscOutHelp));
-    with.value = T(v.with_disc ? Text::AppDiscIn : Text::AppDiscOut);
-    with.enabled = !v.working();
+    Row with = line("with-disc", T(Text::Disc), Kind::Choice, T(v.vr ? Text::AppDiscVrHelp : v.with_disc ? Text::AppDiscInHelp : Text::AppDiscOutHelp));
+    with.value = T(v.with_disc || v.vr ? Text::AppDiscIn : Text::AppDiscOut);
+    with.enabled = !v.working() && !v.vr;
     s.rows.push_back(with);
 
     const int ready = ready_count(v);
@@ -350,7 +357,16 @@ void android_change(AndroidView &v, const std::string &row, int dir) {
         v.license_page = std::clamp(v.license_page + dir, 0, last);
         v.license_seen = v.license_seen || v.license_page == last;
     } else if (row == "with-disc") {
-        if (!v.working()) v.with_disc = !v.with_disc;
+        if (!v.working() && !v.vr) v.with_disc = !v.with_disc;
+    } else if (row == "kind") {
+        if (v.working()) return;
+        v.vr = !v.vr;
+        v.checked = false;              /* the tool looks anew: other parts are missing, another app is there */
+        v.missing.clear();
+        v.app_size = 0;
+        v.error.clear();
+        v.detail.clear();
+        v.finished = Task::None;
     } else if (row == "device") {
         std::vector<std::string> ready;
         for (const auto &d : v.devices)

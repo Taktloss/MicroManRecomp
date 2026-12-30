@@ -53,7 +53,8 @@ class Case(unittest.TestCase):
     def manifest(self, sha):
         (self.root / "psxrecomp/third_party/deps.manifest").write_text(
             f"# x\nSDL3 SDL3-1.tar.gz {sha} https://github.com/a/SDL3-1.tar.gz\n"
-            f"psx_libwebp libwebp-2.tar.gz {sha} https://codeload.github.com/b/2\n")
+            f"psx_libwebp libwebp-2.tar.gz {sha} https://codeload.github.com/b/2\n"
+            f"psx_openxr_sdk OpenXR-SDK-3.tar.gz {sha} https://github.com/c/3.tar.gz\n")
 
     def call(self, *argv, env=None):
         out = io.StringIO()
@@ -73,7 +74,7 @@ class Case(unittest.TestCase):
             f.write_text("")
 
     def sources(self):
-        for p in app.sources(self.root):
+        for p in app.sources(self.root, True):
             d = app.own_tools(self.env) / p.target
             d.mkdir(parents=True, exist_ok=True)
             (d / p.marker).write_text("")
@@ -116,6 +117,13 @@ class Check(Case):
         self.full_sdk(app.own_tools(self.env))
         self.sources()
         self.assertEqual(self.call("check"), [{"event": "result", "code": 0}])
+
+    def test_the_headset_needs_one_more(self):
+        self.full_sdk(app.own_tools(self.env))
+        self.sources()
+        (app.own_tools(self.env) / "src/OpenXR-SDK-3/CMakeLists.txt").unlink()
+        self.assertEqual(self.ids(), [])
+        self.assertEqual([e["id"] for e in self.call("check", "--vr", "yes")[:-1]], ["psx_openxr_sdk"])
 
 
 class License(Case):
@@ -285,6 +293,29 @@ class Build(Case):
         with zipfile.ZipFile(self.program / "android" / app.APP) as z:
             self.assertNotIn("assets/disc.txt", z.namelist())
 
+    def test_the_headset_has_an_app_of_its_own(self):
+        self.build()
+        first = (self.program / "android" / app.APP).read_bytes()
+        saves = self.t / "saves"
+        saves.mkdir()
+        (saves / "card1.mcd").write_text("won")
+        (saves / "state.pst").write_text("of another version")
+        script(self.bin / "cmake", "open(os.environ['HOME'] + '/said', 'w').write(' '.join(a))\n")
+        events = self.call("build", "--disc", self.disc, "--from", self.program, "--vr", "yes", "--saves", saves)
+        self.assertEqual(events[-1]["code"], 0, events)
+        self.assertEqual((self.program / "android" / app.APP).read_bytes(), first)
+        said = (self.home / "said").read_text()
+        self.assertIn("-DPSX_OPENXR=ON", said)
+        self.assertIn("arm64-v8a-vr", said)
+        with zipfile.ZipFile(self.program / "android" / app.APP_VR) as z:
+            self.assertIn(b'resolution = "3x"', z.read("assets/mods/state.toml"))
+            self.assertEqual(z.read("assets/saves/card1.mcd"), b"won")
+            self.assertNotIn("assets/saves/state.pst", z.namelist())
+
+    def test_the_headset_cannot_ask_for_the_disc(self):
+        events = self.call("build", "--disc", self.disc, "--from", self.program, "--vr", "yes", "--with-disc", "no")
+        self.assertEqual(events[-1]["code"], 2)
+
     def test_same_key_every_time(self):
         self.build()
         ks = app.data_home(self.env) / "app.keystore"
@@ -317,7 +348,7 @@ class Build(Case):
         self.build()
         apk = self.program / "android" / app.APP
         before = apk.read_bytes()
-        script(self.bin / "ninja", "print('[1/2] a')\nprint('x.c:3: error: no such thing')\nsys.exit(1)\n")
+        script(self.bin / "ninja", "print('-- Performing Test Werrorunused')\nprint('x.c:3: error: no such thing')\nsys.exit(1)\n")
         events = self.build()
         self.assertIn({"event": "error", "code": "compile", "message": "x.c:3: error: no such thing"}, events)
         self.assertEqual(apk.read_bytes(), before)
@@ -412,6 +443,13 @@ class Device(Case):
         self.assertTrue(all(c.startswith(f"-s {self.SERIAL} ") for c in self.calls()))
         self.adb("if 'stat' in a: print(1000)")
         self.assertEqual(self.push()[0]["code"], "short_copy")
+
+    def test_push_for_the_headset_takes_its_own_app(self):
+        self.apk.rename(self.apk.with_name(app.APP_VR))
+        self.assertEqual(self.push()[0]["code"], "no_app")
+        self.adb("if 'stat' in a: print(1234)")
+        self.assertEqual(self.call("push", "--from", self.t, "--serial", self.SERIAL, "--vr", "yes")[-1]["code"], 0)
+        self.assertTrue(self.calls()[0].endswith("/sdcard/Download/" + app.APP_VR))
 
     def test_cable_pulled(self):
         self.adb("print(\"adb: error: device 'R5CT:5555' not found\")\nsys.exit(1)")

@@ -78,10 +78,15 @@ bool AndroidJob::possible(const std::string &root) {
     return false;
 }
 
+bool AndroidJob::vr_possible(const std::string &root) {
+    std::error_code ec;
+    return fs::exists(fs::u8path(root) / "vr/vr_input.c", ec) && fs::exists(fs::u8path(root) / "psxrecomp/runtime/src/stereo_depth.c", ec);
+}
+
 void AndroidJob::look_at_app(AndroidView &v, const std::string &program) {
     SDL_PathInfo info;
     v.app_size = 0;
-    if (!SDL_GetPathInfo((fs::u8path(program) / "android/MicroManiacs.apk").u8string().c_str(), &info)) return;
+    if (!SDL_GetPathInfo((fs::u8path(program) / "android" / (v.vr ? "MicroManiacsVR.apk" : "MicroManiacs.apk")).u8string().c_str(), &info)) return;
     const std::time_t when = (std::time_t)(info.modify_time / 1000000000);
     char text[32] = "";
     if (const std::tm *t = std::localtime(&when)) std::strftime(text, sizeof text, "%d.%m. %H:%M", t);
@@ -97,13 +102,14 @@ void AndroidJob::start(AndroidView &v, Task task, const std::string &disc) {
     case Task::License: add({"license"}); break;
     case Task::Accept: add({"accept-license", "--sha1", v.license_sha1}); break;
     case Task::Fetch: add({"fetch"}); break;
-    case Task::Build: add({"build", "--disc", disc, "--from", program_, "--with-disc", v.with_disc ? "yes" : "no"}); break;
+    case Task::Build: add({"build", "--disc", disc, "--from", program_, "--with-disc", v.with_disc || v.vr ? "yes" : "no"}); break;
     case Task::Devices: add({"devices"}); break;
     case Task::Push: case Task::Install:
         add({task == Task::Push ? "push" : "install", "--from", program_, "--serial", v.target});
         break;
     default: return;
     }
+    if (v.vr && (task == Task::Check || task == Task::Fetch || task == Task::Build || task == Task::Push || task == Task::Install)) add({"--vr", "yes"});
     add({"--stop-on-stdin-eof"});
     std::vector<const char *> argv;
     for (const auto &a : args) argv.push_back(a.c_str());
@@ -162,6 +168,7 @@ void AndroidJob::tick(AndroidView &v, const std::string &disc, bool page_open) {
         start(v, t, disc);
         next_look_ = now + 3000;
     } else if (page_open && !v.checked) {
+        look_at_app(v, program_);           /* the first time, or now about the other version */
         start(v, Task::Check, disc);
     } else if (page_open && v.app_size && v.missing.empty() && now >= next_look_) {
         start(v, Task::Devices, disc);

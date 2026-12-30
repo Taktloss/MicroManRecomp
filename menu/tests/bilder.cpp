@@ -88,12 +88,13 @@ static void dress(AndroidView &v, const std::string &name) {
     }
     if (name == "app_laedt") { v.task = Task::Fetch; v.done = 430000000; v.total = 1010000000; }
     if (name == "app_baut" || name == "app_start") { v.task = Task::Build; v.step = "compile"; v.done = 310; v.total = 640; }
-    if (name == "app_fertig" || name == "app_gesperrt") {
+    if (name == "app_fertig" || name == "app_gesperrt" || name == "app_brille") {
         v.app_size = 606310322; v.app_time = "29.12. 14:55"; v.devices_known = true;
         v.devices = {{"A", "Xiaomi Pad 6", "device", ""}, {"B", "Pixel 6", "device", ""}};
     }
     if (name == "app_fertig") v.finished = Task::Push;
     if (name == "app_fertig") v.with_disc = false;
+    if (name == "app_brille") v.vr_possible = v.vr = true;
     if (name == "app_gesperrt") { v.error = "blocked"; v.failed = Task::Install; }
 }
 
@@ -116,7 +117,7 @@ int main(int argc, char **argv) {
         {"imspiel", true, "", "", 4}, {"imspiel_bild", true, "settings", "picture", 2}, {"laden", false, "", "", 0},
         {"app_leer", false, "settings", "android", 1}, {"app_werkzeuge", false, "settings", "android", 0}, {"app_java", false, "settings", "android", 0},
         {"app_lizenz", false, "license", "", 0}, {"app_laedt", false, "settings", "android", 0}, {"app_baut", false, "settings", "android", 0},
-        {"app_fertig", false, "settings", "android", 0}, {"app_gesperrt", false, "settings", "android", 1}, {"app_start", false, "", "", 0},
+        {"app_fertig", false, "settings", "android", 0}, {"app_gesperrt", false, "settings", "android", 1}, {"app_start", false, "", "", 0}, {"app_brille", false, "settings", "android", 0},
         {"erst_werkzeug", false, "", "", 0}, {"erst_neuer", false, "", "", 0}, {"erst_holt", false, "", "", 0}, {"erst_disc", false, "", "", 0}, {"erst_baut", false, "", "", 0}, {"erst_fehler", false, "", "", 0}};
     int bad = 0;
     for (const auto &size : sizes) {

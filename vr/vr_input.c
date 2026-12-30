@@ -2,6 +2,7 @@
  * Die Runtime liest Gamepads ueber SDL; ein virtuelles Gamepad vom Typ GAMEPAD
  * wird wie ein echtes behandelt. Aufruf einmal pro Frame im Present-Pfad. */
 #include <SDL3/SDL.h>
+#include <jni.h>
 #include <string.h>
 #include <stdio.h>
 #include "mod_plugins.h"
@@ -11,6 +12,19 @@ extern int psx_android_menu_is_open(void);
 extern void psx_android_menu_open(void);
 extern int savestate_request_save(int slot);
 extern int savestate_request_load(int slot);
+
+/* "Start again" in the menu: Android starts the app anew (GameActivity.restart), this process then ends. */
+void psx_android_relaunch(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (!env || !activity) return;
+    jclass c = (*env)->GetObjectClass(env, activity);
+    jmethodID restart = (*env)->GetMethodID(env, c, "restart", "()V");
+    if (restart) (*env)->CallVoidMethod(env, activity, restart);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, c);
+    (*env)->DeleteLocalRef(env, activity);
+}
 
 static SDL_Joystick *s_joy;
 static int s_tried;

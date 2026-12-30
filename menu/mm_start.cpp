@@ -76,6 +76,7 @@ class StartHost : public Host {
 public:
     explicit StartHost(LauncherModel *m) : m_(m), droid_possible_(AndroidJob::possible(editor_root())), droid_job_(editor_root(), program_folder()) {
         if (droid_possible_) AndroidJob::look_at_app(droid_, program_folder());
+        droid_.vr_possible = droid_possible_ && AndroidJob::vr_possible(editor_root());
         droid_.with_disc = disc_kept_ = saved_app_disc();
     }
     AndroidView *android() override { return droid_possible_ && m_->rom_present ? &droid_ : nullptr; }
