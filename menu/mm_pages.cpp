@@ -18,6 +18,17 @@ const char *const kCheats[] = {"all-characters", "all-tracks", "secret-options",
 /* what has a place of its own on the settings pages */
 const char *const kPlaced[] = {"widescreen", "internal-resolution", "hd-textures", "crt-filter", "enhanced-audio", "skip-intro"};
 
+/* What "Enhanced" is made of, as it comes out of the box. An option "" is the switch itself. */
+const struct { const char *feature, *option, *value; } kBest[] = {
+    {"widescreen", "", "true"}, {"widescreen", "aspect", "16:9"},
+    {"internal-resolution", "", "true"}, {"internal-resolution", "resolution", "4x"},
+    {"hd-textures", "", "true"},
+    {"pgxp", "", "true"}, {"pgxp", "geometry", "true"}, {"pgxp", "perspective", "false"},     /* that one leaves holes in the ground */
+    {"image-filtering", "", "true"}, {"image-filtering", "dithering", "fine"},
+    {"post-processing", "", "true"}, {"post-processing", "antialiasing", "fxaa"},
+    {"enhanced-audio", "", "true"},
+};
+
 template <size_t N> bool one_of(const char *const (&list)[N], const std::string &s) {
     return std::any_of(list, list + N, [&](const char *x) { return s == x; });
 }
@@ -199,7 +210,49 @@ void Pages::add_set(Screen &s, Set set, const std::string &label, const std::str
     s.rows.push_back(r);
 }
 
+bool Pages::best() const {
+#ifdef __ANDROID__
+    return true;           /* four times as sharp is not the best there */
+#endif
+    for (const auto &b : kBest) {
+        const Feature *f = find(b.feature);
+        if (!f) continue;
+        if (!*b.option && !enabled(*f)) return false;
+        for (const auto &o : f->options)
+            if (!std::strcmp(o.id, b.option) && value(*f, o) != b.value) return false;
+    }
+    return true;
+}
+
+void Pages::set_best() {
+    for (const auto &b : kBest) {
+        const Feature *f = find(b.feature);
+        if (!f) continue;
+        if (!*b.option && !enabled(*f)) set_mod(*f, nullptr, b.value);
+        for (const auto &o : f->options)
+            if (!std::strcmp(o.id, b.option) && value(*f, o) != b.value) set_mod(*f, o.id, b.value);
+    }
+    read_mods();
+}
+
+void Pages::first_look() {
+    read_mods();
+    for (const auto &b : kBest) {
+        const Feature *f = find(b.feature);
+        if (!f) continue;
+        const bool sharp = !std::strcmp(b.feature, "internal-resolution");      /* on from the start, at 4x */
+        if (!*b.option && enabled(*f) != sharp) return;
+        for (const auto &o : f->options)
+            if (sharp && !std::strcmp(o.id, b.option) && value(*f, o) != b.value) return;
+    }
+    set_best();
+}
+
 void Pages::picture(Screen &s) {
+    Row look = row("look", T(Text::Look), Kind::Choice, T(Text::LookHelp));
+    look.value = T(host_.original() ? Text::Original : Text::Enhanced);
+    s.rows.push_back(look);
+    if (!host_.original() && !host_.in_game() && !best()) s.rows.push_back(row("best", T(Text::Best), Kind::Action, T(Text::BestHelp)));
     Row lang = row("language", T(Text::Language), Kind::Choice, T(Text::LanguageHelp));
     lang.value = language_name(language());
     s.rows.push_back(lang);
@@ -395,6 +448,13 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
         s.title = T(for_disc_ ? Text::ChooseDisc : Text::ChooseFile);
         files(s, folder_);
     }
+    if (host_.original())         /* they stay as they are set, and wait */
+        for (Row &r : s.rows)
+            for (const auto &b : kBest)
+                if (const Feature *f = find(b.feature); f && (r.id == key(f->f) || r.id.rfind(key(f->f) + "/", 0) == 0 || (r.id == "aspect" && f->f.id == std::string(ASPECT)))) {
+                    r.enabled = r.restart = false;
+                    if (s.status.empty()) s.status = T(Text::NotOriginal);
+                }
     if (s.empty.empty()) s.empty = T(Text::NoMods);
     if (s.title.empty())
         for (const Tab &t : s.tabs)
@@ -425,7 +485,9 @@ void Pages::change(Menu &, const std::string &screen, const std::string &id, int
         android_change(*v, id, dir);
         return;
     }
-    if (id == "language") {
+    if (id == "look") {
+        host_.set_original(!host_.original());
+    } else if (id == "language") {
         const int n = (int)Lang::Count;
         set_language((Lang)(((int)language() + dir + n) % n));
         host_.language_changed();
@@ -489,6 +551,7 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
     else if (id == "old-settings") host_.go(Go::OldSettings);
     else if (id == "old-menu") host_.go(Go::OldMenu);
     else if (id == "disc") choose(true);
+    else if (id == "best") set_best();
     else if (id == "add") choose(false);
     else if (id == "editor") {
         host_.open_editor();

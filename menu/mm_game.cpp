@@ -16,6 +16,7 @@
 #include "host_osd.h"
 #include "mm_common.h"
 #include "mm_figure.h"
+#include "mm_look.h"
 #include "mod_plugins.h"
 #include "psx_menu_host.h"
 #include "savestate.h"
@@ -23,6 +24,13 @@
 namespace {
 
 using namespace mm;
+
+Look g_look;
+bool g_original;              /* what the player wants to see; the picture follows with is_open() */
+
+void switch_look(bool original) {
+    if (original != g_original) save_original(g_original = original);
+}
 
 class GameHost : public Host {
 public:
@@ -101,6 +109,8 @@ public:
     }
     bool mod_live(const std::string &p, const std::string &f) const override { return psx_mod_option_live_capable(p.c_str(), f.c_str()); }
     bool mod_online(const std::string &p, const std::string &f) const override { return psx_mod_option_live_host_only(p.c_str(), f.c_str()); }
+    bool original() const override { return g_original; }
+    void set_original(bool on) override { switch_look(on); }
     void language_changed() override { save_language(); }
     bool has_kept() const override { return savestate_auto_ready() != 0; }
     void go(Go g) override { wanted = (int)g; }
@@ -194,6 +204,7 @@ int attach(void *, void *window, void *, const PsxMenuHost *host) {
     static bool first = true;           /* started without the start menu, or anew: the volume is not set yet */
     if (const int v = saved_volume(); first && v >= 0) host_volume_set(v);
     first = false;
+    g_original = saved_original() == 1;
     const char *load = std::getenv("PSX_LOAD_SLOT");      /* not SDL_getenv: it remembers what was set at the start */
     g_going_on = load && !std::strcmp(load, "auto");
     PSXSavestateStatus s{};
@@ -216,6 +227,17 @@ int event(void *, const void *p) {
     if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
         toggle = (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK) &&
                  g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_BACK) && g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    /* the other look: the key next to that of the HD textures, on a gamepad the other stick */
+    bool look = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_F3;
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        look = (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) &&
+               g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_BACK) && g_held.button(e.gbutton.which, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    if (look) {
+        switch_look(!g_original);
+        host_osd_push(T(g_original ? Text::Original : Text::Enhanced), 1500);
+        if (g_menu) g_menu->menu.refresh();
+        return 1;
+    }
     if (toggle) {
         if (g_menu) close_menu();
         else open_menu();
@@ -240,6 +262,7 @@ int event(void *, const void *p) {
 int is_open(void *) {
     std::lock_guard<std::mutex> l(g_lock);
     if (std::this_thread::get_id() != g_main) return g_menu != nullptr;
+    if (g_host) g_look.tick(g_original, g_host->netplay_active() != 0);
     if (!g_menu && g_host && g_going_on) wait_after_going_on();
     if (!g_menu) return g_host && g_held.waiting();
     if (!g_kept && savestate_auto_ready()) {
@@ -277,6 +300,7 @@ void draw(void *, int w, int h) {
 
 void detach(void *) {
     std::lock_guard<std::mutex> l(g_lock);
+    g_look.restore();
     g_menu.reset();
     g_held.forget();
     g_hd.drop();

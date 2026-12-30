@@ -64,6 +64,8 @@ public:
             {"psx.internal", "internal-resolution", "x", "Visual", true, false, {{"resolution", "R", "4x", CH, 0, 0, {{"1x", "1x"}, {"2x", "2x"}, {"4x", "4x"}}}}},
             {"psx.hd", "hd-textures", "x", "Visual", true, false, {{"enlarge", "E", "4x", CH, 0, 0, {{"off", "Off"}, {"2x", "2x"}, {"4x", "4x"}}}, {"dump", "Dump", "false", 0, 0, 0, {}}}},
             {"psx.crt", "crt-filter", "x", "Visual", false, false, {{"screen_model", "M", "default", CH, 0, 0, {{"default", "D"}, {"crt", "CRT"}}}, {"scanlines", "S", "default", CH, 0, 0, {{"default", "D"}, {"on", "On"}, {"off", "Off"}}}}},
+            {"psx.pgxp", "pgxp", "x", "Visual", false, false, {{"geometry", "G", "true", 0, 0, 0, {}}, {"perspective", "P", "true", 0, 0, 0, {}}}},
+            {"psx.post", "post-processing", "x", "Visual", false, false, {{"antialiasing", "A", "default", CH, 0, 0, {{"default", "D"}, {"off", "Off"}, {"fxaa", "FXAA"}}}}},
             {"psx.audio", "enhanced-audio", "x", "Audio", false, false, {}},
             {"psx.rewind", "rewind", "x", "Q", true, false, {{"buffer", "Buffer", "50", CH, 0, 0, {{"50", "50 MB"}, {"100", "100 MB"}}}}},
             {"mmr.track.alpsee", "extra-circuit", "Alpsee-Ring", "Circuits", true, false, {}},
@@ -77,6 +79,9 @@ public:
         return nullptr;
     }
 
+    bool original() const override { return plain; }
+    void set_original(bool on) override { plain = on; }
+    bool plain = false;
     bool in_game() const override { return inside; }
     bool netplay() const override { return online; }
     bool has_main_menu() const override { return main_menu; }

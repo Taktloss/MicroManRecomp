@@ -36,6 +36,9 @@ public:
     virtual std::string mod_error() const { return ""; }
     virtual bool add_package(const std::string &) { return false; }
 
+    virtual bool original() const { return false; }              /* the look of the console instead of the improvements */
+    virtual void set_original(bool) {}
+
     virtual void language_changed() {}
     virtual std::string disc() const { return ""; }              /* its path; empty: none */
     virtual bool has_kept() const { return false; }              /* where the player left off is saved, and can go on */
@@ -56,6 +59,7 @@ public:
     void accept(Menu &, const std::string &screen, const std::string &row) override;
     void leave(Menu &) override;
     std::string back_label() override;
+    void first_look();      /* before the first start ever: the improvements, unless something is set already */
 
     void tick(Menu &);      /* once a picture: what the work on the app wants of the menu */
     void say(const std::string &message) { message_ = message; }
@@ -74,6 +78,8 @@ private:
     Row option_row(const Feature &, const RecompLauncherCModOption &) const;
     void add_feature(Screen &, const char *feature, std::vector<const char *> options = {});
     void add_set(Screen &, Set, const std::string &label, const std::string &help);
+    bool best() const;      /* everything as we recommend it */
+    void set_best();
     void picture(Screen &), sound(Screen &), controls(Screen &), game(Screen &);
     void cheats(Screen &), others(Screen &), tracks(Screen &);
     void files(Screen &, const std::string &folder);

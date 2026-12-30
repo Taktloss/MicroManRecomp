@@ -396,3 +396,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] Von Hand fahren: Seiten hoch und herunter, Gefühl, Kamera
 - [ ] Ohne Wände über den Rand springen
 - [ ] Halfpipe auf Jetski-Vorlage
+
+## Original und Enhanced
+- [x] Menütests (`menu/tests`): Zeile „Modus“, graue Zeilen, „Beste Einstellungen nehmen“, erster Start (2026-12-30)
+- [x] Im Rennen F3: Bild 4:3, 1x, ohne HD; noch einmal F3: alles wie vorher; 20-mal schnell hintereinander (2 Strecken, 2026-12-30)
+- [x] Ganz neu, ohne eigene Einstellungen: startet in Enhanced mit den empfohlenen Werten (2026-12-30)
+- [x] „Original“ im Startmenü wählen, spielen, F3 im offenen Menü, zurück ins Hauptmenü (2026-12-30)
+- [x] Netzwerkspiel: einer schaltet im Rennen dauernd um, desync 0, Bildformat bleibt (2 Spieler auf einem PC, 2026-12-30)
+- [ ] Echtes Gamepad: Select + rechter Stick
+- [ ] Hören: „Besserer Klang“ geht beim Umschalten ohne Knacken aus und an

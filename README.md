@@ -53,6 +53,9 @@ of your own disc.
   - HD textures: the game enlarges its own textures while you play, nothing
     to download. F4 switches between HD and original (OpenGL; guide in German:
     [docs/hd-texturen.md](docs/hd-texturen.md)).
+- **Original or Enhanced**: F3, or Select together with a press on the right
+  stick, switches at any time between the picture of the console and the one
+  with all your improvements.
 - **Mods**, switched on in the menu:
   - widescreen, 16:9 or as wide as the window: lap, times and faces sit at
     the edges of the picture;

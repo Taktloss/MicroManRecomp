@@ -18,7 +18,7 @@ std::string ini_path() {
     return std::string(base ? base : "") + "menu.ini";
 }
 
-struct Ini { std::string language; int volume = -1; bool app_disc = true; };
+struct Ini { std::string language; int volume = -1, original = -1; bool app_disc = true; };
 
 Ini read_ini() {
     Ini out;
@@ -32,6 +32,7 @@ Ini read_ini() {
         };
         const std::string name = bare(line.substr(0, eq)), value = bare(line.substr(eq + 1));
         if (name == "language") out.language = value;
+        if (name == "look") out.original = value == "original";
         if (name == "android_disc") out.app_disc = value != "separate";
         if (name == "volume" && !value.empty() && value.size() <= 3 && value.find_first_not_of("0123456789") == value.npos)
             out.volume = std::min(100, std::atoi(value.c_str()));
@@ -43,6 +44,7 @@ void write_ini(const Ini &i) {
     std::ofstream out(ini_path(), std::ios::trunc);
     if (!i.language.empty()) out << "language = " << i.language << "\n";
     if (i.volume >= 0) out << "volume = " << i.volume << "\n";
+    if (i.original >= 0) out << "look = " << (i.original ? "original" : "enhanced") << "\n";
     if (!i.app_disc) out << "android_disc = separate\n";
     if (!out.flush()) std::fprintf(stderr, "menu: cannot write %s\n", ini_path().c_str());
 }
@@ -83,6 +85,14 @@ void save_app_disc(bool inside) {
 }
 
 int saved_volume() { return read_ini().volume; }
+
+int saved_original() { return read_ini().original; }
+
+void save_original(bool original) {
+    Ini i = read_ini();
+    i.original = original;
+    write_ini(i);
+}
 
 void put_environment(const char *name, const char *value) {
 #ifdef _WIN32

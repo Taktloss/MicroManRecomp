@@ -99,6 +99,33 @@ int main() {
         go_to(m, crt); m.key(Key::Right, Device::Keyboard); m.key(Key::Right, Device::Keyboard);
         CHECK(row(m, crt).on && row(m, crt + "/scanlines").value == T(Text::Off));
     }
+    {   /* two looks: the console's leaves the settings as they are, and says which of them wait */
+        const std::string hd = "mod:psx.hd/hd-textures", crt = "mod:psx.crt/crt-filter";
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        CHECK(row_of(m, "look") == 0 && row(m, "look").value == "Enhanced" && row(m, hd).enabled);
+        go_to(m, "look"); m.key(Key::Right, Device::Keyboard);
+        CHECK(h.plain && row(m, "look").value == "Original" && h.calls.empty());
+        CHECK(!row(m, hd).enabled && !row(m, hd + "/enlarge").enabled && !row(m, "aspect").enabled && row(m, hd).on);
+        CHECK(row(m, crt).enabled && row(m, "look").enabled && m.screen().status == T(Text::NotOriginal) && row_of(m, "best") < 0);
+        m.key(Key::Left, Device::Keyboard);
+        CHECK(!h.plain && row(m, hd).enabled && m.screen().status.empty());
+        /* our settings: one press, then there is nothing left to press */
+        go_to(m, "best"); m.key(Key::Accept, Device::Keyboard);
+        CHECK(h.find("mmr.widescreen", "widescreen")->on && h.find("psx.audio", "enhanced-audio")->on && !h.find("psx.crt", "crt-filter")->on);
+        CHECK(h.find("psx.pgxp", "pgxp")->options[0].value == std::string("true") && h.find("psx.pgxp", "pgxp")->options[1].value == std::string("false"));
+        CHECK(h.find("psx.post", "post-processing")->options[0].value == std::string("fxaa") && row_of(m, "best") < 0);
+        h.inside = true; h.find("psx.audio", "enhanced-audio")->on = false; m.refresh();
+        CHECK(row_of(m, "best") < 0);                                 /* half of it would wait for the next start */
+    }
+    {   /* the very first start brings the improvements, but never over something that is set */
+        FakeHost own; Pages a(own); a.first_look();                    /* HD textures are on already */
+        CHECK(own.calls.empty());
+        FakeHost fresh; fresh.find("psx.hd", "hd-textures")->on = false; Pages b(fresh); b.first_look();
+        CHECK(fresh.find("psx.hd", "hd-textures")->on && fresh.find("mmr.widescreen", "widescreen")->on);
+        FakeHost low; low.find("psx.hd", "hd-textures")->on = false; low.find("psx.internal", "internal-resolution")->options[0].value = "2x";
+        Pages c(low); c.first_look();
+        CHECK(low.calls.empty());
+    }
     {   /* shape of the picture: off is 4:3 */
         FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
         CHECK(row(m, "aspect").value == "4:3");
