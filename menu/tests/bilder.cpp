@@ -110,13 +110,14 @@ int main(int argc, char **argv) {
     Figure hd{7, hd_picture.w, hd_picture.h, ""};
     const struct { int w, h; } sizes[] = {{854, 480}, {1280, 800}, {3440, 1440}};
     const struct { const char *name; bool inside; const char *screen, *tab; int down; } pages[] = {
-        {"start", false, "", "", 0}, {"bild", false, "settings", "picture", 5}, {"ton", false, "settings", "sound", 0},
+        {"start", false, "", "", 0}, {"bild", false, "settings", "picture", 5}, {"bild_unten", false, "settings", "picture", 10}, {"ton", false, "settings", "sound", 0},
         {"steuerung", false, "settings", "controls", 0}, {"spiel", false, "settings", "game", 1}, {"cheats", false, "mods", "cheats", 0},
         {"mods", false, "mods", "others", 0}, {"strecken", false, "tracks", "list", 0}, {"dazu", false, "tracks", "more", 0},
         {"imspiel", true, "", "", 4}, {"imspiel_bild", true, "settings", "picture", 2}, {"laden", false, "", "", 0},
         {"app_leer", false, "settings", "android", 1}, {"app_werkzeuge", false, "settings", "android", 0}, {"app_java", false, "settings", "android", 0},
         {"app_lizenz", false, "license", "", 0}, {"app_laedt", false, "settings", "android", 0}, {"app_baut", false, "settings", "android", 0},
-        {"app_fertig", false, "settings", "android", 0}, {"app_gesperrt", false, "settings", "android", 1}, {"app_start", false, "", "", 0}};
+        {"app_fertig", false, "settings", "android", 0}, {"app_gesperrt", false, "settings", "android", 1}, {"app_start", false, "", "", 0},
+        {"erst_werkzeug", false, "", "", 0}, {"erst_neuer", false, "", "", 0}, {"erst_holt", false, "", "", 0}, {"erst_disc", false, "", "", 0}, {"erst_baut", false, "", "", 0}, {"erst_fehler", false, "", "", 0}};
     int bad = 0;
     for (const auto &size : sizes) {
         ImGui::CreateContext();
@@ -134,6 +135,16 @@ int main(int argc, char **argv) {
                 AndroidView droid;
                 dress(droid, p.name);
                 host.droid = &droid;
+                SetupView first;
+                const std::string page = p.name;
+                if (page.rfind("erst_", 0) == 0) host.first = &first;
+                first.newer = page == "erst_neuer";
+                first.working = page == "erst_holt" || page == "erst_baut";
+                first.progress = .37f;
+                first.detail = "[211/808] Building CXX object CMakeFiles/psx-runtime.dir/psxrecomp/runtime/src/main.cpp.o";
+                if (page == "erst_disc" || page == "erst_baut" || page == "erst_fehler") first.step = SetupView::Step::Disc;
+                first.disc_fits = page == "erst_disc";
+                if (page == "erst_fehler") first.error = "cmake configure failed (exit 1): the disc is full, 3.2 GB are missing on this drive, make some room and try again";
                 Pages source(host);
                 Menu menu(source, "start");
                 if (*p.screen) {

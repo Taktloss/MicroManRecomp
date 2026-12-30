@@ -2513,6 +2513,20 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 - Punktmuster ganz aus zeigt Farbstufen am Boden, `fine` (kleinere Punkte) nicht.
 
 ## Offene Fragen / unsichere Annahmen
+- **Was kostet welche Einstellung (2026-12-30):** Mondbasis, Rennen angehalten (immer dieselbe Szene), Fenster 1024×768, RX 9070 XT bei rund 1450 MHz, Zeit der Grafikkarte je Bild (Budget 20 ms):
+
+  | Schärfe | 1x | 2x | 3x | 4x | 6x | 8x | 12x | 16x |
+  |---|---|---|---|---|---|---|---|---|
+  | ms je Bild | 0,07 | 0,08 | 0,10 | 0,12 | 0,23 | 0,37 | 0,67 | 1,24 |
+  | Grafikspeicher MB | 55 | 74 | 101 | 135 | 225 | 352 | 715 | 1222 |
+
+  Dazu bei 4x: Breitbild +0,11, HD-Texturen +0,02 (und rund 50 MB), Kein Zappeln 0, Texturen bilinear +0,06, xBR +0,16, FXAA +0,01, FXAA HQ +0,02, Leuchten +0,10, Röhrenbild unter +0,01.
+  „Enhanced“ zusammen 0,27, alles mit 8x und Leuchten 1,12. Flüssigere Bewegung: 0,4 ms je errechnetem Bild, bei 144 Hz rund 48 ms je Sekunde, mehr als 8x (18 ms je Sekunde).
+  - Stufen im Menü (`kLoad` in `menu/mm_pages.cpp`): bis 0,12 ms mehr „wenig“, bis 0,3 „mittel“, darüber „hoch“. **Annahme, nicht gemessen:** Auf schwachen Grafikkarten bleibt die Reihenfolge gleich.
+  - FSR 1 hat hier nichts gerechnet (das Bild ist bei 4x schon größer als das Fenster). Effekte auf dem fertigen Bild (FXAA, Leuchten, Röhrenbild) wachsen mit der Größe des Fensters, in 4K rund das Zehnfache.
+  - Ruhigere Texturen (Mipmaps, `texture_lod`) ändern mit HD-Texturen keinen Bildpunkt, deshalb kein Schalter. Leuchten: helle Strecken deutlich (Stärke 50: ein Viertel der Bildpunkte), dunkle kaum. Vorgabe bleibt aus.
+- **Erster Start (2026-12-30):** Die Seite baut `Pages::setup`, die Arbeit macht weiter das Modell von `recomp-ui` (`StartHost::setup`, `work_on_setup`). Mehrere Discs und ein eigenes BIOS, das erst eingebaut
+  werden muss, zeigt weiter die alte Seite („Alle Möglichkeiten“). Nicht geprüft: Laden des Werkzeugs aus dem Netz, echtes Windows.
 - **Halfpipe (Teil 33, 2026-12-30), gebaut:** `belag` in track.json kennt neben `boden` und `wand` auch `form` (`halfpipe:Winkel:Höhe` oder `strecke`), Rechnung in `tools/mmtrack/halfpipe.py`.
   - Der flache Boden bleibt als Körper darunter (Rundenzählung, Fahrlinie), je Seite liegen drei Flächen als feste Körper darauf. Gezeichnet wird nur der Querschnitt; eine flache Straße
     darunter kam im Vorversuch zackig durch. Nachbarstücke müssen gleich viele Kacheln haben, sonst klaffen dünne Risse. Der Rand hinter der Schräge braucht eine frühere Zeichenstufe (`LIP_LAYER`) als die Mauer.
@@ -2812,7 +2826,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 |-----|--------------|---------|--------|
 
 ## Sitzungsprotokoll
-- 2026-12-30 – Modus Original/Enhanced mit Taste F3 auf Zweig `modus-original-enhanced` gebaut, wartet auf das Urteil des Nutzers.
+- 2026-12-30 – Zweig `bild-und-einrichtung`: erster Start im Aussehen unseres Menüs, Last jeder Bildeinstellung gemessen und im Menü gezeigt, „Weitere Effekte“ (Leuchten, glatte Kanten) auf der Seite „Bild“.
+- 2026-12-30 – 0.2.2 veröffentlicht: Modus Original/Enhanced (F3), Strecken „Dschungeltempel“ und „Mondbasis“.
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
 - 2026-12-30 – Projekt ruht: vier weitere Beispielstrecken, Forschungsnotizen in `docs/forschung/` (ohne Auszüge von der Disc), Abschnitt „Wiedereinstieg“. Alle vier

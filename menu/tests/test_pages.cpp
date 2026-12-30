@@ -263,5 +263,55 @@ int main() {
         CHECK(h.calls.empty());
         set_language(Lang::De);
     }
+    {   /* what a picture setting asks of the graphics card */
+        FakeHost h; Pages p(h); Menu m(p, "start"); m.open("settings", "picture");
+        const std::string sharp = "mod:psx.internal/internal-resolution/resolution";
+        CHECK(row(m, sharp).load == 1 && row(m, "language").load == -1);
+        h.find("psx.internal", "internal-resolution")->options[0].value = "1x"; m.refresh();
+        CHECK(row(m, sharp).load == 0);
+        h.find("psx.internal", "internal-resolution")->options[0].value = "16x"; m.refresh();
+        CHECK(row(m, sharp).load == 3);
+        CHECK(row(m, "aspect").load == 0);
+        go_to(m, "aspect"); m.key(Key::Right, Device::Keyboard);
+        CHECK(row(m, "aspect").load > 0);
+
+        h.find("psx.post", "post-processing")->on = true; m.refresh();
+        CHECK(row(m, "mod:psx.post/post-processing/antialiasing").load == 0);      /* "default" is off */
+        CHECK(row(m, "set:" + std::to_string((int)Set::Smooth)).load == 3);
+    }
+    {   /* the very first start: the tools, the disc, the building */
+        FakeHost h; SetupView v; h.first = &v; h.disc_path = ""; Pages p(h); Menu m(p, "start");
+        const auto ids = [&] { std::string s; for (const Row &r : m.screen().rows) s += r.id + " "; return s; };
+        CHECK(!m.screen().start);
+        SAME(ids(), std::string("about setup-next setup-file language old-setup quit "));
+        CHECK(m.cursor().index == 1);
+        m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.nexts == 1);
+        v.newer = true; m.refresh();
+        go_to(m, "setup-skip"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.skips == 1);
+        go_to(m, "setup-next");
+        v.working = true; v.progress = .42f; v.detail = "line one\nline two"; m.refresh();
+        SAME(ids(), std::string("about work language quit "));
+        CHECK(row(m, "work").value == "42 %" && m.screen().status == "line one line two");
+        CHECK(m.screen().rows[m.cursor().index].id != "quit");
+        go_to(m, "quit"); m.key(Key::Accept, Device::Gamepad);
+        CHECK(m.asking() && h.gone.empty());
+        m.key(Key::Accept, Device::Gamepad);
+        CHECK(h.gone.size() == 1 && h.gone[0] == Host::Go::Quit);
+        v = SetupView(); v.step = SetupView::Step::Disc; m.refresh();
+        CHECK(!row(m, "setup-next").enabled);
+        h.disc_path = "/x/y.cue"; m.refresh();
+        CHECK(!row(m, "setup-next").enabled && m.screen().status == T(Text::SetupWrongDisc));
+        v.disc_fits = true; m.refresh();
+        go_to(m, "setup-next"); m.key(Key::Accept, Device::Keyboard);
+        CHECK(h.nexts == 2);
+        v.error = "no space"; m.refresh();
+        CHECK(row(m, "wrong").label.find("no space") != std::string::npos);
+        m.key(Key::Back, Device::Keyboard);             /* nothing behind it */
+        CHECK(m.depth() == 1);
+        h.first = nullptr; m.refresh();
+        CHECK(m.screen().start && row(m, "play").id == "play");
+    }
     std::puts("pages ok");
 }

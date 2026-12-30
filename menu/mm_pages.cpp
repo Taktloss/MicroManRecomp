@@ -16,7 +16,7 @@ namespace {
 const char *const ASPECT = "widescreen";
 const char *const kCheats[] = {"all-characters", "all-tracks", "secret-options", "infinite-lives"};
 /* what has a place of its own on the settings pages */
-const char *const kPlaced[] = {"widescreen", "internal-resolution", "hd-textures", "crt-filter", "enhanced-audio", "skip-intro"};
+const char *const kPlaced[] = {"widescreen", "internal-resolution", "hd-textures", "crt-filter", "enhanced-audio", "skip-intro", "post-processing"};
 
 /* What "Enhanced" is made of, as it comes out of the box. An option "" is the switch itself. */
 const struct { const char *feature, *option, *value; } kBest[] = {
@@ -29,8 +29,44 @@ const struct { const char *feature, *option, *value; } kBest[] = {
     {"enhanced-audio", "", "true"},
 };
 
+/* What the picture settings ask of the graphics card, measured one by one (NOTES.md, "Was kostet welche Einstellung").
+ * An option "" is the switch itself, a value "" all that are not named. */
+const struct { const char *feature, *option, *value; int load; } kLoad[] = {
+    {"internal-resolution", "resolution", "1x", 0}, {"internal-resolution", "resolution", "2x", 1}, {"internal-resolution", "resolution", "3x", 1},
+    {"internal-resolution", "resolution", "4x", 1}, {"internal-resolution", "resolution", "6x", 2}, {"internal-resolution", "resolution", "8x", 2},
+    {"internal-resolution", "resolution", "", 3},
+    {"widescreen", "aspect", "", 1},
+    {"hd-textures", "", "", 1}, {"hd-textures", "enlarge", "", 1},
+    {"pgxp", "", "", 0}, {"pgxp", "geometry", "", 0},
+    {"image-filtering", "texture_filtering", "xbr", 2}, {"image-filtering", "texture_filtering", "", 1},
+    {"crt-filter", "", "", 1}, {"crt-filter", "screen_model", "", 1}, {"crt-filter", "scanlines", "", 1},
+    {"post-processing", "antialiasing", "", 1}, {"post-processing", "bloom", "", 1},
+    {"smooth", "", "", 3},
+};
+
+int load_of(const std::string &feature, const std::string &option, const std::string &value) {
+    int any = -1;
+    for (const auto &l : kLoad) {
+        if (feature != l.feature || option != l.option) continue;
+        if (value == l.value) return l.load;
+        if (!*l.value) any = l.load;
+    }
+    return any >= 0 && (value == "off" || value == "default" || value == "false") ? 0 : any;
+}
+
 template <size_t N> bool one_of(const char *const (&list)[N], const std::string &s) {
     return std::any_of(list, list + N, [&](const char *x) { return s == x; });
+}
+
+/* at most n letters, cut between letters */
+std::string shorten(std::string s, size_t n) {
+    std::replace(s.begin(), s.end(), '\n', ' ');
+    size_t at = 0, seen = 0;
+    while (at < s.size() && seen < n) {
+        do at++; while (at < s.size() && ((unsigned char)s[at] & 0xc0) == 0x80);
+        seen++;
+    }
+    return at < s.size() ? s.substr(0, at) + "..." : s;
 }
 
 Row row(const std::string &id, const std::string &label, Kind kind = Kind::Action, const std::string &help = "") {
@@ -122,6 +158,7 @@ Row Pages::feature_row(const Feature &f) const {
     const ModText own = mod_text(f.f.id);
     Row r = row(key(f.f), own.name.empty() ? f.f.name : own.name, Kind::Switch, own.name.empty() ? f.f.description : own.help);
     r.on = enabled(f);
+    r.load = load_of(f.f.id, "", "true");         /* also while it is off: what it would cost */
     r.restart = host_.in_game() && !hd_live(f);
     r.enabled = !host_.netplay();
     if (f.f.has_error && f.f.status[0]) r.help = f.f.status;
@@ -133,6 +170,7 @@ Row Pages::option_row(const Feature &f, const RecompLauncherCModOption &o) const
     const std::string v = value(f, o);
     Row r = row(key(f.f, o.id), own.name.empty() ? o.label : own.name, Kind::Choice, own.name.empty() ? o.description : own.help);
     r.value = v;
+    r.load = load_of(f.f.id, o.id, v);
     r.enabled = !o.disabled && (!host_.netplay() || host_.mod_online(f.f.package_id, f.f.id));
     r.restart = host_.in_game() && !host_.mod_live(f.f.package_id, f.f.id);
     if (o.type == RECOMP_MOD_OPTION_BOOLEAN) {
@@ -262,6 +300,7 @@ void Pages::picture(Screen &s) {
         r.value = "4:3";
         for (const auto &o : f->options)
             if (enabled(*f) && !std::strcmp(o.id, "aspect")) r.value = value(*f, o) == "fit" ? T(Text::AspectFit) : value(*f, o);
+        r.load = load_of(ASPECT, "aspect", r.value == "4:3" ? "off" : "on");
         r.enabled = !host_.netplay();
         r.restart = host_.in_game();
         s.rows.push_back(r);
@@ -270,7 +309,7 @@ void Pages::picture(Screen &s) {
         for (const auto &o : f->options)
             if (!std::strcmp(o.id, "resolution")) {
                 Row r = option_row(*f, o);
-                if (!enabled(*f)) r.value = "1x";
+                if (!enabled(*f)) r.value = "1x", r.load = 0;
                 s.rows.push_back(r);
             }
     add_feature(s, "hd-textures", {"enlarge"});
@@ -281,7 +320,9 @@ void Pages::picture(Screen &s) {
             if (!std::strcmp(o.id, "enlarge")) s.hd.enlarge = std::atoi(value(*f, o).c_str());      /* "off" is 0 */
     }
     add_feature(s, "crt-filter", {"screen_model", "scanlines", "scanline_strength"});
+    add_feature(s, "post-processing", {"antialiasing", "bloom", "bloom_strength", "shader"});
     add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
+    if (host_.has(Set::Smooth)) s.rows.back().load = load_of("smooth", "", "true");
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));
 }
 
@@ -340,6 +381,44 @@ void Pages::tracks(Screen &s) {
     s.empty = T(Text::NoTracks);
 }
 
+void Pages::setup(const SetupView &v, Screen &s) {
+    using Step = SetupView::Step;
+    const bool tools = v.step == Step::Tools;
+    s.title = T(!v.build ? Text::ChooseDisc : tools ? Text::SetupTools : Text::SetupBuild);
+    Row lang = row("language", T(Text::Language), Kind::Choice, T(Text::LanguageHelp));
+    lang.value = language_name(language());
+    if (v.working) {
+        s.rows.push_back(row("about", T(tools ? Text::SetupToolsWait : Text::SetupBuildWait), Kind::Text));
+        Row r = row("work", T(tools ? Text::SetupLoading : Text::SetupBuilding), Kind::Progress);
+        r.progress = v.progress;
+        if (v.progress >= 0) r.value = std::to_string((int)(std::min(1.f, v.progress) * 100)) + " %";
+        s.rows.push_back(r);
+        s.rows.push_back(lang);              /* the cursor comes to stand here: an impatient press does no harm */
+        s.rows.push_back(row("quit", T(Text::Quit)));
+        s.rows.back().confirm = T(Text::AskSetupQuit);
+        s.status = shorten(v.detail, 70);
+        return;
+    }
+    if (!v.error.empty()) s.rows.push_back(row("wrong", fill(T(Text::SetupFailed), shorten(v.error, 110)), Kind::Text));
+    else s.rows.push_back(row("about", T(!v.build ? Text::SetupDiscOnly : !tools ? Text::SetupBuildAbout : v.newer ? Text::SetupNewerAbout : Text::SetupToolsAbout), Kind::Text));
+    if (tools) {
+        s.rows.push_back(row("setup-next", T(v.newer ? Text::SetupRenew : Text::SetupLoad), Kind::Action, T(Text::SetupLoadHelp)));
+        if (v.newer) s.rows.push_back(row("setup-skip", T(Text::SetupSkip), Kind::Action, T(Text::SetupSkipHelp)));
+        s.rows.push_back(row("setup-file", T(Text::SetupFile), Kind::Action, T(Text::SetupFileHelp)));
+    } else {
+        Row disc = row("disc", T(Text::Disc), Kind::Action, T(Text::DiscHelp));
+        disc.value = host_.disc().empty() ? T(Text::DiscMissing) : shorten(fs::u8path(host_.disc()).stem().u8string(), 34);
+        s.rows.push_back(disc);
+        Row go = row("setup-next", T(v.build ? Text::SetupGo : Text::SetupDone), Kind::Action, T(v.build ? Text::SetupGoHelp : Text::SetupDoneHelp));
+        go.enabled = v.disc_fits;
+        s.rows.push_back(go);
+        s.status = T(host_.disc().empty() ? Text::DiscMissing : v.disc_fits ? Text::DiscFound : Text::SetupWrongDisc);
+    }
+    s.rows.push_back(lang);
+    s.rows.push_back(row("old-setup", T(Text::SetupMore), Kind::Action, T(Text::SetupMoreHelp)));
+    s.rows.push_back(row("quit", T(Text::Quit)));
+}
+
 /* A list of folders and fitting files: usable with a gamepad, unlike the window of the system. */
 void Pages::files(Screen &s, const std::string &folder) {
     const fs::path at = fs::u8path(folder);
@@ -368,9 +447,9 @@ void Pages::files(Screen &s, const std::string &folder) {
         std::error_code no;
         if (it->is_directory(no)) {
             folders.push_back(row("dir:" + full, name + "/"));
-        } else if (for_disc_ ? ends(name, ".cue") || ends(name, ".chd") || ends(name, ".bin") || ends(name, ".iso") || ends(name, ".img") || ends(name, ".car") : ends(name, ".psxmod")) {
+        } else if (for_ == For::Tools ? ends(name, ".zip") : for_ == For::Disc ? ends(name, ".cue") || ends(name, ".chd") || ends(name, ".bin") || ends(name, ".iso") || ends(name, ".img") || ends(name, ".car") : ends(name, ".psxmod")) {
             /* a .bin beside its .cue is a part of it */
-            if (for_disc_ && ends(name, ".bin") && fs::exists(fs::path(it->path()).replace_extension(".cue"), no)) continue;
+            if (for_ == For::Disc && ends(name, ".bin") && fs::exists(fs::path(it->path()).replace_extension(".cue"), no)) continue;
             found.push_back(row("file:" + full, name));
         }
     }
@@ -396,7 +475,10 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
     read_mods();
     const bool inside = host_.in_game();
     AndroidView *droid = inside ? nullptr : host_.android();
-    if (id == "start") {
+    const SetupView *first = inside ? nullptr : host_.setup();
+    if (id == "start" && first) {
+        setup(*first, s);
+    } else if (id == "start") {
         s.start = true;
         if (inside) {
             s.rows = {row("resume", T(Text::Resume)), row("settings", T(Text::Settings)), row("mods", T(Text::Mods)),
@@ -445,7 +527,7 @@ Screen Pages::screen(const std::string &id, const std::string &tab) {
     } else if (id == "license" && droid) {
         android_license(*droid, s);
     } else if (id == "files") {
-        s.title = T(for_disc_ ? Text::ChooseDisc : Text::ChooseFile);
+        s.title = T(for_ == For::Disc ? Text::ChooseDisc : Text::ChooseFile);
         files(s, folder_);
     }
     if (host_.original())         /* they stay as they are set, and wait */
@@ -529,8 +611,9 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
         if (android_accept(*v, id)) menu.back();
         return;
     }
-    const auto choose = [&](bool disc) {
-        for_disc_ = disc;
+    const auto choose = [&](For what) {
+        for_ = what;
+        const bool disc = what == For::Disc;
         const fs::path now = fs::u8path(host_.disc());
         const char *home = std::getenv("HOME");
         if (!home) home = std::getenv("USERPROFILE");
@@ -540,7 +623,7 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
         menu.open("files");
     };
     if (id == "settings" || id == "mods" || id == "tracks") menu.open(id);
-    else if (id == "play") host_.disc().empty() ? choose(true) : host_.go(Go::Play);
+    else if (id == "play") host_.disc().empty() ? choose(For::Disc) : host_.go(Go::Play);
     else if (id == "continue") host_.go(Go::Continue);
     else if (id == "netplay") host_.go(Go::Netplay);
     else if (id == "resume") host_.go(Go::Resume);
@@ -550,9 +633,13 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
     else if (id == "keys") host_.go(Go::OldKeys);
     else if (id == "old-settings") host_.go(Go::OldSettings);
     else if (id == "old-menu") host_.go(Go::OldMenu);
-    else if (id == "disc") choose(true);
+    else if (id == "disc") choose(For::Disc);
     else if (id == "best") set_best();
-    else if (id == "add") choose(false);
+    else if (id == "setup-next") host_.setup_next();
+    else if (id == "setup-skip") host_.setup_skip();
+    else if (id == "setup-file") choose(For::Tools);
+    else if (id == "old-setup") host_.go(Go::OldSetup);
+    else if (id == "add") choose(For::Mod);
     else if (id == "editor") {
         host_.open_editor();
         message_ = T(Text::EditorOpened);
@@ -560,7 +647,10 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
         folder_ = id.substr(4);
     } else if (id.rfind("file:", 0) == 0) {
         const std::string file = id.substr(5);
-        if (for_disc_) {
+        if (for_ == For::Tools) {
+            host_.setup_tools(file);
+            menu.back();
+        } else if (for_ == For::Disc) {
             host_.choose_disc(file);
             menu.back();
         } else if (host_.add_package(file)) {

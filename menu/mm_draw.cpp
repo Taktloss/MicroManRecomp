@@ -270,7 +270,7 @@ void foot(const Painter &q, const Menu &m, const View &v) {
     } else {
         const Cursor c = m.cursor();
         const Row *row = c.zone == Zone::Rows && c.index >= 0 && c.index < (int)s.rows.size() ? &s.rows[c.index] : nullptr;
-        if (!s.start || v.in_game) hints.push_back({Sign::Back, s.start ? Text::HintResume : Text::HintBack});
+        if (s.start ? v.in_game : m.depth() > 1) hints.push_back({Sign::Back, s.start ? Text::HintResume : Text::HintBack});
         if (row && (row->kind == Kind::Choice || row->kind == Kind::Switch)) hints.push_back({Sign::Change, Text::HintChange});
         else hints.push_back({Sign::Accept, Text::HintSelect});
         if (s.tabs.size() > 1) hints.push_back({Sign::Pages, Text::HintPages});
@@ -320,6 +320,18 @@ void page(const Painter &q, const Menu &m) {
     const Screen &s = m.screen();
     q.box(392, 44, 816, 560, 26, rgb(0x071c6c, 189));
     q.text(q.f.title, 426, 84, WHITE, s.title, 740);
+    if (const int at = m.cursor().index; m.cursor().zone == Zone::Rows && at >= 0 && at < (int)s.rows.size() && s.rows[at].load >= 0) {
+        const int load = s.rows[at].load;           /* three bars, and the word for them */
+        const std::string word = T((Text)((int)Text::Load0 + load)), what = T(Text::Load);
+        float x = 1174 - q.width(q.f.small, word);
+        q.text(q.f.small, x, 84, WHITE, word, 200);
+        for (int i = 2; i >= 0; i--) {
+            x -= i == 2 ? 20 : 12;
+            const float h = 8 + 5.f * i;
+            q.box(x, 93 - h, 8, h, 2, i < load ? (load == 3 ? rgb(0xffb238) : LIME) : TROUGH);
+        }
+        q.text(q.f.small, x - 12, 84, SKY, what, 300, 1);
+    }
     for (const Hit &h : m.hits()) {
         if (h.zone != Zone::Rows) continue;
         const Row &r = s.rows[h.index];
