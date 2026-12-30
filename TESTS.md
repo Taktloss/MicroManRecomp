@@ -410,5 +410,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Menütests (`menu/tests`): Schritte des ersten Starts, Fehler, falsche Disc, zweimal drücken zum Abbrechen; Last je Einstellung; Bilder in fünf Sprachen (2026-12-30)
 - [x] Ohne Werkzeug gestartet: Seite erscheint, kaputte `.zip` gewählt: Fehler steht auf der Seite, erneut wählbar (2026-12-30)
 - [x] Neu entpackte Download-Version (Linux): Disc wählen, bauen, Spiel startet von selbst neu (2026-12-30)
+- [x] Bau mittendrin beenden, neu starten: Einrichtungsseite kommt wieder und baut fertig (2026-12-31)
+- [x] AppImage (`scripts/build_appimage.sh`): erster Bau, zweiter Start ins Hauptmenü, Start mit altem `.appimage-kit`: baut neu, Spielstände und Einstellungen bleiben (2026-12-31)
 - [ ] Werkzeug aus dem Netz holen (Windows)
 - [ ] Mit echtem Gamepad durch den ersten Start

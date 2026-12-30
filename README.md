@@ -275,9 +275,9 @@ On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel publ
 
 Built locally, then uploaded to the release (`gh release upload`). On Linux,
 `scripts/build_kit_local.sh windows-x64` cross-builds the Windows kit (MinGW-w64)
-(`scripts/build_appimage.sh` wraps the Linux kit in an AppImage)
 and `scripts/build_kit_local.sh linux-x64` builds the Linux kit in an Ubuntu
-24.04 container (podman), both from a clean worktree of HEAD into `dist/`. On a
+24.04 container (podman), both from a clean worktree of HEAD into `dist/`;
+`scripts/build_appimage.sh` then wraps the Linux kit in an AppImage. On a
 Mac: `scripts/package_setup_kit.sh macos-arm64` (bash 4+). The *Setup kit*
 workflow (`.github/workflows/setup-kit.yml`) runs only when started by hand; with
 a tag `vX.Y.Z` it builds all three kits and attaches them to that release.
