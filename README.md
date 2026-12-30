@@ -91,7 +91,7 @@ game's own draw lists.
 
 ### First start
 
-1. Download the kit for your system from the
+1. Download the kit for your system (on Linux the `.AppImage` or the `.zip`) from the
    [latest release](https://github.com/Taktloss/MicroManRecomp/releases/latest).
 2. Start it and point it at your disc.
 3. The kit generates the game C locally from your disc and builds the playable
@@ -120,6 +120,15 @@ Android when another app comes to the front. "Resume" at the top of the start me
 goes on there. Your own save states stay untouched. After an update the last
 automatic save may no longer fit; then the entry is missing and the game starts
 as always.
+
+### Linux: AppImage
+
+Make `MicroManiacsRecomp-<version>-x86_64.AppImage` executable and start it. It holds the same kit as the
+zip and no game code. On its first start it lays the kit out in `~/.local/share/MicroManiacsRecomp`
+(another folder: `MICRO_MANIACS_RECOMP_DATA_DIR`) and builds the game there from your disc; afterwards it
+starts the game directly. Saves, settings, mods and your own tracks stay in that folder. The AppImage of a
+newer version builds the game once more and keeps them. To remove everything, delete the AppImage and that
+folder.
 
 ### Build tools used by the kit
 
@@ -266,6 +275,7 @@ On Windows PowerShell: `psxrecomp/tools/package_title_release.ps1 --channel publ
 
 Built locally, then uploaded to the release (`gh release upload`). On Linux,
 `scripts/build_kit_local.sh windows-x64` cross-builds the Windows kit (MinGW-w64)
+(`scripts/build_appimage.sh` wraps the Linux kit in an AppImage)
 and `scripts/build_kit_local.sh linux-x64` builds the Linux kit in an Ubuntu
 24.04 container (podman), both from a clean worktree of HEAD into `dist/`. On a
 Mac: `scripts/package_setup_kit.sh macos-arm64` (bash 4+). The *Setup kit*

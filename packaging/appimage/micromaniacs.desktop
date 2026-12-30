@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Micro Maniacs
+Comment=Micro Maniacs for PC, built from your own disc
+Comment[de]=Micro Maniacs für den PC, gebaut aus deiner eigenen Disc
+Exec=AppRun
+Icon=micromaniacs
+Categories=Game;
+Terminal=false

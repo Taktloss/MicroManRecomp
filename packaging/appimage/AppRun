@@ -1,0 +1,61 @@
+#!/bin/sh
+# Start of the AppImage. It holds the self-compile kit, no game code: the game is built from the
+# player's own disc, which needs a folder that can be written to. So the kit is laid out once per
+# version in the player's data folder and started there. Saves, settings, mods and own tracks lie
+# in that folder too (build-release/ and others) and are never touched: an update only replaces
+# files that came out of an AppImage.
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+kit=$here/kit
+exe=Micro_Maniacs__Recompiled
+name=MicroManiacsRecomp
+
+fail() {
+    echo "$name: $1" >&2
+    if command -v kdialog >/dev/null 2>&1; then kdialog --title "Micro Maniacs" --error "$1" || true
+    elif command -v zenity >/dev/null 2>&1; then zenity --error --title="Micro Maniacs" --text="$1" || true
+    fi
+    exit 1
+}
+
+if [ -n "${MICRO_MANIACS_RECOMP_DATA_DIR:-}" ]; then data=$MICRO_MANIACS_RECOMP_DATA_DIR
+elif [ -n "${XDG_DATA_HOME:-}" ]; then data=$XDG_DATA_HOME/$name
+else data=${HOME:?}/.local/share/$name
+fi
+mkdir -p "$data" 2>/dev/null || fail "Cannot write to $data"
+data=$(cd "$data" && pwd)
+stamp=$data/.appimage-kit
+
+lay_out() {
+    want=$(cat "$here/kit.id")
+    [ "$(cat "$stamp" 2>/dev/null || true)" = "$want" ] && return 0
+    [ "$(df -Pk "$data" | awk 'NR==2 {print $4}')" -gt 2000000 ] || fail "Too little space in $data (2 GB needed)"
+    rm -f "$stamp"
+    # What an earlier version brought and this one no longer has.
+    if [ -f "$data/.appimage-files" ]; then
+        LC_ALL=C comm -23 "$data/.appimage-files" "$here/kit.files" | while IFS= read -r f; do rm -f "$data/$f"; done
+    fi
+    # The old program and its code belong to the old version: without them the first page builds anew.
+    rm -rf "$data/generated"
+    rm -f "$data/build-release/$exe"
+    # New times on purpose (no -p): the build has to see that the sources changed.
+    cp -R --remove-destination "$kit/." "$data/" || fail "Cannot unpack to $data"
+    chmod -R u+rwX "$data"
+    cp "$here/kit.files" "$data/.appimage-files"
+    printf '%s\n' "$want" > "$stamp"      # last: a start that was cut off begins again
+}
+
+if command -v flock >/dev/null 2>&1; then
+    exec 9> "$data/.appimage-lock"
+    flock 9
+    lay_out
+    exec 9>&-
+else
+    lay_out
+fi
+
+# The game looks for its files beside $APPIMAGE when that is set; they are in the data folder.
+unset APPIMAGE APPDIR ARGV0 OWD
+[ "${MICRO_MANIACS_RECOMP_SEED_ONLY:-0}" = 1 ] && { printf '%s\n' "$data"; exit 0; }
+cd "$data"
+exec "$data/$exe" "$@"
