@@ -60,6 +60,8 @@ case "${ARTIFACT}" in
 windows-x64)
   TC="${WT}/psxrecomp/cmake/toolchain-mingw-w64.cmake"
   STATIC="-static -static-libgcc -static-libstdc++"
+  # Libraries write the names of their sources into the exe: without the folders of this machine.
+  export CFLAGS="-ffile-prefix-map=${WT}=." CXXFLAGS="-ffile-prefix-map=${WT}=."
   cmake -S psxrecomp/recompiler -B build-recompiler -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="${TC}" -DCMAKE_EXE_LINKER_FLAGS="${STATIC}"
   cmake --build build-recompiler --target psxrecomp-game psxrecomp-bios
@@ -140,5 +142,10 @@ grep -qx "${EXE}" kit-files.txt
 for f in menu/mm_start.cpp tools/mmtrack/__main__.py tools/mmtrack/editor/index.html tools/android_app.py; do
   grep -qx "${f}" kit-files.txt || { echo "error: ${f} is missing in the kit" >&2; exit 1; }
 done
+mkdir kit-audit && python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "${Z}" kit-audit
+if grep -rlaF -e "${ROOT}" -e "${HOME}/" kit-audit; then
+  echo "error: these files of the kit name folders of this machine" >&2
+  exit 1
+fi
 cp "${Z}" "${ROOT}/dist/"
 echo "kit: ${ROOT}/dist/$(basename "${Z}")"
