@@ -19,6 +19,19 @@ Status-Werte: offen · in Arbeit · blockiert · erledigt
 `~/Projects/MicroManAndroidSpike`, wird nie gepusht). Nach jedem Merge nach `master`:
 `git rebase master vr` und `vr` mit `--force-with-lease` pushen. VR-Arbeit nur auf `vr`.
 
+## Wiedereinstieg (das Projekt ruht seit 2026-12-30)
+- **Veröffentlicht:** 0.2.0 für Linux und Windows, ohne macOS (ginge nur über GitHub Actions). `master` ist der Stand dazu, plus vier weitere Beispielstrecken
+  und die Forschungsnotizen in `docs/forschung/`.
+- **VR (Pico 4):** Zweig `vr-app`, dazu das Framework aus dem Fork `Taktloss/psxrecomp`, Zweig `micromaniacs-vr` (statt des Submodul-Standes). Bauen:
+  `python3 tools/android_app.py build --disc … --from … --vr yes`. Im Emulator geprüft (Auspacken, Start, Menü, Weiterspielen), **auf der Brille noch nicht**.
+  Als Nächstes dort: Bild im Raum, Controller, 50 Bilder je Sekunde, Ton, Weiterspielen mitten im Rennen (Abschnitt V in `TESTS.md` auf dem Zweig).
+- **Urteil am Gerät fehlt noch:** Jetski, Palmenbucht und Halfpipe von Hand fahren (Gefühl, Klang), echtes Gamepad im Startmenü, Kit auf echtem Windows.
+- **Ideen für später:** Schärfe in VR von selbst anpassen, offener See statt Fahrrinne, Brücken und Wände auf umgebauten Originalstrecken, Editor als Webseite,
+  App ohne Videos und Musik (kleiner).
+- **Nicht im Repo und nicht aus ihm herstellbar:** eigene Disc, Spielstände, der Schlüssel der App (ohne ihn lässt sich keine neue App über die alte installieren),
+  eigene Strecken im Streckenordner und fertige Pakete. Pakete und Apps enthalten Daten der Disc und werden nie weitergegeben.
+- **Reihenfolge zum Einlesen:** dieser Abschnitt, PLAN.md, „Offene Fragen“ unten, dann je nach Thema `docs/strecken-editor.md` oder `docs/forschung/README.md`.
+
 ## Aktueller Stand
 <!-- 2–5 Sätze: Wo stehen wir gerade, was ist der nächste Schritt? -->
 Phase 4 lokal fertig (2 Spieler), offen: Lobby/echtes Online (Nutzer).
@@ -2783,6 +2796,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 ## Sitzungsprotokoll
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
      zusammenfassen, damit die Datei übersichtlich bleibt. -->
+- 2026-12-30 – Projekt ruht: vier weitere Beispielstrecken, Forschungsnotizen in `docs/forschung/` (ohne Auszüge von der Disc), Abschnitt „Wiedereinstieg“. Alle vier
+  Strecken mit der echten Disc gebaut, nicht noch einmal gefahren.
 - 2026-12-29 – Teil 32: Jetski-Strecken im Editor (Vorlage JETSKI, Beispiel „Palmenbucht“), Zweig `editor-jetski`.
 - 2026-12-29 – Teil 28: Bildersammlung im Editor, eigene Strecken auf einer zweiten Seite der Streckenwahl (Zweig `teil28-zusatzstrecken`).
 - 2026-12-27 – HD-Texturen beim Spielen gebaut und geprüft (Launcher, Rennen, Netplay). Gemergt, gepusht, `vr` rebased.
