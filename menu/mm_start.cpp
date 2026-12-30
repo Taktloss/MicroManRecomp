@@ -237,6 +237,7 @@ public:
     /* once a picture: the row to stand on when a step is done, else null */
     const char *work_on_setup() {
         launcher_model_poll_prepare_disc(m_);
+        const bool before = setting_up();
         /* built, or started anew after the building with the disc still known: nothing left to ask */
         if (m_->setup_wizard_open && (m_->prepare_required_before_continue || !looked_) && m_->action == LNG_ACTION_NONE && launcher_model_can_finish_setup(m_))
             launcher_model_finish_setup(m_);
@@ -245,7 +246,7 @@ public:
         const int now = !v ? 0 : 1 + (int)v->step + 2 * v->working + 4 * v->disc_fits;
         const bool fresh = now != stage_;
         stage_ = now;
-        if (fresh && !setting_up()) return "play";
+        if (before && !setting_up()) return "play";
         if (!fresh || !v || v->working) return nullptr;
         return v->step == SetupView::Step::Disc && !v->disc_fits ? "disc" : "setup-next";
     }
