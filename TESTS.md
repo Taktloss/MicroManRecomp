@@ -409,6 +409,6 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 ## Erster Start und Last der Einstellungen
 - [x] Menütests (`menu/tests`): Schritte des ersten Starts, Fehler, falsche Disc, zweimal drücken zum Abbrechen; Last je Einstellung; Bilder in fünf Sprachen (2026-12-30)
 - [x] Ohne Werkzeug gestartet: Seite erscheint, kaputte `.zip` gewählt: Fehler steht auf der Seite, erneut wählbar (2026-12-30)
-- [ ] Neu entpackte Download-Version: Disc wählen, bauen, Spiel startet von selbst neu
+- [x] Neu entpackte Download-Version (Linux): Disc wählen, bauen, Spiel startet von selbst neu (2026-12-30)
 - [ ] Werkzeug aus dem Netz holen (Windows)
 - [ ] Mit echtem Gamepad durch den ersten Start
