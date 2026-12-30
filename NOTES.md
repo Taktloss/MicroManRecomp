@@ -20,7 +20,7 @@ Status-Werte: offen · in Arbeit · blockiert · erledigt
 `git rebase master vr` und `vr` mit `--force-with-lease` pushen. VR-Arbeit nur auf `vr`.
 
 ## Wiedereinstieg (das Projekt ruht seit 2026-12-30)
-- **Veröffentlicht:** 0.2.0 für Linux und Windows, ohne macOS (ginge nur über GitHub Actions). `master` ist der Stand dazu, plus vier weitere Beispielstrecken
+- **Veröffentlicht:** 0.2.1 für Linux und Windows, ohne macOS (ginge nur über GitHub Actions): wie 0.2.0, plus vier weitere Beispielstrecken
   und die Forschungsnotizen in `docs/forschung/`.
 - **VR (Pico 4):** Zweig `vr-app`, dazu das Framework aus dem Fork `Taktloss/psxrecomp`, Zweig `micromaniacs-vr` (statt des Submodul-Standes). Bauen:
   `python3 tools/android_app.py build --disc … --from … --vr yes`. Im Emulator geprüft (Auspacken, Start, Menü, Weiterspielen), **auf der Brille noch nicht**.
