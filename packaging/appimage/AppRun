@@ -1,7 +1,7 @@
 #!/bin/sh
 # Start of the AppImage. It holds the self-compile kit, no game code: the game is built from the
 # player's own disc, which needs a folder that can be written to. So the kit is laid out once per
-# version in the player's data folder and started there. Saves, settings, mods and own tracks lie
+# version in a folder the player chooses and started there. Saves, settings, mods and own tracks lie
 # in that folder too (build-release/ and others) and are never touched: an update only replaces
 # files that came out of an AppImage.
 set -eu
@@ -18,9 +18,36 @@ fail() {
     exit 1
 }
 
+# Where the game lives: the variable, else what was chosen, else the usual place when a game is there already,
+# else the player is asked. A chosen folder that is gone (a drive that is not connected) is asked about, too,
+# and never quietly made anew.
+usual=${XDG_DATA_HOME:-${HOME:?}/.local/share}/$name
+config=${XDG_CONFIG_HOME:-$HOME/.config}/$name
+known=$(cat "$config/folder" 2>/dev/null || true)
+ask=0
+if [ "${1:-}" = --choose-folder ]; then ask=1; shift; fi
+
 if [ -n "${MICRO_MANIACS_RECOMP_DATA_DIR:-}" ]; then data=$MICRO_MANIACS_RECOMP_DATA_DIR
-elif [ -n "${XDG_DATA_HOME:-}" ]; then data=$XDG_DATA_HOME/$name
-else data=${HOME:?}/.local/share/$name
+elif [ $ask = 0 ] && [ -n "$known" ] && [ -d "$known" ]; then data=$known
+elif [ $ask = 0 ] && [ -z "$known" ] && [ -e "$usual/.appimage-files" ]; then data=$usual
+else
+    missing=
+    if [ -n "$known" ] && [ ! -d "$known" ]; then missing=$known; fi
+    mkdir -p "$config" || fail "Cannot write to $config"
+    rm -f "$config/folder.new"
+    propose=$usual
+    if [ -n "$known" ] && [ -d "$known" ]; then propose=$known; fi
+    code=0
+    (unset APPIMAGE APPDIR ARGV0 OWD
+     MMR_CHOOSE_FOLDER=$propose MMR_CHOOSE_MISSING=$missing MMR_CHOOSE_RESULT=$config/folder.new "$kit/$exe") || code=$?
+    [ $code = 1 ] && exit 0
+    if [ $code = 0 ] && [ -s "$config/folder.new" ]; then
+        mv "$config/folder.new" "$config/folder"
+        data=$(cat "$config/folder")
+    else
+        [ -z "$missing" ] || fail "The folder of the game is not there: $missing"
+        data=$propose                         # no window could be opened to ask
+    fi
 fi
 mkdir -p "$data" 2>/dev/null || fail "Cannot write to $data"
 data=$(cd "$data" && pwd)
@@ -37,7 +64,8 @@ lay_out() {
     fi
     # The old program and its code belong to the old version: without them the first page builds anew.
     rm -rf "$data/generated"
-    rm -f "$data/build-release/$exe"
+    rm -f "$data/build-release/$exe" "$data/build-release/CMakeCache.txt"     # the cache names a folder that may have moved
+    rm -rf "$data/build-release/CMakeFiles"
     # New times on purpose (no -p): the build has to see that the sources changed.
     cp -R --remove-destination "$kit/." "$data/" || fail "Cannot unpack to $data"
     chmod -R u+rwX "$data"

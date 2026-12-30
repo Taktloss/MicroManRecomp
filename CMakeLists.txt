@@ -97,6 +97,9 @@ if(PSX_RECOMP_UI)
     foreach(_mm_part core text pages android android_job draw figure preview figure_disc figure_file common start look game)
         target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_${_mm_part}.cpp")
     endforeach()
+    if(NOT ANDROID)   # where the AppImage puts the game
+        target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_folder.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_folder_window.cpp")
+    endif()
     if(ANDROID)   # the app's start page
         target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_app_tracks.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/menu/mm_app_jni.cpp")
     endif()

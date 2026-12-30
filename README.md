@@ -124,9 +124,10 @@ as always.
 ### Linux: AppImage
 
 Make `MicroManiacsRecomp-<version>-x86_64.AppImage` executable and start it. It holds the same kit as the
-zip and no game code. On its first start it lays the kit out in `~/.local/share/MicroManiacsRecomp`
-(another folder: `MICRO_MANIACS_RECOMP_DATA_DIR`) and builds the game there from your disc; afterwards it
-starts the game directly. Saves, settings, mods and your own tracks stay in that folder. The AppImage of a
+zip and no game code. On its first start it asks for a folder (any drive, about 2 GB; it proposes
+`~/.local/share/MicroManiacsRecomp`), remembers it and builds the game there from your disc; afterwards it
+starts the game directly. Start it with `--choose-folder` to be asked again; to move the game, move its folder and
+choose the new place. `MICRO_MANIACS_RECOMP_DATA_DIR` sets a folder without asking. Saves, settings, mods and your own tracks stay in that folder. The AppImage of a
 newer version builds the game once more and keeps them. To remove everything, delete the AppImage and that
 folder.
 
