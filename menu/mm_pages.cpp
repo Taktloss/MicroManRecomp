@@ -448,11 +448,16 @@ void Pages::files(Screen &s, const std::string &folder) {
         if (it->is_directory(no)) {
             folders.push_back(row("dir:" + full, name + "/"));
         } else if (for_ == For::Tools ? ends(name, ".zip") : for_ == For::Disc ? ends(name, ".cue") || ends(name, ".chd") || ends(name, ".bin") || ends(name, ".iso") || ends(name, ".img") || ends(name, ".car") : ends(name, ".psxmod")) {
-            /* a .bin beside its .cue is a part of it */
-            if (for_ == For::Disc && ends(name, ".bin") && fs::exists(fs::path(it->path()).replace_extension(".cue"), no)) continue;
             found.push_back(row("file:" + full, name));
         }
     }
+    /* a .bin beside its .cue is a part of it: "Game.bin", "Game (Track 1).bin" */
+    std::vector<std::string> cues;
+    for (const Row &r : found)
+        if (ends(r.label, ".cue")) cues.push_back(r.label.substr(0, r.label.size() - 4));
+    found.erase(std::remove_if(found.begin(), found.end(), [&](const Row &r) {
+        return ends(r.label, ".bin") && std::any_of(cues.begin(), cues.end(), [&](const std::string &c) { return r.label.rfind(c + ".", 0) == 0 || r.label.rfind(c + " (Track", 0) == 0; });
+    }), found.end());
     const auto by_name = [](const Row &a, const Row &b) { return strcasecmp(a.label.c_str(), b.label.c_str()) < 0; };
     std::sort(folders.begin(), folders.end(), by_name);
     std::sort(found.begin(), found.end(), by_name);

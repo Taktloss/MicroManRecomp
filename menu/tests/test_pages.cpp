@@ -207,7 +207,7 @@ int main() {
     {   /* choosing files with a gamepad */
         const fs::path d = fs::temp_directory_path() / ("mm_files_" + std::to_string(::getpid()));
         fs::create_directories(d / "Ordner");
-        for (const char *f : {"spiel.cue", "spiel.bin", "ohne.bin", "x.CHD", "notiz.txt", ".geheim.cue", "a.psxmod", "bad.psxmod"}) std::ofstream(d / f) << "x";
+        for (const char *f : {"spiel.cue", "spiel.bin", "spiel (Track 1).bin", "spiel (Track 2).bin", "ohne.bin", "x.CHD", "notiz.txt", ".geheim.cue", "a.psxmod", "bad.psxmod"}) std::ofstream(d / f) << "x";
         FakeHost h; h.disc_path = (d / "spiel.cue").string();
         Pages p(h); Menu m(p, "start"); m.open("settings", "game");
         go_to(m, "disc"); m.key(Key::Accept, Device::Gamepad);
