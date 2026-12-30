@@ -141,7 +141,8 @@ void FolderPages::list(Screen &s) {
     if (at.has_parent_path() && at != at.root_path()) s.rows.push_back(row("dir:" + at.parent_path().u8string(), T(Text::FolderUp)));
     if (at_ == first_)
         for (const fs::path &d : drives()) {
-            s.rows.push_back(row("dir:" + d.u8string(), fill(T(Text::FolderDrive), tail(d.filename().u8string(), 24))));
+            const std::string name = d.filename().u8string();       /* a drive without one has a long number instead */
+            s.rows.push_back(row("dir:" + d.u8string(), fill(T(Text::FolderDrive), name.size() == 36 && name[8] == '-' ? name.substr(0, 8) : tail(name, 24))));
             s.rows.back().value = fill(T(Text::FolderFree), gb(free_gb(d)));
         }
     std::vector<Row> found;
@@ -168,7 +169,11 @@ void FolderPages::accept(Menu &menu, const std::string &, const std::string &id)
         missing_.clear();
         menu.back();
         menu.stand("go");
-    } else if (id.rfind("dir:", 0) == 0) at_ = id.substr(4);
+    } else if (id.rfind("dir:", 0) == 0) {
+        at_ = id.substr(4);
+        menu.refresh();
+        menu.stand("take");
+    }
 }
 
 }
