@@ -2859,7 +2859,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - Eigene App (`io.github.taktloss.micromaniacs.vr`), neben der fürs Tablet und neben dem alten Versuch `com.mmr.spike`. Die Disc steckt immer darin.
   - Sie startet ohne flache Seite direkt in der Brille und entpackt sich auf dem Faden des Spiels (`GameActivity.main`). „Weiterspielen“ geschieht beim Start von selbst,
     „Neu starten“ im Menü verwirft es.
-  - Das Framework dafür ist die Kopie `build/vr/fw` (Zweig `vr-neu`, nicht hochgeladen). Der Zeiger des Submoduls in diesem Zweig zeigt noch auf den Stand ohne Brille:
+  - Das Framework dafür ist die Kopie `build/vr/fw` (Zweig `vr-neu`, auf GitHub im Fork `Taktloss/psxrecomp` als `micromaniacs-vr`). Der Zeiger des Submoduls in diesem Zweig zeigt noch auf den Stand ohne Brille:
     Aus einem frischen Klon baut nur die App fürs Tablet, die Auswahl im Menü fehlt dort von selbst.
   - **Offene Frage:** Zeigt die Pico in einer VR-App auch eine flache Android-Seite? Dafür fand sich kein Beleg. Dann ginge auch eine App ohne Disc.
 <!-- Kurz pro Sitzung, neueste oben. Ältere Einträge gelegentlich
