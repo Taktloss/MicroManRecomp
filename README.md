@@ -40,7 +40,7 @@ of your own disc.
 
 ## Features
 
-- **[Track editor](#your-own-tracks)** in the browser, with seven finished
+- **[Track editor](#your-own-tracks)** in the browser, with eight finished
   examples. Your tracks get a page of their own beside the 41 of the game.
 ![The track editor with one of its examples](docs/bilder/track-editor.png)
 

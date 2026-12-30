@@ -28,6 +28,8 @@ Mit „Neu“ beginnst du dagegen mit einem leeren Oval.
 | Neue Kurve | Doppelklick auf die Straße setzt einen Punkt, dann ziehen |
 | Berg und Tal | den Punkt anklicken und rechts die Höhe eingeben; ab „Normal“ auch im Höhenprofil unten ziehen |
 | Brücke | die Straße über sich selbst ziehen, dann unten „Brücke bauen“ |
+| Eine Halfpipe | den Punkt anklicken, an dem sie beginnt, und rechts die Form „Halfpipe“ wählen (ab „Normal“); für hohe Seiten die Straße etwa 1600 breit machen |
+| Mit Jetskis fahren | „Neu“, dann die Jetski-Vorlage |
 | Hindernisse, Bäume, Häuser | „Hindernis setzen“ oder „Deko setzen“, dann auf die Karte klicken |
 | Anderer Belag, eigene Bilder | rechts auf das Bild bei Boden oder Wand klicken |
 | Etwas zurücknehmen | Strg+Z |

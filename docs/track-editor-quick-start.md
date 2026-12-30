@@ -28,6 +28,8 @@ choose how many settings are shown: "Simple", "Normal" or "Expert". This never c
 | A new bend | double-click the road to add a point, then drag it |
 | Hills | click the point and type its height on the right; from "Normal" on you can also drag it in the height profile below |
 | A bridge | drag the road across itself, then press "Build a bridge" below |
+| A half pipe | click the point where it begins and choose the shape "Half pipe" on the right (from "Normal" on); for high sides make the road about 1600 wide |
+| Race on jet skis | "New", then the jet ski template |
 | Obstacles, trees, houses | "Add obstacle" or "Add decoration", then click on the map |
 | Another surface, your own pictures | click the picture beside the floor or wall on the right |
 | Undo | Ctrl+Z |
