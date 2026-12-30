@@ -33,6 +33,16 @@ static const PsxrecompCodegenHostConfig kCodegenConfig = {
 
 void psx_game_codegen_setup_apply(RecompLauncherCGameInfo* gi) {
     psxrecomp_codegen_host_apply(gi, &kCodegenConfig);
+#if !defined(PSX_HAS_GAME_DISPATCH)
+    /* This program holds no game. It only stays (instead of handing over to the
+     * built one) while there is nothing built: also after a build that was
+     * stopped half way, when generated/ is complete already and the framework
+     * would let the player on to a Play that cannot work. */
+    if (gi && gi->rebuild_with_progress) {
+        gi->needs_setup = 1;
+        gi->prepare_required_before_continue = 1;
+    }
+#endif
 }
 
 void psx_game_codegen_relaunch_or_exit(const char* disc_path) {
