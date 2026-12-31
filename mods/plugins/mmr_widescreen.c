@@ -12,7 +12,13 @@
  * nothing else in between, so everything put into the packet store from there
  * to the call behind the switch is a display. The packets themselves keep the
  * game's coordinates; only the renderer shifts them. Messages in the middle of
- * the picture and menus are drawn elsewhere and stay where they are. */
+ * the picture and menus are drawn elsewhere and stay where they are.
+ *
+ * Behind the results of a race the game lays the picture before over the new
+ * one, half transparent, in tiles that cover 4:3 only and have the resolution
+ * and colours of the console: the middle looks veiled and the sides do not.
+ * The tiles are taken out there. With the secret option "Motion blur" the
+ * player asked for them; then the renderer continues them to the edges. */
 
 #include <string.h>
 
@@ -24,6 +30,10 @@
 #define STORE 0x80068AFCu /* where the next packet goes */
 #define WIDTH 0x80079258u /* i16: width of the picture */
 #define BEHIND 0x80023690u /* called once, right after the displays */
+#define VIEW   0x80079250u /* the view being built; its list of packets begins at LIST */
+#define LIST   0xA4u
+#define SECRET 0x80065DA0u /* u16: secret options found; + 4: switched on */
+#define BLUR   8u
 #define DRAW   0x8004E104u /* (list) hands the finished picture over */
 
 /* GAME.BIN: the displays of each mode, and how the function begins. Other
@@ -61,6 +71,30 @@ static void behind(struct CPUState *cpu, uint32_t address)
     if (g_from) g_to = psx_mod_read_word(STORE);
 }
 
+/* GAME.BIN 0x80099614 puts the tiles into the list of the view, one after the
+ * other. Each: tag, page of 15 bits, nothing, then the sprite. They are taken
+ * out by the plan alone, never by the size of the window, so that the memory
+ * is the same for every player in netplay. */
+static void trail(void)
+{
+    const int wanted = psx_mod_read_half(SECRET) & psx_mod_read_half(SECRET + 4) & BLUR;
+    uint32_t at = psx_mod_read_word(VIEW);
+    if (at < 0x80010000u || at >= 0x801FFF00u) return;
+    at = psx_mod_read_word(at + LIST);
+    for (unsigned n = 0; n < 2048; n++) { /* the displays lie before them in the same list */
+        at = (at & 0x00FFFFFFu) | 0x80000000u;
+        if (at < 0x80010000u || at >= 0x801FFFE0u || (at & 3u)) return;
+        const uint32_t tag = psx_mod_read_word(at);
+        if (!(tag >> 24)) return; /* the next list */
+        if (tag >> 24 == 6 && (psx_mod_read_word(at + 4) & 0xFFFFFF80u) == 0xE1000300u &&
+            psx_mod_read_word(at + 12) >> 24 == 0x66) {
+            if (wanted) psx_mod_tag_feedback_rect(at + 8);
+            else for (unsigned i = 12; i < 28; i += 4) psx_mod_write_word(at + i, 0); /* nothing to draw */
+        }
+        at = tag;
+    }
+}
+
 /* The renderer forgets a shift after two VBlanks, and a slow picture takes
  * longer than that to build. So it is only told now. */
 static void draw(struct CPUState *cpu, uint32_t address)
@@ -70,6 +104,7 @@ static void draw(struct CPUState *cpu, uint32_t address)
         hud_edges(psx_mod_read_word, psx_mod_anchor_hud_primitive, g_from, g_to,
                   (int16_t)psx_mod_read_half(WIDTH));
     g_from = g_to = 0;
+    trail();
 }
 
 PSX_MOD_CONSTRUCTOR(mmr_widescreen_register)
