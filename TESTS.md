@@ -430,6 +430,7 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Im Spiel mit HD-Texturen: Schatten an Figuren, Brunnen, Scherben; Anzeigen und Schrift unverändert; F3 aus und an (2026-12-31)
 - [x] Menütests: Zeile da, „Beste Einstellungen“ schaltet sie ein (2026-12-31)
 - [x] Rennergebnis in 16:9 ohne Schleier (2026-12-31)
+- [x] Heller, flacher Boden (Mice N Easy) in 1080p und 4K, 4-fach und 8-fach: keine waagerechten oder senkrechten Streifen; in 0.2.8 waren sie da (2026-12-31)
 - [ ] Stärke im Spielmenü umstellen; geteilter Bildschirm; Windows
 - [x] Netzwerkspiel (Challenge, 2 Spiele auf einem PC, eines mit und eines ohne Schatten) bis ins Rennergebnis: `desync` 0 nach 18251 Takten (2026-12-31)
 - [ ] Mit den Augen: Stärke „Normal“ angenehm?

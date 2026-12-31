@@ -1,6 +1,16 @@
 /* Ambient occlusion from the depth of the picture. Red: light, 1 = open.
  * Green and blue: distance, for the blur. */
+/* The depth comes stretched to the window. Where the window is finer, several points of it are one
+ * point of the drawn picture. The middle of that one is meant, or flat ground gets steps, and from
+ * them stripes. u_grid: points of the drawn picture across in 4:3 and down, and their number per
+ * point of the game; of those a wide picture has an even number across, as the renderer rounds. */
+vec2 grid() {
+    float across = floor(u_grid.x * u_proj.w * 0.375 / u_grid.z + 0.5) * 2.0 * u_grid.z;
+    return min(vec2(across, u_grid.y), vec2(textureSize(u_depth, 0)));
+}
 vec3 place(vec2 uv) {
+    vec2 g = grid();
+    uv = (floor(uv * g) + 0.5) / g;
     float z = textureLod(u_depth, uv, 0.0).r;
     return vec3((uv - u_proj.yz) * vec2(u_proj.w, 1.0) * u_proj.x, 1.0) * z;
 }
@@ -8,7 +18,7 @@ vec2 pack(float z) { float d = clamp(z / 65536.0, 0.0, 0.9999) * 255.0; return v
 void main() {
     vec3 p = place(v_uv);
     if (p.z <= 0.0) { o = vec4(1.0, 0.0, 0.0, 1.0); return; }
-    vec2 e = u_rcp;
+    vec2 e = max(u_rcp, 1.0 / grid());
     vec3 r = place(v_uv + vec2(e.x, 0.0)), l = place(v_uv - vec2(e.x, 0.0));
     vec3 u = place(v_uv + vec2(0.0, e.y)), d = place(v_uv - vec2(0.0, e.y));
     vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;

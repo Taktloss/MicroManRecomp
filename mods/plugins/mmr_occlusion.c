@@ -15,6 +15,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "gpu.h"
 #include "gpu_gl_renderer.h"
 #include "host_overlay.h"
 #include "mod_plugins.h"
@@ -24,7 +25,7 @@
 #define TRIES  3
 
 static float g_power;      /* how dark it gets at most, 0: off */
-static int g_ours, g_tries, g_depth_before;
+static int g_ours, g_tries, g_depth_before, g_across, g_down;
 
 static float power_of(const char *value)
 {
@@ -53,6 +54,24 @@ static int preset_of_the_player(void)
            !strcmp(value, "on");
 }
 
+/* How many points the picture is drawn with, across in 4:3 and down. The game
+ * and the player can change it at any time. */
+static void grid(void)
+{
+    GlScaleInfo info;
+    GpuDisplayInfo shown;
+    int scale = gl_renderer_scale_info(&info) && info.effective > 0 ? info.effective : 4;
+    int across, down;
+    gpu_get_display_info(&shown);
+    if (!shown.width || !shown.height) return;
+    across = scale * (int)shown.width;
+    down = scale * (int)shown.height;
+    if (across == g_across && down == g_down) return;
+    g_across = across;
+    g_down = down;
+    psx_host_set_post_uniform("u_grid", (float)across, (float)down, (float)scale, 0.0f);
+}
+
 static void off(void)
 {
     if (!g_ours) return;
@@ -68,6 +87,7 @@ static void vblank(void)
     char path[1024];
     const char *base;
     if (g_power <= 0.0f || preset_of_the_player()) { off(); return; }
+    grid();
     if (g_ours && gl_renderer_post_shader_loaded()) { g_tries = 0; return; }
     if (g_tries >= TRIES || !(base = SDL_GetBasePath())) return;
     g_tries++;

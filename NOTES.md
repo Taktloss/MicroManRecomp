@@ -2526,6 +2526,8 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - FSR 1 hat hier nichts gerechnet (das Bild ist bei 4x schon größer als das Fenster). Effekte auf dem fertigen Bild (FXAA, Leuchten, Röhrenbild) wachsen mit der Größe des Fensters, in 4K rund das Zehnfache.
   - Ruhigere Texturen (Mipmaps, `texture_lod`) ändern mit HD-Texturen keinen Bildpunkt, deshalb kein Schalter. Leuchten: helle Strecken deutlich (Stärke 50: ein Viertel der Bildpunkte), dunkle kaum. Vorgabe bleibt aus.
 - **Weiche Schatten (Ambient Occlusion, 2026-12-31):** Paket `mmr.occlusion` (Effektdateien neben dem Manifest), Plugin `mods/plugins/mmr_occlusion.c`. Nur Bild, `host_only`, schreibt nie in den Spielspeicher.
+  - Streifen auf flachem Boden (bis 0.2.8): Die Tiefe kommt auf Fenstergröße gestreckt an, bei feinerem Fenster als Bild entstehen Stufen. Der Effekt braucht deshalb die echte Punktzahl des Bildes (`u_grid`, vom Plugin): 512 × 255 Punkte mal Auflösung, nicht 240 Zeilen; Breitbild gerundet wie `psx_gl_native_wide_width`.
+  - Messwerte der Readme: Grafikzeit aus `/proc/<pid>/fdinfo`, Spiel versteckt in `gamescope --backend headless` mit echter Fenstergröße (SDL „offscreen“ ist auf 1024×768 begrenzt).
   - Rechnet aus der Tiefe, die der PGXP-Tiefenpuffer liefert (Plugin schaltet ihn mit ein, Nahgrenze 0). Ohne „Ruhige Kanten“ gibt es keine Tiefe und keine Schatten. Nur OpenGL.
   - Teil von „Enhanced“, F3 schaltet sie mit aus. Einen eigenen Effekt des Spielers (`shader` in Post Processing) lässt das Plugin in Ruhe.
   - Kosten: 0,84 statt 0,35 ms je 1/50 s (kleines Fenster, 1477 MHz), wächst mit dem Fenster; im Menü „hoch“.
