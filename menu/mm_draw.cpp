@@ -276,14 +276,32 @@ void foot(const Painter &q, const Menu &m, const View &v) {
         if (s.tabs.size() > 1) hints.push_back({Sign::Pages, Text::HintPages});
     }
     float x = 1208;
+    std::vector<Button> buttons;
+    const auto button = [&](bool back, const std::string &t) {
+        const float w = q.width(q.f.small, t) + 32;
+        const Rect r{x - w, 680, w, 34};
+        q.box(r.x, r.y, r.w, r.h, 17, m.over(r) ? LIME : PALE);
+        q.text(q.f.small, x - w / 2, y - .5f, rgb(0x0a2378), t, w, .5f);
+        buttons.push_back({back, r});
+        x -= w + 12;
+    };
+    if (m.device() == Device::Mouse) {   /* no keys but buttons, and only such as mean the same wherever the mouse came from */
+        if (const Row *r = v.busy ? nullptr : m.main_row()) button(false, r->label);
+        for (const auto &h : hints)
+            if (h.first == Sign::Back) button(true, T(h.second == Text::HintBack ? Text::Back : h.second == Text::HintResume ? Text::Resume : h.second));
+        hints.clear();
+    }
     for (const auto &h : hints) {
+        const float end = x;
         const std::string t = T(h.second);
         x -= q.width(q.f.small, t);
         q.text(q.f.small, x, y, SKY, t, 300);
         x -= 7;
         x -= key_sign(q, v, m.device(), h.first, x, y, false);
+        if (h.first == Sign::Back) buttons.push_back({true, {x, 680, end - x, 34}});
         x -= 22;
     }
+    m.place_buttons(buttons);
     const int here = m.cursor().zone == Zone::Rows ? m.cursor().index : -1;
     const bool later = here >= 0 && here < (int)s.rows.size() && s.rows[here].restart && s.status.empty();
     if (!v.busy) q.text(q.f.small, 72, y, SKY, later ? T(Text::NextStart) : s.status, x - 72);

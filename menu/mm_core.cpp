@@ -239,10 +239,32 @@ void Menu::mouse_move(float x, float y) {
     }
 }
 
+const Button *Menu::button_at(float x, float y) const {
+    for (const Button &b : buttons_) if (b.r.has(x, y)) return &b;
+    return nullptr;
+}
+
+const Row *Menu::main_row() const {
+    for (const Row &r : now_.rows) if (!now_.main.empty() && r.id == now_.main && r.enabled) return &r;
+    return nullptr;
+}
+
 void Menu::click(float x, float y) {
     device_ = Device::Mouse;
     mx_ = x;
     my_ = y;
+    if (const Button *b = button_at(x, y)) {
+        const bool leave = b->back;
+        buttons_.clear();                  /* they belong to this page */
+        asked_.clear();
+        if (leave) back();
+        else if (const Row *r = main_row()) {
+            at_.cursor.zone = Zone::Rows;
+            stand(std::string(r->id));
+            act();
+        }
+        return;
+    }
     for (const Hit &h : hits()) {
         if (!h.r.has(x, y)) continue;
         if (h.zone == Zone::Tabs) {

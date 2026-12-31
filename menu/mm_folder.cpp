@@ -111,10 +111,12 @@ Screen FolderPages::screen(const std::string &id, const std::string &) {
     s.id = id;
     if (id == "folders") {
         s.title = T(Text::FolderChoose);
+        s.main = "take";
         list(s);
         return s;
     }
     s.title = T(Text::FolderTitle);
+    s.main = "go";
     const std::string bad = wrong(folder_);
     const bool have = holds_game(folder_);
     s.rows.push_back(row("about", !missing_.empty() ? fill(T(Text::FolderGone), tail(missing_, 60)) : T(have ? Text::FolderHave : Text::FolderAbout), Kind::Text));

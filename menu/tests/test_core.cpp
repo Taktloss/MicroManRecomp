@@ -5,13 +5,13 @@ using namespace mm;
 struct Fake : Source {
     int changes = 0, accepted = 0, left = 0, value = 0;
     bool german = false, gone = false;
-    std::string last;
+    std::string last, main;
     int many = 0;
     static Row row(const char *id, Kind k, bool enabled = true) {
         Row r; r.id = id; r.label = id; r.kind = k; r.enabled = enabled; return r;
     }
     Screen screen(const std::string &id, const std::string &tab) override {
-        Screen s; s.id = id;
+        Screen s; s.id = id; if (id == "settings") s.main = main;
         if (id == "start") {
             s.start = true;
             s.rows = {row("play", Kind::Action), row("off", Kind::Action, false), row("settings", Kind::Action), row("quit", Kind::Action)};
@@ -90,6 +90,16 @@ int main() {
         m.key(Key::Accept, Device::Keyboard); SAME(m.open_tab(), 1);     /* the marked page, not the one before */
         at(m, Zone::Tabs, 0, x, y); m.click(x, y); SAME(m.depth(), (size_t)1);
         m.click(1, 1); m.click(-5, 9999);
+    }
+    { /* the buttons at the bottom */
+        Fake f; Menu m(f, "start"); m.open("settings");
+        const std::vector<Button> b = {{false, {900, 680, 100, 34}}, {true, {1100, 680, 100, 34}}};
+        m.place_buttons(b); m.click(950, 690); SAME(m.depth(), (size_t)2); SAME(f.value, 0);   /* this page names no main row */
+        f.main = "full"; m.refresh();
+        float x, y; at(m, Zone::Rows, 1, x, y); m.mouse_move(x, y); m.mouse_move(x, y + 2);
+        m.place_buttons(b); m.click(950, 690); SAME(f.last, std::string("full"));              /* not the row on the way there */
+        m.place_buttons(b); m.click(1150, 690); SAME(m.depth(), (size_t)1);
+        m.click(1150, 690); SAME(f.left, 0);                                                   /* gone with its page */
     }
     { /* an empty page */
         Fake f; Menu m(f, "start"); m.open("settings", "none"); SAME(on(m), std::string("tab3"));

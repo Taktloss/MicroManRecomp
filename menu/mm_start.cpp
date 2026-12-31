@@ -425,6 +425,11 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
             } else if (busy) {
                 if ((e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) || (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST))
                     work.job.request_cancel();
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+                    float x, y;
+                    to_menu((float)ww, (float)wh, e.button.x, e.button.y, &x, &y);
+                    if (menu.button_at(x, y)) work.job.request_cancel();
+                }
             } else if (host.wanted < 0) {
                 input.event(e, menu, (float)ww, (float)wh);
             }

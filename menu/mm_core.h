@@ -31,6 +31,7 @@ struct Screen {
     bool start = false;      /* the first page: logo and few large entries */
     std::vector<Tab> tabs;   /* without the way back, which the menu adds */
     std::vector<Row> rows;
+    std::string main;        /* the row this page is about: with the mouse it is a button at the bottom, too */
     std::string empty;       /* said when there are no rows */
     std::string status;      /* the line at the bottom */
     struct { bool shown = false, on = false; int enlarge = 0; } hd;      /* the picture of what HD textures change */
@@ -53,6 +54,8 @@ struct Rect {
     bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 struct Hit { Zone zone; int index; Rect r; };
+/* At the bottom, drawn where the letters end: the way back, or the row Screen::main names. */
+struct Button { bool back; Rect r; };
 
 struct Cursor { Zone zone = Zone::Rows; int index = -1; };
 
@@ -85,6 +88,10 @@ public:
     bool asking() const { return !asked_.empty(); }
     std::string help() const;
     std::vector<Hit> hits() const;
+    void place_buttons(const std::vector<Button> &b) const { buttons_ = b; }   /* told by the one that draws */
+    const Button *button_at(float x, float y) const;
+    bool over(const Rect &r) const { return device_ == Device::Mouse && r.has(mx_, my_); }
+    const Row *main_row() const;           /* only when it can be done */
 
 private:
     struct Place {
@@ -109,6 +116,7 @@ private:
     Place at_;
     std::vector<Place> stack_;
     std::string asked_;
+    mutable std::vector<Button> buttons_;
     Device device_ = Device::Keyboard;
     float mx_ = -1, my_ = -1;
 };

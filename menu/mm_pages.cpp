@@ -409,6 +409,7 @@ void Pages::setup(const SetupView &v, Screen &s) {
         Row disc = row("disc", T(Text::Disc), Kind::Action, T(Text::DiscHelp));
         disc.value = host_.disc().empty() ? T(Text::DiscMissing) : shorten(fs::u8path(host_.disc()).stem().u8string(), 34);
         s.rows.push_back(disc);
+        s.main = "setup-next";
         Row go = row("setup-next", T(v.build ? Text::SetupGo : Text::SetupDone), Kind::Action, T(v.build ? Text::SetupGoHelp : Text::SetupDoneHelp));
         go.enabled = v.disc_fits;
         s.rows.push_back(go);
