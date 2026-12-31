@@ -20,7 +20,7 @@ Status-Werte: offen · in Arbeit · blockiert · erledigt
 `git rebase master vr` und `vr` mit `--force-with-lease` pushen. VR-Arbeit nur auf `vr`.
 
 ## Wiedereinstieg (das Projekt ruht seit 2026-12-30)
-- **Veröffentlicht:** 0.2.5 für Linux (Zip und AppImage) und Windows, ohne macOS (ginge nur über GitHub Actions): AppImage mit Ordnerwahl; seit 0.2.3 neuer erster Start, Lastanzeige; seit 0.2.2 Umschalten Original/Enhanced (F3)
+- **Veröffentlicht:** 0.2.8 für Linux (Zip und AppImage) und Windows, ohne macOS (ginge nur über GitHub Actions): AppImage mit Ordnerwahl; seit 0.2.3 neuer erster Start, Lastanzeige; seit 0.2.2 Umschalten Original/Enhanced (F3)
   und die Strecken „Dschungeltempel“ und „Mondbasis“.
 - **VR (Pico 4):** Zweig `vr-app`, dazu das Framework aus dem Fork `Taktloss/psxrecomp`, Zweig `micromaniacs-vr` (statt des Submodul-Standes). Bauen:
   `python3 tools/android_app.py build --disc … --from … --vr yes`. Im Emulator geprüft (Auspacken, Start, Menü, Weiterspielen), **auf der Brille noch nicht**.
@@ -2834,6 +2834,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 |-----|--------------|---------|--------|
 
 ## Sitzungsprotokoll
+- 2026-12-31 – 0.2.8: weiche Schatten (`mmr.occlusion`), kein Schleier mehr im Rennergebnis, Framework: Tiefe mit mehreren HD-Texturen in einem Auftrag.
 - 2026-12-31 – Alle 14 Beispielstrecken gebaut in einem Paket (50 MB, je Strecke rund 10 bis 20 s): Hinzufügen über das Hauptmenü am PC klappt. Enthält Daten der Disc, bleibt lokal. Die Vorlagen ohne Spieldaten liegen im Kit und damit im AppImage.
 - 2026-12-31 – Menü mit der Maus: unten stehen jetzt Knöpfe („Zurück“ und der Hauptschritt der Seite, `Screen::main`) statt Tastenhinweisen. „Auswählen“ für die markierte Zeile gibt es dort absichtlich nicht: Auf dem Weg zum Knopf überstreicht die Maus andere Zeilen. „nehmen“ heißt „auswählen“. Version 0.2.6.
 - 2026-12-31 – 0.2.7: Spieler 1 spielt mit Tastatur und allen Gamepads zugleich, ohne Umstellen (`all_devices()` in `menu/mm_common.cpp` setzt vor dem Start `PSX_DEV_INPUT=1`, den Schalter hat psxrecomp schon). Nur solange kein anderer Spieler ein Gamepad hat, sonst würde dessen Gamepad Spieler 1 mitsteuern. Der Wert wird je Programmlauf einmal gelesen, darum startet „Hauptmenü“ das Programm dann neu. Netzwerkspiele benutzen ihn nicht (`capture_pad_slot_exclusive`). Ein Gamepad, das im Startmenü benutzt wird, wird das von Spieler 1 (`StartHost::claim`), außer die Tastatur wurde ausdrücklich gewählt. AppImage: Ein älteres überschreibt kein neueres Spiel mehr (gilt ab 0.2.7), die Seite des ersten Starts zeigt den Ordner und lässt ihn ändern. Geprüft mit einem virtuellen Gamepad im Programm (SDL, `build/kit/pad`), nicht mit einem echten.

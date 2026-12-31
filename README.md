@@ -49,6 +49,7 @@ of your own disc.
 - **Picture**, all optional; each player chooses for themselves:
   - higher internal resolution, texture filtering, FSR 1 upscaling;
   - PGXP, dithering off, CRT and post-processing effects;
+  - soft shadows where things touch the ground and in corners (ambient occlusion);
   - in-between frames for [smoother motion](#smooth-motion-experimental) (experimental);
   - HD textures: the game enlarges its own textures while you play, nothing
     to download. F4 switches between HD and original (OpenGL; guide in German:
