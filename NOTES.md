@@ -2826,6 +2826,7 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
 |-----|--------------|---------|--------|
 
 ## Sitzungsprotokoll
+- 2026-12-31 – Menü mit der Maus: unten stehen jetzt Knöpfe („Zurück“ und der Hauptschritt der Seite, `Screen::main`) statt Tastenhinweisen. „Auswählen“ für die markierte Zeile gibt es dort absichtlich nicht: Auf dem Weg zum Knopf überstreicht die Maus andere Zeilen. „nehmen“ heißt „auswählen“. Version 0.2.6.
 - 2026-12-31 – 0.2.5 veröffentlicht: AppImage fragt beim ersten Start nach dem Ordner (`menu/mm_folder*.cpp`, `packaging/appimage/AppRun`), gemerkt in `~/.config/MicroManiacsRecomp/folder`. Version 0.2.5. Fester Wunsch für alle Ports.
 - 2026-12-31 – 0.2.4 veröffentlicht: AppImage für Linux (`scripts/build_appimage.sh`, `packaging/appimage`): enthält das Baupaket, legt es in `~/.local/share/MicroManiacsRecomp` ab. Dabei gefunden und in `codegen_setup.c` behoben: nach einem abgebrochenen Bau kam das Hauptmenü statt der Einrichtung. `packaging/linux/AppRun` gehört zum fertig gebauten Spiel und wird nicht weitergegeben.
 - 2026-12-30 – 0.2.3 veröffentlicht: erster Start im Aussehen unseres Menüs, Last jeder Bildeinstellung gemessen und im Menü gezeigt, „Weitere Effekte“ (Leuchten, glatte Kanten) auf der Seite „Bild“.
