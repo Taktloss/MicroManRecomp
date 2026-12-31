@@ -31,6 +31,7 @@ of your own disc.
 ## Contents
 
 - [Features](#features)
+- [Benchmarks](#benchmarks)
 - [Playing](#playing)
 - [Retro Launcher](#retro-launcher)
 - [Building from source](#building-from-source)
@@ -81,6 +82,27 @@ game's own draw lists.
 - Adds up to one game frame of latency.
 - Turns itself off for a few seconds when the PC falls behind.
 - OpenGL only.
+
+## Benchmarks
+
+How long the graphics card works on one picture. The game shows 50 pictures a second (PAL), so there
+are 20 ms for each.
+
+| Picture settings | 1920×1080 | 3840×2160 | Video memory (1080p / 4K) |
+| --- | --- | --- | --- |
+| Original: 1x, 4:3 | 0.1 ms | 0.1 ms | 80 / 180 MB |
+| 4x resolution, nothing else | 0.2 ms | 0.2 ms | 160 / 260 MB |
+| Enhanced without soft shadows | 0.4 ms | 0.6 ms | 270 / 390 MB |
+| **Enhanced ("Use best settings")** | **1.2 ms** | **1.7 ms** | 370 / 550 MB |
+| Enhanced with 8x resolution and glow | 3.6 ms | 3.7 ms | 990 / 1180 MB |
+
+- Enhanced here means 4x resolution, 16:9, HD textures, PGXP, FXAA and soft shadows (normal). The
+  shadows cost the most; they can be switched off on their own.
+- In all rows the game keeps less than one processor core busy (about 25 to 70 % of one).
+- Measured with AMD Ryzen 7 7800X3D, Radeon RX 9070 XT, Linux, Mesa 26.3 and OpenGL, on 31 December 2026: a
+  single race on "Mice N Easy", paused at the start, 6 seconds each, average of at least two runs. Other
+  programs were running, so single runs differed by up to a quarter. The card was mostly idle and often clocked
+  down; other cards, split screen and busier scenes give other numbers.
 
 ## Playing
 
