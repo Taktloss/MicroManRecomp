@@ -337,6 +337,12 @@ public:
         else count_ = launcher_input_poll(pads_, LNG_MAX_PADS, 0);
         launcher_binds_sync_psx_pad_sources(m_, pads_, count_);
     }
+    /* no other player has a gamepad: then all of them are for player 1 */
+    bool alone() const {
+        for (int q = 1; q < m_->player_count; q++)
+            if (m_->s.player_src[q] == 2) return false;
+        return true;
+    }
     void keep_pads() { launcher_binds_prepare_psx_launch(m_, pads_, count_); }
 
     int wanted = -1;
@@ -567,6 +573,7 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     close_picture();
     if (m->action == LNG_ACTION_NONE) m->action = LNG_ACTION_QUIT;
     if (m->action == LNG_ACTION_LAUNCH || m->action == LNG_ACTION_RELAUNCH) host.keep_pads();
+    if (m->action == LNG_ACTION_LAUNCH) all_devices(host.alone());
     launcher_input_shutdown();
     return m->action;
 }
@@ -585,6 +592,7 @@ static LngAction menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherT
 extern "C" LngAction mmr_menu_run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
     const std::string before = m->rom_full;
     psx_launcher_disc_chosen("");
+    all_devices(false);
     const LngAction act = menu_run(p, m, th);
     /* another disc, and the right one: kept without playing first */
     if (act == LNG_ACTION_QUIT && !m->profile_handoff && before != m->rom_full && launcher_model_can_launch(m))

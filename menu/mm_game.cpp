@@ -180,7 +180,15 @@ void act() {
         put_environment("PSX_NO_LAUNCHER", "1");      /* the new process inherits it: into the game, not into the start menu */
         g_host->request_exit(PSX_MENU_EXIT_RELAUNCH);
     }
-    if (go == Host::Go::MainMenu) g_host->request_exit(PSX_MENU_EXIT_TO_FRONTEND);
+    if (go == Host::Go::MainMenu) {
+        /* In this run player 1 has all gamepads; the next game may have a second player with one: begin anew. */
+        const bool anew = all_devices() && !g_host->netplay_active();
+        if (anew) {
+            go_on_where_left(false);
+            put_environment("PSX_NO_LAUNCHER", nullptr);
+        }
+        g_host->request_exit(anew ? PSX_MENU_EXIT_RELAUNCH : PSX_MENU_EXIT_TO_FRONTEND);
+    }
     if (go == Host::Go::Quit) g_host->request_exit(PSX_MENU_EXIT_QUIT);
 }
 

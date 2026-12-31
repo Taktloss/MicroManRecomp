@@ -107,10 +107,18 @@ void save_original(bool original) {
 
 void put_environment(const char *name, const char *value) {
 #ifdef _WIN32
-    _putenv_s(name, value);
+    _putenv_s(name, value ? value : "");
 #else
-    setenv(name, value, 1);
+    if (value) setenv(name, value, 1);
+    else unsetenv(name);
 #endif
+}
+
+void all_devices(bool on) { put_environment("PSX_DEV_INPUT", on ? "1" : nullptr); }
+
+bool all_devices() {
+    const char *now = std::getenv("PSX_DEV_INPUT");
+    return now && *now == '1';
 }
 
 void go_on_where_left(bool yes) {

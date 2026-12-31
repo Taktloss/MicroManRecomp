@@ -27,7 +27,10 @@ void save_app_disc(bool inside);
 int saved_volume();
 /* What the game that starts next loads: the automatic save, or nothing. */
 void go_on_where_left(bool yes);
-void put_environment(const char *name, const char *value);
+void put_environment(const char *name, const char *value);     /* null: take it away */
+/* Player 1 plays with the keyboard and every gamepad, whichever is used at the moment. Read once per run of the program. */
+void all_devices(bool on);
+bool all_devices();
 void save_volume(int percent);
 /* The look, see mm_look.h. -1: never chosen, 0 with the improvements, 1 as on the console. */
 int saved_original();
