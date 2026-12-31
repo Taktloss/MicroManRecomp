@@ -417,3 +417,10 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [ ] AppImage: anderes Laufwerk wählen und dort bauen, verschobener Ordner mit `--choose-folder`
 - [ ] Werkzeug aus dem Netz holen (Windows)
 - [ ] Mit echtem Gamepad durch den ersten Start
+- [x] AppImage: Ordner auf der Seite des ersten Starts ändern; älteres AppImage startet das neuere Spiel (2026-12-31)
+
+## Gamepad und Tastatur
+- [x] Spieler 1 auf Tastatur, im Spiel abwechselnd Gamepad und Tastatur: beides wirkt sofort (virtuelles Gamepad, 2026-12-31)
+- [x] Gamepad im Startmenü benutzt: gehört Spieler 1; Spieler 2 hat ein Gamepad: Spieler 1 bekommt es nicht (virtuell, 2026-12-31)
+- [x] F10, „Hauptmenü“: Programm startet neu, „Weiterspielen“ ist da (2026-12-31)
+- [ ] Dasselbe mit echten Gamepads, auch während des Rennens an- und abstecken
