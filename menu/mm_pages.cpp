@@ -400,7 +400,7 @@ void Pages::setup(const SetupView &v, Screen &s) {
         return;
     }
     if (!v.error.empty()) s.rows.push_back(row("wrong", fill(T(Text::SetupFailed), shorten(v.error, 110)), Kind::Text));
-    else s.rows.push_back(row("about", T(!v.build ? Text::SetupDiscOnly : !tools ? Text::SetupBuildAbout : v.newer ? Text::SetupNewerAbout : Text::SetupToolsAbout), Kind::Text));
+    else s.rows.push_back(row("about", T(!v.build ? Text::SetupDiscOnly : !tools ? v.again ? Text::SetupAgainAbout : Text::SetupBuildAbout : v.newer ? Text::SetupNewerAbout : Text::SetupToolsAbout), Kind::Text));
     if (tools) {
         s.rows.push_back(row("setup-next", T(v.newer ? Text::SetupRenew : Text::SetupLoad), Kind::Action, T(Text::SetupLoadHelp)));
         if (v.newer) s.rows.push_back(row("setup-skip", T(Text::SetupSkip), Kind::Action, T(Text::SetupSkipHelp)));
@@ -414,6 +414,11 @@ void Pages::setup(const SetupView &v, Screen &s) {
         go.enabled = v.disc_fits;
         s.rows.push_back(go);
         s.status = T(host_.disc().empty() ? Text::DiscMissing : v.disc_fits ? Text::DiscFound : Text::SetupWrongDisc);
+    }
+    if (!v.folder.empty() && v.build) {
+        Row where = row("folder", T(Text::Folder), Kind::Action, T(Text::FolderHelp));
+        where.value = v.folder;
+        s.rows.push_back(where);
     }
     s.rows.push_back(lang);
     s.rows.push_back(row("old-setup", T(Text::SetupMore), Kind::Action, T(Text::SetupMoreHelp)));
@@ -645,6 +650,7 @@ void Pages::accept(Menu &menu, const std::string &screen, const std::string &id)
     else if (id == "setup-skip") host_.setup_skip();
     else if (id == "setup-file") choose(For::Tools);
     else if (id == "old-setup") host_.go(Go::OldSetup);
+    else if (id == "folder") host_.go(Go::Folder);
     else if (id == "add") choose(For::Mod);
     else if (id == "editor") {
         host_.open_editor();

@@ -7,6 +7,9 @@
 #include "savestate.h"
 #include "mm_start.h"
 
+#ifdef __linux__
+#include <unistd.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -155,9 +158,27 @@ public:
         const auto all = sources(player(s), &now);
         if (i < 0 || i >= (int)all.size() || i == now) return;
         const Source &x = all[i];
+        if (player(s) == 0) save_keyboard(x.kind == 1);
         if (x.kind == 2) launcher_model_set_source(m_, player(s), 2, x.id, x.name.c_str(), x.guid.c_str());
         else launcher_model_set_source(m_, player(s), x.kind, 0, nullptr, nullptr);
         launcher_binds_refresh(m_);
+    }
+
+    /* The menu listens to every gamepad, the game only to that of the player. So a gamepad that is used here is the one
+     * of player 1, unless the keyboard was asked for or the gamepad of player 1 is there. Gives its name when it is new. */
+    std::string claim(SDL_JoystickID id) {
+        const auto &s = m_->s;
+        const LauncherPad *pad = nullptr;
+        for (int i = 0; i < count_; i++) {
+            if (s.player_src[0] == 2 && !std::strcmp(s.player_gamepad_guid[0], pads_[i].guid)) return "";
+            if ((SDL_JoystickID)pads_[i].id == id) pad = &pads_[i];
+        }
+        if (!pad || (s.player_src[0] == 1 && saved_keyboard())) return "";
+        for (int q = 1; q < m_->player_count; q++)
+            if (s.player_src[q] == 2 && !std::strcmp(s.player_gamepad_guid[q], pad->guid)) return "";
+        launcher_model_set_source(m_, 0, 2, pad->id, pad->name, pad->guid);
+        launcher_binds_refresh(m_);
+        return pad->name;
     }
 
     bool mod_set(const std::string &p, const std::string &f, const char *o, const std::string &v) override {
@@ -212,6 +233,16 @@ public:
         first_.disc_fits = m_->rom_present && std::strcmp(m_->rom_size, "--") != 0 &&
             !(m_->profile && m_->profile->verify.mode == 1 && (m_->verify.verdict == 0 || m_->verify.verdict == 3)) &&
             (first_.build || launcher_model_can_finish_setup(m_));
+        if (!looked_) {
+            std::error_code ec;
+            first_.again = fs::exists(fs::u8path(program_folder()) / "build-release" / "settings.toml", ec);
+            const char *at = std::getenv("MMR_FOLDER");         /* told by the AppImage */
+            first_.folder = at ? at : "";
+            if (size_t cut = first_.folder.size() > 40 ? first_.folder.size() - 40 : 0) {
+                while (cut < first_.folder.size() && ((unsigned char)first_.folder[cut] & 0xc0) == 0x80) cut++;
+                first_.folder = "..." + first_.folder.substr(cut);
+            }
+        }
         first_.detail = m_->setup_status;
         first_.error = m_->setup_error;
         return &first_;
@@ -432,6 +463,8 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
                 }
             } else if (host.wanted < 0) {
                 input.event(e, menu, (float)ww, (float)wh);
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+                    if (const std::string name = host.claim(e.gbutton.which); !name.empty()) pages.say(fill(T(Text::PadIsYours), name));
             }
         } while (SDL_PollEvent(&e));
         if (busy && close) work.job.request_cancel();
@@ -507,6 +540,18 @@ LngAction run(LauncherPlatform *p, LauncherModel *m, const LauncherTheme *th) {
         case Host::Go::OldKeys: act = old_page(LNG_VIEW_CONTROLLER); break;
         case Host::Go::OldSettings: act = old_page(LNG_VIEW_SETTINGS); break;
         case Host::Go::OldSetup: act = old_page(LNG_VIEW_DASHBOARD); break;
+#ifdef __linux__
+        case Host::Go::Folder:                /* the start script of the AppImage asks, and goes on in the folder chosen */
+            if (const char *script = std::getenv("MMR_APPRUN")) {
+                host.save_mods();
+                close_picture();
+                SDL_Quit();
+                execl(script, script, "--choose-folder", (char *)nullptr);
+                std::perror("menu: cannot start the choice of the folder");
+                std::_Exit(1);
+            }
+            break;
+#endif
         case Host::Go::OldMenu:
             host.save_mods();
             close_picture();

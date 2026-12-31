@@ -24,7 +24,9 @@ struct SetupView {
     float progress = -1;           /* below 0: no number known */
     bool disc_fits = false;
     bool build = true;             /* false: the game is there already, only its disc is missing */
+    bool again = false;            /* there was a game here, of another version */
     std::string detail, error;     /* in the words of the builder */
+    std::string folder;            /* where all this is, when another place can be chosen */
 };
 
 class Host {
@@ -62,7 +64,7 @@ public:
     virtual void setup_tools(const std::string &) {}             /* takes them from this file */
     virtual AndroidView *android() { return nullptr; }           /* null: no app can be built here */
 
-    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, OldSetup, Resume, Restart, MainMenu, Quit };
+    enum class Go { Play, Continue, Netplay, OldKeys, OldSettings, OldMenu, OldSetup, Folder, Resume, Restart, MainMenu, Quit };
     virtual void go(Go) = 0;
 };
 

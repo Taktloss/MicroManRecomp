@@ -55,7 +55,11 @@ stamp=$data/.appimage-kit
 
 lay_out() {
     want=$(cat "$here/kit.id")
-    [ "$(cat "$stamp" 2>/dev/null || true)" = "$want" ] && return 0
+    have=$(cat "$stamp" 2>/dev/null || true)
+    [ "$have" = "$want" ] && return 0
+    # An older AppImage started by mistake does not throw away the newer game: it starts that one.
+    if [ -n "$have" ] && [ "${have%% *}" != "${want%% *}" ] &&
+        [ "$(printf '%s\n%s\n' "${have%% *}" "${want%% *}" | sort -V | tail -n 1)" = "${have%% *}" ]; then return 0; fi
     [ "$(df -Pk "$data" | awk 'NR==2 {print $4}')" -gt 2000000 ] || fail "Too little space in $data (2 GB needed)"
     rm -f "$stamp"
     # What an earlier version brought and this one no longer has.
@@ -85,5 +89,8 @@ fi
 # The game looks for its files beside $APPIMAGE when that is set; they are in the data folder.
 unset APPIMAGE APPDIR ARGV0 OWD
 [ "${MICRO_MANIACS_RECOMP_SEED_ONLY:-0}" = 1 ] && { printf '%s\n' "$data"; exit 0; }
+if [ -z "${MICRO_MANIACS_RECOMP_DATA_DIR:-}" ]; then     # the first page can ask for another folder
+    export MMR_FOLDER="$data" MMR_APPRUN="$here/AppRun"
+fi
 cd "$data"
 exec "$data/$exe" "$@"

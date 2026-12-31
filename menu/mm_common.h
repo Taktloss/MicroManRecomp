@@ -32,6 +32,9 @@ void save_volume(int percent);
 /* The look, see mm_look.h. -1: never chosen, 0 with the improvements, 1 as on the console. */
 int saved_original();
 void save_original(bool original);
+/* the player wants the keyboard for player 1, also when a gamepad is used in the menu */
+bool saved_keyboard();
+void save_keyboard(bool wanted);
 
 /* Keys, gamepads and the mouse -> the menu. Everything on the main thread. */
 class Input {
