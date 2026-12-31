@@ -30,5 +30,6 @@ void main() {
         float near = clamp(1.0 - dist * dist / (4.0 * reach * reach), 0.0, 1.0);
         sum += max(dot(v, n) / (dist + 1e-3) - 0.06, 0.0) * near;
     }
-    o = vec4(clamp(1.0 - u_power * sum / float(N), 0.0, 1.0), pack(p.z), 1.0);
+    /* u_power: how dark it gets at most. In a deep corner everything around is near; it must not turn black. */
+    o = vec4(1.0 - u_power * (1.0 - exp(-7.0 * sum / float(N))), pack(p.z), 1.0);
 }

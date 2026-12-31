@@ -2530,9 +2530,10 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - Teil von „Enhanced“, F3 schaltet sie mit aus. Einen eigenen Effekt des Spielers (`shader` in Post Processing) lässt das Plugin in Ruhe.
   - Kosten: 0,84 statt 0,35 ms je 1/50 s (kleines Fenster, 1477 MHz), wächst mit dem Fenster; im Menü „hoch“.
   - Mit HD-Texturen fehlten Stücke der Tiefe: Der Tiefendurchgang nahm für den ganzen Auftrag die zuletzt gebundene Textur. Behoben im Framework (`depth_restore_ex`), Test in `test_gl_hd_texture_pack.c`.
+  - Die Stärke ist die größte Dunkelheit (0,25 / 0,45 / 0,65), nicht ein Faktor: Mit Faktor wurden die Wandfüße auf hellen Strecken (Mice N Easy) schwarz.
   - Grenze: Halbdurchsichtige Kästen zählen in der Maske als 3D, Schatten der Figuren schimmern dort durch. Sehr helle Stellen bleiben hell, damit weiße Schrift nicht grau wird.
 - **Schleier im Rennergebnis (2026-12-31):** `0x80099614` legt das vorige Bild als 8 halbdurchsichtige Kacheln (nur 4:3, 15 Bit) darüber; am Rand sah man es. Das Breitbild-Plugin nimmt sie heraus,
-  außer mit der Geheimoption „Motion blur“ (dann bis zum Rand fortgesetzt, eine leichte Kante bleibt). Hängt nur am Plan, nicht am Fenster, damit der Speicher im Netz gleich ist. Im Netz nicht geprüft.
+  außer mit der Geheimoption „Motion blur“ (dann bis zum Rand fortgesetzt, eine leichte Kante bleibt). Hängt nur am Plan, nicht am Fenster, damit der Speicher im Netz gleich ist. Im Netz bis ins Ergebnis geprüft: `desync` 0.
 - **Erster Start (2026-12-30):** Die Seite baut `Pages::setup`, die Arbeit macht weiter das Modell von `recomp-ui` (`StartHost::setup`, `work_on_setup`). Mehrere Discs und ein eigenes BIOS, das erst eingebaut
   werden muss, zeigt weiter die alte Seite („Alle Möglichkeiten“). Nicht geprüft: Laden des Werkzeugs aus dem Netz, echtes Windows.
 - **Halfpipe (Teil 33, 2026-12-30), gebaut:** `belag` in track.json kennt neben `boden` und `wand` auch `form` (`halfpipe:Winkel:Höhe` oder `strecke`), Rechnung in `tools/mmtrack/halfpipe.py`.

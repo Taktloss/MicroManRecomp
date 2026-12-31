@@ -23,15 +23,15 @@
 #define PRESET "mods/bundled/mmr.occlusion/1.0.0/occlusion.pfx"
 #define TRIES  3
 
-static float g_power;      /* 0: off */
+static float g_power;      /* how dark it gets at most, 0: off */
 static int g_ours, g_tries, g_depth_before;
 
 static float power_of(const char *value)
 {
     if (!strcmp(value, "off")) return 0.0f;
-    if (!strcmp(value, "light")) return 2.5f;
-    if (!strcmp(value, "strong")) return 7.0f;
-    return 4.5f;
+    if (!strcmp(value, "light")) return 0.25f;
+    if (!strcmp(value, "strong")) return 0.65f;
+    return 0.45f;
 }
 
 /* The camera of this game flies close past plants. The renderer asks the C

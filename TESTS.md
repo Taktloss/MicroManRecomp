@@ -431,5 +431,5 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Menütests: Zeile da, „Beste Einstellungen“ schaltet sie ein (2026-12-31)
 - [x] Rennergebnis in 16:9 ohne Schleier (2026-12-31)
 - [ ] Stärke im Spielmenü umstellen; geteilter Bildschirm; Windows
-- [ ] Netzwerkspiel bis ins Rennergebnis: `desync` 0
+- [x] Netzwerkspiel (Challenge, 2 Spiele auf einem PC, eines mit und eines ohne Schatten) bis ins Rennergebnis: `desync` 0 nach 18251 Takten (2026-12-31)
 - [ ] Mit den Augen: Stärke „Normal“ angenehm?
