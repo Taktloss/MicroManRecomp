@@ -65,6 +65,7 @@ public:
             {"psx.hd", "hd-textures", "x", "Visual", true, false, {{"enlarge", "E", "4x", CH, 0, 0, {{"off", "Off"}, {"2x", "2x"}, {"4x", "4x"}}}, {"dump", "Dump", "false", 0, 0, 0, {}}}},
             {"psx.crt", "crt-filter", "x", "Visual", false, false, {{"screen_model", "M", "default", CH, 0, 0, {{"default", "D"}, {"crt", "CRT"}}}, {"scanlines", "S", "default", CH, 0, 0, {{"default", "D"}, {"on", "On"}, {"off", "Off"}}}}},
             {"psx.pgxp", "pgxp", "x", "Visual", false, false, {{"geometry", "G", "true", 0, 0, 0, {}}, {"perspective", "P", "true", 0, 0, 0, {}}}},
+            {"mmr.occlusion", "occlusion", "x", "Visual", false, false, {{"strength", "S", "normal", CH, 0, 0, {{"off", "Off"}, {"light", "L"}, {"normal", "N"}, {"strong", "S"}}}}},
             {"psx.post", "post-processing", "x", "Visual", false, false, {{"antialiasing", "A", "default", CH, 0, 0, {{"default", "D"}, {"off", "Off"}, {"fxaa", "FXAA"}}}}},
             {"psx.audio", "enhanced-audio", "x", "Audio", false, false, {}},
             {"psx.rewind", "rewind", "x", "Q", true, false, {{"buffer", "Buffer", "50", CH, 0, 0, {{"50", "50 MB"}, {"100", "100 MB"}}}}},

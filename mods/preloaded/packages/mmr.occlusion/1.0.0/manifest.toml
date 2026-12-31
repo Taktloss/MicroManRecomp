@@ -1,0 +1,46 @@
+format_version = 11
+id = "mmr.occlusion"
+version = "1.0.0"
+name = "Micro Maniacs Soft Shadows"
+author = "MicroManRecomp"
+description = "Ambient occlusion: soft shadows where things touch the ground and in corners. Only the picture changes, so every player chooses for themselves."
+license = "PolyForm-Noncommercial-1.0.0"
+resolver = "declarative"
+
+[[target]]
+game_id = "SLES-01921"
+
+[[feature]]
+id = "occlusion"
+name = "Soft shadows"
+description = "Soft shadows where things touch the ground and in corners. Needs OpenGL and the PGXP geometry."
+group = "Visual"
+default_enabled = false
+
+[[option]]
+feature = "occlusion"
+id = "strength"
+label = "Strength"
+type = "choice"
+default = "normal"
+
+[[option.choice]]
+value = "off"
+label = "Off"
+
+[[option.choice]]
+value = "light"
+label = "Light"
+
+[[option.choice]]
+value = "normal"
+label = "Normal"
+
+[[option.choice]]
+value = "strong"
+label = "Strong"
+
+[[plugin]]
+feature = "occlusion"
+id = "mmr.occlusion"
+netplay = "host_only"

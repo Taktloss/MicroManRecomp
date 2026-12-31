@@ -14,13 +14,14 @@ namespace mm {
 namespace {
 
 /* What the runtime changes at once through the options of its own mods, and what the console did there. */
-const struct { const char *package, *feature, *option, *plain; } kLive[6] = {
+const struct { const char *package, *feature, *option, *plain; } kLive[7] = {
     {"psx.enhancement.internal-resolution", "internal-resolution", "resolution", "1x"},
     {"psx.enhancement.image-filtering", "image-filtering", "texture_filtering", "nearest"},
     {"psx.enhancement.image-filtering", "image-filtering", "dithering", "native"},
     {"psx.enhancement.image-filtering", "image-filtering", "upscaling", "off"},
     {"psx.enhancement.post-processing", "post-processing", "antialiasing", "off"},
     {"psx.enhancement.post-processing", "post-processing", "bloom", "off"},
+    {"mmr.occlusion", "occlusion", "strength", "off"},
 };
 
 }
@@ -44,7 +45,7 @@ void Look::leave_improvements() {
     if (textures_) gpu_texture_correction_set(0);
     sound_ = spu_shadow_enabled();
     if (sound_) spu_shadow_set_enabled(0);
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         const auto &l = kLive[i];
         values_[i][0] = 0;
         if (psx_mod_option_value(l.package, l.feature, l.option, values_[i], sizeof values_[i]))
@@ -63,7 +64,7 @@ void Look::restore() {
         spu_shadow_set_enabled(1);
         spu_shadow_reset();
     }
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 7; i++)
         if (values_[i][0]) psx_mod_set_option_live(kLive[i].package, kLive[i].feature, kLive[i].option, values_[i]);
 }
 

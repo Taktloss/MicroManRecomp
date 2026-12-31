@@ -75,7 +75,8 @@ psxrecomp_add_game_runtime(psx-runtime
 
 # Title-owned trusted plugins (statically linked; activated only through the
 # packages in mods/preloaded, or by mmtrack packages). Game logic cheats:
-# mmr.cheats; own-view widescreen: mmr.widescreen; circuits larger than the
+# mmr.cheats; own-view widescreen: mmr.widescreen;
+# soft shadows: mmr.occlusion; circuits larger than the
 # original file: mmr.track.<name> (tools/mmtrack pack);
 # circuits beside the original ones: mmr.extra.
 target_sources(psx-runtime PRIVATE
@@ -84,7 +85,8 @@ target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_tracks.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_extra.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_ram8.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_widescreen.c")
+    "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_widescreen.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mods/plugins/mmr_occlusion.c")
 
 # Our own menu, before the start and inside the game (menu/). recomp-ui stays as it is: the one call to its user
 # interface is renamed for that one file, and so is the picture swap inside the old interface, which tells

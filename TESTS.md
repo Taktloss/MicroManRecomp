@@ -424,3 +424,12 @@ Strecke mit „Neue Strecke …“ in Blender oder mit `mmtrack new` anlegen, ei
 - [x] Gamepad im Startmenü benutzt: gehört Spieler 1; Spieler 2 hat ein Gamepad: Spieler 1 bekommt es nicht (virtuell, 2026-12-31)
 - [x] F10, „Hauptmenü“: Programm startet neu, „Weiterspielen“ ist da (2026-12-31)
 - [ ] Dasselbe mit echten Gamepads, auch während des Rennens an- und abstecken
+
+## Weiche Schatten und Rennergebnis (nach 0.2.7)
+- [x] Framework: Tiefe mit mehreren HD-Texturen in einem Auftrag, beide Arten der Bündelung; ohne die Korrektur rot (2026-12-31)
+- [x] Im Spiel mit HD-Texturen: Schatten an Figuren, Brunnen, Scherben; Anzeigen und Schrift unverändert; F3 aus und an (2026-12-31)
+- [x] Menütests: Zeile da, „Beste Einstellungen“ schaltet sie ein (2026-12-31)
+- [x] Rennergebnis in 16:9 ohne Schleier (2026-12-31)
+- [ ] Stärke im Spielmenü umstellen; geteilter Bildschirm; Windows
+- [ ] Netzwerkspiel bis ins Rennergebnis: `desync` 0
+- [ ] Mit den Augen: Stärke „Normal“ angenehm?

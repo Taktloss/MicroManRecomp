@@ -2525,6 +2525,14 @@ Alles an der eigenen Disc gemessen, 41 Strecken.
   - Stufen im Menü (`kLoad` in `menu/mm_pages.cpp`): bis 0,12 ms mehr „wenig“, bis 0,3 „mittel“, darüber „hoch“. **Annahme, nicht gemessen:** Auf schwachen Grafikkarten bleibt die Reihenfolge gleich.
   - FSR 1 hat hier nichts gerechnet (das Bild ist bei 4x schon größer als das Fenster). Effekte auf dem fertigen Bild (FXAA, Leuchten, Röhrenbild) wachsen mit der Größe des Fensters, in 4K rund das Zehnfache.
   - Ruhigere Texturen (Mipmaps, `texture_lod`) ändern mit HD-Texturen keinen Bildpunkt, deshalb kein Schalter. Leuchten: helle Strecken deutlich (Stärke 50: ein Viertel der Bildpunkte), dunkle kaum. Vorgabe bleibt aus.
+- **Weiche Schatten (Ambient Occlusion, 2026-12-31):** Paket `mmr.occlusion` (Effektdateien neben dem Manifest), Plugin `mods/plugins/mmr_occlusion.c`. Nur Bild, `host_only`, schreibt nie in den Spielspeicher.
+  - Rechnet aus der Tiefe, die der PGXP-Tiefenpuffer liefert (Plugin schaltet ihn mit ein, Nahgrenze 0). Ohne „Ruhige Kanten“ gibt es keine Tiefe und keine Schatten. Nur OpenGL.
+  - Teil von „Enhanced“, F3 schaltet sie mit aus. Einen eigenen Effekt des Spielers (`shader` in Post Processing) lässt das Plugin in Ruhe.
+  - Kosten: 0,84 statt 0,35 ms je 1/50 s (kleines Fenster, 1477 MHz), wächst mit dem Fenster; im Menü „hoch“.
+  - Mit HD-Texturen fehlten Stücke der Tiefe: Der Tiefendurchgang nahm für den ganzen Auftrag die zuletzt gebundene Textur. Behoben im Framework (`depth_restore_ex`), Test in `test_gl_hd_texture_pack.c`.
+  - Grenze: Halbdurchsichtige Kästen zählen in der Maske als 3D, Schatten der Figuren schimmern dort durch. Sehr helle Stellen bleiben hell, damit weiße Schrift nicht grau wird.
+- **Schleier im Rennergebnis (2026-12-31):** `0x80099614` legt das vorige Bild als 8 halbdurchsichtige Kacheln (nur 4:3, 15 Bit) darüber; am Rand sah man es. Das Breitbild-Plugin nimmt sie heraus,
+  außer mit der Geheimoption „Motion blur“ (dann bis zum Rand fortgesetzt, eine leichte Kante bleibt). Hängt nur am Plan, nicht am Fenster, damit der Speicher im Netz gleich ist. Im Netz nicht geprüft.
 - **Erster Start (2026-12-30):** Die Seite baut `Pages::setup`, die Arbeit macht weiter das Modell von `recomp-ui` (`StartHost::setup`, `work_on_setup`). Mehrere Discs und ein eigenes BIOS, das erst eingebaut
   werden muss, zeigt weiter die alte Seite („Alle Möglichkeiten“). Nicht geprüft: Laden des Werkzeugs aus dem Netz, echtes Windows.
 - **Halfpipe (Teil 33, 2026-12-30), gebaut:** `belag` in track.json kennt neben `boden` und `wand` auch `form` (`halfpipe:Winkel:Höhe` oder `strecke`), Rechnung in `tools/mmtrack/halfpipe.py`.

@@ -16,7 +16,7 @@ namespace {
 const char *const ASPECT = "widescreen";
 const char *const kCheats[] = {"all-characters", "all-tracks", "secret-options", "infinite-lives"};
 /* what has a place of its own on the settings pages */
-const char *const kPlaced[] = {"widescreen", "internal-resolution", "hd-textures", "crt-filter", "enhanced-audio", "skip-intro", "post-processing"};
+const char *const kPlaced[] = {"widescreen", "internal-resolution", "hd-textures", "crt-filter", "enhanced-audio", "skip-intro", "post-processing", "occlusion"};
 
 /* What "Enhanced" is made of, as it comes out of the box. An option "" is the switch itself. */
 const struct { const char *feature, *option, *value; } kBest[] = {
@@ -26,6 +26,7 @@ const struct { const char *feature, *option, *value; } kBest[] = {
     {"pgxp", "", "true"}, {"pgxp", "geometry", "true"}, {"pgxp", "perspective", "false"},     /* that one leaves holes in the ground */
     {"image-filtering", "", "true"}, {"image-filtering", "dithering", "fine"},
     {"post-processing", "", "true"}, {"post-processing", "antialiasing", "fxaa"},
+    {"occlusion", "", "true"}, {"occlusion", "strength", "normal"},
     {"enhanced-audio", "", "true"},
 };
 
@@ -41,6 +42,7 @@ const struct { const char *feature, *option, *value; int load; } kLoad[] = {
     {"image-filtering", "texture_filtering", "xbr", 2}, {"image-filtering", "texture_filtering", "", 1},
     {"crt-filter", "", "", 1}, {"crt-filter", "screen_model", "", 1}, {"crt-filter", "scanlines", "", 1},
     {"post-processing", "antialiasing", "", 1}, {"post-processing", "bloom", "", 1},
+    {"occlusion", "", "", 3}, {"occlusion", "strength", "", 3},
     {"smooth", "", "", 3},
 };
 
@@ -321,6 +323,7 @@ void Pages::picture(Screen &s) {
     }
     add_feature(s, "crt-filter", {"screen_model", "scanlines", "scanline_strength"});
     add_feature(s, "post-processing", {"antialiasing", "bloom", "bloom_strength", "shader"});
+    add_feature(s, "occlusion", {"strength"});
     add_set(s, Set::Smooth, T(Text::Smooth), T(Text::SmoothHelp));
     if (host_.has(Set::Smooth)) s.rows.back().load = load_of("smooth", "", "true");
     add_set(s, Set::Vsync, T(Text::Vsync), T(Text::VsyncHelp));

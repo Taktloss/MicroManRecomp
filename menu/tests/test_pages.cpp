@@ -113,7 +113,7 @@ int main() {
         go_to(m, "best"); m.key(Key::Accept, Device::Keyboard);
         CHECK(h.find("mmr.widescreen", "widescreen")->on && h.find("psx.audio", "enhanced-audio")->on && !h.find("psx.crt", "crt-filter")->on);
         CHECK(h.find("psx.pgxp", "pgxp")->options[0].value == std::string("true") && h.find("psx.pgxp", "pgxp")->options[1].value == std::string("false"));
-        CHECK(h.find("psx.post", "post-processing")->options[0].value == std::string("fxaa") && row_of(m, "best") < 0);
+        CHECK(h.find("mmr.occlusion", "occlusion")->on && h.find("psx.post", "post-processing")->options[0].value == std::string("fxaa") && row_of(m, "best") < 0);
         h.inside = true; h.find("psx.audio", "enhanced-audio")->on = false; m.refresh();
         CHECK(row_of(m, "best") < 0);                                 /* half of it would wait for the next start */
     }

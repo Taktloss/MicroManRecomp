@@ -16,7 +16,7 @@ private:
     void wide(bool on);
     bool plain_ = false, narrow_ = false, sound_ = false;
     int hd_ = 1, edges_ = 0, textures_ = 0;
-    char values_[6][32] = {};
+    char values_[7][32] = {};
 };
 
 }
