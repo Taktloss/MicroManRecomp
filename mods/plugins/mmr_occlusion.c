@@ -34,6 +34,18 @@ static float power_of(const char *value)
     return 4.5f;
 }
 
+/* The camera of this game flies close past plants. The renderer asks the C
+ * library, and SDL's own function does not reach that one on Windows. */
+static void near_things_too(void)
+{
+    if (getenv("PSX_PGXP_DEPTH_NEAR")) return;
+#ifdef _WIN32
+    _putenv_s("PSX_PGXP_DEPTH_NEAR", "0");
+#else
+    setenv("PSX_PGXP_DEPTH_NEAR", "0", 0);
+#endif
+}
+
 static int preset_of_the_player(void)
 {
     char value[16] = "";
@@ -60,8 +72,7 @@ static void vblank(void)
     if (g_tries >= TRIES || !(base = SDL_GetBasePath())) return;
     g_tries++;
     if (!g_ours) {
-        /* near things too: the camera of this game flies close past plants */
-        SDL_setenv_unsafe("PSX_PGXP_DEPTH_NEAR", "0", 0);
+        near_things_too();
         g_depth_before = gl_renderer_get_pgxp_depth();
         gl_renderer_set_pgxp_depth(1);
         g_ours = 1;
